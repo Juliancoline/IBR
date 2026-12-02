@@ -1,0 +1,208 @@
+// =====================================================================
+// 10. Journal des modifications
+// =====================================================================
+const dateHeure = v => { if (vide(v)) return ''; const d = typeof v === 'number' ? new Date(v * 1000) : new Date(v); return isNaN(d) ? String(v) : d.toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }); };
+
+function telechargerCSV(nom, entetes, lignes) {
+  const cell = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  try {
+    const url = URL.createObjectURL(new Blob(['\ufeff' + [entetes, ...lignes].map(l => l.map(cell).join(';')).join('\r\n')], { type: 'text/csv;charset=utf-8' }));
+    const lien = document.createElement('a'); lien.href = url; lien.download = `${nom}.csv`;
+    document.body.appendChild(lien); lien.click(); lien.remove(); setTimeout(() => URL.revokeObjectURL(url), 2000);
+  } catch (e) { erreur('Le téléchargement est bloqué par le navigateur dans ce widget. ' + e.message); }
+}
+
+async function annulerCorrection(entree) {
+  await assurerTablesSuivi();
+  const c = S.corrections.find(x => String(x.Dossier) === String(entree.Dossier) && x.Colonne === entree.Colonne);
+  if (!c) return;
+  try {
+    await appliquerActions([
+      ['RemoveRecord', T_COR, c.id],
+      ['AddRecord', T_JOU, null, { Dossier: entree.Dossier, Eleve: entree.Eleve, Classe: entree.Classe, Champ: entree.Champ, Colonne: entree.Colonne,
+        Ancienne_valeur: ADRESSE_COLS.has(c.Colonne) ? adr(c.Valeur).label : c.Valeur, Nouvelle_valeur: ADRESSE_COLS.has(c.Colonne) ? adr(c.Valeur_origine).label : c.Valeur_origine, Origine: 'Annulation : retour à la valeur Démarches Simplifiées', Date_effet: '', Saisi_le: new Date().toISOString() }],
+    ]);
+    await chargerSuivi(); recalculer(); vueModifs();
+  } catch (e) { erreur('Annulation impossible : ' + e.message); }
+}
+
+// ----- Signalement d'un changement par mail (messagerie Mél / Bnum) -----
+// Adresse du Bnum (Mél) : à ajuster si celle affichée dans ton navigateur est différente
+const MESSAGERIE_DEFAUT = { url: 'https://mel.din.developpement-durable.gouv.fr/bureau/', a: '', cc: '', signature: '', mode: 'extwin' };
+async function chargerMessagerie() {
+  S.messagerie = { ...MESSAGERIE_DEFAUT };
+  try {
+    const { ligne, valeur } = await paramLire('messagerie');
+    S.messagerieLigne = ligne; if (valeur) { try { Object.assign(S.messagerie, JSON.parse(valeur || '{}')); } catch (e) { /* ignoré */ } }
+  } catch (e) { /* facultatif */ }
+}
+async function enregistrerMessagerie(m) {
+  await paramEcrire('messagerie', JSON.stringify(m), S.messagerieLigne);
+  await chargerMessagerie();
+}
+function redigerMail(lignes) {
+  const eleves = [...new Set(lignes.map(r => r.Eleve).filter(Boolean))];
+  const sujet = `${nomEtab() ? `[${nomEtab()}] ` : ''}Changement ${eleves.length === 1 ? `: ${eleves[0]}` : `: ${eleves.length} élèves`} (${[...new Set(lignes.map(r => r.Champ))].slice(0, 3).join(', ')}${new Set(lignes.map(r => r.Champ)).size > 3 ? '…' : ''})`;
+  const parEleve = new Map();
+  lignes.forEach(r => { const k = `${r.Eleve || ''}|${r.Classe || ''}`; (parEleve.get(k) || parEleve.set(k, []).get(k)).push(r); });
+  const blocs = [...parEleve.entries()].map(([k, rs]) => { const [el, cl] = k.split('|');
+    return [`Élève : ${el}${cl ? ` (${cl})` : ''}`, ...rs.map(r => `- ${r.Champ} : ${r.Ancienne_valeur || '(vide)'} → ${r.Nouvelle_valeur || '(vide)'}${r.Date_effet ? `, à compter du ${r.Date_effet}` : ''}`),
+      `  Enregistré le ${dateHeure(rs[0].Date_heure) || dateHeure(rs[0].Saisi_le)}${rs[0].Auteur ? ` par ${rs[0].Auteur}` : ''} (${rs[0].Origine || 'modification'})`].join('\n'); });
+  const corps = `Bonjour,\n\nPour information, la modification suivante a été enregistrée dans la base élèves :\n\n${blocs.join('\n\n')}\n\nCordialement,${S.messagerie.signature ? `\n${S.messagerie.signature}` : ''}`;
+  return { sujet, corps };
+}
+// « _extwin=1 » : fenêtre de rédaction autonome du webmail (avec sa propre barre d'outils et le bouton Envoyer)
+const lienBnum = (m, a, cc, sujet, corps) => `${m.url.replace(/\/?$/, '/')}?_task=mail&_action=compose${m.mode === 'extwin' ? '&_extwin=1' : ''}&_to=${encodeURIComponent(a)}${cc ? `&_cc=${encodeURIComponent(cc)}` : ''}&_subject=${encodeURIComponent(sujet)}&_body=${encodeURIComponent(corps)}`;
+const lienMailto = (a, cc, sujet, corps) => `mailto:${encodeURIComponent(a).replace(/%40/g, '@').replace(/%2C/gi, ',')}?${cc ? `cc=${encodeURIComponent(cc)}&` : ''}subject=${encodeURIComponent(sujet)}&body=${encodeURIComponent(corps)}`;
+
+// Lignes d'un même changement : même élève, même origine, enregistrées à moins de 2 minutes d'écart
+function groupeChangement(r, toutes) {
+  const t = x => typeof x.Date_heure === 'number' ? x.Date_heure * 1000 : Date.parse(x.Saisi_le) || 0;
+  return toutes.filter(x => x.Dossier === r.Dossier && x.Dossier && x.Origine === r.Origine && Math.abs(t(x) - t(r)) < 120000).map(x => x.id).concat(r.Dossier ? [] : [r.id]);
+}
+
+function vueModifs() {
+  const q = norm(S.qModif).trim();
+  const quand = r => typeof r.Date_heure === 'number' ? r.Date_heure * 1000 : Date.parse(r.Saisi_le) || 0;
+  const toutes = [...(S.journal || [])].sort((a, b) => quand(b) - quand(a) || b.id - a.id);
+  const derniere = new Map();
+  toutes.forEach(r => { const k = `${r.Dossier}|${r.Colonne}`; if (!derniere.has(k)) derniere.set(k, r.id); });
+  const actives = new Set((S.corrections || []).map(c => `${c.Dossier}|${c.Colonne}`));
+  const archivees = toutes.filter(r => r.Archive_le), courantes = toutes.filter(r => !r.Archive_le);
+  const base = S.ongletJournal === 'archives' ? archivees : courantes;
+  const restant = S.fregata.length ? calculerAnomalies().liste.filter(a => !a.decision).length : 0;
+  const lignes = base.filter(r => !q || norm([r.Eleve, r.Classe, r.Champ, r.Ancienne_valeur, r.Nouvelle_valeur, r.Auteur, r.Origine].join(' ')).includes(q));
+  S.mSel = new Set([...(S.mSel || [])].filter(id => toutes.some(r => r.id === id)));
+  const aSignaler = S.mMail ? toutes.filter(r => S.mMail.includes(r.id)) : [];
+  const m = S.messagerie || MESSAGERIE_DEFAUT;
+  const brouillon = S.mMail ? (S.mBrouillon ||= { a: m.a, cc: m.cc, ...redigerMail(aSignaler) }) : null;
+
+  $('#vue').innerHTML = `<div class="page" style="max-width:1300px">
+    <h1>Modifications</h1>
+    <p class="intro">Historique de toutes les corrections apportées aux données. La date et l’auteur sont enregistrés automatiquement par Grist. Coche des lignes ou utilise « Signaler » pour prévenir par mail.</p>
+    <div class="chiffres">
+      <div class="chiffre"><b>${(S.corrections || []).length}</b><span>corrections actives</span></div>
+      <div class="chiffre"><b>${new Set((S.corrections || []).map(c => c.Dossier)).size}</b><span>élèves concernés</span></div>
+      <div class="chiffre"><b>${courantes.filter(r => !r.Signale_le).length}</b><span>modifications en cours non signalées</span></div>
+    </div>
+    <div class="statuts" role="tablist">
+      <button role="tab" data-journal="courant" aria-selected="${S.ongletJournal !== 'archives'}">Modifications en cours<span class="nb">${courantes.length}</span></button>
+      <button role="tab" data-journal="archives" aria-selected="${S.ongletJournal === 'archives'}">Archives<span class="nb">${archivees.length}</span></button></div>
+    <div class="outils">
+      <input type="search" id="m-recherche" placeholder="Rechercher (élève, champ, auteur…)" value="${esc(S.qModif)}" aria-label="Rechercher">
+      <button class="bouton" id="m-signaler-sel" ${S.mSel.size ? '' : 'disabled'}>Signaler la sélection${S.mSel.size ? ` (${S.mSel.size})` : ''}</button>
+      <span style="flex:1"></span>
+      ${S.ongletJournal !== 'archives' && courantes.length ? `${restant ? `<span class="note" style="margin:0">${restant} anomalie${restant > 1 ? 's' : ''} FREGATA encore à traiter</span>` : ''}
+        <button class="bouton ${S.confArchive ? 'danger' : 'second'}" id="m-archiver">${S.confArchive ? `Confirmer l’archivage des ${courantes.length} lignes` : 'Archiver les modifications en cours'}</button>` : ''}
+      <button class="bouton second" id="m-csv">Télécharger (CSV)</button>
+    </div>
+    <div class="conteneur-table plein"><table class="journal"><thead><tr>
+      <th><input type="checkbox" id="m-tout" aria-label="Tout sélectionner" ${lignes.length && lignes.every(r => S.mSel.has(r.id)) ? 'checked' : ''}></th>
+      <th>Date et heure</th><th>Par</th><th>Élève</th><th>Champ</th><th>Avant</th><th>Après</th><th>Effet le</th><th>Origine</th>${S.ongletJournal === 'archives' ? '<th>Archivé le</th>' : ''}<th>Signalé</th><th></th></tr></thead>
+    <tbody>${lignes.map(r => {
+      const k = `${r.Dossier}|${r.Colonne}`, annulable = derniere.get(k) === r.id && actives.has(k) && !String(r.Origine || '').startsWith('Annulation');
+      return `<tr class="${String(r.Origine || '').startsWith('Annulation') ? 'annulation' : ''}">
+        <td><input type="checkbox" data-sel="${r.id}" ${S.mSel.has(r.id) ? 'checked' : ''} aria-label="Sélectionner"></td>
+        <td>${esc(dateHeure(r.Date_heure) || dateHeure(r.Saisi_le))}</td><td>${esc(r.Auteur || '')}</td>
+        <td>${esc(r.Eleve)}<div class="note" style="margin:0">${esc(r.Classe || '')}</div></td><td>${esc(r.Champ)}</td>
+        <td class="avant">${esc(r.Ancienne_valeur)}</td><td class="apres">${esc(r.Nouvelle_valeur)}</td>
+        <td>${esc(r.Date_effet || '')}</td><td>${esc(r.Origine)}</td>${S.ongletJournal === 'archives' ? `<td>${esc(dateHeure(r.Archive_le))}</td>` : ''}
+        <td>${r.Signale_le ? `<span class="statut-pastille corrige" title="${esc(r.Signale_a || '')}">${esc(dateHeure(r.Signale_le))}</span>` : ''}</td>
+        <td><div class="actions-anomalie"><button data-signaler="${r.id}">Signaler</button>
+          ${annulable ? `<button data-annuler="${r.id}" style="color:var(--rouge)">Annuler</button>` : ''}</div></td></tr>`;
+    }).join('') || `<tr><td colspan="12" class="vide">${S.ongletJournal === 'archives' ? 'Aucune modification archivée.' : 'Aucune modification en cours.'}</td></tr>`}</tbody></table></div></div>
+  ${brouillon ? `<div class="modale-fond" id="modale-mail"><div class="modale" role="dialog" aria-modal="true" aria-label="Signaler le changement" style="max-width:900px;margin:12px auto">
+    <div class="modale-tete"><h2 style="margin:0">Signaler le changement</h2><span class="note" style="margin:0">${aSignaler.length} ligne${aSignaler.length > 1 ? 's' : ''} du journal</span>
+      <span style="flex:1"></span><button class="bouton petit" id="mail-fermer">Fermer ✕</button></div>
+    <div class="modale-corps">
+      <div class="grille" style="grid-template-columns:1fr 1fr">
+        <label class="champ"><div class="lbl">À (séparer les adresses par des virgules)</div><input type="text" data-mail="a" value="${esc(brouillon.a)}" placeholder="agent.comptable@educagri.fr" style="width:100%"></label>
+        <label class="champ"><div class="lbl">Copie</div><input type="text" data-mail="cc" value="${esc(brouillon.cc)}" style="width:100%"></label></div>
+      <label class="champ" style="display:block;margin-top:10px"><div class="lbl">Objet</div><input type="text" data-mail="sujet" value="${esc(brouillon.sujet)}" style="width:100%"></label>
+      <label class="champ" style="display:block;margin-top:10px"><div class="lbl">Message</div>
+        <textarea data-mail="corps" rows="14" style="width:100%;font:inherit;padding:8px 10px;border:1px solid var(--trait);border-radius:6px">${esc(brouillon.corps)}</textarea></label>
+      <label class="note" style="display:flex;gap:6px;align-items:center;margin:8px 0 0"><input type="checkbox" id="mail-defaut">Mémoriser ces destinataires pour les prochains signalements</label>
+      <fieldset style="margin-top:14px"><legend>1. Ouvrir le message prérempli</legend>
+        <div class="actions">
+          <a class="bouton" id="mail-bnum" target="_blank" rel="noopener" href="#">Ouvrir dans Mél (Bnum)</a>
+          <a class="bouton second" id="mail-mailto" href="#">Ouvrir avec ma messagerie</a>
+          <span style="flex:1"></span>
+          <label class="note" style="margin:0;display:flex;gap:6px;align-items:center">Affichage
+            <select id="mail-mode"><option value="extwin" ${(m.mode || 'extwin') === 'extwin' ? 'selected' : ''}>Fenêtre de rédaction autonome</option>
+              <option value="" ${(m.mode || 'extwin') === 'extwin' ? '' : 'selected'}>Page de rédaction simple</option></select></label>
+          <label class="note" style="margin:0;display:flex;gap:6px;align-items:center">Adresse du Bnum <input type="text" id="mail-url" value="${esc(m.url)}" style="width:220px"></label></div>
+        <p class="note">Si la page de rédaction s’affiche mal ou sans bouton « Envoyer », essaie l’autre affichage, ou utilise l’étape de secours ci-dessous.</p></fieldset>
+      <fieldset><legend>Secours : créer le mail à la main dans le Bnum</legend>
+        <p class="aide" style="margin:0 0 8px">Dans le Bnum, clique sur « Créer » puis « Courriel », et colle chaque élément à sa place.</p>
+        <div class="actions">
+          <a class="bouton second" id="mail-bnum-accueil" target="_blank" rel="noopener" href="#">Ouvrir le Bnum</a>
+          <button class="bouton second" data-copier="a">Copier les destinataires</button>
+          <button class="bouton second" data-copier="sujet">Copier l’objet</button>
+          <button class="bouton second" data-copier="corps">Copier le message</button></div></fieldset>
+      <div class="actions" style="margin-top:6px">
+        <span class="note" style="margin:0">Une fois le mail envoyé :</span>
+        <button class="bouton" id="mail-marquer">Marquer comme signalé</button></div>
+    </div></div></div>` : ''}`;
+
+  $('#vue').querySelectorAll('[data-journal]').forEach(b => b.addEventListener('click', () => { S.ongletJournal = b.dataset.journal; S.confArchive = false; S.mSel = new Set(); vueModifs(); }));
+  if ($('#m-archiver')) $('#m-archiver').addEventListener('click', async () => {
+    if (!S.confArchive) { S.confArchive = true; return vueModifs(); }
+    S.confArchive = false;
+    try {
+      await assurerTablesSuivi();
+      const ids = courantes.map(r => r.id), q2 = new Date().toISOString();
+      await appliquerActions([['BulkUpdateRecord', T_JOU, ids, { Archive_le: ids.map(() => q2) }]]);
+      await chargerSuivi(); etat(`${ids.length} lignes archivées`); vueModifs();
+    } catch (err) { erreur('Archivage impossible : ' + err.message); }
+  });
+  $('#m-recherche').addEventListener('input', ev => { S.qModif = ev.target.value; const pos = ev.target.selectionStart; vueModifs(); const i = $('#m-recherche'); i.focus(); i.setSelectionRange(pos, pos); });
+  $('#m-csv').addEventListener('click', () => telechargerCSV('Journal_modifications_DM', ['Date et heure', 'Par', 'Élève', 'Classe', 'Champ', 'Avant', 'Après', 'Effet le', 'Origine', 'Signalé le', 'Signalé à'],
+    lignes.map(r => [dateHeure(r.Date_heure) || dateHeure(r.Saisi_le), r.Auteur, r.Eleve, r.Classe, r.Champ, r.Ancienne_valeur, r.Nouvelle_valeur, r.Date_effet || '', r.Origine, dateHeure(r.Signale_le), r.Signale_a || ''])));
+  $('#vue').querySelectorAll('[data-annuler]').forEach(b => b.addEventListener('click', () => annulerCorrection(toutes.find(r => r.id === Number(b.dataset.annuler)))));
+  $('#vue').querySelectorAll('[data-sel]').forEach(cb => cb.addEventListener('change', () => { cb.checked ? S.mSel.add(Number(cb.dataset.sel)) : S.mSel.delete(Number(cb.dataset.sel)); vueModifs(); }));
+  $('#m-tout').addEventListener('change', ev => { lignes.forEach(r => ev.target.checked ? S.mSel.add(r.id) : S.mSel.delete(r.id)); vueModifs(); });
+  const ouvrirMail = ids => { S.mMail = ids; S.mBrouillon = null; vueModifs(); };
+  $('#m-signaler-sel').addEventListener('click', () => ouvrirMail([...S.mSel]));
+  $('#vue').querySelectorAll('[data-signaler]').forEach(b => b.addEventListener('click', () => ouvrirMail(groupeChangement(toutes.find(r => r.id === Number(b.dataset.signaler)), toutes))));
+
+  if (brouillon) {
+    const fermer = () => { S.mMail = null; S.mBrouillon = null; vueModifs(); };
+    $('#mail-fermer').addEventListener('click', fermer);
+    const majLiens = () => {
+      const url = $('#mail-url').value.trim() || MESSAGERIE_DEFAUT.url;
+      $('#mail-bnum').href = lienBnum({ url, mode: $('#mail-mode').value }, brouillon.a, brouillon.cc, brouillon.sujet, brouillon.corps);
+      $('#mail-bnum-accueil').href = url;
+      $('#mail-mailto').href = lienMailto(brouillon.a, brouillon.cc, brouillon.sujet, brouillon.corps);
+    };
+    $('#vue').querySelectorAll('[data-mail]').forEach(el => el.addEventListener('input', () => { brouillon[el.dataset.mail] = el.value; majLiens(); }));
+    $('#mail-url').addEventListener('input', majLiens);
+    $('#mail-mode').addEventListener('change', majLiens);
+    majLiens();
+    const marquer = async () => {
+      try {
+        if (!brouillon.a.trim()) { erreur('Indique au moins un destinataire.'); return false; }
+        await assurerTablesSuivi();
+        const ids = S.mMail, qd = new Date().toISOString();
+        await appliquerActions([['BulkUpdateRecord', T_JOU, ids, { Signale_le: ids.map(() => qd), Signale_a: ids.map(() => [brouillon.a, brouillon.cc].filter(Boolean).join(' ; ')) }]]);
+        const url = $('#mail-url').value.trim() || MESSAGERIE_DEFAUT.url, mode = $('#mail-mode').value;
+        if ($('#mail-defaut').checked || url !== m.url || mode !== (m.mode ?? 'extwin')) await enregistrerMessagerie({ ...m, url, mode, ...($('#mail-defaut').checked ? { a: brouillon.a, cc: brouillon.cc } : {}) });
+        await chargerSuivi();
+        S.mSel = new Set(); S.mMail = null; S.mBrouillon = null; etat(`${ids.length} ligne${ids.length > 1 ? 's' : ''} signalée${ids.length > 1 ? 's' : ''}`);
+        vueModifs();
+        return true;
+      } catch (err) { erreur('Signalement impossible : ' + err.message); return false; }
+    };
+    ['#mail-bnum', '#mail-mailto'].forEach(id => $(id).addEventListener('click', ev => {
+      if (!brouillon.a.trim()) { ev.preventDefault(); erreur('Indique au moins un destinataire.'); return; }
+      erreur(''); etat('Message ouvert : relis-le, envoie-le, puis clique sur « Marquer comme signalé ».');
+    }));
+    $('#mail-marquer').addEventListener('click', marquer);
+    const LIB = { a: 'Destinataires', sujet: 'Objet', corps: 'Message' };
+    $('#vue').querySelectorAll('[data-copier]').forEach(b => b.addEventListener('click', async () => {
+      const k = b.dataset.copier, texte = k === 'a' ? [brouillon.a, brouillon.cc].filter(Boolean).join(', ') : brouillon[k];
+      try { await navigator.clipboard.writeText(texte); etat(`${LIB[k]} copié${k === 'a' ? 's' : ''} : colle dans le Bnum (Ctrl+V)`); b.textContent = '✓ Copié'; }
+      catch (e) { const t = $(`[data-mail=${k}]`); t.focus(); t.select(); etat('Sélectionné : fais Ctrl+C pour copier'); }
+    }));
+  }
+}
+

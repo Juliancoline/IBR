@@ -1,0 +1,130 @@
+// =====================================================================
+// 14. Données d'intendance par élève (tiers payeur, échéances, mandat, RIB) — l'import du tableau annexe est retiré en alpha 0.61 :
+//     le mode de paiement vient désormais de la démarche (question « mode de paiement »), de FREGATA ou d'une saisie
+// =====================================================================
+const T_INT = 'Intendance_eleves';
+// Une seule copie des données : l'identité et les coordonnées des élèves et des responsables vivent uniquement dans la base élèves
+// (Démarches Simplifiées + corrections). Cette table ne garde que ce qui est propre à l'intendance, et le numéro du responsable tiers payeur.
+const COLS_INT = ['Dossier', 'Tiers_responsable', 'Echeances', 'Garant', 'Lien_engagement', 'Mandat', 'Lien_mandat', 'RIB', 'Lien_RIB', 'Commentaire', 'Lien_commentaire',
+  'Alerte_ignoree', 'IBAN', 'BIC', 'Banque', 'Bureau', 'Reglement', 'Importe_le'];
+const COLS_INT_OBSOLETES = ['Tiers_lien', 'Tiers_nom', 'Tiers_prenom', 'Tiers_adresse', 'Tiers_cp_ville', 'Tiers_tel', 'Tiers_mail', 'Cas_particulier', 'Date_entree', 'Date_sortie', 'Regime_intendance'];
+// Colonne « Eleve » calculée par Grist à partir de la base élèves (lisibilité des tables, sans copie)
+let FORMULE_ELEVE = 'r = Demarche_143979_champs.lookupOne(dossier_number=$Dossier)\nreturn ((r.nom_de_famille_de_l_eleve or "").upper() + " " + (r.prenom_de_l_eleve or "")).strip()';
+const masquerIBAN = v => { const s = String(v || '').replace(/\s/g, ''); return s.length > 8 ? `${s.slice(0, 4)} •••• •••• ${s.slice(-4)}` : s; };
+
+async function chargerIntendance() {
+  S.intendance = new Map();
+  try {
+    const tables = await listerTables();
+    if (tables.includes(T_INT)) enLignes(await grist.docApi.fetchTable(T_INT)).forEach(r => S.intendance.set(String(r.Dossier), r));
+  } catch (e) { erreurSi('Intendance', 'Lecture des données d’intendance impossible : ' + e.message); }
+}
+
+async function assurerTableIntendance() {
+  if (!(await structureModifiable())) return;
+  const tables = await listerTables();
+  if (!tables.includes(T_INT)) {
+    await appliquerActions([['AddTable', T_INT, [...COLS_INT.map(c => col(c)), col('Eleve')]]]);
+  } else {
+    const cols = await grist.docApi.fetchTable(T_INT);
+    const manquantes = COLS_INT.filter(c => !(c in cols));
+    // une colonne protégée (IBAN, BIC…) peut exister sans être visible : on l'ajoute une par une et on ignore « already exists »
+    for (const c of manquantes) { try { await appliquerActions([['AddColumn', T_INT, c, { type: 'Text', isFormula: false }]]); } catch (e) { if (!/already exists/i.test(e.message)) throw e; } }
+    if (!('Eleve' in cols)) await appliquerActions([['AddColumn', T_INT, 'Eleve', { type: 'Text', isFormula: false }]]);
+  }
+  await colonneEleveCalculee(T_INT);
+}
+async function colonneEleveCalculee(table) {
+  try {
+    // Déjà calculée ? (des lignes existent et la colonne est remplie) : rien à faire, on évite une écriture à chaque session
+    const t = await grist.docApi.fetchTable(table);
+    if ((t.id || []).length && (t.Eleve || []).some(v => v)) return;
+    await appliquerActions([['ModifyColumn', table, 'Eleve', { isFormula: true, formula: FORMULE_ELEVE, type: 'Text' }]]);
+  } catch (e) { console.warn('Colonne Eleve non convertie en formule', table, e); }
+}
+
+// ----- Tiers payeur : référence vers un responsable de la base élèves -----
+function tiersNumero(e) {
+  const I = S.intendance.get(String(e[COL.dossier]));
+  const k = I && String(I.Tiers_responsable || '');
+  if (['1', '2', '3', 'eleve'].includes(k)) return k;
+  const f = payeurForm(e); if (f) return f;   // destinataire des factures indiqué dans le formulaire (alpha 0.72)
+  return vide(e[RESP(1).nom]) && vide(e[RESP(1).prenom]) ? 'eleve' : '1';
+}
+function tiersDe(e) {
+  const k = tiersNumero(e), I = S.intendance.get(String(e[COL.dossier])) || {};
+  const banc = { iban: I.IBAN || ribForm(e, 'iban'), banque: I.Banque || ribForm(e, 'banque'), numero: k };   // RIB déposé avec le formulaire, tant que l'intendance n'en a pas saisi
+  if (k === 'eleve') return { nom: `${e[COL.prenom] || ''} ${maj(e[COL.nom])} (élève)`, lien: 'Élève lui-même', tel: e[COL.tel], email: e[COL.email], adresse: adr(e[COL.adresse]).label || '', ...banc };
+  const r = RESP(Number(k));
+  return { nom: `${e[r.civilite] ? e[r.civilite] + ' ' : ''}${e[r.prenom] || ''} ${maj(e[r.nom])}`.trim() || `Responsable ${k} (vide)`,
+    lien: `${e[r.lien] || 'Responsable'} · responsable n°${k}`, tel: e[r.tel], email: e[r.email], adresse: adr(e[r.adresse]).label || '', ...banc };
+}
+
+// Rattache un tiers payeur venu d'un tableau à un responsable existant, sinon l'ajoute dans un emplacement libre.
+// Les coordonnées manquantes dans la base sont complétées ; les coordonnées différentes sont signalées (remplacées seulement sur demande).
+// Deux adresses sont jugées identiques si elles ont les mêmes numéros (voie, code postal), malgré les abréviations (« CHE », « Chemin »…)
+function egalAdresse(a, b) {
+  const x = adr(a).label || '', nums = s => (String(s).match(/\d+/g) || []).join(' ');
+  return nums(x) && nums(x) === nums(b) ? true : egalInclus(x, b);
+}
+function rattacherTiers(e, t, remplacer = false) {
+  const changes = [], ecarts = [];
+  if (!/lui-m[eê]me/i.test(t.lien || '') && !t.nom && !t.prenom) return { k: '', changes, ecarts, ajout: false };
+  if (/lui-m[eê]me/i.test(t.lien || '')) {
+    [[COL.tel, 'Téléphone élève', t.tel], [COL.email, 'Email élève', t.mail]].forEach(([c, l, v]) => {
+      if (!v) return; if (vide(e[c])) changes.push({ col: c, champ: l, valeur: v }); else if (!(c === COL.tel ? egalTel : egalMail)(e[c], v)) (remplacer ? changes.push({ col: c, champ: l, valeur: v }) : ecarts.push(`${l} : ${e[c]} / ${v}`));
+    });
+    return { k: 'eleve', changes, ecarts, ajout: false };
+  }
+  const nums = [1, 2, 3];
+  let k = nums.find(n => !vide(e[RESP(n).nom]) && egalInclus(e[RESP(n).nom], t.nom) && (!t.prenom || vide(e[RESP(n).prenom]) || lettres(e[RESP(n).prenom]) === lettres(t.prenom)))
+    || nums.find(n => !vide(e[RESP(n).nom]) && egalInclus(e[RESP(n).nom], t.nom) && nums.filter(m => egalInclus(e[RESP(m).nom], t.nom)).length === 1);
+  let ajout = false;
+  if (!k) {
+    k = nums.find(n => vide(e[RESP(n).nom]) && vide(e[RESP(n).prenom]));
+    if (!k) return { k: '', changes, ecarts: ['Tiers payeur introuvable parmi les responsables et aucun emplacement libre'], ajout: false };
+    ajout = true;
+    const r = RESP(k);
+    changes.push({ col: r.lien, champ: `Responsable ${k} : lien`, valeur: t.lien }, { col: r.nom, champ: `Responsable ${k} : nom`, valeur: t.nom },
+      { col: r.prenom, champ: `Responsable ${k} : prénom`, valeur: capitaliser(t.prenom || '') });
+  }
+  const r = RESP(k);
+  [[r.tel, 'téléphone', t.tel, egalTel], [r.email, 'email', t.mail, egalMail], [r.adresse, 'adresse', t.adresse, egalAdresse]].forEach(([c, l, v, eg]) => {
+    if (!v) return;
+    const actuel = c === r.adresse ? adr(e[c]).label : e[c];
+    if (vide(actuel)) changes.push({ col: c, champ: `Responsable ${k} : ${l}`, valeur: v });
+    else if (!eg(e[c], v)) (remplacer ? changes.push({ col: c, champ: `Responsable ${k} : ${l}`, valeur: v }) : ecarts.push(`Responsable ${k}, ${l} : ${actuel} / ${v}`));
+  });
+  return { k: String(k), changes, ecarts, ajout };
+}
+
+
+
+// Données en double d'une version précédente (coordonnées du tiers copiées dans la table d'intendance)
+const intendanceEnDouble = () => [...S.intendance.values()].some(r => COLS_INT_OBSOLETES.some(c => !vide(r[c])));
+async function supprimerColonnesObsoletes() {
+  const cols = await grist.docApi.fetchTable(T_INT);
+  const a = COLS_INT_OBSOLETES.filter(c => c in cols).map(c => ['RemoveColumn', T_INT, c]);
+  if (a.length) await appliquerActions(a);
+}
+async function unifierIntendance() {
+  try {
+    etat('Unification des données…');
+    await assurerTablesSuivi(); await assurerTableIntendance();
+    const actions = [];
+    [...S.intendance.values()].filter(I => COLS_INT_OBSOLETES.some(c => !vide(I[c]))).forEach(I => {
+      const e = S.eleves.find(x => String(x[COL.dossier]) === String(I.Dossier)); if (!e) return;
+      const rat = rattacherTiers(e, { lien: I.Tiers_lien, nom: I.Tiers_nom, prenom: I.Tiers_prenom, adresse: [I.Tiers_adresse, I.Tiers_cp_ville].filter(Boolean).join(' '), tel: I.Tiers_tel, mail: I.Tiers_mail });
+      actions.push(...actionsModif(e, rat.changes, 'Unification : tiers payeur rattaché à la base élèves'));
+      actions.push(['UpdateRecord', T_INT, I.id, { Tiers_responsable: rat.k || tiersNumero(e) }]);
+    });
+    for (let i = 0; i < actions.length; i += 400) await appliquerActions(actions.slice(i, i + 400));
+    await supprimerColonnesObsoletes();
+    await Promise.all([chargerSuivi(), chargerIntendance()]); recalculer();
+    etat('Données unifiées : les tiers payeurs pointent désormais vers les responsables de la base élèves'); vuePension();
+  } catch (err) { etat(''); erreur('Unification impossible : ' + err.message); }
+}
+
+
+
+

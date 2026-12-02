@@ -1,0 +1,180 @@
+// =====================================================================
+// 15. Export PDF (jsPDF chargé à la demande depuis cdnjs)
+// =====================================================================
+function chargerScript(src, delai = 20000) {
+  return new Promise((ok, ko) => {
+    const s = document.createElement('script'); s.src = src;
+    const minuterie = setTimeout(() => ko(new Error('bibliothèque inaccessible (délai dépassé)')), delai);
+    s.onload = () => { clearTimeout(minuterie); ok(); }; s.onerror = () => { clearTimeout(minuterie); ko(new Error('bibliothèque PDF inaccessible')); };
+    document.head.appendChild(s);
+  });
+}
+async function chargerJsPDF() {
+  if (!(window.jspdf && window.jspdf.jsPDF)) await chargerScript('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js');
+  if (!window.jspdf.jsPDF.API.autoTable) await chargerScript('https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js');
+}
+// Les polices standard du PDF ne connaissent que l'alphabet latin : on remplace les caractères spéciaux
+const pdfTexte = v => String(v ?? '').replace(/œ/g, 'oe').replace(/Œ/g, 'OE').replace(/[’‘]/g, "'").replace(/[“”]/g, '"').replace(/…/g, '...').replace(/—/g, '-').replace(/[   ]/g, ' ').replace(/[−–]/g, '-').replace(/→/g, '>').replace(/[✓]/g, 'Oui').replace(/[✗]/g, 'Non')
+  .replace(/🔒\s?/g, '').replace(/[^\x09\x0A\x0D\x20-\x7E\xA0-\xFF€’‘“”…—•]/g, '');
+
+// ----- Mise en page (alpha 0.63) : réglages du modèle (page « Modèles de documents »), sinon ceux prévus par le document -----
+const MEP_MARGES = { etroites: 7, normales: 10, larges: 16 }, MEP_POLICE = { petite: 0.88, normale: 1, grande: 1.18 };
+const MEP_RETRAIT = { compactes: 0.9, normales: 1.4, standard: 2.2, aerees: 2.8, ecriture: 2 };
+function miseEnPage(M, { paysage, compact, bordsNets, pageParSection }) {
+  return {
+    paysage: M.orientation ? M.orientation === 'paysage' : paysage,
+    marge: MEP_MARGES[M.marges] ?? 10, fz: MEP_POLICE[M.police] ?? 1,
+    lignes: M.lignes || (bordsNets ? 'standard' : compact ? 'compactes' : 'normales'),
+    style: M.style || (bordsNets ? 'grille' : 'zebre'),
+    parPage: M.parPage || (pageParSection ? '1' : 'suite'),
+    colonnes: M.colonnes === '2' ? 2 : 1, coupure: M.coupure === 'groupe', numerotation: M.numerotation || 'simple',
+  };
+}
+// « Une nouvelle page à chaque groupe » : un tableau séparé par classe (ou par chambre) devient un tableau par groupe
+function decouperParGroupe(sc) {
+  if (!sc.separer || !sc.lignes.length) return [sc];
+  const out = []; let cur = null;
+  sc.lignes.forEach((l, i) => { let g = ''; try { g = sc.separer(i); } catch (e) { g = ''; }
+    if (!cur || g !== cur.g) { const debut = i;
+      cur = { ...sc, g, lignes: [], separer: null, nouvellePage: out.length > 0, titre: [sc.titre, g].filter(Boolean).join(' · '),
+        griser: sc.griser ? (r, c) => sc.griser(debut + r, c) : null, barres: sc.barres ? { ...sc.barres, valeurs: sc.barres.valeurs.slice(debut) } : null };
+      out.push(cur); }
+    cur.lignes.push(l); });
+  return out;
+}
+
+async function exporterPDF({ modele = '', nom, titre, sousTitre = '', entetes, lignes, pied = null, paysage = true, droite = [], largeurs = {}, bordsNets = false, annotations = null, sections = null, avantTableau = null, compact = false, pageParSection = false, apercu = false, modeleForce = null }) {
+  try {
+    if (!apercu) { etat('Préparation du PDF…'); if (S.page === 'infirmerie') tracerConsultation(null, 'médicales', `Export PDF : ${titre}`); }
+    await chargerJsPDF();
+    // Modèle du document : titre, textes, mise en page, en-tête (l'aperçu de la page Modèles passe les réglages affichés, non enregistrés)
+    const M = modeleForce ? { ...modeleForce, commun: communModeles() } : modele ? await modelePDF(modele) : { commun: communModeles() }, C = M.commun;
+    const vars = varsModele({ titre, sous_titre: sousTitre });
+    if (M.titre) titre = remplirModele(M.titre, vars);
+    if (M.sousTitre) sousTitre = remplirModele(M.sousTitre, vars);
+    if ((M.options || {}).annotations === 'non') annotations = null;
+    const R = miseEnPage(M, { paysage, compact, bordsNets, pageParSection });
+    const coul = couleurModele(M), avecEntete = M.entete ? M.entete === 'oui' : !!C.enteteTableaux;
+    const doc = new window.jspdf.jsPDF({ orientation: R.paysage ? 'landscape' : 'portrait', unit: 'mm', format: 'a4' });
+    const W = doc.internal.pageSize.getWidth(), H = doc.internal.pageSize.getHeight(), m = R.marge, fz = R.fz, haut0 = m + 6, bas = Math.max(14, m + 4);
+    const edite = remplirModele(C.piedTableaux || COMMUN_DEFAUT.piedTableaux, vars).replace(/^\s*·\s*/, '');
+    const piedDePage = (n, total) => { doc.setFont('helvetica', 'normal'); doc.setFontSize(7.5); doc.setTextColor(120); doc.text(pdfTexte(edite), m, H - 6);
+      if (R.numerotation !== 'aucune') doc.text(R.numerotation === 'total' ? `Page ${n} sur ${total}` : `Page ${n}`, W - m, H - 6, { align: 'right' }); };
+    let haut = 0;
+    if (avecEntete) {
+      // En-tête de l'établissement à droite : logo, sinon nom et adresse
+      const lg = logosCourrier(C).entete;
+      if (lg && lg.data) { const h = 14, w = Math.min(36, h * (lg.w / lg.h || 1.5)); try { doc.addImage(lg.data, W - m - w, 5, w, h); haut = 8; } catch (e) { /* image illisible */ } }
+      else { doc.setFont('helvetica', 'bold'); doc.setFontSize(8.5); doc.setTextColor(40); doc.text(pdfTexte(C.etablissement), W - m, 9, { align: 'right' });
+        doc.setFont('helvetica', 'normal'); doc.setFontSize(7); doc.setTextColor(110); String(C.adresse || '').split('\n').slice(0, 3).forEach((l, i) => doc.text(pdfTexte(l), W - m, 12.5 + i * 3, { align: 'right' })); haut = 6; }
+    }
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(14 * fz); doc.setTextColor(20);
+    const lt = doc.splitTextToSize(pdfTexte(titre), W - 2 * m - 4 - (avecEntete ? 50 : 0)); doc.text(lt, m + 2, m + 4 + haut / 2); haut += (lt.length - 1) * 5.5 * fz;
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5 * fz); doc.setTextColor(90);
+    const sous = doc.splitTextToSize(pdfTexte(sousTitre), W - 2 * m - 4); doc.text(sous, m + 2, m + 10 + haut);
+    let y = m + 12 + haut + sous.length * 3.6 * fz;
+    if (M.avant) { doc.setTextColor(30); y = paragraphesPDF(doc, remplirModele(M.avant, vars), m + 2, y + 3, W - 2 * m - 4, { taille: 9.5 * fz }); y += 1; }
+    if (avantTableau) { avantTableau.dessin(doc, m, y, W - 2 * m, avantTableau.hauteur); y += avantTableau.hauteur + 10; }
+    let secs = sections || [{ entetes, lignes, pied, droite, largeurs }];
+    if (R.coupure) secs = secs.flatMap(decouperParGroupe);
+    // Dimensions des lignes (taille du texte, hauteur des lignes, style des tableaux)
+    const fs = (compact ? 7.6 : 7.2) * fz, pad = MEP_RETRAIT[R.lignes] ?? 1.4, minH = R.lignes === 'ecriture' ? 9 : 0;
+    const STY = { zebre: { lineColor: [217, 224, 220], lineWidth: 0.1, alterne: true }, grille: { lineColor: [120, 120, 120], lineWidth: 0.2 }, lignes: { lineColor: [255, 255, 255], lineWidth: 0, traits: true } }[R.style] || { lineColor: [217, 224, 220], lineWidth: 0.1, alterne: true };
+    const hLigne = (f, p) => f * 0.3528 * 1.2 + 2 * p;
+    const estimer = sc => (sc.titre ? 7 : 0) + hLigne(fs, pad) + sc.lignes.length * Math.max(minH, sc.hauteur || 0, hLigne(fs, pad)) + (sc.pied ? hLigne(fs, pad) : 0) + 4;
+    const nouvellePage = () => { doc.addPage(); y = haut0; };
+    const titreSection = (sc, x) => { doc.setFont('helvetica', 'bold'); doc.setFontSize((compact ? 9.5 : 10.5) * fz); doc.setTextColor(...coul); doc.text(pdfTexte(sc.titre), x + 2, y + 4); };
+    // Un tableau, dans toute la largeur ou dans une colonne (x, largeur) ; renvoie le bas du tableau
+    const tableau = (sc, x, larg, y0, uneLigne = false) => {
+      const dr = sc.droite || [], lg0 = sc.largeurs || {}, tot = Object.values(lg0).reduce((a, b) => a + b, 0);
+      // largeurs fixées par le document : réduites si elles dépassent la colonne
+      const k = tot > larg ? larg / tot : 1, lg = Object.fromEntries(Object.entries(lg0).map(([i, w]) => [i, w * k]));
+      const fixe = sc.entetes.length && sc.entetes.every((_, i) => lg[i] > 0) ? sc.entetes.reduce((t, _, i) => t + lg[i], 0) : 0;
+      doc.autoTable({
+        ...(fixe && fixe <= larg ? { tableWidth: fixe } : {}),
+        head: [sc.entetes.map(pdfTexte)], body: sc.lignes.map(l => l.map(pdfTexte)), foot: sc.pied ? [sc.pied.map(pdfTexte)] : undefined,
+        startY: y0, margin: { left: x, right: W - x - larg, bottom: bas, top: haut0 }, showFoot: 'lastPage', rowPageBreak: uneLigne ? 'avoid' : 'auto',
+        styles: { fontSize: fs, cellPadding: pad, overflow: uneLigne ? 'ellipsize' : 'linebreak', lineColor: STY.lineColor, lineWidth: STY.lineWidth, textColor: 30 },
+        headStyles: { fillColor: coul, textColor: 255, fontStyle: 'bold' }, footStyles: { fillColor: [238, 238, 238], textColor: 20, fontStyle: 'bold' },
+        alternateRowStyles: STY.alterne ? { fillColor: [246, 246, 246] } : {},
+        bodyStyles: sc.hauteur || minH ? { minCellHeight: Math.max(sc.hauteur || 0, minH), valign: 'middle' } : {},
+        columnStyles: Object.fromEntries([...dr.map(i => [i, { halign: 'right' }]), ...Object.entries(lg).map(([i, w]) => [i, { cellWidth: w, ...(dr.includes(Number(i)) ? { halign: 'right' } : {}) }])]),
+        // Case grisée (ex. mercredi soir pour les élèves qui rentrent chez eux)
+        didParseCell: d => { try { if (d.section === 'body' && sc.griser && sc.griser(d.row.index, d.column.index)) d.cell.styles.fillColor = [190, 190, 190]; } catch (e) { /* ignoré */ } },
+        didDrawCell: d => {
+          // Barre proportionnelle (PDF des statistiques)
+          if (d.section === 'body' && sc.barres && d.column.index === sc.barres.col) {
+            const v = sc.barres.valeurs[d.row.index] || 0; doc.setFillColor(...coul); doc.rect(d.cell.x + 1, d.cell.y + 1.2, Math.max(0.3, (d.cell.width - 2) * v), d.cell.height - 2.4, 'F');
+          }
+          // Style « traits horizontaux » : un trait sous chaque ligne
+          if (STY.traits && d.section === 'body') { doc.setDrawColor(190, 190, 190); doc.setLineWidth(0.15); doc.line(d.cell.x, d.cell.y + d.cell.height, d.cell.x + d.cell.width, d.cell.y + d.cell.height); }
+          // Séparateur entre chambres (épais) ou entre classes (léger)
+          if (d.section !== 'body' || !sc.separer || d.row.index === 0) return;
+          try { if (sc.separer(d.row.index) === sc.separer(d.row.index - 1)) return; } catch (e) { return; }
+          doc.setDrawColor(...(sc.fort ? [20, 20, 20] : [110, 130, 120])); doc.setLineWidth(sc.fort ? 0.8 : 0.5); doc.line(d.cell.x, d.cell.y, d.cell.x + d.cell.width, d.cell.y);
+        },
+      });
+      return doc.lastAutoTable.finalY;
+    };
+    const espace = compact ? 7 : 9;
+    const N = R.parPage === 'suite' ? 0 : Math.max(1, Number(R.parPage) || 1) + (R.colonnes === 2 && Number(R.parPage) % 2 ? 1 : 0);
+    const coupe = i => N && i > 0 && i % N === 0;
+    let i = 0;
+    while (i < secs.length) {
+      const sc = secs[i], sc2 = secs[i + 1];
+      const premierApresDessin = i === 0 && avantTableau && N === 1;
+      // Deux colonnes : les éléments vont par paires, côte à côte, si la paire tient sur une page
+      if (R.colonnes === 2 && sc2 && !sc.nouvellePage && !sc2.nouvellePage) {
+        const larg = (W - 2 * m - 8) / 2, h = Math.max(estimer(sc), estimer(sc2));
+        if (h <= H - haut0 - bas - 2) {
+          if (coupe(i) || premierApresDessin || y + h > H - bas) nouvellePage();
+          const p0 = doc.internal.getCurrentPageInfo().pageNumber, y0 = y;
+          const colonne = (s, x) => { doc.setPage(p0); y = y0; if (s.titre) titreSection(s, x); let f = tableau(s, x, larg, y0 + (s.titre ? 6 : 0), true);
+            if (s.note) { doc.setFont('helvetica', 'italic'); doc.setFontSize(7 * fz); doc.setTextColor(100); const l = doc.splitTextToSize(pdfTexte(s.note), larg - 4); doc.text(l, x + 2, f + 4); f += 2 + l.length * 3.2; }
+            return f; };
+          const f1 = colonne(sc, m), f2 = colonne(sc2, m + larg + 8);
+          y = Math.max(f1, f2) + espace;
+          i += 2; continue;
+        }
+      }
+      if (sc.nouvellePage ? y > haut0 + 24 : coupe(i) || premierApresDessin) nouvellePage();
+      if (sc.titre) {
+        if (y > H - (compact ? 30 : 40)) nouvellePage();
+        titreSection(sc, m); y += compact ? 6 : 7;
+      }
+      y = tableau(sc, m, W - 2 * m, y) + (compact ? 4 : 9);
+      if (sc.note) { doc.setFont('helvetica', 'italic'); doc.setFontSize(7.5 * fz); doc.setTextColor(100); doc.text(pdfTexte(sc.note), m + 2, y + 1); y += 5; }
+      if (compact) y += 3;
+      i += 1;
+    }
+    if (M.apres) {
+      const txt = remplirModele(M.apres, vars), n = txt.split('\n').length;
+      if (y + n * 5 * fz > H - bas - 2) nouvellePage();
+      doc.setTextColor(30); paragraphesPDF(doc, txt, m + 2, y + 3, W - 2 * m - 4, { taille: 9.5 * fz });
+    }
+    if (annotations) {
+      // Feuille d'annotations des surveillants : une grande case par soir, avec la date à compléter
+      doc.addPage();
+      const mx = m, top = 24, gap = 6;
+      doc.setFont('helvetica', 'bold'); doc.setFontSize(14); doc.setTextColor(20); doc.text(pdfTexte(`${titre} · annotations des surveillants`), mx + 2, 14);
+      doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.setTextColor(90); doc.text(pdfTexte('Surveillant(s) : ______________________________________________'), mx + 2, 20);
+      const cw = (W - 2 * mx - gap) / 2, chh = (H - top - 16 - gap) / 2;
+      annotations.forEach((j, k) => {
+        const x = mx + (k % 2) * (cw + gap), yy0 = top + Math.floor(k / 2) * (chh + gap);
+        doc.setDrawColor(60); doc.setLineWidth(0.4); doc.rect(x, yy0, cw, chh);
+        doc.setFillColor(...coul); doc.rect(x, yy0, cw, 9, 'F');
+        doc.setTextColor(255); doc.setFont('helvetica', 'bold'); doc.setFontSize(11); doc.text(pdfTexte(j), x + 3, yy0 + 6.2);
+        const lj = doc.getTextWidth(pdfTexte(j));
+        doc.setFont('helvetica', 'normal'); doc.setFontSize(10); doc.text('le ____ / ____ / ________', x + 6 + lj, yy0 + 6.2);
+        doc.setDrawColor(215); doc.setLineWidth(0.1);
+        for (let yy = yy0 + 17; yy < yy0 + chh - 3; yy += 7) doc.line(x + 3, yy, x + cw - 3, yy);
+      });
+    }
+    // Pied de page et numéros, une fois toutes les pages connues (« Page 2 sur 5 »)
+    const total = doc.internal.getNumberOfPages();
+    for (let p = 1; p <= total; p++) { doc.setPage(p); piedDePage(p, total); }
+    if (apercu) return { buffer: doc.output('arraybuffer'), pages: total };
+    doc.save(`${nom.replace(/[^\p{L}\d]+/gu, '_')}.pdf`);
+    etat('PDF téléchargé');
+  } catch (err) { if (apercu) throw err; etat(''); erreur(`Édition du PDF impossible : ${err.message}. Tu peux utiliser l’export CSV.`); }
+}

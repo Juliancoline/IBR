@@ -1,0 +1,126 @@
+// =====================================================================
+// 2. Utilitaires
+// =====================================================================
+const $ = s => document.querySelector(s);
+const esc = v => String(v ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+const norm = s => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+const vide = v => v === null || v === undefined || v === '';
+const bool = v => v === true || v === 1 ? true : v === false || v === 0 ? false : null;
+const ouiNon = v => bool(v) === true ? 'Oui' : bool(v) === false ? 'Non' : '';
+const maj = v => String(v ?? '').toUpperCase();
+const enDate = v => { if (vide(v)) return null; const d = v instanceof Date ? v : typeof v === 'number' ? new Date(v * 1000) : new Date(v); return isNaN(d) ? null : d; };
+const date = v => { const d = enDate(v); return d ? d.toLocaleDateString('fr-FR', { timeZone: 'UTC' }) : (vide(v) ? '' : String(v)); };
+function age(v) {
+  const d = enDate(v); if (!d) return null;
+  const n = new Date(); let a = n.getFullYear() - d.getUTCFullYear();
+  if (n.getMonth() < d.getUTCMonth() || (n.getMonth() === d.getUTCMonth() && n.getDate() < d.getUTCDate())) a--;
+  return a;
+}
+// Les adresses Démarches Simplifiées arrivent en JSON : on en extrait les morceaux utiles
+function adr(v) {
+  if (vide(v)) return {};
+  try {
+    const j = typeof v === 'string' ? JSON.parse(v) : v;
+    const a = j.address || {};
+    return { label: a.label || j.label || '', commune: a.cityName || (j.commune || {}).name || '',
+      cp: a.postalCode || '', dep: a.departmentName || (j.departement || {}).name || '',
+      depCode: a.departmentCode || (j.departement || {}).code || '', region: a.regionName || '' };
+  } catch (e) { return { label: String(v) }; }
+}
+// Adresse découpée pour la saisie (rue, code postal, commune), et recomposée au format Démarches Simplifiées
+function adrParts(v) {
+  if (vide(v)) return { rue: '', cp: '', ville: '' };
+  let j = null; try { j = typeof v === 'string' ? JSON.parse(v) : v; } catch (e) { return { rue: String(v), cp: '', ville: '' }; }
+  const a = (j && j.address) || {}, com = (j && j.commune) || {};
+  const cp = a.postalCode || com.postalCode || '', ville = a.cityName || com.name || '';
+  const rue = a.streetAddress || String(a.label || (j && j.label) || '').replace(new RegExp(`\\s*,?\\s*${cp || '@@'}.*$`), '').trim();
+  return { rue, cp, ville };
+}
+function adrJSON(rue, cp, ville, ancien) {
+  rue = String(rue || '').trim(); cp = String(cp || '').trim(); ville = String(ville || '').trim();
+  const p = adrParts(ancien); if (p.rue === rue && p.cp === cp && p.ville === ville) return vide(ancien) ? '' : (typeof ancien === 'string' ? ancien : JSON.stringify(ancien));
+  if (!rue && !cp && !ville) return '';
+  const dep = /^97\d/.test(cp) ? cp.slice(0, 3) : cp.slice(0, 2);
+  let base = {}; try { base = typeof ancien === 'string' ? JSON.parse(ancien) : (ancien || {}); } catch (e) { base = {}; }
+  const memeVille = p.ville && lettres(p.ville) === lettres(ville) && p.cp === cp, a0 = (base && base.address) || {};
+  const label = [rue, [cp, ville].filter(Boolean).join(' ')].filter(Boolean).join(' ');
+  return JSON.stringify({ address: { label, type: 'housenumber', streetAddress: rue, postalCode: cp, cityName: ville,
+    cityCode: memeVille ? a0.cityCode || '' : '', departmentName: memeVille ? a0.departmentName || '' : '', departmentCode: memeVille ? a0.departmentCode || dep : dep,
+    regionName: memeVille ? a0.regionName || '' : '', regionCode: memeVille ? a0.regionCode || '' : '' },
+    commune: { name: ville, code: memeVille ? ((base.commune || {}).code || '') : '', postalCode: cp }, departement: { name: memeVille ? ((base.departement || {}).name || '') : '', code: dep }, saisie: 'widget' });
+}
+const ADRESSE_COLS = new Set([COL.adresse, RESP(1).adresse, RESP(2).adresse, RESP(3).adresse]);
+const adresseEleve = e => { const a = adr(e[COL.adresse]); return a.label ? a : adr(e[RESP(1).adresse]); };
+const etab = e => String(e[COL.etabOrigine] || e[COL.etabOrigine2] || '').replace(/\s*\([0-9A-Z]{7,8}\)\s*$/, '').trim();
+const bep = e => bool(e[COL.pap]) || bool(e[COL.pai]) || bool(e[COL.pps]);
+const nomResp = (e, n) => { const r = RESP(n); return [e[r.prenom], maj(e[r.nom])].filter(x => !vide(x)).join(' '); };
+
+function champ(label, valeur, html = false) {
+  const ok = !vide(valeur);
+  return `<div class="champ"><div class="lbl">${esc(label)}</div><div class="val ${ok ? '' : 'manque'}">${ok ? (html ? valeur : esc(valeur)) : 'Non renseigné'}</div></div>`;
+}
+const lienTel = t => vide(t) ? '' : `<a href="tel:${esc(String(t).replace(/\s/g, ''))}">${esc(t)}</a>`;
+const lienMail = m => vide(m) ? '' : `<a href="mailto:${esc(m)}">${esc(m)}</a>`;
+// ----- Accès à Grist -----
+// La liste des tables est demandée une seule fois pour une rafale d'appels (démarrage, enregistrement) : elle est gardée 10 secondes
+// et oubliée dès qu'une table est créée. Sous permissions avancées, Grist ne liste PAS les tables masquées au profil connecté.
+let _tables = null, _tablesLe = 0;
+function listerTables() {
+  if (!_tables || Date.now() - _tablesLe > 10000) { _tablesLe = Date.now(); const p = _tables = grist.docApi.listTables(); p.catch(() => { if (_tables === p) _tables = null; }); }
+  return _tables.then(l => l.slice());
+}
+// Toute écriture passe par ici : les suppressions vont dans la corbeille et l'action peut être annulée
+// (opts : sansAnnulation, sansCorbeille, libelle)
+function appliquerActions(actions, opts = {}) {
+  if (actions.some(a => a[0] === 'AddTable' || a[0] === 'RemoveTable' || a[0] === 'RenameTable')) { _tables = null; return grist.docApi.applyUserActions(actions); }
+  if (actions.some(a => /Column$/.test(a[0]))) return grist.docApi.applyUserActions(actions);
+  return executerSuivi(actions, opts);
+}
+function erreur(msg) {
+  // Table absente (version plus récente que l'installation) : on dit quoi faire
+  if (msg && /Invalid table|Table not found|No such table/i.test(msg)) msg += ' — Une table du widget manque : le propriétaire du document doit ouvrir Administration, onglet Installation, et cliquer sur « Compléter l’installation ».';
+  const el = $('#erreur'); el.textContent = msg || ''; el.style.display = msg ? 'block' : 'none';
+}
+// Recherche à la frappe (alpha 0.67) : la page n'est redessinée qu'une fois la frappe posée, le curseur reste en place
+function rechercheVive(sel, fixer, rendre, delai = 140) {
+  const i = $(sel); if (!i) return; let m = null;
+  i.addEventListener('input', ev => { fixer(ev.target.value); clearTimeout(m); m = setTimeout(async () => { const avant = $(sel), p = avant ? avant.selectionStart : null; await rendre();
+    const j = $(sel); if (j && p !== null) { j.focus(); try { j.setSelectionRange(p, p); } catch (e) { /* type sans curseur */ } } }, delai); });
+}
+function etat(msg) { $('#etat').textContent = msg || ''; $('#etat').title = msg || ''; if (typeof ajusterBarre === 'function') ajusterBarre(); }   // la barre se resserre si le message prend de la place
+
+
+// ----- Choix d'élèves un par un, toutes classes confondues (alpha 0.69 pour les modules, partagé avec les tableaux de travail en alpha 0.70) -----
+// p : préfixe des attributs (data-<p>-cherche, data-<p>-retirer, data-<p>-ajout, data-<p>-resultats, data-<p>-classe-entiere) ; k : clé de la liste (index du module, « ed »…)
+const eleveDossier = d => S.eleves.find(e => String(e[COL.dossier]) === String(d)) || null;
+function choixElevesHTML(p, k, eleves, { quoi = 'à la liste', titre = 'Élèves choisis' } = {}) {
+  const L = (eleves || []).map(d => [String(d), eleveDossier(d)]).sort((a, b) => (a[1] && b[1] ? triClasses(a[1][COL.classe], b[1][COL.classe]) || String(a[1][COL.nom]).localeCompare(String(b[1][COL.nom]), 'fr') : a[1] ? -1 : 1));
+  const classesIns = [...new Set(S.eleves.filter(estInscrit).map(e => e[COL.classe]).filter(Boolean))].sort(triClasses);
+  const nom = e => `${e[COL.prenom] || ''} ${maj(e[COL.nom])}`.trim();
+  return `<h4>${esc(titre)} (${L.length})</h4>
+    <div class="module-eleves">${L.map(([d, e]) => `<span class="puce-eleve${e && !estInscrit(e) ? ' sorti' : ''}">${e ? `<strong>${esc(maj(e[COL.nom]))}</strong>&nbsp;${esc(e[COL.prenom] || '')} <span class="note" style="margin:0">${esc(courtClasse(e[COL.classe] || ''))}${estInscrit(e) ? '' : ' · plus inscrit'}</span>` : `dossier ${esc(d)} <span class="note" style="margin:0">introuvable</span>`}<button type="button" class="retirer" data-${p}-retirer="${k}|${esc(d)}" aria-label="Retirer ${e ? esc(nom(e)) : 'cet élève'}">✕</button></span>`).join('') || '<span class="note" style="margin:0">Aucun élève pour l’instant : cherche-les ci-dessous.</span>'}</div>
+    <div class="module-cherche"><div class="module-cherche-champ"><input type="search" data-${p}-cherche="${k}" placeholder="Ajouter un élève : nom ou prénom…" autocomplete="off" aria-label="Ajouter un élève ${esc(quoi)}">
+      <div class="module-resultats" data-${p}-resultats="${k}" hidden></div></div>
+      <select data-${p}-classe-entiere="${k}" aria-label="Ajouter toute une classe"><option value="">+ toute une classe…</option>${classesIns.map(c => `<option value="${esc(c)}">${esc(courtClasse(c))}</option>`).join('')}</select>
+      ${L.length ? `<button type="button" class="lien-bouton" data-${p}-vider="${k}">Tout retirer</button>` : ''}</div>`;
+}
+// lire(k) rend la liste actuelle ; ecrire(k, liste) l'enregistre puis redessine. Entrée ajoute le premier élève trouvé ; le champ garde le focus après un ajout.
+function brancherChoixEleves(racine, p, lire, ecrire) {
+  if (!racine) return;
+  const att = n => `data-${p}-${n}`, refocus = k => setTimeout(() => { const x = racine.isConnected ? racine.querySelector(`[${att('cherche')}="${k}"]`) : document.querySelector(`[${att('cherche')}="${k}"]`); if (x) x.focus(); }, 0);
+  const puis = (k, r) => Promise.resolve(r).then(() => refocus(k));   // ecrire peut être asynchrone (enregistrement immédiat)
+  const ajouter = (k, ds) => puis(k, ecrire(k, [...new Set([...(lire(k) || []).map(String), ...ds.map(String)])]));
+  racine.querySelectorAll(`[${att('retirer')}]`).forEach(b => b.addEventListener('click', () => { const [k, d] = b.getAttribute(att('retirer')).split('|'); puis(k, ecrire(k, (lire(k) || []).map(String).filter(x => x !== d))); }));
+  racine.querySelectorAll(`[${att('vider')}]`).forEach(b => b.addEventListener('click', () => { const k = b.getAttribute(att('vider')); puis(k, ecrire(k, [])); }));
+  racine.querySelectorAll(`[${att('classe-entiere')}]`).forEach(sel => sel.addEventListener('change', () => { if (!sel.value) return;
+    ajouter(sel.getAttribute(att('classe-entiere')), S.eleves.filter(e => estInscrit(e) && e[COL.classe] === sel.value).map(e => e[COL.dossier])); }));
+  racine.querySelectorAll(`[${att('cherche')}]`).forEach(inp => { const k = inp.getAttribute(att('cherche')), res = racine.querySelector(`[${att('resultats')}="${k}"]`);
+    const trouves = () => { const q = norm(inp.value).trim(), deja = new Set((lire(k) || []).map(String)); if (q.length < 2) return [];
+      return trierEleves(S.eleves.filter(e => estInscrit(e) && !deja.has(String(e[COL.dossier])) && norm(`${e[COL.nom]} ${e[COL.prenom]} ${e[COL.prenom]} ${e[COL.nom]}`).includes(q))).slice(0, 8); };
+    inp.addEventListener('input', () => { const L = trouves(); res.hidden = !inp.value.trim();
+      res.innerHTML = L.map(e => `<button type="button" ${att('ajout')}="${esc(k)}|${esc(e[COL.dossier])}"><strong>${esc(maj(e[COL.nom]))}</strong> ${esc(e[COL.prenom] || '')} <span class="note" style="margin:0">${esc(courtClasse(e[COL.classe] || ''))}</span></button>`).join('')
+        || `<p class="note" style="margin:4px 8px">${norm(inp.value).trim().length < 2 ? 'Tape au moins deux lettres.' : 'Aucun élève inscrit ne correspond.'}</p>`;
+      res.querySelectorAll(`[${att('ajout')}]`).forEach(b => b.addEventListener('click', () => ajouter(k, [b.getAttribute(att('ajout')).split('|')[1]]))); });
+    inp.addEventListener('keydown', ev => { if (ev.key === 'Enter') { ev.preventDefault(); const L = trouves(); if (L[0]) ajouter(k, [L[0][COL.dossier]]); } if (ev.key === 'Escape') { inp.value = ''; res.hidden = true; } });
+  });
+}

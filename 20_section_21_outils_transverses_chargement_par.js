@@ -1,0 +1,1017 @@
+// =====================================================================
+// 21. Outils transverses : chargement par chapitre, année scolaire, synchronisation, recherche,
+//     fiche en PDF, consultation seule, tri et filtres mémorisés, annulation et corbeille,
+//     vérification des règles, RGPD, sauvegarde
+// =====================================================================
+
+// ----- 21.1 Chargement par chapitre -----
+// Au démarrage, seules les corrections sont lues (elles servent partout) ; chaque chapitre lit ses tables
+// quand on l'ouvre, et les chapitres ouverts au profil sont préchargés en arrière-plan une fois l'accueil affiché.
+const PAGE_CHARGE = {
+  eleves: [chargerVieScolaire, chargerCandidatures, chargerIntendance, chargerPlans, chargerDossierScolaire],
+  stats: [chargerHistorique, chargerOctobreClasses, chargerCandidatures],
+  tableaux: [chargerTableaux, chargerVieScolaire, chargerIntendance],
+  editeur: [chargerTableaux, chargerVieScolaire, chargerIntendance],
+  tableau: [chargerTableaux, chargerVieScolaire, chargerIntendance],
+  fregata: [chargerFregata, chargerIntendance],
+  modifs: [chargerMessagerie],
+  tarifs: [chargerPension],
+  pension: [chargerPension, chargerIntendance, chargerVerrous, chargerWeekends, chargerFregata, chargerAvoirs, chargerDossierScolaire],
+  modeles: [chargerModeles, chargerDiscipline],
+  publipostage: [chargerModeles, chargerDiscipline, chargerMessagerie, chargerDossierScolaire, chargerVieScolaire, chargerPension, chargerIntendance, chargerTableaux],
+  autorisations: [chargerVieScolaire],
+  cahiers: [chargerVieScolaire, chargerPlans, chargerWeekends, chargerPlansTemp, chargerPension],
+  plans: [chargerPlans, chargerVieScolaire, chargerPlansTemp],
+  options: [chargerVieScolaire],
+  map: [chargerCandidatures],
+  discipline: [chargerDiscipline],
+  elections: [chargerCandidatures],
+  infirmerie: [chargerCandidatures, chargerVieScolaire, chargerDossierScolaire],
+  dossier: [chargerDossierScolaire, chargerIntendance, chargerCandidatures],
+  examens: [chargerDossierScolaire, chargerCandidatures],
+  recherche: [chargerIntendance, chargerFregata],
+};
+const _faits = new Set(), _enCours = new Map();
+function chargerUneFois(f) {
+  if (_faits.has(f)) return Promise.resolve();
+  if (!_enCours.has(f)) {
+    const p = Promise.resolve().then(f).then(() => { _faits.add(f); }, e => { _faits.add(f); throw e; });
+    _enCours.set(f, p); p.catch(() => {}).then(() => _enCours.delete(f));
+  }
+  return _enCours.get(f);
+}
+const chapitrePret = p => (PAGE_CHARGE[p] || []).every(f => _faits.has(f));
+async function chargerChapitre(p) {
+  const res = await Promise.allSettled((PAGE_CHARGE[p] || []).map(chargerUneFois));
+  const ko = res.filter(r => r.status === 'rejected');
+  if (ko.length) console.warn('Lecture incomplète', p, ko.map(r => r.reason));
+  return ko;
+}
+async function prechargerChapitres() {
+  if (window.SANS_PRECHARGEMENT) return;
+  const fs = [...new Set(Object.keys(PAGE_CHARGE).filter(p => p === 'recherche' ? rechercheTiersPermise() : peutVoir(p)).flatMap(p => PAGE_CHARGE[p]))].filter(f => !_faits.has(f));
+  if (!fs.length) return;
+  await Promise.allSettled(fs.map(chargerUneFois));
+  // L'accueil affiche alors les chiffres de chaque tuile (sauf si une recherche est en cours de saisie)
+  const actif = document.activeElement;
+  if (S.page === 'menu' && !(actif && actif.id === 'acc-q')) rendre();
+}
+
+// ----- 21.2 Année scolaire et correspondance des colonnes -----
+const COL_DEFAUT = { ...COL };
+let ANNEE = { rentree: DATE_RENTREE, demarche: '', colonnes: {}, alerteJours: 7 };
+// La correspondance des colonnes (alpha 0.71) : module « Formulaire de la démarche » (infosFormulaire, resoudreFormulaire, appliquerFormulaire)
+// Une colonne dont le nom contient l'année (« 2026_2027 ») ou un suffixe ajouté par Démarches Simplifiées est retrouvée d'une année sur l'autre
+function motifColonne(c) {
+  const s = c.replace(/_[0-9a-f]{6}$/, '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\d{4}_\d{4}/g, '\\d{4}_\\d{4}').replace(/(^|_)20\d\d(?=_|$)/g, '$120\\d\\d');
+  return new RegExp(`^${s}(_[0-9a-f]{6})?$`);
+}
+// Chaque information reliée à une autre question (ou calculée) est recopiée sous son nom interne : tout le reste du widget est inchangé
+const aliaser = l => { const A = S.liensActifs || [], V = S.liensVides || []; if (!A.length && !V.length) return l;
+  return l.map(r => { const o = { ...r }; A.forEach(([a, f]) => { o[a] = f(r); }); V.forEach(a => { o[a] = null; }); return o; }); };
+const tableDS = (suffixe = 'champs') => `Demarche_${NUM_DEMARCHE}_${suffixe}`;
+// Établissement enregistré dans Parametres_generaux
+function appliquerEtab() { ETAB = { nom: '', ville: '', adresse: '', titre: '', termine: false, ...((S.etabSauve) || {}) }; }
+function appliquerAnnee() {
+  if (dmy(ANNEE.rentree)) DATE_RENTREE = ANNEE.rentree;
+  const num = String(ANNEE.demarche || (S.syncMeta || {}).demarche_number || NUM_DEMARCHE).trim();
+  if (/^\d+$/.test(num) && num !== NUM_DEMARCHE) {
+    NUM_DEMARCHE = num;
+    REGLES.forEach(b => { b.tables = b.tables.map(t => t.replace(/^Demarche_\d+_/, `Demarche_${num}_`)); });
+    FORMULE_ELEVE = FORMULE_ELEVE.replace(/Demarche_\d+_champs/, tableDS());
+  }
+  appliquerFormulaire();
+  S.brut = brutComplet();
+  appliquerEtab();
+}
+async function chargerAnnee() {
+  try {
+    const { ligne, valeur, lignes } = await paramLire('annee'); S.anneeLigne = ligne; if (valeur) ANNEE = { ...ANNEE, ...JSON.parse(valeur) };
+    // le référentiel des classes est rangé dans la même table : lu sans nouvelle lecture
+    const lire = cle => { const l = (lignes || []).find(r => r.Cle === cle) || null; let v = null; try { v = l && l.Valeur ? JSON.parse(l.Valeur) : null; } catch (e) { v = null; } return [l, v]; };
+    [S.etabLigne, S.etabSauve] = lire('etablissement'); [S.optionsLigne, S.optionsSauve] = lire('options'); [S.formLigne, S.formulaire] = lire('formulaire');
+    appliquerEtab();
+    const c = (lignes || []).find(r => r.Cle === 'classes'); S.classesLigne = c || null;
+    try { S.refClassesSauve = c && c.Valeur ? JSON.parse(c.Valeur) : null; } catch (e) { S.refClassesSauve = null; }
+    [S.regimesLigne, S.refRegimesSauve] = lire('regimes');
+    appliquerClasses();
+  } catch (e) { /* réglages par défaut */ }
+}
+
+// ----- 21.2 bis Référentiel des classes -----
+// Classes enregistrées (ou celles de départ), complétées des classes trouvées dans la démarche ; une classe nouvelle ne bloque rien :
+// elle reçoit un libellé court, une couleur et un rang par défaut, et une alerte invite à vérifier ses réglages.
+function appliquerClasses() {
+  const ref = (S.refClassesSauve), sauve = Array.isArray(ref) ? ref : [];
+  // Options : liste enregistrée (paramètre « options »), sinon les réponses trouvées dans la démarche
+  const opts = (S.optionsSauve);
+  OPTIONS.splice(0, OPTIONS.length, ...(Array.isArray(opts) && opts.length ? opts.map(o => [...o]) : optionsDetectees()));
+  const base = sauve.map(c => ({ nom: c.nom, court: c.court || courtAuto(c.nom), couleur: c.couleur || '#5d6b64', postbac: c.postbac !== undefined ? !!c.postbac : /^BTS/i.test(c.nom),
+    divisions: Array.isArray(c.divisions) ? c.divisions : [], apprentissage: !!c.apprentissage, vacances: c.vacances !== false, entreprise: Array.isArray(c.entreprise) ? c.entreprise : [], examen: String(c.examen || '').trim() }));
+  const presentes = new Map(); (S.eleves || []).forEach(e => { const c = e[COL.classe]; if (c) presentes.set(c, (presentes.get(c) || 0) + 1); });
+  const connues = new Set(base.map(c => c.nom));
+  [...presentes.keys()].filter(c => !connues.has(c)).sort((a, b) => a.localeCompare(b)).forEach(nom => base.push({ nom, court: courtAuto(nom),
+    couleur: PALETTE[base.length % PALETTE.length], divisions: [], postbac: /^(BTS|Licence|Bachelor|CPGE|Classe prépa)/i.test(nom), apprentissage: false, vacances: true, entreprise: [], examen: '', nouvelle: true }));
+  S.classes = base.map(c => ({ ...c, eleves: presentes.get(c.nom) || 0 }));
+  REF_CLASSES = new Map(S.classes.map(c => [c.nom, c]));
+  ORDRE_CLASSES.splice(0, ORDRE_CLASSES.length, ...S.classes.map(c => c.nom));
+  EFFECTIFS.splice(0, EFFECTIFS.length, ...S.classes.map(c => [c.nom, c.court || c.nom]));
+  appliquerRegimes();
+}
+// ----- 21.2 ter Référentiel des régimes (alpha 0.60), même principe que les classes -----
+function appliquerRegimes() {
+  const ref = (S.refRegimesSauve), sauve = Array.isArray(ref) ? ref : [];
+  const base = sauve.filter(r => r && r.nom).map(r => { const categorie = r.categorie || categorieAuto(r.nom); return { nom: r.nom, court: r.court || courtRegimeAuto(r.nom, categorie), categorie }; });
+  const presents = new Map(); (S.eleves || []).forEach(e => { const r = e[COL.regime]; if (r) presents.set(r, (presents.get(r) || 0) + 1); });
+  const connus = new Set(base.map(r => r.nom));
+  [...presents.keys()].filter(r => !connus.has(r)).sort((a, b) => a.localeCompare(b)).forEach(nom => { const categorie = categorieAuto(nom);
+    base.push({ nom, court: courtRegimeAuto(nom, categorie), categorie, nouveau: true }); });
+  S.regimes = base.map(r => ({ ...r, eleves: presents.get(r.nom) || 0 }));
+  REF_REGIMES = S.regimes;
+}
+const nouveauxRegimes = () => (S.regimes || []).filter(r => r.nouveau);
+async function ongletRegimes() {
+  await chargerUneFois(chargerPension).catch(() => {});
+  const T = S.tarifs || { regimes: {} }, B = S.regimesBrouillon || (S.regimesBrouillon = (S.regimes || []).map(r => ({ ...r })));
+  const ligne = (r, i) => `<tr class="${r.nouveau ? 'ligne-nouvelle' : ''}">
+    <td style="white-space:nowrap"><button class="lien-bouton" data-rg-monter="${i}" ${i ? '' : 'disabled'} title="Monter">↑</button><button class="lien-bouton" data-rg-descendre="${i}" ${i < B.length - 1 ? '' : 'disabled'} title="Descendre">↓</button></td>
+    <td class="s"><strong>${esc(r.nom)}</strong>${r.nouveau ? ' <span class="badge-nouveau">nouveau</span>' : ''}</td>
+    <td><input type="text" data-rg-court="${i}" value="${esc(r.court || '')}" style="width:80px"></td>
+    <td><select data-rg-cat="${i}">${CATEGORIES_REGIME.map(([k, l]) => `<option value="${k}" ${r.categorie === k ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></td>
+    <td class="s" style="text-align:right">${r.eleves || '–'}</td>
+    <td class="s">${!regimeFacture(r.categorie) ? '<span class="note">pas de pension</span>' : T.regimes[r.nom] ? '✓' : '<span style="color:var(--rouge)">à compléter</span>'}</td>
+    <td class="s">${!r.eleves ? `<button class="retirer" data-rg-retirer="${i}" title="Retirer ce régime du référentiel">✕</button>` : ''}</td></tr>`;
+  return `<p class="intro">Les régimes viennent de la démarche synchronisée. Un régime que le widget ne connaît pas est ajouté de lui-même et ne bloque rien ;
+      choisis sa catégorie (elle décide de l’internat, des repas et de la facturation), puis son tarif et sa remise de stage dans Tarifs.</p>
+    ${nouveauxRegimes().length ? `<div class="import-zone" style="border-style:solid;background:#fff7e6;display:block;margin-bottom:12px"><strong>${nouveauxRegimes().length} régime${nouveauxRegimes().length > 1 ? 's' : ''} nouveau${nouveauxRegimes().length > 1 ? 'x' : ''}</strong> dans la démarche : vérifie la catégorie devinée puis enregistre.</div>` : ''}
+    <div class="conteneur-table plein"><table class="travail sans-tri"><thead><tr><th>Ordre</th><th>Régime (démarche)</th><th>Libellé court</th><th>Catégorie</th><th>Élèves</th><th>Tarifs</th><th></th></tr></thead>
+    <tbody>${B.map(ligne).join('')}</tbody></table></div>
+    <p class="note">Catégories : <strong>interne</strong> (chambre, plans d’internat, étude du soir, week-ends), <strong>interne-externé</strong> (repas sans nuit, compté avec les internes dans les cahiers),
+      <strong>demi-pension</strong>, <strong>externe</strong> et <strong>maître au pair</strong> (pas de pension : seulement les photocopies), <strong>autre</strong> (facturé selon son tarif).
+      Plusieurs régimes peuvent partager une catégorie (par exemple « Demi-pensionnaire 4 jours » et « Demi-pensionnaire 5 jours ») : chacun a son tarif.</p>
+    <div class="actions" style="margin-top:12px">${peutModifier('Administration') ? '<button class="bouton" id="rg-enregistrer">Enregistrer les régimes</button><button class="bouton second" id="rg-annuler">Annuler les changements</button>' : ''}
+      ${peutVoir('tarifs') ? '<a href="#" id="rg-tarifs">Régler les tarifs par régime</a>' : ''}</div>`;
+}
+function brancherRegimes() {
+  const B = S.regimesBrouillon; if (!B) return;
+  const re = () => vueAdmin();
+  $('#vue').querySelectorAll('[data-rg-monter],[data-rg-descendre]').forEach(b => b.addEventListener('click', () => {
+    const i = Number(b.dataset.rgMonter ?? b.dataset.rgDescendre), j = b.dataset.rgMonter !== undefined ? i - 1 : i + 1; [B[i], B[j]] = [B[j], B[i]]; re(); }));
+  $('#vue').querySelectorAll('[data-rg-court]').forEach(el => el.addEventListener('input', () => { B[Number(el.dataset.rgCourt)].court = el.value.trim(); }));
+  $('#vue').querySelectorAll('[data-rg-cat]').forEach(el => el.addEventListener('change', () => { B[Number(el.dataset.rgCat)].categorie = el.value; }));
+  $('#vue').querySelectorAll('[data-rg-retirer]').forEach(b => b.addEventListener('click', () => { B.splice(Number(b.dataset.rgRetirer), 1); re(); }));
+  if ($('#rg-annuler')) $('#rg-annuler').addEventListener('click', () => { S.regimesBrouillon = null; re(); });
+  if ($('#rg-tarifs')) $('#rg-tarifs').addEventListener('click', ev => { ev.preventDefault(); S.ongletTarifs = 'tarifs'; aller('tarifs'); });
+  if ($('#rg-enregistrer')) $('#rg-enregistrer').addEventListener('click', async () => {
+    if (B.some(r => !r.court)) return erreur('Chaque régime a besoin d’un libellé court.');
+    try {
+      await paramEcrire('regimes', JSON.stringify(B.map(({ nom, court, categorie }) => ({ nom, court, categorie }))), S.regimesLigne);
+      S.regimesBrouillon = null; await chargerAnnee(); recalculer(); etat('Référentiel des régimes enregistré'); re();
+    } catch (err) { erreur('Enregistrement impossible : ' + err.message); }
+  });
+}
+const nouvellesClasses = () => (S.classes || []).filter(c => c.nouvelle);
+// Réponses de la question « options » : une option par élément (séparés par une virgule suivie d'une majuscule, un point-virgule ou un retour à la ligne)
+function optionsDetectees() {
+  const n = new Map();
+  (S.eleves || []).forEach(e => { const v = e[COL.options]; if (v === null || v === undefined || v === '') return;
+    (Array.isArray(v) ? v.filter(x => x !== 'L') : String(v).split(/;|\n|,\s+(?=[A-ZÀ-Ý])/)).map(x => String(x).trim()).filter(Boolean).forEach(x => n.set(x, (n.get(x) || 0) + 1)); });
+  return [...n.entries()].sort((a, b) => b[1] - a[1]).map(([k]) => [k, k.length > 40 ? `${k.slice(0, 38)}…` : k]);
+}
+// ----- Apprentissage (alpha 0.63) : calendrier d'alternance d'une classe, semaine par semaine -----
+const frJ = d => `${String(d.getUTCDate()).padStart(2, '0')}/${String(d.getUTCMonth() + 1).padStart(2, '0')}/${d.getUTCFullYear()}`;
+function joursEntreprise(c) {
+  const J = new Set();
+  (c.entreprise || []).forEach(p => { const a = dmy(p.du), b = dmy(p.au); if (!a || !b || b < a) return;
+    for (let d = new Date(a); d <= b; d = new Date(d.getTime() + 864e5)) { const j = d.getUTCDay(); if (j && j < 6) J.add(isoJ(d)); } });
+  return J;
+}
+// Jours ouvrés regroupés en périodes (un week-end ne coupe pas une période)
+function periodesDeJours(J) {
+  const out = []; let cur = null;
+  [...J].sort().forEach(iso => { const d = new Date(`${iso}T00:00:00Z`);
+    if (cur) { let n = new Date(cur.fin.getTime() + 864e5); while (n.getUTCDay() === 0 || n.getUTCDay() === 6) n = new Date(n.getTime() + 864e5); if (isoJ(n) === iso) { cur.fin = d; return; } }
+    cur = { debut: d, fin: d }; out.push(cur); });
+  return out.map(p => ({ du: frJ(p.debut), au: frJ(p.fin) }));
+}
+// Semaines de l'année (du premier au dernier trimestre) : au lycée, en entreprise, en vacances, en partie en entreprise, hors trimestre
+function semainesAlternance(c, T) {
+  const tri = (T && T.trimestres || []).map(t => [dmy(t.debut), dmy(t.fin)]).filter(([a, b]) => a && b), dans = d => tri.some(([a, b]) => d >= a && d <= b);
+  if (!tri.length) return [];
+  const vac = c.vacances === false ? [] : (T.vacances || []).map(v => [dmy(v.du), dmy(v.au)]).filter(([a, b]) => a && b), J = joursEntreprise(c);
+  const debut = tri[0][0], fin = tri[tri.length - 1][1], L = [];
+  for (let l = new Date(debut.getTime() - ((debut.getUTCDay() + 6) % 7) * 864e5); l <= fin; l = new Date(l.getTime() + 7 * 864e5)) {
+    const jours = [0, 1, 2, 3, 4].map(k => new Date(l.getTime() + k * 864e5)).filter(dans);
+    const et = jours.map(d => J.has(isoJ(d)) ? 'E' : vac.some(([a, b]) => d >= a && d <= b) ? 'V' : 'L');
+    const etat = !jours.length ? 'hors' : et.every(x => x === 'E') ? 'entreprise' : et.every(x => x === 'V') ? 'vacances' : et.includes('E') ? 'mixte' : et.includes('L') ? 'lycee' : 'vacances';
+    L.push({ lundi: l, jours, etat });
+  }
+  return L;
+}
+function editeurAlternance(c, i, T) {
+  const W = semainesAlternance(c, T), tri = (T && T.trimestres) || [];
+  if (!W.length) return '<p class="note">Saisis d’abord le calendrier des trimestres dans Intendance › Tarifs : la frise de l’alternance s’appuie dessus.</p>';
+  const LIB = { lycee: 'au lycée', entreprise: 'en entreprise', vacances: 'vacances scolaires', mixte: 'en partie en entreprise', hors: 'hors trimestre' };
+  const mois = []; W.forEach((w, k) => { const m = w.lundi.toLocaleDateString('fr-FR', { month: 'short', timeZone: 'UTC' }); if (!mois.length || mois[mois.length - 1][0] !== m) mois.push([m, 1]); else mois[mois.length - 1][1]++; });
+  const parTri = tri.map(t => { const a = dmy(t.debut), b = dmy(t.fin), sem = W.filter(w => w.jours.some(d => d >= a && d <= b));
+    return `${esc(t.nom)} : <strong>${sem.filter(w => ['lycee', 'mixte'].includes(w.etat)).length}</strong> sem. au lycée, ${sem.filter(w => w.etat === 'entreprise').length} en entreprise`; }).join(' · ');
+  return `<div class="alternance" style="--c:${esc(c.couleur || '#5d6b64')}">
+    <div class="alternance-tete"><strong>Calendrier d’alternance · ${esc(c.court || c.nom)}</strong><span class="note" style="margin:0">${parTri}</span></div>
+    <p class="note" style="margin:4px 0 8px">Clique sur une semaine pour la passer en entreprise (ou la rendre au lycée). La pension de la classe se calcule sur les semaines au lycée.</p>
+    <div class="frise" role="group" aria-label="Semaines de l’année">
+      <div class="frise-mois" style="grid-template-columns:${mois.map(([, n]) => `${n}fr`).join(' ')}">${mois.map(([m]) => `<span>${esc(m)}</span>`).join('')}</div>
+      <div class="frise-semaines" style="grid-template-columns:repeat(${W.length}, 1fr)">${W.map(w => `<button type="button" class="sem sem-${w.etat}" data-alt="${i}|${isoJ(w.lundi)}" ${w.etat === 'hors' ? 'disabled' : ''}
+        title="Semaine du ${frJ(w.lundi)} : ${LIB[w.etat]}" aria-label="Semaine du ${frJ(w.lundi)} : ${LIB[w.etat]}">${w.lundi.getUTCDate()}</button>`).join('')}</div>
+      <div class="frise-legende">${[['lycee', 'Au lycée'], ['entreprise', 'En entreprise'], ['mixte', 'En partie en entreprise'], ['vacances', c.vacances === false ? 'Vacances (non retirées)' : 'Vacances scolaires']].map(([k, l]) => `<span><i class="sem-${k}"></i>${esc(l)}</span>`).join('')}</div></div>
+    <details class="alternance-periodes" ${S.altOuvert === i ? 'open' : ''} data-alt-details="${i}"><summary>Périodes en entreprise (${(c.entreprise || []).length}) : saisie au jour près</summary>
+      <table class="travail sans-tri"><thead><tr><th>Du</th><th>Au</th><th></th></tr></thead><tbody>${(c.entreprise || []).map((p, k) => `<tr>
+        <td><input type="text" data-ent="${i}|${k}|du" value="${esc(p.du || '')}" placeholder="jj/mm/aaaa" style="width:120px"></td><td><input type="text" data-ent="${i}|${k}|au" value="${esc(p.au || '')}" placeholder="jj/mm/aaaa" style="width:120px"></td>
+        <td><button class="retirer" data-ent-suppr="${i}|${k}" title="Retirer cette période">✕</button></td></tr>`).join('') || '<tr><td colspan="3" class="vide">Aucune période en entreprise.</td></tr>'}</tbody></table>
+      <button class="bouton second petit" data-ent-ajouter="${i}" style="margin-top:6px">Ajouter une période</button></details></div>`;
+}
+async function ongletClasses() {
+  await chargerUneFois(chargerPension).catch(() => {});
+  const L = S.classes || [], absentes = L.filter(c => !c.eleves && !c.nouvelle), T = S.tarifs || { classes: {} };
+  const brouillon = S.classesBrouillon || (S.classesBrouillon = L.map(c => ({ ...c, entreprise: (c.entreprise || []).map(p => ({ ...p })) })));
+  const ligne = (c, i) => `<tr class="${c.nouvelle ? 'ligne-nouvelle' : ''}${c.apprentissage ? ' ligne-app' : ''}">
+    <td style="white-space:nowrap"><button class="lien-bouton" data-cl-monter="${i}" ${i ? '' : 'disabled'} title="Monter">↑</button><button class="lien-bouton" data-cl-descendre="${i}" ${i < brouillon.length - 1 ? '' : 'disabled'} title="Descendre">↓</button></td>
+    <td class="s cl-nom"><strong>${esc(c.nom)}</strong>${c.nouvelle ? ' <span class="badge-nouveau">nouvelle</span>' : ''}</td>
+    <td><input type="text" data-cl-court="${i}" value="${esc(c.court || '')}" style="width:132px"></td>
+    <td><span class="couleur-classe"><input type="color" data-cl-couleur="${i}" value="${esc(c.couleur || '#5d6b64')}" aria-label="Couleur"><span class="classe-pastille" style="--c:${esc(c.couleur || '#5d6b64')}">${esc(c.court || c.nom)}</span></span></td>
+    <td style="text-align:center"><input type="checkbox" data-cl-postbac="${i}" ${c.postbac ? 'checked' : ''} aria-label="Post-bac"></td>
+    <td style="text-align:center"><input type="checkbox" data-cl-app="${i}" ${c.apprentissage ? 'checked' : ''} aria-label="Classe en apprentissage"></td>
+    <td><input type="text" data-cl-examen="${i}" value="${esc(c.examen || '')}" list="cl-examens" placeholder="aucun" style="width:150px" aria-label="Examen préparé par la classe" title="Examen préparé cette année (vide : pas d’examen). Les classes d’examen apparaissent dans Secrétariat › Inscription aux examens."></td>
+    <td style="text-align:center"><input type="checkbox" data-cl-vac="${i}" ${c.vacances !== false ? 'checked' : ''} aria-label="Vacances scolaires prises en compte"></td>
+    <td><input type="text" data-cl-divisions="${i}" value="${esc((c.divisions || []).join(', '))}" placeholder="ex. 2NDE A" style="width:104px" title="Codes « division » de l’export FREGATA pour cette classe, séparés par des virgules"></td>
+    <td class="s" style="text-align:right">${c.eleves || '–'}</td>
+    <td class="s">${T.classes[c.nom] ? '✓' : '<span style="color:var(--rouge)">à compléter</span>'}</td>
+    <td class="s">${c.nouvelle && absentes.length ? `<select data-cl-reprise="${i}"><option value="">Classe nouvelle</option>${absentes.map(a => `<option value="${esc(a.nom)}" ${c.reprise === a.nom ? 'selected' : ''}>reprend « ${esc(a.court || a.nom)} »</option>`).join('')}</select>`
+      : !c.eleves ? `<button class="retirer" data-cl-retirer="${i}" title="Retirer cette classe du référentiel">✕</button>` : ''}</td></tr>
+    ${c.apprentissage ? `<tr class="ligne-alternance"><td colspan="12">${editeurAlternance(c, i, T)}</td></tr>` : ''}`;
+  return `<p class="intro">Les classes viennent de la démarche synchronisée. Une classe que le widget ne connaît pas est ajoutée d’elle-même et ne bloque rien ;
+      vérifie son libellé court, sa couleur et son type, puis ses réglages de pension dans Tarifs. L’ordre ci-dessous est celui des listes et du tableau des effectifs.</p>
+    ${nouvellesClasses().length ? `<div class="import-zone" style="border-style:solid;background:#fff7e6;display:block;margin-bottom:12px"><strong>${nouvellesClasses().length} classe${nouvellesClasses().length > 1 ? 's' : ''} nouvelle${nouvellesClasses().length > 1 ? 's' : ''} dans la démarche :</strong> ${nouvellesClasses().map(c => esc(c.nom)).join(', ')}.
+      ${absentes.length ? 'Si une classe a seulement été renommée, choisis « reprend … » : ses réglages (libellé, couleur, tarifs) seront repris.' : ''} Enregistre pour les ajouter au référentiel.</div>` : ''}
+    <div class="conteneur-table plein"><table class="travail sans-tri table-classes"><thead><tr><th>Ordre</th><th class="cl-nom">Classe (démarche)</th><th>Libellé court</th><th>Couleur</th><th class="case">Post-bac</th>
+      <th class="case" title="Classe en apprentissage : ses périodes en entreprise se saisissent dessous et la pension suit sa présence au lycée">Appren&shy;tissage</th><th title="Examen préparé par la classe cette année">Examen</th><th class="case" title="Décoché : les vacances scolaires ne sont pas retirées du calendrier de la classe (alternance propre)">Vacances scolaires</th>
+      <th class="case">Division FREGATA</th><th class="case">Élèves</th><th>Tarifs</th><th></th></tr></thead>
+    <tbody>${brouillon.map(ligne).join('')}</tbody></table></div>
+    <datalist id="cl-examens">${[...new Set(['Baccalauréat', 'Baccalauréat professionnel', 'Baccalauréat technologique', 'BTS', 'BTSA', 'CAP agricole', 'BEPA', 'Diplôme national du brevet', ...brouillon.map(c => c.examen).filter(Boolean)])].map(x => `<option value="${esc(x)}">`).join('')}</datalist>
+    <p class="note"><strong>Examen</strong> : l’examen que la classe passe cette année (vide : aucun). Les classes d’examen apparaissent dans Secrétariat › Inscription aux examens, avec leur date limite.
+      ${peutModifier('Administration') && brouillon.some(c => !c.examen && examenPropose(c.nom)) ? '<button class="lien-bouton" id="cl-proposer-examens">Proposer les examens d’après le nom des classes</button>' : ''}</p>
+    <p class="note">Post-bac : étudiants rangés au pôle BTS de l’internat, sans autorisation de sortie sans cours ni bourse du second degré. Le libellé court sert aux tableaux, PDF et pastilles :
+      le changer pour une classe déjà connue sépare ses effectifs d’octobre des années précédentes. Division FREGATA : le ou les codes « division » de l’export FREGATA
+      qui correspondent à la classe (séparés par des virgules) ; sans code, la classe n’est pas comparée lors du contrôle FREGATA.</p>
+    <p class="note"><strong>Apprentissage</strong> : coche la case pour saisir les semaines où la classe est en entreprise ; la pension de ses élèves se calcule alors sur leurs semaines au lycée (tarif hebdomadaire × semaines), sans remise de stage.
+      <strong>Vacances scolaires</strong> : décoche-la si la classe suit son propre calendrier (cours pendant les vacances) ; les vacances saisies dans Tarifs ne sont alors pas retirées de sa présence.</p>
+    <div class="actions" style="margin-top:12px">${peutModifier('Administration') ? '<button class="bouton" id="cl-enregistrer">Enregistrer les classes</button><button class="bouton second" id="cl-annuler">Annuler les changements</button>' : ''}
+      ${peutVoir('tarifs') ? '<a href="#" id="cl-tarifs">Régler les tarifs par classe</a>' : ''}</div>`;
+}
+function brancherClasses() {
+  const B = S.classesBrouillon; if (!B) return;
+  const re = () => vueAdmin();
+  $('#vue').querySelectorAll('[data-cl-monter],[data-cl-descendre]').forEach(b => b.addEventListener('click', () => {
+    const i = Number(b.dataset.clMonter ?? b.dataset.clDescendre), j = b.dataset.clMonter !== undefined ? i - 1 : i + 1; [B[i], B[j]] = [B[j], B[i]]; re(); }));
+  $('#vue').querySelectorAll('[data-cl-court]').forEach(el => el.addEventListener('input', () => { B[Number(el.dataset.clCourt)].court = el.value.trim(); }));
+  $('#vue').querySelectorAll('[data-cl-couleur]').forEach(el => el.addEventListener('input', () => { B[Number(el.dataset.clCouleur)].couleur = el.value; const p = el.parentElement.querySelector('.classe-pastille'); if (p) p.style.setProperty('--c', el.value); }));
+  $('#vue').querySelectorAll('[data-cl-postbac]').forEach(el => el.addEventListener('change', () => { B[Number(el.dataset.clPostbac)].postbac = el.checked; }));
+  $('#vue').querySelectorAll('[data-cl-examen]').forEach(el => el.addEventListener('input', () => { B[Number(el.dataset.clExamen)].examen = el.value.trim(); }));
+  if ($('#cl-proposer-examens')) $('#cl-proposer-examens').addEventListener('click', () => { let n = 0; B.forEach(c => { if (!c.examen && examenPropose(c.nom)) { c.examen = examenPropose(c.nom); n++; } }); etat(`${n} examen${n > 1 ? 's' : ''} proposé${n > 1 ? 's' : ''} : vérifie, puis enregistre`); re(); });
+  // Apprentissage : la case ouvre le calendrier d'alternance ; vacances scolaires prises en compte ou non
+  const reV = () => { const y = $('#vue').scrollTop; re(); $('#vue').scrollTop = y; };
+  $('#vue').querySelectorAll('[data-cl-app]').forEach(el => el.addEventListener('change', () => { B[Number(el.dataset.clApp)].apprentissage = el.checked; reV(); }));
+  $('#vue').querySelectorAll('[data-cl-vac]').forEach(el => el.addEventListener('change', () => { B[Number(el.dataset.clVac)].vacances = el.checked; reV(); }));
+  $('#vue').querySelectorAll('[data-alt]').forEach(b => b.addEventListener('click', () => {
+    const [i, iso] = b.dataset.alt.split('|'), c = B[Number(i)], w = semainesAlternance(c, S.tarifs || {}).find(x => isoJ(x.lundi) === iso); if (!w) return;
+    const J = joursEntreprise(c), tous = w.jours.length && w.jours.every(d => J.has(isoJ(d)));
+    w.jours.forEach(d => { if (tous) J.delete(isoJ(d)); else J.add(isoJ(d)); });
+    c.entreprise = periodesDeJours(J); reV(); }));
+  $('#vue').querySelectorAll('[data-alt-details]').forEach(dt => dt.addEventListener('toggle', () => { if (dt.open) S.altOuvert = Number(dt.dataset.altDetails); else if (S.altOuvert === Number(dt.dataset.altDetails)) S.altOuvert = null; }));
+  $('#vue').querySelectorAll('[data-ent]').forEach(el => el.addEventListener('change', () => { const [i, k, champ] = el.dataset.ent.split('|'); B[Number(i)].entreprise[Number(k)][champ] = el.value.trim(); reV(); }));
+  $('#vue').querySelectorAll('[data-ent-suppr]').forEach(b => b.addEventListener('click', () => { const [i, k] = b.dataset.entSuppr.split('|'); B[Number(i)].entreprise.splice(Number(k), 1); reV(); }));
+  $('#vue').querySelectorAll('[data-ent-ajouter]').forEach(b => b.addEventListener('click', () => { const c = B[Number(b.dataset.entAjouter)]; (c.entreprise ||= []).push({ du: '', au: '' }); S.altOuvert = Number(b.dataset.entAjouter); reV(); }));
+  $('#vue').querySelectorAll('[data-cl-divisions]').forEach(el => el.addEventListener('input', () => { B[Number(el.dataset.clDivisions)].divisions = el.value.split(/[,;]/).map(x => x.trim().toUpperCase()).filter(Boolean); }));
+  $('#vue').querySelectorAll('[data-cl-reprise]').forEach(el => el.addEventListener('change', () => {
+    const c = B[Number(el.dataset.clReprise)], a = B.find(x => x.nom === el.value); c.reprise = el.value || null;
+    if (a) { c.court = a.court; c.couleur = a.couleur; c.postbac = a.postbac; c.examen = a.examen || ''; c.divisions = [...(a.divisions || [])]; c.apprentissage = a.apprentissage; c.vacances = a.vacances; c.entreprise = (a.entreprise || []).map(p => ({ ...p })); } re(); }));
+  $('#vue').querySelectorAll('[data-cl-retirer]').forEach(b => b.addEventListener('click', () => { B.splice(Number(b.dataset.clRetirer), 1); re(); }));
+  if ($('#cl-annuler')) $('#cl-annuler').addEventListener('click', () => { S.classesBrouillon = null; re(); });
+  if ($('#cl-tarifs')) $('#cl-tarifs').addEventListener('click', ev => { ev.preventDefault(); S.ongletTarifs = 'remises'; aller('tarifs'); });
+  if ($('#cl-enregistrer')) $('#cl-enregistrer').addEventListener('click', async () => {
+    if (B.some(c => !c.court)) return erreur('Chaque classe a besoin d’un libellé court.');
+    const malDatees = B.filter(c => c.apprentissage && (c.entreprise || []).some(p => !dmy(p.du) || !dmy(p.au) || dmy(p.au) < dmy(p.du))).map(c => c.court || c.nom);
+    if (malDatees.length) return erreur(`Périodes en entreprise aux dates invalides (${malDatees.join(', ')}) : format jj/mm/aaaa, et la fin après le début.`);
+    const reprises = B.filter(c => c.reprise);
+    const liste = B.filter(c => !reprises.some(r => r.reprise === c.nom)).map(({ nom, court, couleur, postbac, divisions, apprentissage, vacances, entreprise, examen }) => ({ nom, court, couleur, postbac, divisions: divisions || [],
+      apprentissage: !!apprentissage, vacances: vacances !== false, entreprise: (entreprise || []).filter(p => p.du || p.au), examen: String(examen || '').trim() }));
+    try {
+      await paramEcrire('classes', JSON.stringify(liste), S.classesLigne);
+      // Classe renommée : ses réglages de pension (stage, photocopies, prolongation) et ses modules de facturation suivent son nouveau nom
+      if (reprises.length && S.tarifs && peutModifier('Intendance')) {
+        const T = JSON.parse(JSON.stringify(S.tarifs));
+        reprises.forEach(c => { if (T.classes[c.reprise] && !T.classes[c.nom]) T.classes[c.nom] = T.classes[c.reprise];
+          (T.modules || []).forEach(m => { if ((m.classes || []).includes(c.reprise)) m.classes = [...new Set([...m.classes, c.nom])]; }); });
+        await assurerTablesPension(); const valeur = JSON.stringify(T);
+        await appliquerActions([S.tarifsLigne ? ['UpdateRecord', T_PAR, S.tarifsLigne.id, { Valeur: valeur }] : ['AddRecord', T_PAR, null, { Cle: 'tarifs', Valeur: valeur }]]);
+        S.brouillonTarifs = null; await chargerPension();
+      }
+      S.classesBrouillon = null; await chargerAnnee(); recalculer();
+      etat(`Référentiel des classes enregistré${reprises.length && !peutModifier('Intendance') ? ' (tarifs à reprendre par l’intendance)' : ''}`); re();
+    } catch (err) { erreur('Enregistrement impossible : ' + err.message); }
+  });
+}
+const anneeScolaire = () => { const a = dmy(DATE_RENTREE).getUTCFullYear(); return `${a}-${a + 1}`; };
+
+async function ongletAnnee() {
+  await chargerUneFois(chargerPension).catch(() => {});
+  const cols = S.colonnesSource || [], pb = cols.filter(c => ['manquante', 'ambiguë'].includes(c.etat)), auto = cols.filter(c => c.etat === 'détectée');
+  const rentree = dmy(DATE_RENTREE), finAn = new Date(Date.UTC(rentree.getUTCFullYear() + 1, 7, 31));
+  const verifs = [];
+  ((S.tarifs || {}).trimestres || []).forEach(t => { const d = dmy(t.debut), f = dmy(t.fin);
+    if (!d || !f || d < new Date(rentree - 864e5 * 31) || f > finAn) verifs.push(`Trimestre ${t.nom} (${t.debut} – ${t.fin}) hors de l’année ${anneeScolaire()} : à mettre à jour dans Tarifs.`); });
+  ((S.tarifs || {}).vacances || []).forEach(v => { const d = dmy(v.du), f = dmy(v.au);
+    if (!d || !f || d < rentree || f > finAn) verifs.push(`Vacances ${v.nom || ''} (${v.du} – ${v.au}) hors de l’année ${anneeScolaire()} : à mettre à jour dans Tarifs, sinon les semaines dues des arrivées et démissions seront fausses.`); });
+  ((S.tarifs || {}).trimestres || []).forEach(t => { const n = semainesCours(S.tarifs, t).length;
+    if (n && n !== Number(t.semaines)) verifs.push(`Trimestre ${t.nom} : le calendrier donne ${n} semaines de cours, ${t.semaines} sont facturées (Tarifs › Vacances scolaires).`); });
+  if (nouvellesClasses().length) verifs.push(`${nouvellesClasses().length} classe(s) nouvelle(s) dans la démarche (${nouvellesClasses().map(c => c.nom).join(', ')}) : vérifie-les dans l’onglet Classes.`);
+  const sy = etatSynchro();
+  if (sy && sy.filtres.date_fin && new Date(sy.filtres.date_fin) < rentree) verifs.push(`La synchronisation ne retient que les dossiers déposés jusqu’au ${new Date(sy.filtres.date_fin).toLocaleDateString('fr-FR')} : à élargir dans l’outil de synchronisation.`);
+  if (sy && !/^\d+$/.test(String((S.syncMeta || {}).demarche_number || ''))) verifs.push('Numéro de démarche introuvable dans « Sync_metadata » : saisis-le ci-dessous.');
+  else if (sy && String(S.syncMeta.demarche_number) !== NUM_DEMARCHE) verifs.push(`La synchronisation porte sur la démarche n°${S.syncMeta.demarche_number}, le widget sur la n°${NUM_DEMARCHE}.`);
+  return `<p class="intro">Ces réglages permettent de passer d’une année scolaire à la suivante sans modifier le code : date de rentrée et démarche suivie (la correspondance des colonnes est dans l’onglet Formulaire).</p>
+    <fieldset><legend>Année scolaire ${esc(anneeScolaire())}</legend><div class="actions" style="flex-wrap:wrap;gap:14px">
+      <label class="champ"><div class="lbl">Date de rentrée</div><input type="date" id="an-rentree" value="${rentree.toISOString().slice(0, 10)}"></label>
+      <label class="champ"><div class="lbl">Numéro de la démarche</div><input type="text" id="an-demarche" value="${esc(ANNEE.demarche || '')}" placeholder="${esc(NUM_DEMARCHE)} (détecté)" style="width:140px"></label>
+      <label class="champ"><div class="lbl">Alerte si pas de synchronisation depuis (jours)</div><input type="number" min="1" max="90" id="an-alerte" value="${esc(ANNEE.alerteJours || 7)}" style="width:80px"></label></div>
+      <p class="note">Le numéro de démarche est lu automatiquement dans « Sync_metadata » ; ne le saisis que pour le forcer.</p></fieldset>
+    ${verifs.length ? `<div class="import-zone" style="border-style:solid;background:#fff7e6;display:block;margin-top:12px"><strong>À vérifier :</strong><ul style="margin:6px 0 0 18px;padding:0">${verifs.map(v => `<li>${esc(v)}</li>`).join('')}</ul></div>` : '<p class="note" style="margin-top:12px">✓ Trimestres et filtres de synchronisation cohérents avec l’année.</p>'}
+    <h2 class="section">Formulaire de la démarche</h2>
+    ${!cols.length ? '<p class="vide">Aucun dossier dans la source : rien à vérifier.</p>' : pb.length ? `<p class="motifs-cas">${pb.length} information${pb.length > 1 ? 's' : ''} sans colonne : ${esc(pb.map(c => c.libelle).join(', '))}.</p>`
+      : `<p class="note">✓ Les informations essentielles sont reliées${auto.length ? ` ; retrouvées sous un nouveau nom : ${auto.map(c => `${esc(c.libelle)} (<code>${esc(c.reel)}</code>)`).join(', ')}` : ''}.</p>`}
+    <p class="note">La correspondance entre les informations du widget et les questions du formulaire se règle dans l’onglet <button class="lien-bouton" data-adm-aller="formulaire">Formulaire</button>.</p>
+    <div class="actions" style="margin-top:14px"><button class="bouton" id="an-enregistrer">Enregistrer les réglages de l’année</button></div>
+    <h2 class="section">Passer à l’année suivante</h2>
+    <ol class="etapes"><li>Fais une sauvegarde (onglet Données et RGPD).</li><li>Mets à jour la date de rentrée ci-dessus, puis vérifie la correspondance des colonnes (onglet Formulaire).</li>
+      <li>Mets à jour les trimestres et les tarifs (page Tarifs).</li><li>Reporte l’effectif d’octobre de l’année écoulée (Statistiques, onglet Effectifs d’octobre).</li>
+      <li>Archive le journal des modifications (page Modifications), puis purge les données des élèves partis (onglet Données et RGPD).</li></ol>`;
+}
+function brancherAnnee() {
+  const b = $('#an-enregistrer'); if (!b) return;
+  $('#vue').querySelectorAll('[data-adm-aller]').forEach(x => x.addEventListener('click', () => { S.adminOnglet = x.dataset.admAller; vueAdmin(); }));
+  b.addEventListener('click', async () => {
+    const r = $('#an-rentree').value, n = $('#an-demarche').value.trim(), j = Math.round(nombre($('#an-alerte').value)) || 7;
+    if (!r) return erreur('Indique la date de rentrée.');
+    if (n && !/^\d+$/.test(n)) return erreur('Le numéro de démarche ne contient que des chiffres.');
+    const [a, m, d] = r.split('-');
+    ANNEE = { ...ANNEE, rentree: `${d}/${m}/${a}`, demarche: n, alerteJours: Math.min(90, Math.max(1, j)) };
+    try { await paramEcrire('annee', JSON.stringify(ANNEE), S.anneeLigne); S.anneeLigne = (await paramLire('annee')).ligne; }
+    catch (err) { return erreur('Enregistrement impossible : ' + err.message); }
+    appliquerAnnee(); recalculer(); etat('Réglages de l’année enregistrés'); vueAdmin();
+  });
+}
+
+// ----- 21.2 ter Premiers pas : paramétrer le widget pour un établissement -----
+// Liste des étapes, chacune avec son état constaté (fait / à faire) et le lien vers l'endroit où la régler.
+async function etapesDemarrage() {
+  const tables = await listerTables().catch(() => []);
+  await chargerUneFois(chargerPension).catch(() => {});
+  const v = await verifierRegles().catch(() => ({ lisible: false }));
+  const cols = S.colonnesSource || [], manquantes = cols.filter(c => ['manquante', 'ambiguë'].includes(c.etat));
+  const recu = (S.source || []).length, bonnesCols = recu && sourceDemarche();
+  return [
+    { cle: 'source', titre: 'Brancher le widget sur les dossiers', ok: !!bonnesCols,
+      detail: bonnesCols ? `${recu} dossiers reçus de la table ${tableDS()}.` : recu ? `Le widget reçoit ${recu} lignes qui ne ressemblent pas aux réponses d’une démarche : sa table source n’est pas la bonne.`
+        : 'Le widget ne reçoit aucun dossier.',
+      aide: `Clique sur le widget, ouvre le panneau de droite, onglet « Données source » (ou « Données de la vue ») : choisis la table <strong>${esc(tableDS())}</strong>. Règle aussi « Niveau d’accès » sur « Accès complet au document ».` },
+    { cle: 'installation', titre: 'Créer les tables du widget', ok: tables.includes(T_USR) && tables.includes(T_DRT) && tables.includes(T_CNX),
+      detail: 'Tables des utilisateurs, profils, paramètres, corrections… (compte propriétaire du document).', aller: ['admin', 'installation'] },
+    { cle: 'etablissement', titre: 'Renseigner l’établissement', ok: !!ETAB.nom,
+      detail: ETAB.nom ? `${ETAB.nom}${ETAB.ville ? `, ${ETAB.ville}` : ''}.` : 'Nom, ville et adresse : ils figurent sur l’accueil, les PDF et les courriers.', formulaire: true },
+    { cle: 'annee', titre: 'Régler l’année scolaire et relier le formulaire de la démarche', ok: !!S.anneeLigne && !manquantes.length,
+      detail: manquantes.length ? `${manquantes.length} information${manquantes.length > 1 ? 's' : ''} du widget sans question du formulaire (${manquantes.slice(0, 4).map(c => c.libelle).join(', ')}${manquantes.length > 4 ? '…' : ''}) : onglet Formulaire, « Proposer automatiquement ».` : `Rentrée le ${DATE_RENTREE}, démarche n°${NUM_DEMARCHE}, formulaire relié.`, aller: ['admin', manquantes.length ? 'formulaire' : 'annee'] },
+    { cle: 'classes', titre: 'Valider les classes', ok: !!S.classesLigne && !nouvellesClasses().length,
+      detail: `${(S.classes || []).length} classe${(S.classes || []).length > 1 ? 's' : ''} trouvée${(S.classes || []).length > 1 ? 's' : ''}${nouvellesClasses().length ? `, ${nouvellesClasses().length} à valider` : ''} : libellé court, couleur, post-bac, ordre.`, aller: ['admin', 'classes'] },
+    { cle: 'regimes', titre: 'Valider les régimes', ok: !!S.regimesLigne && !nouveauxRegimes().length,
+      detail: `${(S.regimes || []).length} régime${(S.regimes || []).length > 1 ? 's' : ''} trouvé${(S.regimes || []).length > 1 ? 's' : ''}${nouveauxRegimes().length ? `, ${nouveauxRegimes().length} à valider` : ''} : libellé court et catégorie (internat, repas, facturation).`, aller: ['admin', 'regimes'] },
+    { cle: 'tarifs', titre: 'Saisir le calendrier et les tarifs', ok: !!S.tarifsLigne,
+      detail: 'Trimestres, vacances scolaires, tarifs par régime, semaines de stage et photocopies par classe (à faire même sans pension, pour le calendrier).', aller: ['tarifs'] },
+    { cle: 'utilisateurs', titre: 'Déclarer les utilisateurs et leurs profils', ok: (S.utilisateurs || []).length > 1,
+      detail: `${(S.utilisateurs || []).length} utilisateur${(S.utilisateurs || []).length > 1 ? 's' : ''} déclaré${(S.utilisateurs || []).length > 1 ? 's' : ''}. Chacun voit les chapitres de son profil.`, aller: ['admin', 'utilisateurs'] },
+    { cle: 'regles', titre: 'Protéger les données dans les règles Grist', ok: !!(v.lisible && v.ecarts === 0),
+      detail: v.lisible ? (v.ecarts ? `${v.ecarts} écart${v.ecarts > 1 ? 's' : ''} avec les règles attendues.` : 'Toutes les règles installées correspondent.') : 'Vérification réservée au propriétaire du document.', aller: ['admin', 'regles'] },
+    { cle: 'modeles', titre: 'Personnaliser les documents (logos, pied de page)', ok: !!(S.modeles && S.modeles.has('_commun')), facultatif: true,
+      detail: 'Logos et pied de page des PDF et des courriers ; textes des lettres du conseil de discipline.', aller: ['modeles'] },
+    { cle: 'services', titre: 'Régler les services utilisés', ok: false, facultatif: true,
+      detail: 'Selon tes besoins : paramètres des courriers du conseil de discipline, plans d’internat, messagerie pour les courriels.', liens: [['discipline', 'Conseil de discipline'], ['plans', 'Plans d’internat'], ['modifs', 'Messagerie (page Modifications)']] },
+  ];
+}
+async function ongletDemarrage() {
+  await chargerUneFois(chargerModeles).catch(() => {});
+  const E = S.etapesDemarrage = await etapesDemarrage(), obligatoires = E.filter(e => !e.facultatif), faits = obligatoires.filter(e => e.ok).length;
+  return `<p class="intro">Ces étapes rendent le widget utilisable par n’importe quel établissement qui synchronise une démarche d’inscription. Chaque étape se coche d’elle-même une fois réglée.</p>
+    <div class="progression" aria-label="Avancement"><div style="width:${Math.round(100 * faits / obligatoires.length)}%"></div></div>
+    <p class="note" style="margin-top:4px"><strong>${faits} étape${faits > 1 ? 's' : ''} sur ${obligatoires.length}</strong>${faits === obligatoires.length ? ' : le widget est prêt.' : '.'}</p>
+    <ol class="premiers-pas">${E.map((e, i) => `<li class="${e.ok ? 'fait' : ''}"><div class="pp-tete"><span class="pp-etat" aria-label="${e.ok ? 'fait' : 'à faire'}">${e.ok ? '✓' : i + 1}</span>
+        <strong>${esc(e.titre)}</strong>${e.facultatif ? ' <span class="mini">facultatif</span>' : ''}<span style="flex:1"></span>
+        ${e.aller ? `<button class="bouton ${e.ok ? 'second' : ''} petit" data-pp-aller="${esc(e.aller.join('|'))}">${e.ok ? 'Revoir' : 'Régler'}</button>` : ''}</div>
+      <p class="note" style="margin:4px 0 0 38px">${esc(e.detail)}</p>
+      ${e.aide && !e.ok ? `<p class="motifs-cas" style="margin:6px 0 0 38px">${e.aide}</p>` : ''}
+      ${e.liens ? `<p style="margin:6px 0 0 38px">${e.liens.filter(([p]) => peutVoir(p)).map(([p, l]) => `<a href="#" data-pp-page="${p}">${esc(l)}</a>`).join(' · ')}</p>` : ''}
+      ${e.formulaire ? `<div class="pp-form"><div class="grille" style="grid-template-columns:2fr 1fr">
+          <label class="champ"><div class="lbl">Nom de l’établissement</div><input type="text" id="pp-nom" value="${esc(ETAB.nom || '')}" placeholder="ex. Lycée agricole de …" style="width:100%"></label>
+          <label class="champ"><div class="lbl">Ville</div><input type="text" id="pp-ville" value="${esc(ETAB.ville || '')}" style="width:100%"></label></div>
+        <label class="champ" style="display:block;margin-top:8px"><div class="lbl">Adresse (une ligne par ligne)</div><textarea id="pp-adresse" rows="3" style="width:100%">${esc(ETAB.adresse || '')}</textarea></label>
+        <label class="champ" style="display:block;margin-top:8px"><div class="lbl">Titre de l’accueil (facultatif, sinon le nom)</div><input type="text" id="pp-titre" value="${esc(ETAB.titre || '')}" placeholder="ex. EPLEFPA de …" style="width:100%"></label>
+        <div class="actions" style="margin-top:8px"><button class="bouton" id="pp-etab">Enregistrer l’établissement</button></div></div>` : ''}</li>`).join('')}</ol>
+    <div class="actions" style="margin-top:14px">${ETAB.termine ? '<span class="note" style="margin:0">Le rappel « Premiers pas » est masqué sur l’accueil.</span> <button class="bouton second" id="pp-rappel">Afficher de nouveau le rappel</button>'
+      : '<button class="bouton second" id="pp-terminer">J’ai terminé : masquer le rappel sur l’accueil</button>'}</div>`;
+}
+async function enregistrerEtab(maj, msg) {
+  ETAB = { ...ETAB, ...maj }; delete ETAB.modele;   // « modele » : réglage de la v50.8, abandonné
+  try { await paramEcrire('etablissement', JSON.stringify(ETAB), S.etabLigne); const l = await paramLire('etablissement'); S.etabLigne = l.ligne; S.etabSauve = { ...ETAB }; }
+  catch (err) { return erreur('Enregistrement impossible (droits insuffisants ?) : ' + err.message); }
+  recalculer(); await chargerPension().catch(() => {}); etat(msg); vueAdmin();
+}
+function brancherDemarrage() {
+  $('#vue').querySelectorAll('[data-pp-aller]').forEach(b => b.addEventListener('click', () => {
+    const [page, onglet] = b.dataset.ppAller.split('|'); if (page === 'admin') { S.adminOnglet = onglet; S.classesBrouillon = null; vueAdmin(); } else aller(page); }));
+  $('#vue').querySelectorAll('[data-pp-page]').forEach(a => a.addEventListener('click', ev => { ev.preventDefault(); aller(a.dataset.ppPage); }));
+  if ($('#pp-etab')) $('#pp-etab').addEventListener('click', () => {
+    const nom = $('#pp-nom').value.trim(); if (!nom) return erreur('Indique le nom de l’établissement.');
+    enregistrerEtab({ nom, ville: $('#pp-ville').value.trim(), adresse: $('#pp-adresse').value.trim(), titre: $('#pp-titre').value.trim() }, 'Établissement enregistré');
+  });
+  if ($('#pp-terminer')) $('#pp-terminer').addEventListener('click', () => enregistrerEtab({ termine: true }, 'Rappel masqué : les Premiers pas restent dans Administration'));
+  if ($('#pp-rappel')) $('#pp-rappel').addEventListener('click', () => enregistrerEtab({ termine: false }, 'Rappel affiché sur l’accueil'));
+}
+
+// ----- 21.3 Contrôle de la synchronisation avec Démarches Simplifiées -----
+function etatSynchro() {
+  const m = S.syncMeta; if (!m) return null;
+  const le = m.last_sync_at ? new Date(m.last_sync_at) : null, jours = le && !isNaN(le) ? (Date.now() - le) / 864e5 : null;
+  const statut = String(m.last_sync_status || '').trim();
+  let filtres = {}; try { filtres = JSON.parse(m.filters_hash || '{}') || {}; } catch (e) { /* format inconnu */ }
+  return { le, jours, statut, echec: !!statut && !/^(success|succes|succès|ok|réussi)/i.test(statut), vieille: jours === null || jours > (Number(ANNEE.alerteJours) || 7), duree: m.last_sync_duration, filtres };
+}
+function alerteSynchro() {
+  const sy = etatSynchro();
+  if (!sy || niveau('Eleves') === 'Aucun' || (!sy.echec && !sy.vieille)) return '';
+  const quand = sy.le ? sy.le.toLocaleString('fr-FR', { dateStyle: 'long', timeStyle: 'short' }) : 'date inconnue';
+  const lien = peutVoir('admin') ? ' <a href="#" data-voir-synchro>Voir le détail</a>' : '';
+  return sy.echec
+    ? `<div class="import-zone" style="border-style:solid;background:#fdecea;margin-bottom:16px"><span><strong>La dernière synchronisation avec Démarches Simplifiées a échoué</strong> (statut « ${esc(sy.statut)} », ${esc(quand)}). Les nouveaux dossiers et les corrections des familles n’apparaissent pas.${lien}</span></div>`
+    : `<div class="import-zone" style="border-style:solid;background:#fff7e6;margin-bottom:16px"><span><strong>Pas de synchronisation depuis ${sy.jours === null ? 'une date inconnue' : `${Math.floor(sy.jours)} jours`}</strong> (dernière le ${esc(quand)}). Lance une synchronisation pour récupérer les nouveaux dossiers.${lien}</span></div>`;
+}
+async function ongletSynchro() {
+  const sy = etatSynchro(), m = S.syncMeta || {};
+  let dossiers = null; try { dossiers = enLignes(await grist.docApi.fetchTable(tableDS('dossiers'))); } catch (e) { /* table absente ou non lisible */ }
+  const dansChamps = new Set((S.source || []).map(r => String(r[COL_DEFAUT.dossier] ?? r[COL.dossier])));
+  const statuts = (sy && Array.isArray(sy.filtres.statuts) && sy.filtres.statuts.length) ? sy.filtres.statuts : ['accepte'];
+  const retenus = (dossiers || []).filter(d => statuts.includes(d.state));
+  const nonImportes = retenus.filter(d => !dansChamps.has(String(d.dossier_number)));
+  const modifies = sy && sy.le ? retenus.filter(d => { const x = new Date(d.date_derniere_modification_champs || d.date_derniere_modification || 0); return !isNaN(x) && x > sy.le; }) : [];
+  const autres = compter((dossiers || []).filter(d => !statuts.includes(d.state)), d => d.state || 'sans état');
+  const lienDS = n => Number(n) < 0 ? '<span class="note">sans dossier</span>' : `<a href="https://www.demarches-simplifiees.fr/procedures/${esc(NUM_DEMARCHE)}/dossiers/${esc(n)}" target="_blank" rel="noopener">n°${esc(n)}</a>`;
+  const dt = v => { const x = new Date(v); return v && !isNaN(x) ? x.toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }) : ''; };
+  return `<p class="intro">État de la dernière synchronisation des dossiers de la démarche n°${esc(NUM_DEMARCHE)} et dossiers qui méritent un coup d’œil.</p>
+    ${!sy ? '<p class="motifs-cas">La table « Sync_metadata » n’est pas lisible : état inconnu.</p>' : `<div class="conteneur-table"><table class="travail"><tbody>
+      <tr><td class="s">Dernière synchronisation</td><td class="s"><strong>${esc(sy.le ? sy.le.toLocaleString('fr-FR', { dateStyle: 'long', timeStyle: 'short' }) : 'inconnue')}</strong>${sy.jours !== null ? ` (il y a ${sy.jours < 1 ? 'moins d’un jour' : `${Math.floor(sy.jours)} jour${sy.jours >= 2 ? 's' : ''}`})` : ''}</td></tr>
+      <tr><td class="s">Statut</td><td class="s" style="color:${sy.echec ? 'var(--rouge)' : 'var(--vert)'}"><strong>${esc(sy.statut || 'non renseigné')}</strong>${sy.duree ? ` · durée ${esc(Math.round(Number(sy.duree)))} s` : ''}</td></tr>
+      <tr><td class="s">Dossiers retenus</td><td class="s">statut${statuts.length > 1 ? 's' : ''} ${esc(statuts.join(', '))}${sy.filtres.date_debut ? `, déposés du ${esc(new Date(sy.filtres.date_debut).toLocaleDateString('fr-FR'))}` : ''}${sy.filtres.date_fin ? ` au ${esc(new Date(sy.filtres.date_fin).toLocaleDateString('fr-FR'))}` : ''}</td></tr>
+      <tr><td class="s">Synchronisation complète forcée</td><td class="s">${bool(m.force_full_sync) ? 'oui' : 'non'}</td></tr>
+      <tr><td class="s">Dossiers lus par le widget</td><td class="s">${(S.source || []).length}${dossiers ? ` sur ${retenus.length} dossiers retenus` : ''}</td></tr></tbody></table></div>`}
+    ${dossiers === null ? `<p class="note">La liste des dossiers (« ${esc(tableDS('dossiers'))} ») n’est pas lisible avec ton profil : contrôle détaillé impossible.</p>` : `
+      <h2 class="section">Dossiers sans leurs réponses (${nonImportes.length})</h2>
+      ${nonImportes.length && nonImportes.length === retenus.length && retenus.length > 1 ? `<p class="motifs-cas"><strong>Aucun des dossiers retenus n’arrive dans le widget : ce n’est pas un dossier qui bloque.</strong>
+        ${!(S.source || []).length ? `Le widget ne reçoit aucune ligne. Vérifie que sa table source (panneau de droite du widget, « Données de la vue ») est <strong>${esc(tableDS())}</strong>, que son accès est « Accès complet au document », et que cette table est remplie dans Grist.`
+          : `Le widget reçoit ${(S.source || []).length} lignes, mais aucune ne porte le numéro de ces dossiers : sa table source n’est sans doute pas ${esc(tableDS())} (autre démarche ou autre table).`}</p>` : ''}
+      ${nonImportes.length ? `${nonImportes.length === retenus.length && retenus.length > 1 ? '' : `<p class="motifs-cas">Ces dossiers figurent dans la liste mais leurs réponses n’ont pas été importées. C’est le signe typique d’un dossier qui bloque la synchronisation (champ vide inattendu, adresse saisie à la main…). Ouvre-le dans Démarches Simplifiées et fais corriger la famille si besoin.</p>`}
+        <table class="travail"><thead><tr><th>Dossier</th><th>État</th><th>Déposé le</th><th>Modifié le</th></tr></thead><tbody>${nonImportes.map(d => `<tr><td class="s">${lienDS(d.dossier_number)}</td><td class="s">${esc(d.state)}</td><td class="s">${esc(dt(d.date_depot))}</td><td class="s">${esc(dt(d.date_derniere_modification))}</td></tr>`).join('')}</tbody></table>` : '<p class="note">✓ Tous les dossiers retenus ont leurs réponses.</p>'}
+      <h2 class="section">Modifiés depuis la dernière synchronisation (${modifies.length})</h2>
+      ${modifies.length ? `<p class="note">Ces dossiers ont changé dans Démarches Simplifiées : les changements arriveront à la prochaine synchronisation.</p>
+        <table class="travail"><thead><tr><th>Dossier</th><th>Modifié le</th></tr></thead><tbody>${modifies.slice(0, 50).map(d => `<tr><td class="s">${lienDS(d.dossier_number)}</td><td class="s">${esc(dt(d.date_derniere_modification_champs || d.date_derniere_modification))}</td></tr>`).join('')}</tbody></table>` : '<p class="note">✓ Aucun.</p>'}
+      ${autres.length ? `<h2 class="section">Dossiers non retenus</h2><p class="note">${autres.map(([s, n]) => `${n} « ${esc(s)} »`).join(', ')} : ils seront synchronisés une fois acceptés.</p>` : ''}`}
+    <h2 class="section">En cas d’échec</h2>
+    <p class="note">Un message du type <code>AttributeError: 'NoneType' object has no attribute 'get'</code> signale presque toujours un dossier dont un champ structuré est vide (adresse ou commune saisie à la main, responsable incomplet, nouveau type de champ). Repère le dossier le plus récent ou listé ci-dessus, fais corriger la saisie, puis relance la synchronisation. Si l’erreur persiste, transmets le message aux personnes qui maintiennent l’outil de synchronisation.</p>`;
+}
+
+// ----- 21.4 Recherche depuis l'accueil (élèves ; tiers payeurs et responsables pour l'intendance) -----
+const rechercheTiersPermise = () => niveau('Intendance') !== 'Aucun' && peutVoir('pension');
+function fregataParDossier() { const m = new Map(); (S.fregata || []).forEach(f => { const n = String(f.Dossier || f.dossier || ''); if (n) m.set(n, f); }); return m; }
+function indexTiers() {
+  const fP = fregataParDossier(), tiers = new Map();
+  S.eleves.forEach(e => {
+    const payeur = tiersNumero(e);
+    [1, 2, 3].forEach(n => {
+      const r = RESP(n); if (vide(e[r.nom]) && vide(e[r.prenom])) return;
+      const nom = `${e[r.prenom] || ''} ${maj(e[r.nom])}`.trim(), cle = `${norm(nom)}|${norm(e[r.email] || '')}`;
+      if (!tiers.has(cle)) tiers.set(cle, { nom, civilite: e[r.civilite] || '', tel: e[r.tel] || '', email: e[r.email] || '', adresse: adr(e[r.adresse]).label || '', eleves: [] });
+      const t = tiers.get(cle); if (!t.tel && e[r.tel]) t.tel = e[r.tel];
+      let pay = null; try { pay = infosPaiement(e, fP); } catch (err) { /* intendance non lue */ }
+      t.eleves.push({ e, role: `${e[r.lien] || 'Responsable'} · responsable n°${n}`, payeur: payeur === String(n), mode: pay ? pay.mode : '', iban: payeur === String(n) && pay ? pay.tiers.iban : '' });
+    });
+    if (payeur === 'eleve') {
+      const nom = `${e[COL.prenom] || ''} ${maj(e[COL.nom])}`.trim(), cle = `eleve|${e.id}`;
+      let pay = null; try { pay = infosPaiement(e, fP); } catch (err) { /* */ }
+      tiers.set(cle, { nom, civilite: '', tel: e[COL.tel] || '', email: e[COL.email] || '', adresse: adr(e[COL.adresse]).label || '', eleves: [{ e, role: 'élève payeur de sa pension', payeur: true, mode: pay ? pay.mode : '', iban: pay ? pay.tiers.iban : '' }] });
+    }
+  });
+  return [...tiers.values()];
+}
+function resultatsRecherche(q, mode) {
+  const n = norm(q).trim(), chiffres = q.replace(/\D/g, '');
+  if (n.length < 2) return '';
+  if (mode === 'tiers') {
+    const res = indexTiers().filter(t => norm(`${t.nom} ${t.email}`).includes(n) || (chiffres.length >= 4 && String(t.tel).replace(/\D/g, '').includes(chiffres)) || t.eleves.some(x => norm(`${x.e[COL.nom]} ${x.e[COL.prenom]}`).includes(n)))
+      .sort((a, b) => b.eleves.some(x => x.payeur) - a.eleves.some(x => x.payeur) || a.nom.localeCompare(b.nom, 'fr')).slice(0, 15);
+    if (!res.length) return '<p class="vide">Aucun tiers ne correspond.</p>';
+    return res.map(t => `<div class="resultat-tiers"><strong>${esc(`${t.civilite} ${t.nom}`.trim())}</strong>
+      <div class="note" style="margin:2px 0">${[t.tel && lienTel(t.tel), t.email && lienMail(t.email), t.adresse && esc(t.adresse)].filter(Boolean).join(' · ')}</div>
+      <ul class="liste-simple">${t.eleves.map(x => `<li><button class="lien-eleve" data-acc-pension="${x.e.id}">${esc(maj(x.e[COL.nom]))} ${esc(x.e[COL.prenom] || '')}</button>
+        <span class="note">${esc(courtClasse(x.e[COL.classe] || ''))} · ${esc(x.role)}${x.payeur ? ` · <strong>tiers payeur</strong>${x.mode ? `, ${esc(x.mode.toLowerCase())}` : ''}${x.iban ? `, ${esc(masquerIBAN(x.iban))}` : ''}` : ''}${x.e[P.statut] ? ` · ${esc(x.e[P.statut].toLowerCase())}` : ''}</span></li>`).join('')}</ul></div>`).join('');
+  }
+  const res = S.eleves.filter(e => norm(`${e[COL.nom]} ${e[COL.prenom]} ${e[COL.prenom]} ${e[COL.nom]}`).includes(n) || (chiffres.length >= 4 && String(e[COL.dossier]).includes(chiffres)))
+    .sort((a, b) => estInscrit(b) - estInscrit(a) || String(a[COL.nom]).localeCompare(String(b[COL.nom]), 'fr')).slice(0, 15);
+  if (!res.length) return '<p class="vide">Aucun élève ne correspond.</p>';
+  return `<ul class="liste-simple" style="columns:1">${res.map(e => `<li><button class="lien-eleve" data-acc-eleve="${e.id}"><strong>${esc(maj(e[COL.nom]))}</strong>&nbsp;${esc(e[COL.prenom] || '')}</button>
+    <span class="note">${esc(e[COL.classe] || '')} · ${esc(e[COL.regime] || '')}${e[P.statut] ? ` · <span style="color:var(--rouge)">${esc(e[P.statut].toLowerCase())}</span>` : ''} · dossier n°${esc(e[COL.dossier])}</span></li>`).join('')}</ul>`;
+}
+function zoneRecherche() {
+  const eleves = peutVoir('eleves'), tiers = rechercheTiersPermise();
+  if (!eleves && !tiers) return '';
+  const mode = S.accMode === 'tiers' && tiers ? 'tiers' : eleves ? 'eleves' : 'tiers';
+  return `<div class="recherche-accueil">
+    ${eleves && tiers ? `<div class="recherche-modes" role="tablist" aria-label="Que chercher ?"><button role="tab" style="--c:${COULEURS_ESPACE.eleves}" data-acc-mode="eleves" aria-selected="${mode === 'eleves'}">Élèves</button><button role="tab" style="--c:${COULEURS_ESPACE.intendance}" data-acc-mode="tiers" aria-selected="${mode === 'tiers'}">Tiers payeurs et responsables</button></div>` : ''}
+    <input type="search" id="acc-q" autocomplete="off" value="${esc(S.accQ || '')}" placeholder="${mode === 'tiers' ? 'Nom d’un parent ou d’un tiers payeur, courriel, téléphone, nom de l’élève…' : 'Rechercher un élève : nom, prénom ou numéro de dossier…'}">
+    <div id="acc-res" aria-live="polite">${resultatsRecherche(S.accQ || '', mode)}</div></div>`;
+}
+function brancherRecherche() {
+  const q = $('#acc-q'); if (!q) return;
+  const mode = () => S.accMode === 'tiers' && rechercheTiersPermise() ? 'tiers' : peutVoir('eleves') ? 'eleves' : 'tiers';
+  const brancherRes = () => {
+    $('#acc-res').querySelectorAll('[data-acc-eleve]').forEach(b => b.addEventListener('click', () => ouvrirFiche(Number(b.dataset.accEleve))));
+    $('#acc-res').querySelectorAll('[data-acc-pension]').forEach(b => b.addEventListener('click', () => {
+      const e = S.eleves.find(x => x.id === Number(b.dataset.accPension)); if (!e) return;
+      Object.assign(S, { qPension: `${e[COL.nom] || ''}`.trim(), pClasse: '', pRegime: '', pDem: '', pCas: false, pLot: 'tous', pOuvert: e.id }); aller('pension');
+    }));
+  };
+  const maj_ = async () => {
+    S.accQ = q.value;
+    if (mode() === 'tiers' && !chapitrePret('recherche')) { $('#acc-res').innerHTML = '<p class="vide">Chargement des données de l’intendance…</p>'; await chargerChapitre('recherche'); }
+    if ($('#acc-res')) { $('#acc-res').innerHTML = resultatsRecherche(q.value, mode()); brancherRes(); }
+  };
+  q.addEventListener('input', maj_);
+  q.addEventListener('keydown', ev => { if (ev.key === 'Enter') { const b = $('#acc-res [data-acc-eleve], #acc-res [data-acc-pension]'); if (b) b.click(); } });
+  document.querySelectorAll('[data-acc-mode]').forEach(b => b.addEventListener('click', () => { S.accMode = b.dataset.accMode; rendre(); const z = $('#acc-q'); if (z) { z.focus(); maj_(); } }));
+  brancherRes();
+}
+
+// ----- 21.5 Fiche élève en PDF (limitée à ce que le profil peut voir) -----
+function pdfFiche(e) {
+  const tmp = document.createElement('div'), sections = [];
+  const texte = n => (n ? n.textContent : '').replace(/\s+/g, ' ').trim();
+  const valeurDe = n => { const s = n.querySelector('select'); if (s) return texte(s.options[s.selectedIndex]) || '—'; const i = n.querySelector('input[type=text], input:not([type]), textarea'); if (i) return i.value; return texte(n.querySelector('.val')) || texte(n); };
+  [['eleve', 'Élève'], ['familles', 'Familles'], ['scolarite', 'Scolarité'], ['vie', 'Vie scolaire'], ['besoins', 'Besoins particuliers'], ...(voitDossier() ? [['dossier', 'Dossier scolaire']] : [])].forEach(([k, titre]) => {
+    let html = ''; try { html = PANNEAUX[k](e); } catch (err) { return; }
+    tmp.innerHTML = html; const lignes = [];
+    tmp.querySelectorAll('h2, h3, .champ, ul.autorisations li, ul.pieces-liste li, .cases, p.note').forEach(n => {
+      if (n.closest('.champ') && n !== n.closest('.champ')) return;
+      if (/^H[23]$/.test(n.tagName)) { const t = texte(n); if (t) lignes.push([t.toUpperCase(), '']); }
+      else if (n.classList.contains('champ')) lignes.push([texte(n.querySelector('.lbl')), valeurDe(n)]);
+      else if (n.tagName === 'LI' && n.closest('.pieces-liste')) lignes.push([texte(n.querySelector('.pl-nom')), texte(n.querySelector('.pl-etat'))]);
+      else if (n.tagName === 'LI') lignes.push([texte(n.querySelector('span:last-child')).replace(/\s*\(non concerné.*$/, ''), n.classList.contains('non-concerne') ? 'non concerné' : valeurDe(n)]);
+      else if (n.classList.contains('cases')) lignes.push(['Options', [...n.querySelectorAll('input:checked')].map(i => texte(i.parentElement)).join(', ') || 'aucune']);
+      else if (/^(Chambre|Cas particulier)/.test(texte(n)) && /:/.test(texte(n))) { const t = texte(n), i = t.indexOf(':'); lignes.push([t.slice(0, i).trim(), t.slice(i + 1).trim()]); }
+    });
+    if (lignes.length) sections.push({ titre, entetes: ['Information', 'Valeur'], lignes, largeurs: { 0: 62 } });
+  });
+  if (COLS_MEDICALES.some(c => c in e)) tracerConsultation(e, 'médicales', 'Fiche élève en PDF');
+  exporterPDF({ modele: 'fiche-eleve', nom: `Fiche ${maj(e[COL.nom])} ${e[COL.prenom] || ''}`.trim(), titre: `${maj(e[COL.nom])} ${e[COL.prenom] || ''}`.trim(), paysage: false, compact: true,
+    sousTitre: `${e[COL.classe] || 'Classe non renseignée'} · ${e[COL.regime] || ''} · dossier n°${e[COL.dossier]} · ${statutEleve(e)} · informations visibles avec le profil « ${S.profil || 'tous droits'} »`, sections });
+}
+
+// ----- 21.6 Consultation seule : les commandes d'écriture sont désactivées -----
+const FILTRES_LECTURE = '[type=search], #exa-incomplets, #am-classe, #am-examens-seuls, #a-aut, #a-classe, #a-regime, #a-val, #c-classe, #c-tri, #f-champ, #f-classe, #filtre-classe, #filtre-regime, #filtre-statut, #inf-classe, #inf-regime, #o-classe, #o-regime, #oct-classe, #p-boursf, #p-classe, #p-dem, #p-lott, #p-modef, #p-regime, #stat-classe, #we-classe, #we-semaine, #we-trim, #inf-manquantes, #we-futur, #tab-parpage, #m-tout, [data-sel], [data-conv], [data-px], [data-px-lot], [data-px-mes], [data-px-per], [data-px-vides], #etude-date, #etude-creneaux, [data-acc-mode], #acc-q, #dsc-incomplets';
+const BOUTON_ECRITURE = /^\s*(✕|×|\+\s|Enregistrer|Ajouter|Supprimer|Retirer|Verrouiller|Déverrouiller|Importer|Valider|Recruter|Classer|Rouvrir|Archiver|Désarchiver|Intégrer|Placer|Placement|Créer|Nouveau|Nouvelle|Dupliquer|Modifier|Corriger|Marquer|Appliquer|Réintégrer|Restaurer|Purger|Remplacer|Vider|Effacer|Réinitialiser les|Confirmer|Ignorer|Laisser tel quel|À corriger|En faire|Mettre à jour|Déplacer|Retenir|Enlever|Libérer|Attribuer|Saisir la décision|Signaler)/i;
+function verrouillerLecture(v) {
+  const titre = 'Consultation seule : ton profil ne permet pas de modifier ces données';
+  v.querySelectorAll('button').forEach(b => {
+    if (b.matches('[role=tab], [data-aller], [data-service], .lien-eleve, [data-fiche-vie], [data-fiche-opt], [data-fiche-el], .gommette, .trombone, [data-dsc-voir], [data-dsc-rub], [data-dsc-mode], .puce-rubrique') || b.matches(FILTRES_LECTURE)) return;
+    if (BOUTON_ECRITURE.test(b.textContent) || b.classList.contains('retirer') || b.matches('[data-act], [data-tiers-set], [data-ignorer], [data-map-recruter], [data-map-classer], [data-map-rouvrir], [data-annuler], [data-signaler]')) { b.disabled = true; b.title = titre; }
+  });
+  v.querySelectorAll('input, select, textarea').forEach(x => { if (x.type === 'file' || x.matches(FILTRES_LECTURE)) return; x.disabled = true; x.title = titre; });
+  v.querySelectorAll('input[type=file]').forEach(x => { x.disabled = true; });
+}
+
+// ----- 21.7 Tri des colonnes et filtres mémorisés -----
+const nombreTri = t => { const s = String(t).replace(/[\s  €%]/g, '').replace(',', '.'); return /^-?\d+(\.\d+)?$/.test(s) ? Number(s) : null; };
+const dateTri = t => { const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})/.exec(String(t).trim()); return m ? Date.UTC(+m[3], +m[2] - 1, +m[1]) : null; };
+// Ligne d'en-tête qui porte une cellule par colonne (la dernière, quand l'en-tête est sur plusieurs lignes)
+const enteteTri = tab => tab.tHead && tab.tHead.rows.length ? tab.tHead.rows[tab.tHead.rows.length - 1] : null;
+function tableTriable(tab) {
+  if (tab.closest('.sans-tri') || tab.classList.contains('sans-tri') || !enteteTri(tab) || !tab.tBodies.length) return false;
+  const h = enteteTri(tab), lignes = [...tab.tBodies[0].rows]; if (lignes.length < 2 || [...tab.querySelectorAll('thead th')].some(c => c.hasAttribute('data-tri'))) return false;
+  if ([...h.cells].some(c => c.colSpan > 1)) return false;
+  const nb = lignes[0].cells.length;
+  if (tab.tHead.rows.length === 1 ? h.cells.length !== nb : h.cells.length > nb) return false;
+  return lignes.every(r => r.cells.length === nb && [...r.cells].every(c => c.colSpan === 1 && c.rowSpan === 1));
+}
+// Colonne réelle d'une cellule de la dernière ligne d'en-tête (les cellules fusionnées verticalement des lignes du dessus occupent les premières colonnes)
+function colonneEntete(tab, th) {
+  const h = enteteTri(tab), nb = tab.tBodies[0].rows[0].cells.length, i = [...h.cells].indexOf(th);
+  return tab.tHead.rows.length === 1 ? i : nb - h.cells.length + i;
+}
+function trierTable(tab, col, sens) {
+  const corps = tab.tBodies[0], lignes = [...corps.rows];
+  const val = r => { const c = r.cells[col]; const s = c.querySelector('select'); const i = c.querySelector('input:not([type=checkbox])'); return (s ? s.value : i ? i.value : c.textContent).replace(/\s+/g, ' ').trim(); };
+  const vals = lignes.map(val), num = vals.every(v => !v || nombreTri(v) !== null), dat = !num && vals.every(v => !v || dateTri(v) !== null);
+  const cle = v => num ? (v ? nombreTri(v) : -Infinity) : dat ? (v ? dateTri(v) : -Infinity) : v;
+  lignes.map((r, i) => [r, cle(vals[i]), i]).sort((a, b) => (typeof a[1] === 'number' ? a[1] - b[1] : String(a[1]).localeCompare(String(b[1]), 'fr', { numeric: true })) * sens || a[2] - b[2])
+    .forEach(([r]) => corps.appendChild(r));
+  tab.querySelectorAll('thead th').forEach(c => c.setAttribute('aria-sort', 'none'));
+  [...enteteTri(tab).cells].forEach(th => { if (colonneEntete(tab, th) === col) th.setAttribute('aria-sort', sens > 0 ? 'ascending' : 'descending'); });
+  if (tab.tHead.rows.length > 1) { let c = 0; [...tab.tHead.rows[0].cells].forEach(th => { if (c === col && th.rowSpan === tab.tHead.rows.length) th.setAttribute('aria-sort', sens > 0 ? 'ascending' : 'descending'); c += th.colSpan; }); }
+}
+function preparerTris(v) {
+  const tables = [...v.querySelectorAll('table')];
+  tables.forEach((tab, k) => {
+    if (tab.dataset.triPret || !tableTriable(tab)) return;
+    tab.dataset.triPret = '1'; tab.classList.add('triable');
+    const cle = `${S.page}:${k}`, t = (S.tris || {})[cle], nb = tab.tBodies[0].rows[0].cells.length;
+    if (t && t.nb === nb) trierTable(tab, t.col, t.sens);
+    // cellules d'en-tête cliquables : celles de la dernière ligne, plus celles des lignes du dessus qui couvrent une seule colonne sur toute la hauteur
+    const cibles = [...enteteTri(tab).cells].map(th => [th, colonneEntete(tab, th)]);
+    if (tab.tHead.rows.length > 1) { let c = 0; [...tab.tHead.rows[0].cells].forEach(th => { if (th.rowSpan === tab.tHead.rows.length && th.colSpan === 1) cibles.push([th, c]); c += th.colSpan; }); }
+    cibles.forEach(([th, i]) => {
+      if (th.querySelector('input, select, button')) return;
+      th.title = th.title || 'Cliquer pour trier'; th.classList.add('cliquable-tri');
+      th.addEventListener('click', () => {
+        const prec = (S.tris || {})[cle], sens = prec && prec.col === i ? -prec.sens : 1;
+        S.tris = { ...(S.tris || {}), [cle]: { col: i, sens, nb } }; trierTable(tab, i, sens); memoriserFiltres();
+      });
+    });
+  });
+}
+const FILTRES_MEMO = ['fClasse', 'fRegime', 'fStatutE', 'statClasse', 'fStatut', 'fClasseF', 'fChamp', 'pClasse', 'pCas', 'pLot', 'pPeriode', 'pRegime', 'pDem', 'pBoursF', 'pLotT', 'pModeF', 'pVue',
+  'ongletStats', 'vuePluri', 'ongletTarifs', 'aOnglet', 'aClasse', 'aRegime', 'aAut', 'aVal', 'aTri', 'cClasse', 'cTri', 'oOnglet', 'oClasse', 'oRegime', 'infOnglet', 'infClasse', 'infRegime',
+  'mapFiltre', 'elOnglet', 'discOnglet', 'weClasse', 'tabParPage', 'ongletJournal', 'accMode', 'tris', 'dscClasse', 'dscMode', 'dscIncomplets', 'exaOnglet', 'exaClasse', 'exaIncomplets', 'amClasse', 'amExamens', 'ppGroupe'];
+const cleFiltres = () => `gestion-eleves:filtres:${S.moi || 'anonyme'}`;
+let _filtresMemo = '';
+function memoriserFiltres() {
+  try { const j = JSON.stringify(Object.fromEntries(FILTRES_MEMO.filter(k => S[k] !== undefined).map(k => [k, S[k]]))); if (j !== _filtresMemo) { localStorage.setItem(cleFiltres(), j); _filtresMemo = j; } } catch (e) { /* stockage indisponible */ }
+}
+function restaurerFiltres() {
+  try { const j = localStorage.getItem(cleFiltres()); if (!j) return; const o = JSON.parse(j); FILTRES_MEMO.forEach(k => { if (k in o && o[k] !== null && typeof o[k] === typeof (S[k] ?? o[k])) S[k] = o[k]; }); _filtresMemo = j; } catch (e) { /* stockage indisponible */ }
+}
+function oublierFiltres() { try { localStorage.removeItem(cleFiltres()); } catch (e) { /* */ } _filtresMemo = ''; }
+
+// ----- 21.8 Annulation de la dernière action et corbeille -----
+const HORS_SUIVI = new Set([T_CNX, T_JACC, T_CORB]), HORS_CORBEILLE = new Set([T_COR, T_JOU, T_CNX, T_JACC, T_CORB]);
+const OPS_LIGNES = new Set(['AddRecord', 'BulkAddRecord', 'UpdateRecord', 'BulkUpdateRecord', 'RemoveRecord', 'BulkRemoveRecord']);
+const FORMULES_CONNUES = () => ({ [T_USR]: DOMAINES.map(d => d[0]), [T_AJU]: ['Eleve'], [T_INT]: ['Eleve'] });
+const LIB_TABLE = { [T_HORS]: 'élève sans dossier', [T_COR]: 'fiche élève', [T_JOU]: 'journal', [T_TAB]: 'tableau de travail', [T_VAL]: 'tableau de travail', [T_AJU]: 'pension', [T_VER]: 'lot de facturation', [T_AVO]: 'avoir', [T_MOD]: 'modèle de document', [T_INT]: 'intendance',
+  [T_VSC]: 'vie scolaire', [T_WE]: 'week-ends BTS', [T_PTMP]: 'plan temporaire', [T_PVS]: 'réglages de la vie scolaire', [T_PGEN]: 'réglages généraux', [T_PSEC]: 'réglages du secrétariat',
+  [T_DMEM]: 'membre du conseil de discipline', [T_DCON]: 'conseil de discipline', [T_CAND]: 'candidature', [T_INF]: 'carnet de l’infirmerie', [T_SANTE]: 'fiche santé',
+  [T_USR]: 'utilisateur', [T_DRT]: 'profil', [T_DEC]: 'décision FREGATA', Pension_parametres: 'tarifs', Fregata_import: 'export FREGATA', [T_DSC]: 'dossier scolaire', [T_NOTES]: 'note' };
+const domaineTable = t => [T_INF, T_SANTE].includes(t) ? 'Infirmerie' : t === T_INT ? 'Donnees_bancaires' : '';
+function libelleLigne(t, l) {
+  const nom = l.Nom || l.Titre || l.Eleve || (l.Prenom ? `${l.Prenom} ${l.Nom || ''}` : '') || l.Email || l.Profil || l.Cle || (l.Dossier ? `dossier ${l.Dossier}` : '') || `ligne ${l.id}`;
+  return `${LIB_TABLE[t] || t} : ${String(nom).slice(0, 80)}`;
+}
+function libelleActions(acts) {
+  const j = acts.find(a => a[1] === T_JOU && a[0] === 'AddRecord'), nbJ = acts.filter(a => a[1] === T_JOU && /Add/.test(a[0])).length;
+  if (j) return `${nbJ > 1 ? `${nbJ} changements` : String(j[3].Champ || 'changement').toLowerCase()} · ${j[3].Eleve || 'élève'}`;
+  const t = [...new Set(acts.map(a => LIB_TABLE[a[1]] || a[1]))].filter(x => x !== 'journal');
+  const verbe = acts.some(a => /Remove/.test(a[0])) ? 'suppression' : acts.some(a => /Update/.test(a[0])) ? 'modification' : 'ajout';
+  return `${verbe} (${t.join(', ') || 'journal'})`;
+}
+const colonnesRestituables = (t, l) => { const f = new Set([...(FORMULES_CONNUES()[t] || []), 'id', 'manualSort']); return Object.fromEntries(Object.entries(l).filter(([k]) => !f.has(k) && !k.startsWith('gristHelper'))); };
+function inverser(actions, retours, avant) {
+  const inv = [];
+  actions.forEach((a, i) => {
+    const [op, t] = a; if (!OPS_LIGNES.has(op) || HORS_SUIVI.has(t)) return;
+    if (t === T_JOU && /Add/.test(op)) {   // le journal n'est jamais effacé : l'annulation y ajoute une ligne inverse
+      const lignes = op === 'AddRecord' ? [a[3]] : a[2].map((_, j) => Object.fromEntries(Object.entries(a[3]).map(([k, v]) => [k, v[j]])));
+      lignes.forEach(l => inv.push(['AddRecord', T_JOU, null, { ...l, Ancienne_valeur: l.Nouvelle_valeur, Nouvelle_valeur: l.Ancienne_valeur, Origine: `Annulation : ${l.Origine || ''}`.trim(), Saisi_le: new Date().toISOString() }]));
+      return;
+    }
+    if (op === 'AddRecord') { if (retours[i]) inv.push(['RemoveRecord', t, retours[i]]); }
+    else if (op === 'BulkAddRecord') { if (Array.isArray(retours[i]) && retours[i].length) inv.push(['BulkRemoveRecord', t, retours[i]]); }
+    else if (op === 'UpdateRecord' || op === 'BulkUpdateRecord') {
+      const ids = op === 'UpdateRecord' ? [a[2]] : a[2], champs = Object.keys(op === 'UpdateRecord' ? a[3] : a[3]);
+      const anciens = ids.map(id => avant(t, id)); if (anciens.some(x => !x)) return;
+      inv.push(['BulkUpdateRecord', t, ids, Object.fromEntries(champs.map(k => [k, anciens.map(x => x[k] ?? null)]))]);
+    } else {
+      const ids = op === 'RemoveRecord' ? [a[2]] : a[2], anciens = ids.map(id => avant(t, id)).filter(Boolean); if (!anciens.length) return;
+      const cols = [...new Set(anciens.flatMap(x => Object.keys(colonnesRestituables(t, x))))];
+      inv.push(['BulkAddRecord', t, anciens.map(x => x.id), Object.fromEntries(cols.map(k => [k, anciens.map(x => x[k] ?? null)]))]);
+    }
+  });
+  return inv.reverse();
+}
+async function executerSuivi(actions, opts) {
+  const suivies = actions.filter(a => OPS_LIGNES.has(a[0]) && !HORS_SUIVI.has(a[1]));
+  if (!suivies.length || (opts.sansAnnulation && opts.sansCorbeille)) return grist.docApi.applyUserActions(actions);
+  // État d'avant pour les lignes modifiées ou supprimées (une lecture par table concernée)
+  const aLire = [...new Set(suivies.filter(a => /Update|Remove/.test(a[0])).map(a => a[1]))], avantT = {};
+  await Promise.all(aLire.map(async t => { try { avantT[t] = await grist.docApi.fetchTable(t); } catch (e) { avantT[t] = null; } }));
+  const avant = (t, id) => { const T = avantT[t]; if (!T) return null; const i = T.id.indexOf(id); return i < 0 ? null : Object.fromEntries(Object.keys(T).map(k => [k, T[k][i]])); };
+  const corb = [];
+  if (!opts.sansCorbeille && suivies.some(a => /Remove/.test(a[0]) && !HORS_CORBEILLE.has(a[1])) && (await listerTables().catch(() => [])).includes(T_CORB)) {
+    const lot = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+    suivies.filter(a => /Remove/.test(a[0]) && !HORS_CORBEILLE.has(a[1])).forEach(a => (a[0] === 'RemoveRecord' ? [a[2]] : a[2]).forEach(id => {
+      const l = avant(a[1], id); if (l) corb.push({ Table: a[1], Domaine: domaineTable(a[1]), Libelle: libelleLigne(a[1], l), Lot: lot, Donnees: JSON.stringify(l) }); }));
+  }
+  const toutes = corb.length ? [...actions, ['BulkAddRecord', T_CORB, corb.map(() => null), Object.fromEntries(['Table', 'Domaine', 'Libelle', 'Lot', 'Donnees'].map(k => [k, corb.map(c => c[k])]))]] : actions;
+  const r = await grist.docApi.applyUserActions(toutes);
+  if (!opts.sansAnnulation) {
+    const inv = inverser(actions, r.retValues || [], avant);
+    const idsCorb = corb.length ? (r.retValues || [])[actions.length] : null;
+    if (inv.length && Array.isArray(idsCorb) && idsCorb.length) inv.push(['BulkRemoveRecord', T_CORB, idsCorb]);   // annuler une suppression la retire aussi de la corbeille
+    if (inv.length) { S.annulations.push({ libelle: opts.libelle || libelleActions(actions), le: new Date(), actions: inv, tables: [...new Set(suivies.map(a => a[1]))] }); if (S.annulations.length > 20) S.annulations.shift(); majBoutonAnnuler(); }
+  }
+  return corb.length ? { ...r, retValues: (r.retValues || []).slice(0, actions.length) } : r;
+}
+// Chargeur à relancer après une annulation ou une restauration, selon la table touchée
+const CHARGEUR_TABLE = () => ({ [T_HORS]: chargerSuivi, [T_COR]: chargerSuivi, [T_JOU]: chargerSuivi, [T_DEC]: chargerSuivi, [T_TAB]: chargerTableaux, [T_VAL]: chargerTableaux, [T_AJU]: chargerPension, Pension_parametres: chargerPension,
+  [T_VER]: chargerVerrous, [T_AVO]: chargerAvoirs, [T_MOD]: chargerModeles, [T_INT]: chargerIntendance, [T_VSC]: chargerVieScolaire, [T_WE]: chargerWeekends, [T_PTMP]: chargerPlansTemp, [T_PVS]: chargerPlans, [T_PGEN]: chargerHistorique,
+  [T_PSEC]: chargerDiscipline, [T_DMEM]: chargerDiscipline, [T_DCON]: chargerDiscipline, [T_CAND]: chargerCandidatures, [T_INF]: chargerCandidatures, [T_SANTE]: chargerCandidatures,
+  [T_USR]: chargerProfil, [T_DRT]: chargerProfil, Fregata_import: chargerFregata, [T_NOTES]: chargerNotes });
+async function rechargerTables(tables) {
+  const fs = [...new Set(tables.map(t => CHARGEUR_TABLE()[t]).filter(Boolean))];
+  await Promise.allSettled(fs.map(f => f()));
+  if (tables.includes(T_PGEN)) await Promise.allSettled([chargerMessagerie(), chargerOctobreClasses(), chargerAnnee()]);
+  recalculer();
+}
+function majBoutonAnnuler() {
+  const b = $('#annuler-derniere'); if (!b) return;
+  const d = S.annulations[S.annulations.length - 1];
+  b.hidden = !d; if (d) { b.textContent = '↶ Annuler'; b.title = `Annuler la dernière action : ${d.libelle} (${d.le.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })})`; }
+  const m = $('#menu-annuler'); if (m) { m.hidden = !d; if (d) m.textContent = `↶ Annuler la dernière action (${d.libelle})`; }
+  if (typeof ajusterBarre === 'function') ajusterBarre();
+}
+async function annulerDerniere() {
+  const d = S.annulations.pop(); majBoutonAnnuler(); if (!d) return;
+  try {
+    etat('Annulation…');
+    await appliquerActions(d.actions, { sansAnnulation: true, sansCorbeille: true });
+    await rechargerTables(d.tables); etat(`Action annulée : ${d.libelle}`); rendre();
+  } catch (err) { etat(''); erreur(`Annulation impossible (${d.libelle}) : ${err.message}. Les données ont pu être modifiées entre-temps.`); }
+}
+
+async function vueCorbeille() {
+  $('#vue').innerHTML = '<div class="page"><h1>Corbeille</h1><p class="vide">Lecture…</p></div>';
+  let lignes = []; const tables = await listerTables().catch(() => []);
+  if (tables.includes(T_CORB)) { try { lignes = enLignes(await grist.docApi.fetchTable(T_CORB)).sort((a, b) => (b.Le || 0) - (a.Le || 0)); } catch (e) { /* non lisible */ } }
+  const lots = []; lignes.forEach(l => { let x = lots.find(o => o.lot === l.Lot); if (!x) { x = { lot: l.Lot, le: l.Le, auteur: l.Auteur, lignes: [] }; lots.push(x); } x.lignes.push(l); });
+  $('#vue').innerHTML = `<div class="page"><h1>Corbeille</h1>
+    <p class="intro">Ce qui a été supprimé dans le widget (tableaux, conseils, membres, candidatures, ajustements…) est gardé ici ${JOURS_CORBEILLE} jours. ${peutModifier('Administration') ? 'Tu vois les suppressions de tout le monde.' : 'Tu vois tes propres suppressions.'} Les corrections des fiches se rattrapent avec « Annuler » ou depuis la fiche.</p>
+    ${!tables.includes(T_CORB) ? '<p class="motifs-cas">La corbeille n’est pas encore installée : le propriétaire doit cliquer sur « Compléter l’installation » (Administration).</p>'
+      : !lots.length ? '<p class="vide">La corbeille est vide.</p>'
+      : `<div class="conteneur-table plein"><table class="travail sans-tri"><thead><tr><th>Supprimé le</th><th class="t">Par</th><th class="t">Contenu</th><th></th></tr></thead><tbody>${lots.map(o => `<tr>
+        <td class="s">${esc(dateHeure(o.le))}</td><td class="s">${esc(o.auteur || '')}</td>
+        <td class="t" style="white-space:normal">${o.lignes.slice(0, 6).map(l => esc(l.Libelle)).join('<br>')}${o.lignes.length > 6 ? `<br><span class="note">… et ${o.lignes.length - 6} autre(s)</span>` : ''}</td>
+        <td class="s"><button class="bouton second petit" data-corb-restaurer="${esc(o.lot)}">Restaurer</button> <button class="retirer" data-corb-vider="${esc(o.lot)}" title="Supprimer définitivement">✕</button></td></tr>`).join('')}</tbody></table></div>`}</div>`;
+  const parLot = k => lots.find(o => o.lot === k);
+  $('#vue').querySelectorAll('[data-corb-restaurer]').forEach(b => b.addEventListener('click', async () => {
+    const o = parLot(b.dataset.corbRestaurer); if (!o) return;
+    const groupes = new Map(); o.lignes.forEach(l => { let d = {}; try { d = JSON.parse(l.Donnees || '{}'); } catch (e) { return; } if (!groupes.has(l.Table)) groupes.set(l.Table, []); groupes.get(l.Table).push(d); });
+    const actions = (avecIds) => [...groupes].map(([t, ls]) => { const cols = [...new Set(ls.flatMap(x => Object.keys(colonnesRestituables(t, x))))];
+      return ['BulkAddRecord', t, ls.map(x => avecIds ? x.id : null), Object.fromEntries(cols.map(k => [k, ls.map(x => x[k] ?? null)]))]; });
+    try {
+      etat('Restauration…');
+      try { await appliquerActions(actions(true), { sansCorbeille: true, libelle: 'restauration depuis la corbeille' }); }
+      catch (err) { await appliquerActions(actions(false), { sansCorbeille: true, libelle: 'restauration depuis la corbeille' }); }   // identifiant déjà repris : nouvelle ligne
+      await appliquerActions([['BulkRemoveRecord', T_CORB, o.lignes.map(l => l.id)]], { sansCorbeille: true, sansAnnulation: true });
+      await rechargerTables([...groupes.keys()]); etat(`${o.lignes.length} élément(s) restauré(s)`); vueCorbeille();
+    } catch (err) { etat(''); erreur('Restauration impossible (droits insuffisants ?) : ' + err.message); }
+  }));
+  $('#vue').querySelectorAll('[data-corb-vider]').forEach(b => b.addEventListener('click', async () => {
+    if (!b.dataset.conf) { b.dataset.conf = '1'; b.textContent = 'Confirmer'; return; }
+    const o = parLot(b.dataset.corbVider); if (!o) return;
+    try { await appliquerActions([['BulkRemoveRecord', T_CORB, o.lignes.map(l => l.id)]], { sansCorbeille: true, sansAnnulation: true }); etat('Supprimé définitivement'); vueCorbeille(); }
+    catch (err) { erreur('Suppression impossible : ' + err.message); }
+  }));
+}
+
+// ----- 21.9 Vérification automatique des règles Grist -----
+function droitsTexte(t) {
+  const s = String(t || '').trim(), o = {};
+  if (s === 'all') 'CRUDS'.split('').forEach(c => { o[c] = '+'; });
+  else if (s === 'none') 'CRUDS'.split('').forEach(c => { o[c] = '-'; });
+  else for (const [, sg, l] of s.matchAll(/([+-])([CRUDS]+)/g)) l.split('').forEach(c => { o[c] = sg; });
+  return o;
+}
+const formuleNorm = f => String(f || '').replace(/'/g, '"').replace(/\s+/g, '').replace(/^user\.Accessin\[OWNER\]$/, 'user.Access==OWNER');
+const estRegleProprietaire = r => formuleNorm(r.aclFormula) === formuleNorm(FORMULE_PROPRIETAIRE) && /^(all|\+CRUDS?|\+CRUD)$/.test(String(r.permissionsText || '').trim());
+const droitsAttendus = ([, p, type]) => Object.fromEntries(p.split(' ').filter(Boolean).map(c => [c, type === 'autoriser' ? '+' : '-']));
+const decrireDroits = o => ['R', 'C', 'U', 'D'].filter(c => o[c]).map(c => `${c}${o[c] === '+' ? ' vert' : ' rouge'}`).join(', ') || 'aucune lettre';
+async function verifierRegles() {
+  let res, regles;
+  try { res = enLignes(await grist.docApi.fetchTable('_grist_ACLResources')); regles = enLignes(await grist.docApi.fetchTable('_grist_ACLRules')); }
+  catch (e) { return { lisible: false }; }
+  if (!regles.some(r => r.aclFormula || r.userAttributes)) return { lisible: false };
+  const cols = c => String(c || '*').split(',').map(x => x.trim()).filter(Boolean).sort().join(',');
+  const lignesDe = (t, c) => { const ids = res.filter(r => r.tableId === t && cols(r.colIds) === c).map(r => r.id);
+    const l = regles.filter(r => ids.includes(r.resource) && String(r.aclFormula || '').trim()).sort((a, b) => (a.rulePos || 0) - (b.rulePos || 0));
+    // la ligne du propriétaire ajoutée par Grist (case « règles pour le groupe OWNER ») est ignorée, où qu'elle soit
+    return l.filter(r => !estRegleProprietaire(r)); };
+  const comparer = (attendues, trouvees) => {
+    const ecarts = [];
+    attendues.forEach((a, i) => {
+      const f = trouvees[i];
+      if (!f) { ecarts.push(`ligne ${i + 1} manquante : ${a[0]}`); return; }
+      if (formuleNorm(f.aclFormula) !== formuleNorm(a[0])) ecarts.push(`ligne ${i + 1} : condition « ${f.aclFormula} » au lieu de « ${a[0]} »`);
+      const att = droitsAttendus(a), tr = droitsTexte(f.permissionsText);
+      if (['R', 'C', 'U', 'D'].some(c => (att[c] || '') !== (tr[c] || '') && !(a[2] === 'autoriser' && f.permissionsText === 'all'))) ecarts.push(`ligne ${i + 1} : lettres ${decrireDroits(tr)} au lieu de ${decrireDroits(att)}`);
+    });
+    trouvees.slice(attendues.length).forEach((f, j) => ecarts.push(`ligne ${attendues.length + j + 1} en trop : « ${f.aclFormula} » (${decrireDroits(droitsTexte(f.permissionsText))})`));
+    return ecarts;
+  };
+  const blocs = [];
+  // Règle de colonnes dont la liste ne correspond pas exactement : on la retrouve par les colonnes qu'elle partage avec la liste attendue,
+  // et on signale les colonnes oubliées (une colonne protégée en plus n'est pas une erreur, elle est seulement mentionnée)
+  const exactes = new Set(REGLES.filter(b => b.colonnes).flatMap(b => b.tables.map(t => `${t}|${[...b.colonnes].sort().join(',')}`)));
+  const approchee = (t, attendues) => {
+    let meilleure = null;
+    res.filter(r => r.tableId === t && cols(r.colIds) !== '*' && !exactes.has(`${t}|${cols(r.colIds)}`)).forEach(r => {
+      const l = cols(r.colIds).split(','), communes = l.filter(c => attendues.includes(c)).length;
+      if (communes && (!meilleure || communes > meilleure.communes)) meilleure = { r, l, communes };
+    });
+    return meilleure;
+  };
+  REGLES.forEach((b, i) => b.vide || b.tables.forEach(t => {
+    const c = b.colonnes ? [...b.colonnes].sort().join(',') : '*'; let trouvees = lignesDe(t, c), ecartsCol = [], remarques = [];
+    if (!trouvees.length && b.colonnes) {
+      const m = approchee(t, b.colonnes);
+      if (m) { trouvees = lignesDe(t, cols(m.r.colIds));
+        ecartsCol = b.colonnes.filter(x => !m.l.includes(x)).map(x => `colonne à ajouter à la règle : ${x}`);
+        remarques = m.l.filter(x => !b.colonnes.includes(x)).map(x => `colonne protégée en plus (accepté) : ${x}`); }
+    }
+    blocs.push({ bloc: i, table: t, colonnes: !!b.colonnes, etat: !trouvees.length ? 'absente' : null, ecarts: trouvees.length ? [...ecartsCol, ...comparer(b.regles, trouvees)] : [], remarques });
+  }));
+  blocs.forEach(x => { if (!x.etat) x.etat = x.ecarts.length ? 'différente' : 'conforme'; });
+  const attr = regles.map(r => { try { return JSON.parse(r.userAttributes || 'null'); } catch (e) { return null; } }).find(a => a && a.name === 'Acces');
+  const attributOk = !!attr && attr.tableId === T_USR && /Email/.test(attr.charId || '') && attr.lookupColId === 'Email';
+  return { lisible: true, blocs, attribut: !!attr, attributOk, ecarts: blocs.filter(x => x.etat !== 'conforme').length + (attributOk ? 0 : 1) };
+}
+function rapportRegles(v) {
+  if (!v.lisible) return '<p class="note">La vérification automatique des règles est réservée au propriétaire du document (Grist ne montre le contenu des règles qu’à lui).</p>';
+  const pb = v.blocs.filter(x => x.etat !== 'conforme' || (x.remarques || []).length), nbKo = v.blocs.filter(x => x.etat !== 'conforme').length;
+  return `<section class="graphe regle" style="border-color:${v.ecarts ? 'var(--rouge)' : 'var(--vert)'}"><h2>Vérification automatique des règles installées</h2>
+    ${v.ecarts ? `<p class="motifs-cas" style="margin-top:0">${v.ecarts} écart${v.ecarts > 1 ? 's' : ''} avec les règles attendues : corrige-les dans les permissions avancées, puis rouvre cet onglet.</p>` : '<p class="note" style="margin-top:0">✓ Toutes les règles installées correspondent aux règles attendues.</p>'}
+    <ul style="margin:6px 0 0 18px;padding:0">
+      <li>${v.attributOk ? '✓' : '✗'} Propriété d’utilisateur « Acces »${v.attribut && !v.attributOk ? ' : réglage différent de celui attendu (table Utilisateurs, attribut user.Email, colonne Email)' : !v.attribut ? ' absente' : ''}</li>
+      <li>${v.blocs.length - nbKo} règle${v.blocs.length - nbKo > 1 ? 's' : ''} de table conforme${v.blocs.length - nbKo > 1 ? 's' : ''} sur ${v.blocs.length}</li></ul>
+    ${pb.length ? `<table class="travail" style="margin-top:8px"><thead><tr><th>Table</th><th>État</th><th class="t">Écarts</th></tr></thead><tbody>${pb.map(x => `<tr><td class="s">${esc(x.table)}${x.colonnes ? ' (colonnes)' : ''}</td>
+      <td class="s" style="color:${x.etat === 'absente' ? 'var(--ocre)' : x.etat === 'conforme' ? 'var(--vert)' : 'var(--rouge)'}">${esc(x.etat)}</td><td class="t" style="white-space:normal">${[...x.ecarts.map(esc), ...(x.remarques || []).map(r => `<span class="note" style="margin:0">${esc(r)}</span>`)].join('<br>') || 'aucune règle pour cette table'}</td></tr>`).join('')}</tbody></table>` : ''}</section>`;
+}
+
+// ----- 21.10 RGPD : journal des consultations et conservation -----
+const _consultations = new Set(); let _fileConsult = [], _minuterie = null;
+function tracerConsultation(e, donnees, contexte) {
+  const cle = `${e ? e[COL.dossier] : 'liste'}|${donnees}|${contexte}`; if (_consultations.has(cle)) return; _consultations.add(cle);
+  _fileConsult.push({ Dossier: e ? String(e[COL.dossier]) : '', Eleve: e ? `${maj(e[COL.nom])} ${e[COL.prenom] || ''}`.trim() : '(liste)', Donnees: donnees, Contexte: contexte });
+  clearTimeout(_minuterie); _minuterie = setTimeout(envoyerConsultations, 1500);
+}
+async function envoyerConsultations() {
+  const l = _fileConsult; _fileConsult = []; if (!l.length) return;
+  try { if (!(await listerTables()).includes(T_JACC)) return;
+    await appliquerActions([['BulkAddRecord', T_JACC, l.map(() => null), Object.fromEntries(['Dossier', 'Eleve', 'Donnees', 'Contexte'].map(k => [k, l.map(x => x[k])]))]], { sansAnnulation: true, sansCorbeille: true });
+  } catch (e) { console.warn('Journal des consultations non écrit', e); }
+}
+// Après chaque affichage : consultation de données de santé ou bancaires complètes
+function tracerAffichage() {
+  try {
+    if (S.page === 'infirmerie' && S.infFiche) { const e = S.eleves.find(x => x.id === S.infFiche); if (e) tracerConsultation(e, 'médicales', 'Infirmerie : fiche santé'); }
+    if (S.page === 'eleves' && S.modeEleves === 'fiches' && S.onglet === 'besoins') { const e = S.eleves.find(x => x.id === S.selection); if (e && COLS_MEDICALES.some(c => c in e && !vide(e[c]))) tracerConsultation(e, 'médicales', 'Fiche élève : besoins particuliers'); }
+    if (S.page === 'pension' && S.pOuvert) { const e = S.eleves.find(x => x.id === S.pOuvert), I = e && S.intendance.get(String(e[COL.dossier])); if (I && I.IBAN) tracerConsultation(e, 'bancaires', 'Pensions : détail du tiers payeur'); }
+  } catch (e) { /* trace facultative */ }
+}
+const JOURS_CORBEILLE = 30;
+const DUREES = { consultations: 365, connexions: 183, corbeille: JOURS_CORBEILLE, archives: 730 };
+const TABLES_PAR_DOSSIER = [T_COR, T_DEC, T_AJU, T_INT, T_VSC, T_WE, T_CAND, T_INF, T_SANTE, T_DSC];
+async function ongletDonnees() {
+  const tables = await listerTables().catch(() => []);
+  const lire = async t => { if (!tables.includes(t)) return null; try { return enLignes(await grist.docApi.fetchTable(t)); } catch (e) { return null; } };
+  const vieux = (l, champ, jours) => (l || []).filter(r => { const d = enDate(r[champ]); return d && (Date.now() - d) / 864e5 > jours; });
+  const consult = await lire(T_JACC), cnx = await lire(T_CNX), corb = await lire(T_CORB), jou = await lire(T_JOU);
+  const dossiers = new Set((S.source || []).map(r => String(r[COL_DEFAUT.dossier] ?? '')));
+  const partis = [];
+  for (const t of TABLES_PAR_DOSSIER) { const l = await lire(t); partis.push({ t, l: l === null ? null : l.filter(r => r.Dossier && !dossiers.has(String(r.Dossier))) }); }
+  S._purges = {
+    consultations: { t: T_JACC, ids: vieux(consult, 'Le', DUREES.consultations).map(r => r.id), lib: 'Consultations de données sensibles de plus de 12 mois', lisible: consult !== null },
+    connexions: { t: T_CNX, ids: vieux(cnx, 'Le', DUREES.connexions).map(r => r.id), lib: 'Connexions de plus de 6 mois', lisible: cnx !== null },
+    corbeille: { t: T_CORB, ids: vieux(corb, 'Le', DUREES.corbeille).map(r => r.id), lib: `Corbeille : éléments de plus de ${DUREES.corbeille} jours`, lisible: corb !== null },
+    archives: { t: T_JOU, ids: (jou || []).filter(r => r.Archive_le && (Date.now() - (enDate(r.Archive_le) || Date.now())) / 864e5 > DUREES.archives).map(r => r.id), lib: 'Journal des modifications : archives de plus de 2 ans', lisible: jou !== null },
+    ...Object.fromEntries(partis.map(({ t, l }) => [`partis-${t}`, { t, ids: (l || []).map(r => r.id), lib: `Élèves qui ne sont plus dans Démarches Simplifiées : ${LIB_TABLE[t] || t}`, lisible: l !== null }])),
+  };
+  const recents = (consult || []).sort((a, b) => (b.Le || 0) - (a.Le || 0));
+  const fC = S.consultFiltre || '', vus = recents.filter(r => !fC || r.Donnees === fC);
+  let sauv = null; try { sauv = JSON.parse((await paramLire('sauvegarde')).valeur || 'null'); } catch (e) { /* */ }
+  return `<p class="intro">Sauvegarde des données du widget, traçabilité des consultations de données sensibles et durées de conservation (RGPD). Les durées proposées sont indicatives : à valider avec le délégué à la protection des données.</p>
+    <h2 class="section">Sauvegarde</h2>
+    <p class="note">${sauv && sauv.le ? `Dernière sauvegarde le ${esc(new Date(sauv.le).toLocaleString('fr-FR', { dateStyle: 'long', timeStyle: 'short' }))}${sauv.par ? ` par ${esc(sauv.par)}` : ''}.` : 'Aucune sauvegarde enregistrée.'} La sauvegarde contient toutes les tables du widget (pas les dossiers de Démarches Simplifiées, que la synchronisation sait retrouver) ; seules les tables lisibles avec ton profil y figurent.</p>
+    <div class="actions"><button class="bouton" id="sv-telecharger">Télécharger une sauvegarde (.json)</button>
+      <label class="bouton second" style="cursor:pointer">Restaurer depuis un fichier…<input type="file" id="sv-fichier" accept=".json,application/json" hidden></label></div>
+    <div id="sv-apercu"></div>
+    <h2 class="section">Conservation et purge</h2>
+    <div class="conteneur-table"><table class="travail sans-tri"><thead><tr><th class="t">Données</th><th>À purger</th><th></th></tr></thead><tbody>${Object.entries(S._purges).filter(([k, p]) => p.lisible || !k.startsWith('partis')).map(([k, p]) => `<tr>
+      <td class="t" style="white-space:normal">${esc(p.lib)}</td><td class="s">${p.lisible ? p.ids.length : '<span class="note">non lisible avec ton profil</span>'}</td>
+      <td class="s">${p.lisible && p.ids.length && peutModifier('Administration') ? `<button class="bouton danger petit" data-purger="${esc(k)}">Purger</button>` : ''}</td></tr>`).join('')}</tbody></table></div>
+    <p class="note">Une purge est définitive : elle ne passe pas par la corbeille. Pense à télécharger une sauvegarde avant, et à la conserver en lieu sûr.</p>
+    <h2 class="section">Journal des consultations (${(consult || []).length})</h2>
+    ${consult === null ? '<p class="note">Journal non installé ou non lisible : le propriétaire doit cliquer sur « Compléter l’installation ».</p>' : `
+      <p class="note">Chaque ouverture d’une fiche santé, d’une fiche avec antécédents médicaux, du détail bancaire d’un tiers payeur ou d’un export de l’infirmerie est notée une fois par session.</p>
+      <div class="actions"><select id="jc-filtre"><option value="">Toutes les données</option><option ${fC === 'médicales' ? 'selected' : ''}>médicales</option><option ${fC === 'bancaires' ? 'selected' : ''}>bancaires</option></select>
+        <button class="bouton second petit" id="jc-csv">CSV</button></div>
+      <div class="conteneur-table plein"><table class="travail"><thead><tr><th>Date</th><th class="t">Par</th><th class="t">Élève</th><th>Données</th><th class="t">Contexte</th></tr></thead><tbody>${vus.slice(0, 200).map(r => `<tr><td class="s">${esc(dateHeure(r.Le))}</td><td class="s">${esc(r.Auteur || '')}</td><td class="s">${esc(r.Eleve || '')}</td><td class="s">${esc(r.Donnees || '')}</td><td class="s">${esc(r.Contexte || '')}</td></tr>`).join('') || '<tr><td colspan="5" class="vide">Aucune consultation notée.</td></tr>'}</tbody></table></div>
+      ${vus.length > 200 ? `<p class="note">200 dernières lignes affichées sur ${vus.length} ; le CSV contient tout.</p>` : ''}`}`;
+}
+function brancherDonnees() {
+  const v = $('#vue');
+  v.querySelectorAll('[data-purger]').forEach(b => b.addEventListener('click', async () => {
+    const p = (S._purges || {})[b.dataset.purger]; if (!p) return;
+    if (!b.dataset.conf) { b.dataset.conf = '1'; b.textContent = `Confirmer (${p.ids.length})`; return; }
+    try { await appliquerActions([['BulkRemoveRecord', p.t, p.ids]], { sansCorbeille: true, sansAnnulation: true }); await rechargerTables([p.t]); etat(`${p.ids.length} ligne(s) purgée(s)`); vueAdmin(); }
+    catch (err) { erreur('Purge impossible : ' + err.message); }
+  }));
+  if ($('#jc-filtre')) $('#jc-filtre').addEventListener('change', () => { S.consultFiltre = $('#jc-filtre').value; vueAdmin(); });
+  if ($('#jc-csv')) $('#jc-csv').addEventListener('click', async () => {
+    const l = enLignes(await grist.docApi.fetchTable(T_JACC)).filter(r => !S.consultFiltre || r.Donnees === S.consultFiltre).sort((a, b) => (b.Le || 0) - (a.Le || 0));
+    telechargerCSV('Journal des consultations', ['Date', 'Par', 'Dossier', 'Élève', 'Données', 'Contexte'], l.map(r => [dateHeure(r.Le), r.Auteur, r.Dossier, r.Eleve, r.Donnees, r.Contexte]));
+  });
+  if ($('#sv-telecharger')) $('#sv-telecharger').addEventListener('click', () => sauvegarder());
+  if ($('#sv-fichier')) $('#sv-fichier').addEventListener('change', async ev => {
+    const f = ev.target.files && ev.target.files[0]; if (!f) return;
+    try { const j = JSON.parse(await f.text()); if (j.format !== 'gestion-eleves-sauvegarde' || !j.tables) throw new Error('ce fichier n’est pas une sauvegarde du widget'); S._restauration = j; apercuRestauration(); }
+    catch (err) { erreur('Fichier illisible : ' + err.message); }
+  });
+}
+
+// ----- 21.11 Sauvegarde et restauration -----
+const TABLES_WIDGET = () => [T_USR, T_DRT, T_CNX, T_PGEN, T_PVS, T_PSEC, 'Pension_parametres', T_AJU, T_VER, T_AVO, T_INT, T_COR, T_JOU, T_DEC, T_FREG, T_VSC, T_PTMP, T_WE, T_TAB, T_VAL,
+  T_DMEM, T_DCON, T_CAND, T_INF, T_SANTE, T_JACC, T_CORB, T_MOD, T_DSC, T_NOTES];
+function telechargerTexte(nom, texte, type = 'application/json') {
+  try {
+    const url = URL.createObjectURL(new Blob([texte], { type })); const a = document.createElement('a'); a.href = url; a.download = nom;
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 2000);
+  } catch (e) { erreur('Le téléchargement est bloqué par le navigateur dans ce widget. ' + e.message); }
+}
+async function sauvegarder(prefixe = 'Sauvegarde') {
+  etat('Sauvegarde en cours…');
+  const tables = await listerTables().catch(() => []), contenu = {}, illisibles = [];
+  for (const t of TABLES_WIDGET().filter(x => tables.includes(x))) { try { contenu[t] = await grist.docApi.fetchTable(t); } catch (e) { illisibles.push(t); } }
+  const j = { format: 'gestion-eleves-sauvegarde', version: VERSION_WIDGET, le: new Date().toISOString(), par: S.moiExact || S.moi || '', annee: anneeScolaire(), tables: contenu, illisibles };
+  const horo = new Date().toISOString().slice(0, 16).replace('T', '_').replace(':', 'h');
+  telechargerTexte(`${prefixe} gestion des eleves ${horo}.json`, JSON.stringify(j));
+  try { await paramEcrire('sauvegarde', JSON.stringify({ le: j.le, par: j.par, tables: Object.keys(contenu).length }), null); } catch (e) { /* trace facultative */ }
+  etat(`Sauvegarde téléchargée : ${Object.keys(contenu).length} tables${illisibles.length ? `, ${illisibles.length} non lisibles avec ton profil` : ''}`);
+  return j;
+}
+async function apercuRestauration() {
+  const j = S._restauration, z = $('#sv-apercu'); if (!j || !z) return;
+  const tables = await listerTables().catch(() => []);
+  const actuel = {}; for (const t of Object.keys(j.tables)) { if (!tables.includes(t)) { actuel[t] = null; continue; } try { actuel[t] = (await grist.docApi.fetchTable(t)).id.length; } catch (e) { actuel[t] = '?'; } }
+  z.innerHTML = `<div class="import-zone" style="display:block;border-style:solid;margin-top:10px"><strong>Sauvegarde du ${esc(new Date(j.le).toLocaleString('fr-FR', { dateStyle: 'long', timeStyle: 'short' }))}</strong>${j.par ? ` par ${esc(j.par)}` : ''} · version ${esc(j.version || '?')} · année ${esc(j.annee || '?')}
+    <p class="note">Coche les tables à remettre dans l’état de la sauvegarde. Leur contenu actuel sera <strong>remplacé</strong> ; une sauvegarde de l’état actuel est d’abord téléchargée automatiquement.</p>
+    <table class="travail sans-tri"><thead><tr><th></th><th class="t">Table</th><th>Lignes sauvegardées</th><th>Lignes actuelles</th></tr></thead><tbody>${Object.keys(j.tables).map(t => `<tr>
+      <td><input type="checkbox" data-sv-table="${esc(t)}" ${actuel[t] === null ? 'disabled' : ''}></td><td class="s">${esc(t)}</td><td class="s">${(j.tables[t].id || []).length}</td><td class="s">${actuel[t] === null ? 'table absente' : actuel[t]}</td></tr>`).join('')}</tbody></table>
+    <div class="actions" style="margin-top:8px"><button class="bouton danger" id="sv-restaurer">Restaurer les tables cochées</button><button class="bouton second" id="sv-abandon">Abandonner</button></div></div>`;
+  $('#sv-abandon').addEventListener('click', () => { S._restauration = null; z.innerHTML = ''; });
+  $('#sv-restaurer').addEventListener('click', async ev => {
+    const b = ev.currentTarget, choix = [...z.querySelectorAll('[data-sv-table]:checked')].map(x => x.dataset.svTable);
+    if (!choix.length) return erreur('Coche au moins une table.');
+    if (!b.dataset.conf) { b.dataset.conf = '1'; b.textContent = `Confirmer le remplacement de ${choix.length} table(s)`; return; }
+    try {
+      await sauvegarder('Avant restauration');
+      let meta = null; try { meta = { t: enLignes(await grist.docApi.fetchTable('_grist_Tables')), c: enLignes(await grist.docApi.fetchTable('_grist_Tables_column')) }; } catch (e) { /* métadonnées non lisibles */ }
+      const formules = t => { if (!meta) return new Set(FORMULES_CONNUES()[t] || []); const ref = (meta.t.find(x => x.tableId === t) || {}).id; return new Set(meta.c.filter(c => c.parentId === ref && c.isFormula && c.formula).map(c => c.colId)); };
+      for (const t of choix) {
+        const src = j.tables[t], act = await grist.docApi.fetchTable(t), f = formules(t);
+        const cols = Object.keys(src).filter(k => k !== 'id' && k !== 'manualSort' && !f.has(k) && k in act && !k.startsWith('gristHelper'));
+        const actions = [];
+        if (act.id.length) actions.push(['BulkRemoveRecord', t, act.id]);
+        if ((src.id || []).length) actions.push(['BulkAddRecord', t, src.id, Object.fromEntries(cols.map(k => [k, src[k]]))]);
+        if (actions.length) await appliquerActions(actions, { sansCorbeille: true, sansAnnulation: true });
+      }
+      await rechargerTables(choix); S._restauration = null; etat(`${choix.length} table(s) restaurée(s)`); vueAdmin();
+    } catch (err) { etat(''); erreur('Restauration interrompue : ' + err.message + ' — la sauvegarde « Avant restauration » permet de revenir en arrière.'); }
+  });
+}
+
+// ----- 21.12 Tables de cette version -----
+async function assurerTablesV48() {
+  if (!(await structureModifiable())) return;
+  const tables = await listerTables(), creer = [], decl = [];
+  if (!tables.includes(T_CORB)) {
+    creer.push(['AddTable', T_CORB, [col('Le', 'DateTime:Europe/Paris'), col('Auteur'), col('Email'), col('Table'), col('Domaine'), col('Libelle'), col('Lot'), col('Donnees')]]);
+    decl.push(['ModifyColumn', T_CORB, 'Le', { formula: 'NOW()', recalcWhen: 0 }], ['ModifyColumn', T_CORB, 'Auteur', { formula: FORMULE_AUTEUR, recalcWhen: 0 }], ['ModifyColumn', T_CORB, 'Email', { formula: 'user.Email', recalcWhen: 0 }]);
+  }
+  if (!tables.includes(T_JACC)) {
+    creer.push(['AddTable', T_JACC, [col('Le', 'DateTime:Europe/Paris'), col('Auteur'), col('Email'), col('Dossier'), col('Eleve'), col('Donnees'), col('Contexte')]]);
+    decl.push(['ModifyColumn', T_JACC, 'Le', { formula: 'NOW()', recalcWhen: 0 }], ['ModifyColumn', T_JACC, 'Auteur', { formula: FORMULE_AUTEUR, recalcWhen: 0 }], ['ModifyColumn', T_JACC, 'Email', { formula: 'user.Email', recalcWhen: 0 }]);
+  }
+  if (creer.length) await appliquerActions(creer);
+  for (const d of decl) { try { await appliquerActions([d]); } catch (e) { /* ignoré */ } }
+}
+

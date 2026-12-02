@@ -1,0 +1,81 @@
+// =====================================================================
+// 11. Connexion à Grist
+// =====================================================================
+document.getElementById('vue').addEventListener('click', actionAnomalie);
+if (document.getElementById('annuler-derniere')) document.getElementById('annuler-derniere').addEventListener('click', annulerDerniere);
+// Toute partie de page redessinée sans passer par la navigation (sous-onglet, filtre…) reçoit aussi la consultation seule et le tri
+new MutationObserver(() => {
+  if (!S.pret) return;
+  const v = document.getElementById('vue'), d = DOMAINE_PAGE[S.page];
+  if (d && niveau(d) === 'Lecture' && S.page !== 'eleves') verrouillerLecture(v);
+  preparerTris(v);
+}).observe(document.getElementById('vue'), { childList: true, subtree: true });
+// Filet de sécurité : une action qui échoue sans message (promesse rejetée non rattrapée) est toujours signalée à l'écran
+window.addEventListener('unhandledrejection', ev => {
+  const m = String((ev.reason && ev.reason.message) || ev.reason || '');
+  console.error('Action non aboutie', ev.reason);
+  try { etat(''); erreur(`Action non aboutie${/access rules|Blocked/i.test(m) ? ' (droits insuffisants pour ton profil)' : ''} : ${m.slice(0, 200)}`); } catch (e) { /* page non prête */ }
+});
+
+// Message affiché quand le widget ne reçoit pas les dossiers (table source non choisie, vide ou mauvaise)
+function aideSource(cause) {
+  return `<div class="page" style="max-width:820px"><h1>Aucun dossier reçu</h1><p class="motifs-cas">${cause}</p>
+    <ol class="etapes"><li>Dans le panneau de droite du widget (« Données de la vue » / « Select data »), choisis la table <strong>${esc(tableDS())}</strong>${S.syncMeta ? '' : ' (la table « _champs » remplie par la synchronisation)'}.</li>
+      <li>Règle le niveau d’accès du widget sur <strong>« Accès complet au document »</strong> (Full document access).</li>
+      <li>Ouvre cette table dans Grist : si elle est vide, la synchronisation n’a pas encore importé les réponses des dossiers.</li></ol></div>`;
+}
+function demarrer() {
+  grist.ready({ requiredAccess: 'full', allowSelectBy: true });
+  let premier = true;
+  // Rien reçu de Grist après quelques secondes : la table source n'est sans doute pas choisie
+  setTimeout(() => { if (premier) { const v = document.getElementById('vue'); if (v) v.innerHTML = aideSource('Grist n’a transmis aucune donnée au widget : la table source n’est sans doute pas choisie, ou l’accès au document n’est pas accordé.'); } }, 6000);
+  grist.onRecords(async records => {
+    S.source = records || [];
+    S.brut = brutComplet();
+    recalculer();
+    if (premier) {
+      premier = false;
+      let pb = '';
+      try {
+        // Démarrage : profil, réglages de l'année et état de la synchronisation, puis les corrections (utiles partout).
+        // Les autres chapitres sont lus à leur ouverture et préchargés en arrière-plan.
+        // la démarche synchronisée est connue avant de lire les réglages
+        const meta = await grist.docApi.fetchTable('Sync_metadata').catch(() => null);
+        if (meta) { S.syncMeta = enLignes(meta)[0] || null; S.sync = (S.syncMeta || {}).last_sync_at || null; }
+        await Promise.all([chargerProfil(), chargerUneFois(chargerAnnee)]);
+        appliquerAnnee(); restaurerFiltres();
+        if (utiliseDeposant(S.formulaire)) { await chargerDeposants(); appliquerAnnee(); }   // une information lue chez le déposant du dossier (alpha 0.71)
+        await chargerUneFois(chargerSuivi).catch(e => { pb = `Les corrections n’ont pas pu être lues : ${String(e.message || e).slice(0, 120)}`; });
+      } catch (e) { console.error(e); pb = 'Démarrage incomplet : ' + (e.message || e); }
+      recalculer();
+      S.pret = true;
+      S.premiersPas = !elevesReconnus();   // alpha 0.72 : mise en place guidée, sans menu, tant que les élèves ne sont pas reconnus
+      aller('menu');
+      if (S.eleves.length && !(COL.nom in S.eleves[0])) pb = (S.colonnesSource || []).length > 20 && (S.colonnesSource || []).filter(c => c.etat === 'trouvée').length < 5
+        ? `Le formulaire de la démarche n°${NUM_DEMARCHE} n’est pas encore relié au widget : Administration › Formulaire propose les correspondances d’après le texte des questions ; vérifie-les puis enregistre.`
+        : `Colonnes introuvables : la source du widget doit être la table ${tableDS()} (ou vérifie Administration › Formulaire).`;
+      if (!S.source.length) pb = `Le widget ne reçoit aucun dossier : vérifie que sa table source est ${tableDS()} et que cette table est remplie (Administration › Synchronisation).`;
+      if (S.premiersPas) pb = pb && /corrections/.test(pb) ? pb : '';   // l'écran des premiers pas explique ce qui manque
+      if (pb) erreur(pb);
+      prechargerChapitres();
+      demarrerNotes();
+      return;
+    }
+    if (!S.pret) return;   // données reçues pendant le chargement initial : le menu s'affichera avec
+    // Rafraîchissement après une synchronisation, sans perturber une saisie en cours
+    if (S.page === 'tableau' && document.activeElement && document.activeElement.closest('#tab-corps')) return;
+    if (S.page === 'fregata' && S.saisie) return;
+    const actif = document.activeElement;
+    if (actif && actif.closest && actif.closest('#vue') && /^(INPUT|TEXTAREA|SELECT)$/.test(actif.tagName) && !['checkbox', 'radio', 'button'].includes(actif.type)) return;
+    if (S.page !== 'editeur') rendre();
+  });
+  grist.onRecord(r => { if (r && r.id !== S.selection) choisir(r.id, false); });
+}
+
+if (window.grist) demarrer();
+else {
+  const s = document.createElement('script');
+  s.src = 'https://docs.getgrist.com/grist-plugin-api.js';
+  s.onload = demarrer;
+  document.head.appendChild(s);
+}
