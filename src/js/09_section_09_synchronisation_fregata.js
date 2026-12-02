@@ -4,6 +4,15 @@
 const T_FREG = 'Fregata_import', T_DEC = 'Anomalies_decisions', T_COR = 'Corrections_DM', T_JOU = 'Journal_modifications';
 const EXCLUS_FREG = /IBAN|BIC|Banque|Bureau/i;   // les coordonnées bancaires ne sont pas importées
 const DATE_COLS = new Set([COL.naissance, COL.papDebut, COL.ppsDebut]);
+// Colonnes qu'une correction peut porter : uniquement celles que le widget écrit lui-même (formulaire de la fiche, onglet Vie scolaire,
+// anomalies FREGATA, intégration d'un élève, tiers payeur, suivi du lycée). Corrections_DM peut être modifiée hors du widget : toute autre
+// colonne (« id », numéro de dossier, clé interne comme « _corriges », colonne de santé ou bancaire…) est ignorée à la lecture.
+// À compléter si champsEdition ou un autre appel d'actionsModif reçoit une nouvelle colonne.
+const COLS_CORRIGIBLES = new Set([COL.nom, COL.prenom, COL.prenomsCI, COL.civilite, COL.naissance, COL.lieuNaissance, COL.nationalite, COL.classe, COL.regime,
+  COL.tel, COL.email, COL.adresse, COL.lv, COL.options, COL.vehicule, ...AUTORISATIONS.map(a => a[1]),
+  ...[1, 2, 3].flatMap(n => { const r = RESP(n); return [r.lien, r.civilite, r.nom, r.prenom, r.tel, r.telPro, r.email, r.adresse]; }), ...Object.values(P)]);
+// Les autorisations ajoutées dans « Formulaire de la démarche » portent un nom interne « _aut_<identifiant> » (rangées dans BOOL_COLS quand elles sont actives)
+const corrigible = c => typeof c === 'string' && c !== 'id' && c !== COL.dossier && (COLS_CORRIGIBLES.has(c) || BOOL_COLS.has(c) || /^_aut_[\w-]+$/.test(c));
 // Code division FREGATA → classe de la démarche : codes saisis dans le référentiel des classes (Administration › Classes)
 const divisionClasse = div => { const d = String(div || '').trim().toUpperCase(); if (!d) return undefined;
   return ((S.classes || []).find(c => (c.divisions || []).some(x => String(x).toUpperCase() === d)) || {}).nom; };
@@ -192,7 +201,8 @@ function appliquerCorrections(brut) {
     if (!cs) return r;
     const e = { ...r, _corriges: [] };
     cs.forEach(c => {
-      let v = c.Valeur;
+      if (!corrigible(c.Colonne)) return;   // colonne non prévue ou non textuelle : la ligne est ignorée (elle ne peut ni remplacer l'identifiant ni bloquer le chargement)
+      let v = c.Valeur; if (v !== null && v !== undefined && typeof v !== 'string') v = String(v);   // cellule saisie hors du widget (nombre, case, liste)
       if (DATE_COLS.has(c.Colonne)) { const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(String(v).trim()); if (m) v = new Date(Date.UTC(+m[3], +m[2] - 1, +m[1])); }
       if (BOOL_COLS.has(c.Colonne)) v = v === 'Oui' ? true : v === 'Non' ? false : null;
       e[c.Colonne] = v; if (!c.Colonne.startsWith('_')) e._corriges.push(c.Colonne);
@@ -481,7 +491,9 @@ function brancherEdition(e) {
 
 // ----- Page FREGATA -----
 const STATUTS = [['a_traiter', 'À traiter'], ['fregata', 'À corriger dans FREGATA'], ['ignoree', 'Laissées telles quelles'], ['corrige', 'Corrigées autrement'], ['tout', 'Tout']];
-const statutDe = a => a.decision ? a.decision.Decision : 'a_traiter';
+// Decision est relue d'Anomalies_decisions et sert de nom de classe : seules les trois décisions que le widget enregistre sont reconnues
+const DECISIONS = new Set(['fregata', 'ignoree', 'corrige']);
+const statutDe = a => a.decision && DECISIONS.has(a.decision.Decision) ? a.decision.Decision : 'a_traiter';
 
 function vueFregata() {
   if (S.page !== 'fregata') return;
@@ -547,7 +559,7 @@ function carteAnomalies(as) {
         <button class="principal" data-act="appliquer" data-cle="${k}">Enregistrer dans DM</button><button data-act="fermer" data-cle="${k}">Annuler</button>`;
     } else if (st !== 'a_traiter') {
       const txt = { fregata: 'À corriger dans FREGATA', ignoree: 'Laissée telle quelle', corrige: 'Corrigée dans DM' }[st];
-      actions = `<span class="statut-pastille ${st}">${txt}</span><span class="note" style="margin:0">${esc(a.decision.Decide_par || '')}${a.decision.Decide_le ? `, ${dateHeure(a.decision.Decide_le)}` : ''}</span>
+      actions = `<span class="statut-pastille ${st}">${txt}</span><span class="note" style="margin:0">${esc(a.decision.Decide_par || '')}${a.decision.Decide_le ? `, ${esc(dateHeure(a.decision.Decide_le))}` : ''}</span>
         <button data-act="annuler" data-cle="${k}">Rouvrir</button>`;
     } else if (a.integrer && S.integrer === a.cle) {
       const f = a.integrer, cl = divisionClasse(Fv(f, 'Code division')) || '', rg = regimeFregata(f), entree = Fv(f, 'Date entrée formation');
@@ -579,8 +591,8 @@ function carteAnomalies(as) {
   return `<section class="carte-anomalies" style="--couleur:${couleurClasse(a0.classe)}">
     <header><strong>${esc(a0.eleve)}</strong><span>${esc(a0.classe || '')}</span>
       ${a0.comment ? `<span class="note">rapproché sur ${esc(a0.comment)}</span>` : ''}
-      ${a0.eleveId ? `<button class="lien-bouton" data-act="fiche" data-id="${a0.eleveId}">Voir la fiche</button>
-        <button class="lien-bouton" style="margin-left:12px" data-act="modifier" data-id="${a0.eleveId}">Modifier l’élève</button>` : ''}</header>
+      ${a0.eleveId ? `<button class="lien-bouton" data-act="fiche" data-id="${idSur(a0.eleveId)}">Voir la fiche</button>
+        <button class="lien-bouton" style="margin-left:12px" data-act="modifier" data-id="${idSur(a0.eleveId)}">Modifier l’élève</button>` : ''}</header>
     <table class="anomalies"><thead><tr><th style="width:24%">Écart</th><th style="width:22%">Démarches Simplifiées</th><th style="width:22%">FREGATA</th><th>Décision</th></tr></thead>
     <tbody>${as.map(ligne).join('')}</tbody></table></section>`;
 }

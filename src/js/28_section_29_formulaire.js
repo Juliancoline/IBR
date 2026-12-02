@@ -114,6 +114,49 @@ function infosFormulaire(P = S.formulaire) {
 }
 // noms : autorisations renommées ; ignorees : questions écartées de la liste « non utilisées » ; sansProtection : colonnes qu'on ne veut plus protéger
 const profilVide = () => ({ version: 1, liens: {}, valeurs: {}, autres: [], libres: [], protegees: { medicales: [], bancaires: [] }, noms: {}, ignorees: [], sansProtection: { medicales: [], bancaires: [] } });
+// Une correspondance relue de Parametres_generaux (table modifiable hors du widget) ou d'un fichier importé (prévu pour circuler entre
+// établissements) est ramenée à ce que cet écran enregistre lui-même : identifiants des autorisations et des informations ajoutées sans
+// caractère spécial (ils deviennent des noms internes, des attributs HTML, des colonnes de tableaux de travail), liens limités aux
+// informations connues, modes, champs et onglets pris dans leurs listes, noms de colonnes de Grist, textes forcés en chaînes.
+// Fonction pure. Rend null si rien n'est enregistré (null, undefined) ou si ce n'est pas un objet : « aucune correspondance », comme avant.
+const RE_ID_FORM = /^[A-Za-z0-9_-]{1,40}$/, RE_COL_FORM = /^[\p{L}\p{N}_]{1,1000}$/u, LONG_FORM = 2000;
+const MODES_LIEN = new Set(['col', 'premiere', 'assembler', 'rempli', 'contient', 'deposant', 'fixe', 'aucune']), MODES_A_COLS = new Set(['col', 'premiere', 'assembler', 'rempli', 'contient']);
+const CHAMPS_DEPOSANT = new Set(['civilite', 'nom', 'prenom', 'email']), ONGLETS_LIBRES = new Set(['eleve', 'familles', 'scolarite', 'vie', 'sante']);
+function nettoyerCorrespondance(f) {
+  const objet = v => !!v && typeof v === 'object' && !Array.isArray(v);
+  if (!objet(f)) return null;
+  const chaine = v => (typeof v === 'string' ? v : typeof v === 'number' && Number.isFinite(v) ? String(v) : '').slice(0, LONG_FORM);
+  const colonnes = v => (Array.isArray(v) ? v.filter(c => typeof c === 'string' && RE_COL_FORM.test(c)) : []);
+  // un identifiant non conforme (ou en double) écarte l'entrée : le widget ne fabrique que des identifiants de lettres et de chiffres
+  const ajoutees = (L, forme) => { const vus = new Set(); return (Array.isArray(L) ? L : []).filter(a => objet(a) && typeof a.id === 'string' && RE_ID_FORM.test(a.id) && !vus.has(a.id) && vus.add(a.id)).map(forme); };
+  const P = profilVide();
+  if (Number.isFinite(f.version)) P.version = f.version;
+  P.autres = ajoutees(f.autres, a => ({ id: a.id, libelle: chaine(a.libelle), risque: a.risque === 'Oui' ? 'Oui' : 'Non', categorie: a.categorie === 'image' ? 'image' : 'sorties',
+    ...(typeof a.court === 'string' && a.court ? { court: chaine(a.court) } : {}), ...(a.propose === true ? { propose: true } : {}) }));
+  P.libres = ajoutees(f.libres, x => ({ id: x.id, libelle: chaine(x.libelle), groupe: ONGLETS_LIBRES.has(x.groupe) ? x.groupe : 'eleve',
+    ...(typeof x.type === 'string' && Object.prototype.hasOwnProperty.call(TYPES_FORM, x.type) ? { type: x.type } : {}) }));
+  const cles = new Set([...INFOS_BASE.map(i => i.cle), ...P.autres.map(a => `autre_${a.id}`), ...P.libres.map(x => `libre_${x.id}`)]);
+  const liens = objet(f.liens) ? f.liens : {}, valeurs = objet(f.valeurs) ? f.valeurs : {}, noms = objet(f.noms) ? f.noms : {};
+  Object.keys(liens).forEach(cle => { const l = liens[cle];
+    if (!cles.has(cle) || !objet(l) || !MODES_LIEN.has(l.mode)) return;   // lien d'une information inconnue ou mode inconnu : lecture automatique
+    const L = { mode: l.mode };
+    if (Array.isArray(l.cols) || MODES_A_COLS.has(l.mode)) L.cols = colonnes(l.cols);
+    if (CHAMPS_DEPOSANT.has(l.champ)) L.champ = l.champ; else if (l.mode === 'deposant') return;
+    if (typeof l.valeur === 'boolean') L.valeur = l.valeur; else if (typeof l.valeur === 'string' || typeof l.valeur === 'number') L.valeur = chaine(l.valeur);
+    if (typeof l.sep === 'string') L.sep = l.sep.slice(0, 20);
+    if (typeof l.texte === 'string') L.texte = chaine(l.texte);
+    if (l.propose === true) L.propose = true;
+    P.liens[cle] = L; });
+  // traductions des réponses : la réponse lue (clé libre) → Oui / Non (booléen) ou un texte
+  Object.keys(valeurs).forEach(cle => { if (!cles.has(cle) || !objet(valeurs[cle])) return;
+    P.valeurs[cle] = Object.fromEntries(Object.entries(valeurs[cle]).filter(([, v]) => typeof v === 'boolean' || typeof v === 'string' || (typeof v === 'number' && Number.isFinite(v))).map(([k, v]) => [k, typeof v === 'boolean' ? v : chaine(v)])); });
+  Object.keys(noms).forEach(k => { if (renommable(k) && typeof noms[k] === 'string') P.noms[k] = chaine(noms[k]); });
+  ['protegees', 'sansProtection'].forEach(n => ['medicales', 'bancaires'].forEach(k => { P[n][k] = colonnes(objet(f[n]) ? f[n][k] : null); }));
+  P.ignorees = colonnes(f.ignorees);
+  if (typeof f.modifie === 'string' && f.modifie.length <= 40 && !isNaN(new Date(f.modifie))) P.modifie = f.modifie;
+  if ((typeof f.demarche === 'string' || typeof f.demarche === 'number') && /^\d{1,12}$/.test(String(f.demarche))) P.demarche = String(f.demarche);
+  return P;
+}
 
 // ----- Questions du formulaire : libellé, type, ordre, zone (élève, responsable n) et nature des réponses -----
 const normF = s => ` ${norm(s).replace(/[^a-z0-9]+/g, ' ').trim()} `;
@@ -263,9 +306,10 @@ const cleValeur = v => (v === true ? 'true' : v === false ? 'false' : v == null 
 const formeHabituelle = R => { const b = R.filter(x => INFOS_BASE.some(i => i.cle === x.cle)); return b.filter(x => x.etat === 'trouvée').length >= b.length / 2; };
 function resoudreFormulaire(P = S.formulaire, dispo = Object.keys((S.source || [])[0] || {})) {
   const D = new Set(dispo), A = ANNEE.attendus || {}, C = ANNEE.colonnes || {}, p = P || {};
+  const nomCol = v => (typeof v === 'string' ? v : '');   // réglage « annee » relu de Parametres_generaux : un nom de colonne est un texte, sinon il est ignoré
   const R = infosFormulaire(p).map(info => {
-    const L = (p.liens || {})[info.cle] || (C[info.cle] ? { mode: 'col', cols: [C[info.cle]] } : null);
-    const attendu = A[info.cle] || info.interne;
+    const L = (p.liens || {})[info.cle] || (nomCol(C[info.cle]) ? { mode: 'col', cols: [C[info.cle]] } : null);
+    const attendu = nomCol(A[info.cle]) || info.interne;
     const base = { ...info, attendu, defaut: info.interne };
     if (L) {
       if (L.mode === 'aucune') return { ...base, lien: null, choix: L, etat: ESSENTIELLES.has(info.cle) ? 'manquante' : 'absente-choisie' };
@@ -332,6 +376,8 @@ function valeurForm(r, x, P = S.formulaire) {
 }
 // Appliqué à chaque lecture des dossiers : chaque information est recopiée sous son nom interne
 function appliquerFormulaire() {
+  // quel que soit l'endroit qui a posé S.formulaire (lecture de Parametres_generaux, enregistrement), elle n'est appliquée que nettoyée ; une fois par objet
+  if (S.formulaire !== S._formNettoye) S.formulaire = S._formNettoye = nettoyerCorrespondance(S.formulaire);
   const dispo = Object.keys((S.source || [])[0] || {});
   const R = dispo.length ? resoudreFormulaire(S.formulaire, dispo) : [];
   S.colonnesSource = R.map(x => ({ cle: x.cle, libelle: x.libelle, interne: x.interne, defaut: x.defaut, attendu: x.attendu, reel: x.reel || (x.lien && x.lien.cols ? x.lien.cols[0] : null),
@@ -697,16 +743,17 @@ function exporterFormulaire() {
 }
 function importerFormulaire(texte) {
   let o; try { o = JSON.parse(texte); } catch (e) { return erreur('Ce fichier n’est pas une correspondance de formulaire (JSON illisible).'); }
-  if (!o || o.format !== 'ibr-formulaire' || !o.liens) return erreur('Ce fichier n’est pas une correspondance exportée par le widget.');
-  const cols = S.formCols || [], ids = new Set(cols.map(c => c.id)), perdues = [];
+  if (!o || o.format !== 'ibr-formulaire' || !o.liens || typeof o.liens !== 'object') return erreur('Ce fichier n’est pas une correspondance exportée par le widget.');
+  const cols = S.formCols || [], ids = new Set(cols.map(c => c.id)), perdues = [], liste = v => (Array.isArray(v) ? v : []);
   const retrouver = (q, compter = true) => { if (!q) return null; const id = typeof q === 'string' ? q : q.id; if (ids.has(id)) return id;
     if (q.label) { const n = normF(q.label), m = cols.filter(c => c.norm === n); const c = m[(q.occ || 1) - 1] || m[0]; if (c) return c.id; }
     if (compter) perdues.push(typeof q === 'string' ? q : q.label || q.id); return null; };
   const P = { ...profilVide(), valeurs: o.valeurs || {}, autres: o.autres || [], libres: o.libres || [], noms: o.noms || {}, liens: {} };
-  Object.entries(o.liens).forEach(([cle, l]) => { const { questions, ...L } = l; if (L.cols) L.cols = (questions || L.cols).map(q => retrouver(q)).filter(Boolean); if (L.cols && !L.cols.length && L.mode !== 'fixe' && L.mode !== 'deposant' && L.mode !== 'aucune') return; P.liens[cle] = L; });
-  ['medicales', 'bancaires'].forEach(k => { P.protegees[k] = ((o.protegees || {})[k] || []).map(q => retrouver(q)).filter(Boolean); P.sansProtection[k] = ((o.sansProtection || {})[k] || []).map(q => retrouver(q, false)).filter(Boolean); });
-  P.ignorees = (o.ignorees || []).map(q => retrouver(q, false)).filter(Boolean);
-  S.formBrouillon = P; S.formAuto = 0; S.formFiltre = 'tout';
+  Object.entries(o.liens).forEach(([cle, l]) => { if (!l || typeof l !== 'object' || cle === '__proto__') return; const { questions, ...L } = l; if (L.cols) L.cols = (Array.isArray(questions) ? questions : liste(L.cols)).map(q => retrouver(q)).filter(Boolean); if (L.cols && !L.cols.length && L.mode !== 'fixe' && L.mode !== 'deposant' && L.mode !== 'aucune') return; P.liens[cle] = L; });
+  ['medicales', 'bancaires'].forEach(k => { P.protegees[k] = liste((o.protegees || {})[k]).map(q => retrouver(q)).filter(Boolean); P.sansProtection[k] = liste((o.sansProtection || {})[k]).map(q => retrouver(q, false)).filter(Boolean); });
+  P.ignorees = liste(o.ignorees).map(q => retrouver(q, false)).filter(Boolean);
+  // un fichier reçu d'ailleurs n'entre dans le brouillon (puis dans le document) qu'une fois nettoyé : identifiants, modes et listes conformes
+  S.formBrouillon = nettoyerCorrespondance(P); S.formAuto = 0; S.formFiltre = 'tout';
   etat(`Correspondance importée${o.demarche && o.demarche !== NUM_DEMARCHE ? ` (démarche n°${o.demarche})` : ''} : vérifie-la puis enregistre.`);
   if (perdues.length) erreur(`${perdues.length} question${perdues.length > 1 ? 's' : ''} du fichier introuvable${perdues.length > 1 ? 's' : ''} dans ce formulaire : ${perdues.slice(0, 5).join(' ; ')}${perdues.length > 5 ? '…' : ''}`);
   dessinerFormulaire();

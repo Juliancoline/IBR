@@ -18,7 +18,7 @@ function barres(titre, donnees, { total, max = 10, couleur, action, note } = {})
     const tag = cliquable ? 'button' : 'div';
     return `<${tag} class="barre-ligne" ${cliquable ? `data-action="${action}" data-valeur="${esc(lib)}" title="Voir ces élèves"` : ''}>
       <span class="lib" title="${esc(lib)}">${esc(lib)}</span>
-      <span class="piste"><span class="rempli" style="display:block;width:${(n / plus * 100).toFixed(1)}%;background:${c}"></span></span>
+      <span class="piste"><span class="rempli" style="display:block;width:${(n / plus * 100).toFixed(1)}%;background:${esc(c)}"></span></span>
       <span class="val">${n}${total ? ` (${Math.round(n / total * 100)} %)` : ''}</span></${tag}>`;
   }).join('')}${note ? `<p class="note">${esc(note)}</p>` : ''}</section>`;
 }
@@ -38,7 +38,7 @@ function anneau(titre, donnees, { couleurs = PALETTE, action } = {}) {
 function listeStat(x) {
   const triable = !!x.evenements, parSaisie = triable && S.statTriCas !== 'classe';
   const tri = triable ? `<div class="bascule" role="group" aria-label="Ordre de la liste"><button data-tri-cas="saisie" aria-pressed="${parSaisie}">Dernières saisies d’abord</button><button data-tri-cas="classe" aria-pressed="${!parSaisie}">Par classe</button></div>` : '';
-  const lien = (e, t) => `<button class="lien-eleve" data-eleve="${e.id}">${esc(t)}</button>`;
+  const lien = (e, t) => `<button class="lien-eleve" data-eleve="${idSur(e.id)}">${esc(t)}</button>`;
   const corps = parSaisie
     ? `<thead><tr><th>Saisi le</th><th>Nom</th><th>Prénom</th><th>Classe</th><th>Changement</th><th>Saisi par</th></tr></thead>
     <tbody>${x.evenements().map(v => `<tr><td class="s">${esc(dateSaisie(v.le))}</td><td class="s">${lien(v.e, maj(v.e[COL.nom]))}</td><td class="s">${lien(v.e, v.e[COL.prenom] || '')}</td>
@@ -64,11 +64,28 @@ function effectifsMensuelsEnCours() {
     return effectifAu(fin > auj ? new Date(Date.UTC(auj.getFullYear(), auj.getMonth(), auj.getDate())) : fin);
   });
 }
+// Les effectifs enregistrés sont du JSON relu de Parametres_generaux, modifiable hors du widget : seule la forme que le widget écrit
+// lui-même est gardée (années « 2023-2024 », effectifs en nombres, listes de textes). Tout le reste est écarté à la lecture.
+const effectifSur = v => { const n = typeof v === 'number' ? v : typeof v === 'string' && v.trim() ? Number(v) : NaN; return Number.isFinite(n) ? n : null; };
+const objetEffectifs = o => !!o && typeof o === 'object' && !Array.isArray(o);
+// Historique mensuel : { année: [12 effectifs de fin de mois, ou null] }
+const nettoyerHistorique = o => !objetEffectifs(o) ? {} : Object.fromEntries(Object.keys(o).filter(a => RE_ANNEE.test(a))
+  .map(a => [a, Array.from({ length: 12 }, (_, i) => effectifSur(Array.isArray(o[a]) ? o[a][i] : null))]));
+// Effectifs d'octobre : { année: { classe: effectif }, _annees, _classes, _masquees, _classesRetirees }
+function nettoyerOctobre(o) {
+  if (!objetEffectifs(o)) return {};
+  const textes = l => (Array.isArray(l) ? l : []).filter(x => typeof x === 'string' || typeof x === 'number').map(String);
+  const R = Object.fromEntries(Object.keys(o).filter(a => RE_ANNEE.test(a))
+    .map(a => [a, Object.fromEntries(Object.entries(objetEffectifs(o[a]) ? o[a] : {}).filter(([c]) => c !== '__proto__').map(([c, n]) => [c, effectifSur(n)]))]));
+  ['_annees', '_masquees'].forEach(k => { const l = textes(o[k]).filter(a => RE_ANNEE.test(a)); if (l.length) R[k] = l; });
+  ['_classes', '_classesRetirees'].forEach(k => { const l = textes(o[k]); if (l.length) R[k] = l; });
+  return R;
+}
 async function chargerHistorique() {
   S.historique = {}; S.historiqueLigne = null;
   try {
     const { ligne, valeur } = await paramLire('effectifs_historiques');
-    S.historiqueLigne = ligne; if (valeur) { try { S.historique = JSON.parse(valeur || '{}'); } catch (e) { /* ignoré */ } }
+    S.historiqueLigne = ligne; if (valeur) { try { S.historique = nettoyerHistorique(JSON.parse(valeur || '{}')); } catch (e) { /* ignoré */ } }
     S.historique = (valeur ? S.historique : null) || {};
   } catch (e) { /* facultatif */ }
 }
@@ -84,21 +101,21 @@ function courbesEffectifs(series) {
     const pts = s.v.map((v, j) => v === null || v === undefined || v === '' ? null : [x(j), y(Number(v)), v]);
     const segs = []; let cur = [];
     pts.forEach(p => { if (p) cur.push(p); else if (cur.length) { segs.push(cur); cur = []; } }); if (cur.length) segs.push(cur);
-    return segs.map(sg => `<polyline fill="none" stroke="${s.c}" stroke-width="${s.fort ? 3.5 : 2}" ${s.fort ? '' : 'stroke-opacity=".85"'} points="${sg.map(p => p.slice(0, 2).join(',')).join(' ')}"/>`).join('')
-      + pts.filter(Boolean).map(p => `<circle cx="${p[0]}" cy="${p[1]}" r="${s.fort ? 4 : 3}" fill="${s.c}"><title>${esc(s.nom)}, ${MOIS_SCOLAIRES[pts.indexOf(p)]} : ${p[2]}</title></circle>`).join('');
+    return segs.map(sg => `<polyline fill="none" stroke="${esc(s.c)}" stroke-width="${s.fort ? 3.5 : 2}" ${s.fort ? '' : 'stroke-opacity=".85"'} points="${sg.map(p => p.slice(0, 2).join(',')).join(' ')}"/>`).join('')
+      + pts.filter(Boolean).map(p => `<circle cx="${p[0]}" cy="${p[1]}" r="${s.fort ? 4 : 3}" fill="${esc(s.c)}"><title>${esc(s.nom)}, ${MOIS_SCOLAIRES[pts.indexOf(p)]} : ${esc(p[2])}</title></circle>`).join('');
   }).join('');
   return `<div class="graphe-defile"><svg viewBox="0 0 ${W} ${H}" style="width:100%;max-width:${Math.round(W * 1.3)}px;min-width:560px;height:auto" role="img" aria-label="Évolution mensuelle des effectifs par année">
     ${graduations.map(v => `<line x1="${g}" x2="${W - d}" y1="${y(v)}" y2="${y(v)}" stroke="#e3e8e5"/><text x="${g - 8}" y="${y(v) + 4}" text-anchor="end" font-size="11" fill="#5d6b64">${v}</text>`).join('')}
     ${MOIS_SCOLAIRES.map((m, j) => `<text x="${x(j)}" y="${H - 12}" text-anchor="middle" font-size="11" fill="#5d6b64">${m.slice(0, 4)}.</text>`).join('')}
     ${lignes}</svg></div>
-    <ul class="legende" style="display:flex;flex-wrap:wrap;gap:4px 16px">${series.map(s => `<li><i style="background:${s.c}"></i>${esc(s.nom)}${s.fort ? ' (en cours)' : ''}</li>`).join('')}</ul>`;
+    <ul class="legende" style="display:flex;flex-wrap:wrap;gap:4px 16px">${series.map(s => `<li><i style="background:${esc(s.c)}"></i>${esc(s.nom)}${s.fort ? ' (en cours)' : ''}</li>`).join('')}</ul>`;
 }
 
 // ----- Effectifs d'octobre : total pluriannuel et détail par classe -----
 const I_OCT = MOIS_SCOLAIRES.indexOf('Octobre');
 async function chargerOctobreClasses() {
   S.octClasses = {}; S.octLigne = null;
-  try { const { ligne, valeur } = await paramLire('effectifs_octobre_classes'); S.octLigne = ligne; if (valeur) S.octClasses = JSON.parse(valeur || '{}');
+  try { const { ligne, valeur } = await paramLire('effectifs_octobre_classes'); S.octLigne = ligne; if (valeur) S.octClasses = nettoyerOctobre(JSON.parse(valeur || '{}'));
     S.octClasses = (valeur ? S.octClasses : null) || {}; } catch (e) { /* facultatif */ }
 }
 // Diagramme en barres verticales, groupées (une barre par série) : utilisé pour les années et pour les classes.
@@ -120,10 +137,10 @@ function barresGroupees(groupes, series, { hauteur = 260, valeurs = true } = {})
     ${grad.map(v => `<line x1="40" x2="${W - 6}" y1="${y(v)}" y2="${y(v)}" stroke="#e3e8e5"/><text x="34" y="${y(v) + 4}" text-anchor="end" font-size="11" fill="#5d6b64">${v}</text>`).join('')}
     ${groupes.map((g, i) => { const x0 = gauche + i * lg + (lg - nb * lb) / 2;
       return series.map((s, j) => { const v = g.v[s.cle]; if (v === null || v === undefined || v === '') return ''; const x = x0 + j * lb;
-        return `<rect x="${x}" y="${y(Number(v))}" width="${lb - 2}" height="${Math.max(0, H - b - y(Number(v)))}" fill="${s.c}" rx="2"><title>${esc(g.nom)} · ${esc(s.nom)} : ${v}</title></rect>
-          ${valeurs && nb <= 2 ? `<text x="${x + (lb - 2) / 2}" y="${y(Number(v)) - 4}" text-anchor="middle" font-size="${nb > 1 ? 9 : 11}" fill="#1d2521">${v}</text>` : ''}`; }).join('')
+        return `<rect x="${x}" y="${y(Number(v))}" width="${lb - 2}" height="${Math.max(0, H - b - y(Number(v)))}" fill="${esc(s.c)}" rx="2"><title>${esc(g.nom)} · ${esc(s.nom)} : ${esc(v)}</title></rect>
+          ${valeurs && nb <= 2 ? `<text x="${x + (lb - 2) / 2}" y="${y(Number(v)) - 4}" text-anchor="middle" font-size="${nb > 1 ? 9 : 11}" fill="#1d2521">${esc(v)}</text>` : ''}`; }).join('')
         + `<text x="${gauche + i * lg + lg / 2}" y="${H - b + 15}" text-anchor="middle" font-size="11" fill="#1d2521"><title>${esc(g.nom)}</title>${etiq[i].map((l, k) => `<tspan x="${gauche + i * lg + lg / 2}" dy="${k ? 13 : 0}">${esc(l)}</tspan>`).join('')}</text>`; }).join('')}
-  </svg></div>${nb > 1 ? `<div class="legende-classes" style="margin-top:6px">${series.map(s => `<span style="--c:${s.c}">${esc(s.nom)}</span>`).join('')}</div>` : ''}`;
+  </svg></div>${nb > 1 ? `<div class="legende-classes" style="margin-top:6px">${series.map(s => `<span style="--c:${esc(s.c)}">${esc(s.nom)}</span>`).join('')}</div>` : ''}`;
 }
 // Diagramme en barres groupées dans un PDF (jsPDF), avec légende
 function dessinerBarresPDF(doc, x0, y0, W, H, groupes, seriesTout) {
@@ -187,7 +204,7 @@ function vueOctobre() {
     <p class="aide">Effectifs au 31 octobre de chaque année. L’année ${courante} est calculée automatiquement (au ${dateC.toLocaleDateString('fr-FR', { timeZone: 'UTC' })}) ; les années passées viennent du tableau des effectifs et restent modifiables.</p>
     <section class="graphe" style="margin-bottom:16px"><div class="actions" style="margin-bottom:8px"><h2 style="margin:0">Effectif total en octobre</h2><span style="flex:1"></span><button class="bouton second" id="oct-pdf">PDF</button></div>
       ${barresGroupees(toutes.map(a => ({ nom: a, v: { n: totalOct(a) } })), [{ cle: 'n', nom: 'Octobre', c: '#1d6fa3' }])}
-      <p class="note">${toutes.map((a, i) => { const v = totalOct(a), p = i ? totalOct(toutes[i - 1]) : null; return v === null ? '' : `${a} : <strong>${v}</strong>${p !== null && p !== undefined ? ` (${v - p >= 0 ? '+' : ''}${v - p})` : ''}`; }).filter(Boolean).join(' · ')}</p></section>
+      <p class="note">${toutes.map((a, i) => { const v = totalOct(a), p = i ? totalOct(toutes[i - 1]) : null; return v === null ? '' : `${esc(a)} : <strong>${esc(v)}</strong>${p !== null && p !== undefined ? ` (${v - p >= 0 ? '+' : ''}${v - p})` : ''}`; }).filter(Boolean).join(' · ')}</p></section>
     <section class="graphe" style="margin-bottom:16px"><div class="actions" style="margin-bottom:8px"><h2 style="margin:0">Effectif d’octobre par classe</h2><span style="flex:1"></span>
       <div class="bascule"><button data-oct-vue="classes" aria-pressed="${vue === 'classes'}">Toutes les classes</button><button data-oct-vue="classe" aria-pressed="${vue === 'classe'}">Une classe</button></div>
       <button class="bouton second" id="oct-pdf-classes">PDF du graphique</button>
@@ -199,8 +216,8 @@ function vueOctobre() {
         : peutOct ? ` <button class="retirer" data-oct-retirer-annee="${esc(a)}" title="Retirer l’année ${esc(a)} de ce tableau">${S.octConfirme === 'a:' + a ? 'Confirmer ?' : '✕'}</button>` : ''}</th>`).join('')}</tr></thead>
       <tbody>${classes.map(c => `<tr><td class="cl"><span class="pastille" style="background:${couleurClasse(c)}"></span>${esc(c)}${anciennes.includes(c) && peutOct ? ` <button class="retirer" data-oct-retirer-classe="${esc(c)}" title="Retirer la classe ${esc(c)} de ce tableau">${S.octConfirme === 'c:' + c ? 'Confirmer ?' : '✕'}</button>` : ''}</td>${toutes.map((a, i) => a === courante
         ? `<td class="fort">${valeur(a, c) || '–'} ${ecart(a, c, i)}</td>`
-        : `<td><input type="text" inputmode="numeric" class="num" data-oct="${esc(a)}" data-cl="${esc(c)}" value="${valeur(a, c) ?? ''}" style="width:48px"> ${ecart(a, c, i)}</td>`).join('')}</tr>`).join('')}</tbody>
-      <tfoot><tr><td class="cl">Total des classes</td>${toutes.map(a => `<td class="fort">${sommeClasses(a) ?? '–'}${totalOct(a) !== null && totalOct(a) !== undefined && sommeClasses(a) !== null && sommeClasses(a) !== totalOct(a) ? `<div class="note" style="margin:0">effectif total : ${totalOct(a)}</div>` : ''}</td>`).join('')}</tr></tfoot></table></div>
+        : `<td><input type="text" inputmode="numeric" class="num" data-oct="${esc(a)}" data-cl="${esc(c)}" value="${esc(valeur(a, c) ?? '')}" style="width:48px"> ${ecart(a, c, i)}</td>`).join('')}</tr>`).join('')}</tbody>
+      <tfoot><tr><td class="cl">Total des classes</td>${toutes.map(a => `<td class="fort">${sommeClasses(a) ?? '–'}${totalOct(a) !== null && totalOct(a) !== undefined && sommeClasses(a) !== null && sommeClasses(a) !== totalOct(a) ? `<div class="note" style="margin:0">effectif total : ${esc(totalOct(a))}</div>` : ''}</td>`).join('')}</tr></tfoot></table></div>
     ${peutOct ? `<div class="actions oct-ajouts" style="margin-top:10px">
       <label class="note" style="margin:0">Année <input type="text" id="oct-nouvelle-annee" placeholder="ex. ${an - annees.length - 1}-${an - annees.length}" style="width:100px"></label><button class="bouton second" id="oct-ajouter-annee">Ajouter l’année</button>
       <label class="note" style="margin:0 0 0 16px">Classe <input type="text" id="oct-nouvelle-classe" placeholder="ex. BTS ACSE 1" style="width:140px"></label><button class="bouton second" id="oct-ajouter-classe">Ajouter la classe</button></div>
@@ -289,7 +306,7 @@ function vuePluriannuel() {
       <button class="bouton second" id="pluri-annuler" ${S.histoModifie ? '' : 'disabled'}>Annuler</button>
       <button class="bouton" id="pluri-enregistrer" ${S.histoModifie ? '' : 'disabled'}>Enregistrer les effectifs</button></div>
     <div class="conteneur-table"><table class="eff"><thead><tr><th class="cl">Année scolaire</th>${MOIS_SCOLAIRES.map(m => `<th>${m}</th>`).join('')}<th>Moyenne</th><th>Maximum</th></tr></thead>
-      <tbody>${annees.map(a => `<tr><td class="cl">${esc(a)}</td>${H[a].map((v, j) => `<td><input type="text" inputmode="numeric" class="num" data-histo="${esc(a)}" data-mois="${j}" value="${v ?? ''}" style="width:52px"></td>`).join('')}
+      <tbody>${annees.map(a => `<tr><td class="cl">${esc(a)}</td>${H[a].map((v, j) => `<td><input type="text" inputmode="numeric" class="num" data-histo="${esc(a)}" data-mois="${j}" value="${esc(v ?? '')}" style="width:52px"></td>`).join('')}
         <td class="fort" data-moy="${esc(a)}">${moy(H[a]) ?? '–'}</td><td data-max="${esc(a)}">${maxi(H[a]) ?? '–'}</td></tr>`).join('')}
         <tr class="annee-courante"><td class="cl"><strong>${esc(courante)}</strong><div class="note" style="margin:0">automatique</div></td>${enCours.map(v => `<td class="fort">${v ?? '–'}</td>`).join('')}
         <td class="fort">${moy(enCours) ?? '–'}</td><td>${maxi(enCours) ?? '–'}</td></tr></tbody></table></div>
@@ -364,7 +381,7 @@ function courbeLineaire(points) {
     ${grad.map(v => `<line x1="${g}" x2="${W - d}" y1="${y(v)}" y2="${y(v)}" stroke="#e3e8e5"/><text x="${g - 8}" y="${y(v) + 4}" text-anchor="end" font-size="11" fill="#5d6b64">${v}</text>`).join('')}
     ${debutsAnnee.map(([p, i]) => `<line x1="${x(i)}" x2="${x(i)}" y1="${h}" y2="${H - b + 4}" stroke="#b9c2bd" stroke-dasharray="3 3"/><text x="${x(i) + 3}" y="${H - 14}" font-size="11" fill="#1d2521">${esc(p.annee)}</text>`).join('')}
     ${segs.map(sg => `<polyline fill="none" stroke="#1d6fa3" stroke-width="2.5" points="${sg.map(q => `${q[0]},${q[1]}`).join(' ')}"/>`).join('')}
-    ${segs.flat().map(q => `<circle cx="${q[0]}" cy="${q[1]}" r="${q[2].courante ? 4 : 2.6}" fill="${q[2].courante ? '#b42318' : '#1d6fa3'}"><title>${esc(MOIS_SCOLAIRES[q[2].mois])} (${esc(q[2].annee)}) : ${q[2].v}</title></circle>`).join('')}
+    ${segs.flat().map(q => `<circle cx="${q[0]}" cy="${q[1]}" r="${q[2].courante ? 4 : 2.6}" fill="${q[2].courante ? '#b42318' : '#1d6fa3'}"><title>${esc(MOIS_SCOLAIRES[q[2].mois])} (${esc(q[2].annee)}) : ${esc(q[2].v)}</title></circle>`).join('')}
   </svg></div><p class="note">Chaque point est l’effectif de fin de mois ; les pointillés marquent le début de chaque année scolaire (août). En rouge, l’année en cours.</p>`;
 }
 // Dessin d'une courbe dans le PDF (jsPDF) : séries superposées ou vue continue

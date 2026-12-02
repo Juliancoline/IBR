@@ -107,12 +107,15 @@ const etapesDe = v => v.etapes.filter(e => (!e.p || e.p === 'menu' || peutVoir(e
 const cleVisitesLS = () => `ibr-visites:${(S.moi || 'anonyme').toLowerCase()}`;
 const prefsVisitesDefaut = () => ({ faites: [], vues: [], ignorer: false });
 const prefsVisites = () => S.visitesPrefs || prefsVisitesDefaut();
-function lirePrefsVisites(texte) { const o = lireJSON(texte, null); return o && typeof o === 'object' ? { ...prefsVisitesDefaut(), ...o, faites: (o.faites || []).map(String), vues: (o.vues || []).map(String) } : null; }
+// La ligne « _visites » peut être réécrite dans Grist : seules les trois préférences connues sont reprises, avec leur type (liste de noms de visites, oui / non)
+const nomsVisites = v => (Array.isArray(v) ? v.filter(x => typeof x === 'string' || typeof x === 'number').map(String) : []);
+function lirePrefsVisites(texte) { const o = lireJSON(texte, null); return o && typeof o === 'object' ? { faites: nomsVisites(o.faites), vues: nomsVisites(o.vues), ignorer: !!o.ignorer } : null; }
 // Appelée par chargerNotes avec les lignes « _visites » (null : table absente ou illisible)
 function majPrefsVisites(lignes) {
   const premiere = !S.visitesChargees;
   let P = null;
-  if (lignes) { const r = lignes.find(x => String(x.Email || '').toLowerCase() === moiNotes().toLowerCase()); S.visitesLigne = r ? r.id : null; if (r) P = lirePrefsVisites(r.Texte); }
+  // une ligne abîmée ne doit ni interrompre chargerNotes (qui appelle cette fonction avant de ranger les notes) ni empêcher les visites : le navigateur prend le relais
+  try { if (lignes) { const r = lignes.find(x => String(x.Email || '').toLowerCase() === moiNotes().toLowerCase()); S.visitesLigne = r ? r.id : null; if (r) P = lirePrefsVisites(r.Texte); } } catch (e) { P = null; }
   if (!P) { try { P = lirePrefsVisites(localStorage.getItem(cleVisitesLS())); } catch (e) { P = null; } }
   if (!S.visitesEcriture) S.visitesPrefs = P || S.visitesPrefs || prefsVisitesDefaut();
   S.visitesChargees = true;
@@ -269,7 +272,7 @@ function visitesAideHTML() {
     <div class="visites-liste">${L.map(v => { const n = etapesDe(v).length, fait = P.faites.includes(v.id);
       return `<button type="button" class="visite-carte${v.id === ici ? ' ici' : ''}" style="--c:${couleurVisite(v)}" data-visite-lancer="${v.id}"><strong>${esc(v.titre)}</strong><span>${n} étape${n > 1 ? 's' : ''}${fait ? ' · <b>✓ faite</b>' : ''}</span></button>`; }).join('')}</div></section>`;
 }
-const lienVisite = id => (VISITE[id] && visiteOuverte(VISITE[id]) ? ` · <a href="#" data-visite-lancer="${id}">Visite guidée</a>` : '');
+const lienVisite = id => (Object.prototype.hasOwnProperty.call(VISITE, id) && visiteOuverte(VISITE[id]) ? ` · <a href="#" data-visite-lancer="${esc(id)}">Visite guidée</a>` : '');
 document.addEventListener('click', ev => {
   const b = ev.target.closest && ev.target.closest('[data-visite-lancer]');
   if (b) { ev.preventDefault(); lancerVisite(b.dataset.visiteLancer); return; }

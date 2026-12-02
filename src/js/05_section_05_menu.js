@@ -65,7 +65,7 @@ function vueMenu() {
   let derniers = ''; try { if (!service && peutVoir('eleves')) { const ev = evenementsImportants().filter(v => v.le).slice(0, 3);
     if (ev.length) derniers = `<section class="dernieres" aria-label="Dernières modifications importantes"><div class="dernieres-tete">${monoIBR(22, COULEURS_ESPACE.eleves)}<h2>Dernières modifications</h2>
       ${peutVoir('stats') ? '<a href="#" id="voir-cas">Tous les cas particuliers</a>' : ''}</div>
-      <ul>${ev.map(v => `<li><button class="lien-eleve" data-eleve-menu="${v.e.id}"><strong>${esc(maj(v.e[COL.nom]))} ${esc(v.e[COL.prenom] || '')}</strong></button>
+      <ul>${ev.map(v => `<li><button class="lien-eleve" data-eleve-menu="${idSur(v.e.id)}"><strong>${esc(maj(v.e[COL.nom]))} ${esc(v.e[COL.prenom] || '')}</strong></button>
         <span class="classe-pastille" style="--c:${couleurClasse(v.e[COL.classe] || '')}">${esc(courtClasse(v.e[COL.classe] || ''))}</span>
         <span class="quoi">${esc(v.texte)}</span><span class="quand">le ${esc(dateSaisie(v.le))}${v.auteur ? ` par ${esc(v.auteur)}` : ''}</span></li>`).join('')}</ul></section>`; } } catch (e) { /* facultatif */ }
   if (service) {

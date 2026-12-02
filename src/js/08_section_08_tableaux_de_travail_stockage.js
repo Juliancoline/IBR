@@ -4,17 +4,40 @@
 const enLignes = t => (t.id || []).map((id, i) => Object.fromEntries(Object.keys(t).map(k => [k, t[k][i]])));
 const cle = (tid, dossier, col) => `${tid}|${dossier}|${col}`;
 
+// La cellule Config peut être réécrite à la main dans Grist (tout profil qui modifie les tableaux) : ce qui en est relu est ramené à la forme
+// que le widget écrit lui-même (couleur #hex, identifiants de colonnes et de sources sans caractère spécial, listes de chaînes, types connus) ;
+// une configuration illisible ou d'un autre type donne un tableau vide au lieu de bloquer la page pour tout le monde
+const RE_ID_COLONNE = /^[A-Za-z0-9_-]{1,40}$/, RE_ID_SOURCE = /^[A-Za-z0-9_-]{1,80}$/;
+const objetSimple = v => !!v && typeof v === 'object' && !Array.isArray(v);
+const texteConf = v => (typeof v === 'string' ? v : typeof v === 'number' && Number.isFinite(v) ? String(v) : '');
+const chainesConf = v => (Array.isArray(v) ? v.filter(x => typeof x === 'string' || (typeof x === 'number' && Number.isFinite(x))).map(String) : []);
+function normaliserConfigTableau(conf) {
+  if (!objetSimple(conf)) conf = {};
+  const P = objetSimple(conf.partage) ? conf.partage : {}, pr = conf.proprietaire;
+  return { sources: chainesConf(conf.sources).filter(s => RE_ID_SOURCE.test(s) && !(s in Object.prototype)),   // « constructor »… : jamais un nom d'information
+    colonnes: (Array.isArray(conf.colonnes) ? conf.colonnes : []).filter(c => objetSimple(c) && typeof c.id === 'string' && RE_ID_COLONNE.test(c.id))
+      .map(c => ({ id: c.id, nom: texteConf(c.nom), type: typeof c.type === 'string' && Object.prototype.hasOwnProperty.call(TYPES, c.type) ? c.type : 'texte', choix: texteConf(c.choix) })),
+    classes: chainesConf(conf.classes), regimes: chainesConf(conf.regimes), cible: conf.cible === 'eleves' ? 'eleves' : 'classes', eleves: chainesConf(conf.eleves), dossier: typeof conf.dossier === 'string' ? conf.dossier : '',
+    // propriétaire illisible : gardé « inconnu » plutôt qu'absent, pour que le partage reste réservé à l'administration
+    proprietaire: !pr ? null : objetSimple(pr) ? { email: texteConf(pr.email), profil: texteConf(pr.profil) } : { email: '', profil: '' },
+    partage: { mode: P.mode === 'profils' ? 'profils' : 'tous', lecture: chainesConf(P.lecture), modification: chainesConf(P.modification) }, couleur: couleurSure(conf.couleur) };
+}
+function normaliserDossiersTab(conf) {
+  const c = objetSimple(conf) ? conf : {};
+  return { liste: Array.isArray(c.liste) ? c.liste.filter(d => typeof d === 'string' && d) : [],
+    couleurs: Object.fromEntries(Object.entries(objetSimple(c.couleurs) ? c.couleurs : {}).map(([d, v]) => [d, couleurSure(v)]).filter(([, v]) => v)) };
+}
+
 async function chargerTableaux() {
   try {
     const tables = await listerTables();
     S.tablesPretes = tables.includes(T_TAB) && tables.includes(T_VAL);
     if (!S.tablesPretes) { S.dossiersTab = { rowId: null, liste: [], couleurs: {} }; S.tableaux = S.tableaux || []; return; }
-    const lignes = enLignes(await grist.docApi.fetchTable(T_TAB)).map(r => { let conf = {}; try { conf = JSON.parse(r.Config || '{}'); } catch (e) { /* config illisible */ } return [r, conf]; });
+    const lignes = enLignes(await grist.docApi.fetchTable(T_TAB)).map(r => { let conf = {}; try { conf = JSON.parse(r.Config || '{}'); } catch (e) { /* config illisible */ } return [r, objetSimple(conf) ? conf : {}]; });
     // une ligne réservée range la liste des dossiers (alpha 0.62)
     const d = lignes.find(([, c]) => c.type === 'dossiers');
-    S.dossiersTab = { rowId: d ? d[0].id : null, liste: d && Array.isArray(d[1].liste) ? d[1].liste : [], couleurs: d && d[1].couleurs && typeof d[1].couleurs === 'object' ? d[1].couleurs : {} };
-    S.tableaux = lignes.filter(([, c]) => c.type !== 'dossiers').map(([r, conf]) => ({ id: r.id, nom: r.Nom || 'Sans titre', modifie: r.Modifie_le, sources: conf.sources || [], colonnes: conf.colonnes || [],
-      classes: conf.classes || [], regimes: conf.regimes || [], cible: conf.cible === 'eleves' ? 'eleves' : 'classes', eleves: Array.isArray(conf.eleves) ? conf.eleves.map(String) : [], dossier: conf.dossier || '', proprietaire: conf.proprietaire || null, partage: conf.partage || { mode: 'tous', lecture: [], modification: [] }, couleur: conf.couleur || '' }))
+    S.dossiersTab = { rowId: d ? d[0].id : null, ...normaliserDossiersTab(d ? d[1] : null) };
+    S.tableaux = lignes.filter(([, c]) => c.type !== 'dossiers').map(([r, conf]) => ({ id: r.id, nom: String(r.Nom || 'Sans titre'), modifie: r.Modifie_le, ...normaliserConfigTableau(conf) }))
       .sort((a, b) => String(b.modifie).localeCompare(String(a.modifie)));
     S.valeurs = new Map(enLignes(await grist.docApi.fetchTable(T_VAL)).map(r => [cle(r.Tableau, r.Dossier, r.Colonne), { rowId: r.id, valeur: r.Valeur }]));
   } catch (e) { erreurSi('Tableaux', 'Lecture des tableaux impossible : vérifie que le widget a le niveau « Accès complet au document ». ' + e.message); }
@@ -53,7 +76,7 @@ function enregistrerValeur(tid, dossier, col, valeur) {
 // ----- Partage par profil, pastille du créateur, dossiers (alpha 0.62) -----
 // Le partage règle ce que le widget affiche et laisse modifier ; il ne remplace pas les règles d'accès de Grist sur les tables.
 const COULEURS_PROFIL = { Administrateur: '#3a3a3a', Direction: '#000091', Intendance: COULEURS_ESPACE.intendance, 'Vie scolaire': COULEURS_ESPACE.viesco, CPE: '#006B5F', 'Secrétariat': COULEURS_ESPACE.secretariat, Infirmier: COULEURS_ESPACE.infirmerie, Enseignant: '#6e445a' };
-const couleurProfil = p => COULEURS_PROFIL[p] || `hsl(${[...String(p || '?')].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7)} 35% 38%)`;
+const couleurProfil = p => (Object.prototype.hasOwnProperty.call(COULEURS_PROFIL, p) && COULEURS_PROFIL[p]) || `hsl(${[...String(p || '?')].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7)} 35% 38%)`;
 const listeProfils = () => [...new Set([...Object.keys(PROFILS_DEFAUT), ...(S.droitsProfils || []).map(p => p.Profil).filter(Boolean)])];
 const restreint = t => !!(t && t.partage && t.partage.mode === 'profils');
 const estCreateurTab = t => !!(t && t.proprietaire && S.moi && String(t.proprietaire.email).toLowerCase() === S.moi);
@@ -91,7 +114,7 @@ async function rangerTableau(id, dossier) {
   etat(`« ${t.nom} » rangé dans ${dossier ? `« ${nomDe(dossier)} »` : 'la racine'}`);
 }
 const COULEURS_TABLEAU = ['#000091', '#6A6AF4', '#6B3D96', '#447049', '#00877A', '#B5830A', '#b34000', '#A3305A', '#a558a0', '#716043'];
-const couleurDossier = d => ((S.dossiersTab || {}).couleurs || {})[d] || '';
+const couleurDossier = d => couleurSure(((S.dossiersTab || {}).couleurs || {})[d]);   // validée à la lecture, et de nouveau avant d'entrer dans un attribut style
 const dateCourte = v => { const d = enDate(v); return d ? d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' }) : ''; };
 
 // ----- Liste des tableaux, rangés par dossiers (alpha 0.63 : dossiers sous « Créer un tableau ici », couleurs, recherche, glisser-déposer) -----
@@ -107,13 +130,13 @@ async function vueTableaux() {
   const ariane = `<nav class="ariane-dossiers" aria-label="Dossier ouvert"><button class="lien-bouton" data-dossier="" data-depot="">Tous les tableaux</button>${chemin.map((n, i) => { const d = chemin.slice(0, i + 1).join('/');
     return ` › <button class="lien-bouton" data-dossier="${esc(d)}" data-depot="${esc(d)}"${couleurDossier(d) ? ` style="--c:${couleurDossier(d)}"` : ''}>${esc(n)}</button>`; }).join('')}</nav>`;
   const nbSous = d => tousDossiers().filter(x => parentDe(x) === d).length;
-  const carteDossier = d => { const n = tableauxSous(d).length, ns = nbSous(d), pts = tableauxSous(d).slice(0, 8).map(t => `<i style="--c:${t.couleur || '#b8b0a0'}"></i>`).join('');
+  const carteDossier = d => { const n = tableauxSous(d).length, ns = nbSous(d), pts = tableauxSous(d).slice(0, 8).map(t => `<i style="--c:${couleurSure(t.couleur, '#b8b0a0')}"></i>`).join('');
     return `<button class="carte-dossier" data-dossier="${esc(d)}" data-depot="${esc(d)}" style="--c:${couleurDossier(d) || '#c8a45a'}"><span class="cd-icone" aria-hidden="true"></span>
       <strong>${esc(nomDe(d))}</strong><span class="cd-compte">${n || ns ? `${n ? `${n} tableau${n > 1 ? 'x' : ''}` : ''}${n && ns ? ', ' : ''}${ns ? `${ns} sous-dossier${ns > 1 ? 's' : ''}` : ''}` : 'vide'}</span>${pts ? `<span class="cd-points" aria-hidden="true">${pts}</span>` : ''}</button>`; };
-  const carteTableau = t => `<button class="carte-tableau" data-id="${t.id}" style="--c:${t.couleur || '#716043'}" ${peutModifierTab(t) ? 'draggable="true"' : ''}>
+  const carteTableau = t => `<button class="carte-tableau" data-id="${idSur(t.id)}" style="--c:${couleurSure(t.couleur, '#716043')}" ${peutModifierTab(t) ? 'draggable="true"' : ''}>
       <span class="ct-tete"><span class="ct-ico" aria-hidden="true"></span><strong>${esc(t.nom)}</strong>${pastilleProfil(t)}</span>
       <span class="ct-meta">${t.cible === 'eleves' ? resumeElevesTab(t) : `${t.classes.length ? esc(t.classes.map(courtClasse).join(', ')) : 'Toutes les classes'}${t.regimes.length ? ` · ${esc(t.regimes.join(', '))}` : ''}`}</span>
-      <span class="ct-meta">${t.sources.length} information${t.sources.length > 1 ? 's' : ''} élève, ${t.colonnes.length} colonne${t.colonnes.length > 1 ? 's' : ''} de travail</span>
+      <span class="ct-meta">${Number(t.sources.length) || 0} information${t.sources.length > 1 ? 's' : ''} élève, ${Number(t.colonnes.length) || 0} colonne${t.colonnes.length > 1 ? 's' : ''} de travail</span>
       <span class="ct-pied">${q && t.dossier ? `<span class="ct-dossier">${esc(t.dossier.split('/').join(' › '))}</span>` : ''}${restreint(t) ? `<span class="partage-tab">Partage restreint${peutModifierTab(t) ? '' : ' · lecture seule'}</span>` : ''}
         ${t.modifie ? `<span class="note" style="margin:0 0 0 auto">${esc(dateCourte(t.modifie))}</span>` : ''}</span></button>`;
   $('#vue').innerHTML = `<div class="page page-tableaux">
@@ -210,7 +233,7 @@ function vueEditeur() {
         <h4>Régime</h4>${regimes.map(r => `<label><input type="checkbox" data-liste="regimes" value="${esc(r)}" ${B.regimes.includes(r) ? 'checked' : ''}>${esc(r)}</label>`).join('')}</div>`}</fieldset>
     <fieldset><legend>Informations élève (lecture seule)</legend>
       <div class="cases">${groupes.map(g => `<h4>${esc(g)}</h4>` + SOURCES.filter(s => s.groupe === g).map(s =>
-        `<label><input type="checkbox" data-liste="sources" value="${s.id}" ${B.sources.includes(s.id) ? 'checked' : ''}>${esc(s.label)}</label>`).join('')).join('')}</div></fieldset>
+        `<label><input type="checkbox" data-liste="sources" value="${esc(s.id)}" ${B.sources.includes(s.id) ? 'checked' : ''}>${esc(s.label)}</label>`).join('')).join('')}</div></fieldset>
     <fieldset><legend>Colonnes de travail (modifiables)</legend>
       <p class="aide">Pour une liste de choix, indique les valeurs séparées par des virgules, par exemple : Rendu, Manquant, Relancé.</p>
       <div id="ed-colonnes">${B.colonnes.map((c, i) => `<div class="col-travail" data-i="${i}">
@@ -427,7 +450,7 @@ async function vueTableau() {
 
 function celluleTravail(t, c, e) {
   const v = (S.valeurs.get(cle(t.id, e[COL.dossier], c.id)) || {}).valeur ?? '';
-  const attrs = `data-col="${c.id}" data-dossier="${esc(e[COL.dossier])}"`;
+  const attrs = `data-col="${esc(c.id)}" data-dossier="${esc(e[COL.dossier])}"`;
   const lab = `aria-label="${esc(c.nom)}, ${esc(e[COL.prenom])} ${esc(maj(e[COL.nom]))}"${S.tabEditable === false ? ' disabled' : ''}`;
   if (c.type === 'case') return `<td class="t" ${attrs}><input type="checkbox" ${v ? 'checked' : ''} ${lab}></td>`;
   if (c.type === 'choix') {

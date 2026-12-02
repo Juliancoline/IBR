@@ -36,7 +36,8 @@ function adrParts(v) {
   let j = null; try { j = typeof v === 'string' ? JSON.parse(v) : v; } catch (e) { return { rue: String(v), cp: '', ville: '' }; }
   const a = (j && j.address) || {}, com = (j && j.commune) || {};
   const cp = a.postalCode || com.postalCode || '', ville = a.cityName || com.name || '';
-  const rue = a.streetAddress || String(a.label || (j && j.label) || '').replace(new RegExp(`\\s*,?\\s*${cp || '@@'}.*$`), '').trim();
+  const cpMotif = String(cp || '@@').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');   // code postal saisi librement : pris au pied de la lettre dans l'expression
+  const rue = a.streetAddress || String(a.label || (j && j.label) || '').replace(new RegExp(`\\s*,?\\s*${cpMotif}.*$`), '').trim();
   return { rue, cp, ville };
 }
 function adrJSON(rue, cp, ville, ancien) {

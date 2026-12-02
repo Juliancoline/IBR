@@ -47,7 +47,7 @@ function afficherListe() {
   $('#compteur').textContent = `${visibles.length} élève${visibles.length > 1 ? 's' : ''} sur ${S.eleves.length}`;
   $('#liste').innerHTML = Object.keys(groupes).sort(triClasses).map(classe =>
     `<div class="groupe"><span class="pastille" style="background:${couleurClasse(classe)}"></span>${esc(classe)} <span class="nb">${groupes[classe].length}</span></div>` +
-    groupes[classe].map(e => `<button class="eleve ${e.id === S.selection ? 'actif' : ''}" data-id="${e.id}" role="listitem">
+    groupes[classe].map(e => `<button class="eleve ${e.id === S.selection ? 'actif' : ''}" data-id="${idSur(e.id)}" role="listitem">
       <span><strong>${esc(maj(e[COL.nom]))}</strong> ${esc(e[COL.prenom])}</span>
       <span style="display:flex;gap:4px">${cas(e).length ? `<span class="mini" title="${esc(cas(e).join(' ; '))}">Cas part.</span>` : ''}${bep(e) ? '<span class="mini" title="PAP, PAI ou PPS">BEP</span>' : ''}</span></button>`).join('')
   ).join('') || '<div class="vide">Aucun élève ne correspond.</div>';
@@ -159,7 +159,7 @@ const PANNEAUX = {
     <div class="cases" style="margin-bottom:6px">${OPTIONS.map(([k, l]) => `<label><input type="checkbox" data-opt-fiche="${esc(k)}" ${String(e[COL.options] || '').includes(k) ? 'checked' : ''}>${esc(l)}</label>`).join('')}</div>
     <p class="note" id="vie-options-note" style="margin:0 0 4px">Deux options au maximum.</p>
     <h2 class="section">Autorisations</h2>
-    <ul class="autorisations">${AUTS.map(a => !concerne(e, a.c) ? `<li class="non-concerne"><span class="rep nr" style="width:70px;margin-right:10px">n/c</span><span>${esc(a.long)} <em class="note">(non concerné${a.c === AUTORISATIONS[6][1] ? ' : mineur toute l’année' : a.c === AUTORISATIONS[3][1] ? ' : externe' : ''})</em></span></li>` : `<li><select data-aut="${a.c}" class="sel-aut ${({ Oui: 'oui', Non: 'non' })[repAut(e[a.c], e, a.c)] || 'nr'}" aria-label="${esc(a.long)}">
+    <ul class="autorisations">${AUTS.map(a => !concerne(e, a.c) ? `<li class="non-concerne"><span class="rep nr" style="width:70px;margin-right:10px">n/c</span><span>${esc(a.long)} <em class="note">(non concerné${a.c === AUTORISATIONS[6][1] ? ' : mineur toute l’année' : a.c === AUTORISATIONS[3][1] ? ' : externe' : ''})</em></span></li>` : `<li><select data-aut="${esc(a.c)}" class="sel-aut ${({ Oui: 'oui', Non: 'non' })[repAut(e[a.c], e, a.c)] || 'nr'}" aria-label="${esc(a.long)}">
       ${[['', '—'], ['Oui', 'Oui'], ['Non', 'Non']].map(([v, l]) => `<option value="${v}" ${repAut(e[a.c], e, a.c) === v ? 'selected' : ''}>${l}</option>`).join('')}</select><span>${esc(a.long)}</span></li>`).join('')}</ul>
     ${estCategorie(e, 'interne', 'interne-externe') ? `<p class="note" style="margin-top:12px">Chambre à l’internat : <strong>${esc(vsco(e).Chambre || 'non attribuée')}</strong>${vsco(e).Remarque ? ` · ${esc(vsco(e).Remarque)}` : ''}</p>` : ''}
     <div class="actions" style="margin-top:14px"><button class="bouton" id="vie-enregistrer" disabled>Enregistrer la vie scolaire</button><span class="note" id="vie-etat" style="margin:0"></span></div>
@@ -169,11 +169,11 @@ const PANNEAUX = {
   dossier: e => { const R = refDossier(), A = (S.dscAnnexes && S.dscAnnexes.get(String(e[COL.dossier])) || []).filter(r => peutVoirServiceDsc(r.Service)), b = bilanEleve(e, R.pieces.filter(p => peutVoirServiceDsc(servicePiece(R, p))));
     return `<div class="actions" style="margin-bottom:6px"><span class="anneau-dsc${b.complet ? ' complet' : ''}" style="--a:${b.total ? Math.round(b.ok / b.total * 360) : 0}deg">${b.complet ? '✓' : `${b.ok}/${b.total}`}</span>
       <span>${b.complet ? 'Dossier complet' : `${b.ok} pièce${b.ok > 1 ? 's' : ''} reçue${b.ok > 1 ? 's' : ''} sur ${b.total}`}${b.manque.length ? ` · manquent : ${esc(b.manque.map(p => p.nom).join(', '))}` : ''}</span><span style="flex:1"></span>
-      ${peutVoir('dossier') ? `<button class="bouton second petit" data-dsc-voir="${e.id}">Voir avec sa classe</button>` : ''}</div>
-      ${R.rubriques.filter(r => R.pieces.some(p => p.rubrique === r.id && peutVoirServiceDsc(servicePiece(R, p)))).map(r => `<h2 class="section" style="color:${r.couleur}">${esc(r.nom)}</h2>${piecesDetaillees(e, null, p => p.rubrique === r.id)}`).join('')}
+      ${peutVoir('dossier') ? `<button class="bouton second petit" data-dsc-voir="${idSur(e.id)}">Voir avec sa classe</button>` : ''}</div>
+      ${R.rubriques.filter(r => R.pieces.some(p => p.rubrique === r.id && peutVoirServiceDsc(servicePiece(R, p)))).map(r => `<h2 class="section" style="color:${esc(couleurSure(r.couleur))}">${esc(r.nom)}</h2>${piecesDetaillees(e, null, p => p.rubrique === r.id)}`).join('')}
       <h2 class="section">Pièces annexes</h2>${A.length ? `<ul class="annexes-liste">${A.map(r => `<li><span class="annexe-ico" aria-hidden="true"></span><span class="annexe-infos">${lienSur(r.Lien) ? `<a class="annexe-nom" href="${esc(lienSur(r.Lien))}" target="_blank" rel="noopener">${esc(r.Libelle || 'Document')} ↗</a>` : `<span class="annexe-nom">${esc(r.Libelle || 'Document')}</span>`}
         <span class="annexe-meta">Visible par : ${esc(visibiliteAnnexe(r.Service))}${r.Note ? ` · « ${esc(r.Note)} »` : ''}</span></span></li>`).join('')}</ul>` : '<p class="note">Aucune pièce annexe.</p>'}
-      ${peutCompleterDossier() ? `<button class="bouton second petit" data-dsc-annexes="${e.id}">${A.length ? 'Gérer les pièces annexes' : '＋ Ajouter une pièce annexe'}</button>` : ''}`; },
+      ${peutCompleterDossier() ? `<button class="bouton second petit" data-dsc-annexes="${idSur(e.id)}">${A.length ? 'Gérer les pièces annexes' : '＋ Ajouter une pièce annexe'}</button>` : ''}`; },
   besoins: e => `<div class="grille">
     ${champ('PAP', bool(e[COL.pap]) ? `Oui${e[COL.papDebut] ? `, depuis le ${date(e[COL.papDebut])}` : ''}` : 'Non')}
     ${champ('PAI', ouiNon(e[COL.pai]) || 'Non')}
@@ -198,7 +198,7 @@ function photoAu(D) {
   });
 }
 const aujourdhuiUTC = () => { const a = new Date(); return new Date(Date.UTC(a.getFullYear(), a.getMonth(), a.getDate())); };
-const codeRegime = r => r ? courtRegime(r) : '?';
+const codeRegime = r => r ? String(courtRegime(r)) : '?';   // le libellé court est relu du référentiel des régimes : toujours du texte
 
 function vueEffectifs() {
   if (S.modeEleves === 'liste') return vueListeGenerale();
@@ -308,7 +308,7 @@ function vueListeGenerale() {
       <span style="flex:1"></span><button class="bouton second" id="lg-pdf">PDF (une page)</button><button class="bouton second" id="vers-effectifs-lg">Tableau des effectifs</button><button class="bouton" id="vers-fiches-lg">Fiches élèves</button></div>
     <p class="legende-lg"><span class="sx-F">Nom en rose : fille</span> · <span class="sx-G">Nom en bleu : garçon</span> · Régime : <span class="rg rg-INT">INT</span> interne <span class="rg rg-DP">DP</span> demi-pensionnaire <span class="rg rg-E">E</span> externe <span class="rg rg-MAP">MAP</span> maître au pair</p>
     <div class="liste-generale">${classes.map(g => `<section class="bloc-classe" style="--c:${couleurClasse(g.c)}"><h3><span>${esc(courtClasse(g.c))}</span><span>${g.l.length}</span></h3>
-      <ul>${g.l.map(x => `<li><button class="lien-eleve sx-${sexe(x.e) || 'X'}" data-fiche-lg="${x.e.id}">${esc(maj(x.e[COL.nom]))} ${esc(x.e[COL.prenom] || '')}</button><span class="rg rg-${codeRegime(x.regime).replace(/[^A-Z]/g, '')}">${esc(codeRegime(x.regime))}</span></li>`).join('')}</ul></section>`).join('')}</div>
+      <ul>${g.l.map(x => `<li><button class="lien-eleve sx-${sexe(x.e) || 'X'}" data-fiche-lg="${idSur(x.e.id)}">${esc(maj(x.e[COL.nom]))} ${esc(x.e[COL.prenom] || '')}</button><span class="rg rg-${codeRegime(x.regime).replace(/[^A-Z]/g, '')}">${esc(codeRegime(x.regime))}</span></li>`).join('')}</ul></section>`).join('')}</div>
     <div class="chiffres" style="margin-top:14px"><div class="chiffre"><b>${F}</b><span>filles</span></div><div class="chiffre"><b>${G}</b><span>garçons</span></div><div class="chiffre"><b>${photo.length}</b><span>élèves</span></div></div>
   </div>`;
   $('#vers-fiches-lg').addEventListener('click', () => { S.modeEleves = 'fiches'; vueEleves(); });
@@ -350,7 +350,8 @@ async function pdfListeGenerale(classes, F, G, total) {
     cols.forEach((col, ci) => {
       let y = haut; const x = mx + ci * cw;
       col.forEach(({ g, de, a, suite }) => {
-        const c = couleurClasse(g.c), rgb = [1, 3, 5].map(k => parseInt(c.slice(k, k + 2), 16));
+        // couleurClasse peut rendre une forme courte (#abc) : elle est développée, le PDF attend trois octets
+        const c0 = couleurClasse(g.c), c = c0.length < 7 ? c0.replace(/^#(.)(.)(.).*$/, '#$1$1$2$2$3$3') : c0, rgb = [1, 3, 5].map(k => parseInt(c.slice(k, k + 2), 16));
         doc.setFillColor(...rgb); doc.rect(x, y, cw - 2.5, lh * 1.25, 'F');
         doc.setTextColor(255); doc.setFont('helvetica', 'bold'); doc.setFontSize(taille);
         doc.text(pdfTexte(`${courtClasse(g.c)}${suite ? ' (suite)' : ''}`), x + 1.2, y + lh * 0.95); doc.text(suite ? '' : String(g.l.length), x + cw - 4, y + lh * 0.95, { align: 'right' });
@@ -378,7 +379,7 @@ function vueListeClasse() {
   const tous = S.eleves.filter(e => e[COL.classe] === c);
   const ins = trierEleves(tous.filter(estInscrit)), sortis = trierEleves(tous.filter(e => !estInscrit(e)));
   const n = (f) => ins.filter(f).length;
-  const lienE = (e, txt) => `<button class="lien-eleve" data-eleve="${e.id}">${esc(txt)}</button>`;
+  const lienE = (e, txt) => `<button class="lien-eleve" data-eleve="${idSur(e.id)}">${esc(txt)}</button>`;
   $('#vue').innerHTML = `<div class="page">
     <button class="lien-bouton" id="retour-eff" style="margin:0 0 10px">← Effectifs</button>
     <h1 style="border-left:6px solid ${couleurClasse(c)};padding-left:10px">${esc(court)} <span style="font-weight:400;color:var(--gris);font-size:16px">${esc(c)}</span></h1>
@@ -388,7 +389,7 @@ function vueListeClasse() {
     <div class="conteneur-table"><table class="travail"><thead><tr><th>Nom</th><th>Prénom</th><th>Fille / garçon</th><th>Régime</th><th class="t">Boursier</th><th>Suivi</th></tr></thead>
     <tbody>${ins.map(e => `<tr><td class="s">${lienE(e, maj(e[COL.nom]))}</td><td class="s">${lienE(e, e[COL.prenom] || '')}</td>
       <td class="s">${({ F: 'Fille', G: 'Garçon' })[sexe(e)] || '?'}</td><td class="s">${esc(e[COL.regime] || '')}</td>
-      <td class="t"><select data-boursier="${e.id}" aria-label="Boursier">${['', 'Oui', 'Non'].map(v => `<option value="${v}" ${(e[P.boursier] || '') === v ? 'selected' : ''}>${v || '—'}</option>`).join('')}</select>
+      <td class="t"><select data-boursier="${idSur(e.id)}" aria-label="Boursier">${['', 'Oui', 'Non'].map(v => `<option value="${v}" ${(e[P.boursier] || '') === v ? 'selected' : ''}>${v || '—'}</option>`).join('')}</select>
         ${bool(e[COL.bourse]) && !e[P.boursier] ? '<span class="note" style="margin:0 6px">demande déposée</span>' : ''}${bool(e[COL_F('boursier_avant')]) && !e[P.boursier] ? '<span class="note" style="margin:0 6px">boursier l’an dernier</span>' : ''}</td>
       <td class="s">${cas(e).length ? `<span class="mini" title="${esc(cas(e).join(' ; '))}">Cas part.</span>` : ''} ${e[P.arrivee] ? `arrivé le ${esc(e[P.arrivee])}` : ''}</td></tr>`).join('')
       || '<tr><td colspan="6" class="vide">Aucun élève inscrit dans cette classe.</td></tr>'}</tbody></table></div>

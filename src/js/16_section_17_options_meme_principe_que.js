@@ -13,7 +13,7 @@ function vueOptions() {
   const tuiles = [...groupes, { cle: '__sans', titre: sans.titre, sous: 'élèves', f: sans.f }].map(g => ({ ...g, l: base.filter(g.f) }));
   const ouverte = tuiles.find(t => t.cle === S.oListe) || null;
   const q = norm(S.oQ).trim(), L = base.filter(e => !q || norm(`${e[COL.nom]} ${e[COL.prenom]}`).includes(q));
-  const ligneEleve = e => `<tr><td class="s"><button class="lien-eleve" data-fiche-opt="${e.id}"><strong>${esc(maj(e[COL.nom]))}</strong>&nbsp;${esc(e[COL.prenom] || '')}</button></td>
+  const ligneEleve = e => `<tr><td class="s"><button class="lien-eleve" data-fiche-opt="${idSur(e.id)}"><strong>${esc(maj(e[COL.nom]))}</strong>&nbsp;${esc(e[COL.prenom] || '')}</button></td>
     <td class="s">${esc(courtClasse(e[COL.classe] || ''))}</td><td class="s">${esc(e[COL.regime] || '')}</td><td class="s">${esc(e[COL.lv] || '')}</td>
     <td class="s" style="white-space:normal">${esc(OPTIONS.filter(([k]) => aOption(e, k)).map(o => o[1]).join(', ') || '–')}</td></tr>`;
   $('#vue').innerHTML = `<div class="page" style="max-width:none">
@@ -32,7 +32,7 @@ function vueOptions() {
     <div class="outils"><input type="search" id="o-q" placeholder="Rechercher un élève…" value="${esc(S.oQ)}" aria-label="Rechercher"><span class="note" style="margin:0">${L.length} élèves</span>
       <span style="flex:1"></span><button class="bouton second" id="o-csv">CSV</button><button class="bouton second" id="o-pdf">PDF</button></div>
     <div class="conteneur-table plein"><table class="travail recap-aut"><thead><tr><th>Élève</th><th>Classe</th><th>Régime</th><th>Langue vivante</th>${OPTIONS.map(o => `<th class="aut-tete">${esc(o[1])}</th>`).join('')}</tr></thead>
-    <tbody>${L.map(e => `<tr><td class="s"><button class="lien-eleve" data-fiche-opt="${e.id}"><strong>${esc(maj(e[COL.nom]))}</strong>&nbsp;${esc(e[COL.prenom] || '')}</button></td>
+    <tbody>${L.map(e => `<tr><td class="s"><button class="lien-eleve" data-fiche-opt="${idSur(e.id)}"><strong>${esc(maj(e[COL.nom]))}</strong>&nbsp;${esc(e[COL.prenom] || '')}</button></td>
       <td class="s">${esc(courtClasse(e[COL.classe] || ''))}</td><td class="s">${esc(e[COL.regime] || '')}</td><td class="s">${esc(e[COL.lv] || '')}</td>
       ${OPTIONS.map(([k]) => aOption(e, k) ? '<td class="aut oui">✓</td>' : '<td class="aut nr">–</td>').join('')}</tr>`).join('')}</tbody></table></div></div>`;
   const re = fn => ev => { fn(ev.target.value); vueOptions(); };

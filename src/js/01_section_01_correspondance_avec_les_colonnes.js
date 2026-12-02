@@ -103,7 +103,8 @@ const PALETTE = ['#000091', '#e4794a', '#68a532', '#a558a0', '#417dc4', '#c8aa39
 // Référentiel des classes (Administration › Classes) : appliquerClasses() le lit dans Parametres_generaux et le complète
 // des classes nouvelles trouvées dans la démarche.
 let REF_CLASSES = null;   // Map nom → { nom, court, couleur, postbac, eleves, nouvelle }
-const couleurClasse = c => ((REF_CLASSES && REF_CLASSES.get(c)) || {}).couleur || '#5d6b64';
+// La couleur est relue de Parametres_generaux et posée dans des attributs style : seule une couleur #hex est rendue (couleurSure, module 02)
+const couleurClasse = c => couleurSure(((REF_CLASSES && REF_CLASSES.get(c)) || {}).couleur, '#5d6b64');
 // Examen préparé par la classe (Administration › Classes, alpha 0.68) : vide = pas d'examen cette année
 const examenDeClasse = c => String(((REF_CLASSES && REF_CLASSES.get(c)) || {}).examen || '').trim();
 // Proposition d'après le nom de la classe (bouton « Proposer » d'Administration › Classes ; rien n'est enregistré sans validation)
