@@ -3,10 +3,10 @@ const fs = require('fs'), { creer, sleep, rejets } = require('./banc.js');
 const { js, html, fregata: FREGATA, intendance: INTENDANCE, resultats: RESULTATS } = require('./fichiers.js');
 (async () => {
   const A = creer({ js, html }); await A.demarrer(); await sleep(200);
-  A.ouvrir('admin'); await sleep(150); A.d.querySelector('#adm-email').value = 'julian.goux@educagri.fr'; A.d.querySelector('#adm-installer').click(); await sleep(1500);
+  A.ouvrir('admin'); await sleep(150); A.d.querySelector('#adm-email').value = 'proprietaire@educagri.fr'; A.d.querySelector('#adm-installer').click(); await sleep(1500);
   A.d.querySelector('#nv-lot').value = 'admin2 ; admin2@educagri.fr ; Administrateur\nviesco ; viesco@educagri.fr ; Vie scolaire'; A.d.querySelector('#nv-lot-ajouter').click(); await sleep(400);
   // 1. le propriétaire se retire de la liste des utilisateurs
-  const U = A.db.Utilisateurs, i = U.Email.indexOf('julian.goux@educagri.fr'); for (const k of Object.keys(U)) U[k].splice(i, 1);
+  const U = A.db.Utilisateurs, i = U.Email.indexOf('proprietaire@educagri.fr'); for (const k of Object.keys(U)) U[k].splice(i, 1);
   const P = creer({ js, html, db: A.db, formules: A.formules }); P.activerACL(); await P.demarrer(); await sleep(300);
   P.ouvrir('pension'); await sleep(150);
   console.log('1. propriétaire non déclaré → profil «', P.S.profil, '» · page pension ouverte :', P.S.page === 'pension', '· infirmerie :', (P.ouvrir('infirmerie'), P.S.page === 'infirmerie'), '· erreur :', P.erreurAffichee() || 'aucune'); P.desactiverACL();

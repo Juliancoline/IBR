@@ -17,7 +17,7 @@ const isoDans = j => { const d = new Date(); d.setDate(d.getDate() + j); return 
 (async () => {
   const A = creer({ js, html, sortie: OUT }); await A.demarrer(); await sleep(500);
   const I = s => A.w.__W.evalInterne(s), J = s => JSON.parse(I(`JSON.stringify(${s})`));
-  A.S.adminOnglet = 'installation'; A.ouvrir('admin'); await sleep(150); A.d.querySelector('#adm-email').value = 'julian.goux@educagri.fr'; await clic(A, '#adm-installer', 2000);
+  A.S.adminOnglet = 'installation'; A.ouvrir('admin'); await sleep(150); A.d.querySelector('#adm-email').value = 'proprietaire@educagri.fr'; await clic(A, '#adm-installer', 2000);
   await I('Promise.all([chargerUneFois(chargerPension), chargerUneFois(chargerDossierScolaire), chargerUneFois(chargerCandidatures), chargerUneFois(chargerVieScolaire)])'); await sleep(300);
   const dsc = () => { const T = A.db.Dossier_scolaire || {}; return (T.id || []).map((id, i) => Object.fromEntries(Object.keys(T).map(k => [k, T[k][i]]))); };
 

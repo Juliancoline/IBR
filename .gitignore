@@ -1,0 +1,10 @@
+# Données personnelles : ne jamais les déposer (extraits du document Grist, exports FREGATA, résultats des tests)
+banc/donnees/
+banc/resultats/
+*.grist
+db.json
+fregata*.csv
+intendance*.xlsx
+
+# Outils
+node_modules/

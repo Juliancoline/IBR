@@ -6,7 +6,7 @@ const PROFILS = { 'Administrateur': 'admin2', 'Infirmier': 'infirmier', 'CPE': '
 let g = 7; const alea = () => { g = (g * 1664525 + 1013904223) % 4294967296; return g / 4294967296; }; const choix = l => l[Math.floor(alea() * l.length)];
 (async () => {
   const A = creer({ js, html }); await A.demarrer(); await sleep(200);
-  A.ouvrir('admin'); await sleep(150); A.d.querySelector('#adm-email').value = 'julian.goux@educagri.fr'; A.d.querySelector('#adm-installer').click(); await sleep(1500);
+  A.ouvrir('admin'); await sleep(150); A.d.querySelector('#adm-email').value = 'proprietaire@educagri.fr'; A.d.querySelector('#adm-installer').click(); await sleep(1500);
   A.d.querySelector('#nv-lot').value = Object.entries(PROFILS).map(([p, n]) => `${n} ; ${n}@educagri.fr ; ${p}`).join('\n') + '\nInconnu ; x@y.fr ; Profil inexistant';
   A.d.querySelector('#nv-lot-ajouter').click(); await sleep(400);
   console.log('installation :', A.T('#etat'), '| utilisateurs', A.db.Utilisateurs.id.length, '| lignes refusées :', A.erreurAffichee().slice(0, 120));
@@ -24,7 +24,7 @@ let g = 7; const alea = () => { g = (g * 1664525 + 1013904223) % 4294967296; ret
   const SAUVE = { Utilisateurs: JSON.stringify(A.db.Utilisateurs), Droits_profils: JSON.stringify(A.db.Droits_profils) };
   const bilan = [];
   for (const [profil, n] of [['(propriétaire)', null], ...Object.entries(PROFILS), ['(compte non déclaré)', 'intrus']]) {
-    const u = n ? { email: `${n}@educagri.fr`, nom: n, acces: 'editors' } : { email: 'julian.goux@educagri.fr', nom: 'julian', acces: 'owners' };
+    const u = n ? { email: `${n}@educagri.fr`, nom: n, acces: 'editors' } : { email: 'proprietaire@educagri.fr', nom: 'proprietaire', acces: 'owners' };
     const E = creer({ js, html, db: A.db, formules: A.formules, utilisateur: u }); E.activerACL();
     await E.demarrer(); await sleep(250);
     const PD = E.w.__W.PROFILS_DEFAUT[profil], DP = E.w.__W.DOMAINE_PAGE;

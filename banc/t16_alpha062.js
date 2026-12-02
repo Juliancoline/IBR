@@ -9,7 +9,7 @@ const ev = (E, el, type = 'change') => el.dispatchEvent(new E.w.Event(type, { bu
 (async () => {
   const A = creer({ js, html }); await A.demarrer(); await sleep(500);
   const I = s => A.w.__W.evalInterne(s);
-  A.S.adminOnglet = 'installation'; A.ouvrir('admin'); await sleep(150); A.d.querySelector('#adm-email').value = 'julian.goux@educagri.fr'; await clic(A, '#adm-installer', 2000);
+  A.S.adminOnglet = 'installation'; A.ouvrir('admin'); await sleep(150); A.d.querySelector('#adm-email').value = 'proprietaire@educagri.fr'; await clic(A, '#adm-installer', 2000);
 
   titre('Piste 43 · module de reprise retiré'); A.ouvrir('menu'); await sleep(300);
   verifier(I('typeof avecReprise') === 'undefined' && I('typeof R_CLASSES') === 'undefined' && !/SAPAT|Villefranche|HERCOUET/.test(js), 'plus aucune valeur de Beauregard dans le code');
@@ -41,7 +41,7 @@ const ev = (E, el, type = 'change') => el.dispatchEvent(new E.w.Event(type, { bu
   const t = A.S.tableaux.find(x => x.nom === 'Sortie ski');
   verifier(t && t.dossier === 'Vie scolaire/Sorties' && t.partage.mode === 'profils' && JSON.stringify(t.partage.modification) === '["Vie scolaire"]' && t.partage.lecture.includes('Enseignant') && t.partage.lecture.includes('Vie scolaire'),
     'partage enregistré : Enseignant en lecture, Vie scolaire en modification (modifier inclut voir)', t && JSON.stringify(t.partage));
-  verifier(t && t.proprietaire && t.proprietaire.email === 'julian.goux@educagri.fr' && !!A.d.querySelector('h1 .pastille-profil'), 'créateur et profil enregistrés, pastille affichée', t && JSON.stringify(t.proprietaire));
+  verifier(t && t.proprietaire && t.proprietaire.email === 'proprietaire@educagri.fr' && !!A.d.querySelector('h1 .pastille-profil'), 'créateur et profil enregistrés, pastille affichée', t && JSON.stringify(t.proprietaire));
   A.S.tabDossier = 'Vie scolaire'; A.ouvrir('tableaux'); await sleep(400);
   A.d.querySelector('#dossier-nouveau-nom').value = 'Vie sco'; await clic(A, '#dossier-renommer', 1200);
   verifier(A.S.tableaux.find(x => x.nom === 'Sortie ski').dossier === 'Vie sco/Sorties' && A.S.tabDossier === 'Vie sco', 'renommer un dossier : les tableaux et sous-dossiers suivent');
@@ -65,7 +65,7 @@ const ev = (E, el, type = 'change') => el.dispatchEvent(new E.w.Event(type, { bu
   titre('Tarifs · modules de facturation');
   const B = creer({ js, html }); await B.demarrer(); await sleep(400);
   const J = s => B.w.__W.evalInterne(s);
-  B.S.adminOnglet = 'installation'; B.ouvrir('admin'); await sleep(150); B.d.querySelector('#adm-email').value = 'julian.goux@educagri.fr'; await clic(B, '#adm-installer', 2000);
+  B.S.adminOnglet = 'installation'; B.ouvrir('admin'); await sleep(150); B.d.querySelector('#adm-email').value = 'proprietaire@educagri.fr'; await clic(B, '#adm-installer', 2000);
   B.S.ongletTarifs = 'tarifs'; B.ouvrir('tarifs'); await sleep(500);
   if (!B.d.querySelector('#mod-ajouter')) { B.S.ongletTarifs = 'bilan'; B.ouvrir('tarifs'); await sleep(400); }
   const k0 = Number(J('S.tarifs.modules.length')); // la popinette reprise en module (alpha 0.67) peut déjà être là

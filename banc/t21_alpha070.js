@@ -14,7 +14,7 @@ const lignes = (db, t) => (db[t] ? db[t].id.map((_, i) => Object.fromEntries(Obj
 (async () => {
   const A = creer({ js, html, sortie: OUT }); await A.demarrer(); await sleep(500);
   const I = s => A.w.__W.evalInterne(s), J = s => JSON.parse(I(`JSON.stringify(${s})`));
-  A.S.adminOnglet = 'installation'; A.ouvrir('admin'); await sleep(150); A.d.querySelector('#adm-email').value = 'julian.goux@educagri.fr'; await clic(A, '#adm-installer', 2000);
+  A.S.adminOnglet = 'installation'; A.ouvrir('admin'); await sleep(150); A.d.querySelector('#adm-email').value = 'proprietaire@educagri.fr'; await clic(A, '#adm-installer', 2000);
   A.S.adminOnglet = 'utilisateurs'; A.ouvrir('admin'); await sleep(300);
   A.d.querySelector('#nv-lot').value = 'int ; int@educagri.fr ; Intendance\ninf ; inf@educagri.fr ; Infirmier\nprof ; prof@educagri.fr ; Enseignant';
   await clic(A, '#nv-lot-ajouter', 600);

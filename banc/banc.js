@@ -3,7 +3,7 @@ const fs = require('fs'), path = require('path'), { JSDOM, VirtualConsole } = re
 const DB0 = fs.readFileSync(path.join(__dirname, 'donnees', 'db.json'), 'utf8');
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
-function creer({ js, html, utilisateur = { email: 'julian.goux@educagri.fr', nom: 'julian.goux', acces: 'owners' }, acl = false, db: dbInit = null, formules: formulesInit = null, reglages = null, sortie = null, source = 'Demarche_143979_champs' } = {}) {
+function creer({ js, html, utilisateur = { email: 'proprietaire@educagri.fr', nom: 'proprietaire', acces: 'owners' }, acl = false, db: dbInit = null, formules: formulesInit = null, reglages = null, sortie = null, source = 'Demarche_143979_champs' } = {}) {
   const db = dbInit || JSON.parse(DB0);
   // réglages déjà transférés dans les tables du document de Beauregard (démarche 143979) : remis dans les tables de paramètres à leur création
   const FIX = require('path').join(__dirname, 'donnees', 'reglages_beauregard.json');

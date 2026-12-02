@@ -15,7 +15,7 @@ const lignes = (db, t) => (db[t] ? db[t].id.map((_, i) => Object.fromEntries(Obj
 (async () => {
   const A = creer({ js, html, sortie: OUT }); await A.demarrer(); await sleep(500);
   const I = s => A.w.__W.evalInterne(s), J = s => JSON.parse(I(`JSON.stringify(${s})`));
-  A.S.adminOnglet = 'installation'; A.ouvrir('admin'); await sleep(150); A.d.querySelector('#adm-email').value = 'julian.goux@educagri.fr'; await clic(A, '#adm-installer', 2000);
+  A.S.adminOnglet = 'installation'; A.ouvrir('admin'); await sleep(150); A.d.querySelector('#adm-email').value = 'proprietaire@educagri.fr'; await clic(A, '#adm-installer', 2000);
   A.S.adminOnglet = 'utilisateurs'; A.ouvrir('admin'); await sleep(300);
   A.d.querySelector('#nv-lot').value = 'int ; int@educagri.fr ; Intendance\ninf ; inf@educagri.fr ; Infirmier\nprof ; prof@educagri.fr ; Enseignant';
   await clic(A, '#nv-lot-ajouter', 600);
@@ -117,7 +117,7 @@ const lignes = (db, t) => (db[t] ? db[t].id.map((_, i) => Object.fromEntries(Obj
   const nomE1 = I(`(e => \`\${maj(e[COL.nom])} \${e[COL.prenom] || ''} · \${courtClasse(e[COL.classe] || '')}\`)(S.eleves.find(x => String(x[COL.dossier]) === ${JSON.stringify(e1.d)}))`);
   saisir(A, A.d.querySelector('#note-eleve'), nomE1); await clic(A, '#note-envoyer', 800);
   let N = lignes(A.db, 'Notes_services').filter(r => r.Service !== '_abonnement');
-  verifier(N.length === 1 && N[0].Service === 'intendance' && N[0].Dossier === e1.d && N[0].Email === 'julian.goux@educagri.fr' && N[0].Lu_par === '[]', 'note enregistrée : service, élève concerné, auteur posé par Grist', JSON.stringify(N[0]));
+  verifier(N.length === 1 && N[0].Service === 'intendance' && N[0].Dossier === e1.d && N[0].Email === 'proprietaire@educagri.fr' && N[0].Lu_par === '[]', 'note enregistrée : service, élève concerné, auteur posé par Grist', JSON.stringify(N[0]));
   saisir(A, A.d.querySelector('#note-service'), 'infirmerie', 'change'); saisir(A, A.d.querySelector('#note-texte'), 'Note confidentielle pour l’infirmerie.'); await clic(A, '#note-envoyer', 800);
   saisir(A, A.d.querySelector('#note-service'), 'tous', 'change'); saisir(A, A.d.querySelector('#note-texte'), 'Réunion de rentrée jeudi.'); await clic(A, '#note-envoyer', 800);
   verifier(/Envoyées/.test(A.T('#notes-tiroir [aria-selected="true"]')) && t().querySelectorAll('.note-item').length === 3, 'après l’envoi : l’onglet « Envoyées » montre les notes');

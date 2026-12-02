@@ -14,7 +14,7 @@ const changer = async (E, el, v, t = 300) => { if (typeof el === 'string') el = 
 const saisir = async (E, el, v, t = 200) => { if (typeof el === 'string') el = E.d.querySelector(el); el.value = v; el.dispatchEvent(new E.w.Event('input', { bubbles: true })); await sleep(t); };
 const touche = (E, el, key) => el.dispatchEvent(new E.w.KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
 const lignes = (db, t) => (db[t] ? db[t].id.map((_, i) => Object.fromEntries(Object.keys(db[t]).map(k => [k, db[t][k][i]]))) : []);
-const installer = async E => { E.S.adminOnglet = 'installation'; E.ouvrir('admin'); await sleep(200); E.d.querySelector('#adm-email').value = 'julian.goux@educagri.fr'; await clic(E, '#adm-installer', 2200); };
+const installer = async E => { E.S.adminOnglet = 'installation'; E.ouvrir('admin'); await sleep(200); E.d.querySelector('#adm-email').value = 'proprietaire@educagri.fr'; await clic(E, '#adm-installer', 2200); };
 const ouvrirFormulaire = async E => { E.S.adminOnglet = 'formulaire'; E.ouvrir('admin'); await sleep(1500); };
 
 (async () => {

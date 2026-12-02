@@ -11,7 +11,7 @@ const lireBlob = (E, b) => new Promise(res => { const r = new E.w.FileReader(); 
 async function installer(utilisateurs = '') {
   const A = creer({ js, html, sortie: OUT }); await A.demarrer(); await sleep(300);
   A.ouvrir('admin'); await sleep(200); A.d.querySelector('[data-adm=installation]').click(); await sleep(150);
-  A.d.querySelector('#adm-email').value = 'julian.goux@educagri.fr'; A.d.querySelector('#adm-installer').click(); await sleep(1500);
+  A.d.querySelector('#adm-email').value = 'proprietaire@educagri.fr'; A.d.querySelector('#adm-installer').click(); await sleep(1500);
   if (utilisateurs) { A.d.querySelector('[data-adm=utilisateurs]').click(); await sleep(150); A.d.querySelector('#nv-lot').value = utilisateurs; A.d.querySelector('#nv-lot-ajouter').click(); await sleep(500); }
   return A;
 }

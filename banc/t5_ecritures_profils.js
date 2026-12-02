@@ -2,7 +2,7 @@ const fs = require('fs'), { creer, sleep, rejets } = require('./banc.js');
 const { js, html, fregata: FREGATA, intendance: INTENDANCE, resultats: RESULTATS } = require('./fichiers.js');
 (async () => {
   const A = creer({ js, html }); await A.demarrer(); await sleep(200);
-  A.ouvrir('admin'); await sleep(150); A.d.querySelector('#adm-email').value = 'julian.goux@educagri.fr'; A.d.querySelector('#adm-installer').click(); await sleep(1500);
+  A.ouvrir('admin'); await sleep(150); A.d.querySelector('#adm-email').value = 'proprietaire@educagri.fr'; A.d.querySelector('#adm-installer').click(); await sleep(1500);
   A.d.querySelector('#nv-lot').value = 'prof ; prof@educagri.fr ; Enseignant\nviesco ; viesco@educagri.fr ; Vie scolaire'; A.d.querySelector('#nv-lot-ajouter').click(); await sleep(400);
   for (const [n, pages] of [['prof', ['tableaux']], ['viesco', ['eleves']]]) {
     const E = creer({ js, html, db: A.db, formules: A.formules, utilisateur: { email: `${n}@educagri.fr`, nom: n, acces: 'editors' } }); E.activerACL(); await E.demarrer(); await sleep(250);

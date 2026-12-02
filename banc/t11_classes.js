@@ -10,7 +10,7 @@ const COLC = 'quelle_est_la_classe_de_l_inscription';
 (async () => {
   const A = creer({ js, html, sortie: OUT }); await A.demarrer(); await sleep(300);
   A.ouvrir('admin'); await sleep(200); A.d.querySelector('[data-adm=installation]').click(); await sleep(150);
-  A.d.querySelector('#adm-email').value = 'julian.goux@educagri.fr'; await clic(A, '#adm-installer', 1600);
+  A.d.querySelector('#adm-email').value = 'proprietaire@educagri.fr'; await clic(A, '#adm-installer', 1600);
 
   titre('Classes de départ');
   verifier(A.S.classes.length === 13 && !A.S.classes.some(c => c.nouvelle), `13 classes connues, aucune nouvelle (${A.S.classes.length})`);

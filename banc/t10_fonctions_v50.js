@@ -20,7 +20,7 @@ const clic = async (E, sel, t = 300) => { const b = typeof sel === 'string' ? E.
   ch0.mode_de_paiement = ch0.id.map((_, i) => (i % 4 === 3 ? 'Facture (chèque ou virement)' : 'Prélèvement automatique'));
   const A = creer({ js, html, db: db0, sortie: OUT }); await A.demarrer(); await sleep(300);
   A.ouvrir('admin'); await sleep(200); A.d.querySelector('[data-adm=installation]').click(); await sleep(150);
-  A.d.querySelector('#adm-email').value = 'julian.goux@educagri.fr'; await clic(A, '#adm-installer', 1600);
+  A.d.querySelector('#adm-email').value = 'proprietaire@educagri.fr'; await clic(A, '#adm-installer', 1600);
   A.d.querySelector('[data-adm=utilisateurs]').click(); await sleep(150);
   A.d.querySelector('#nv-lot').value = 'sec ; sec@educagri.fr ; Secrétariat\nint ; int@educagri.fr ; Intendance\nvs ; vs@educagri.fr ; Vie scolaire'; await clic(A, '#nv-lot-ajouter', 500);
   if (fs.existsSync(INTENDANCE)) { A.ouvrir('pension'); await sleep(200); if (A.d.querySelector('#p-import')) fichierDe(A, A.d.querySelector('#p-import'), 'p.xlsx', fs.readFileSync(INTENDANCE));   // import retiré en alpha 0.61 await sleep(2500);
