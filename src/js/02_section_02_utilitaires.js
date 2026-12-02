@@ -3,6 +3,9 @@
 // =====================================================================
 const $ = s => document.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+// Une table Grist peut être modifiée hors du widget : ce qui en est relu puis placé dans un attribut HTML ne garde que la forme attendue
+const couleurSure = (c, defaut = '') => { const t = String(c ?? '').trim(); return /^#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/.test(t) ? t : defaut; };
+const idSur = v => { const n = Number(v); return Number.isFinite(n) ? n : 0; };
 const norm = s => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 const vide = v => v === null || v === undefined || v === '';
 const bool = v => v === true || v === 1 ? true : v === false || v === 0 ? false : null;
