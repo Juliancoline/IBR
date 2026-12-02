@@ -17,13 +17,20 @@ if (process.argv[2] === '--comparer') {
   const [a, b] = process.argv.slice(3).map(f => JSON.parse(fs.readFileSync(f, 'utf8')));
   let ecarts = 0;
   for (const t of Object.keys(b.tests)) { const x = a.tests[t], y = b.tests[t]; if (!x) continue;
-    const avant = new Map(x.verifications.map(v => [v.libelle, v.ok])), apres = new Map(y.verifications.map(v => [v.libelle, v.ok]));
+    // une vérification est reconnue par son libellé, nombres mis à part (« 3 page(s) » ou « 4 page(s) » : la même), et par son rang si le libellé revient
+    const parLibelle = V => { const n = new Map(); return new Map(V.map(v => { const k = v.libelle.replace(/\d+([.,]\d+)?/g, '#'), i = (n.get(k) || 0) + 1; n.set(k, i); return [i > 1 ? `${k} (${i})` : k, v.ok]; })); };
+    const avant = parLibelle(x.verifications), apres = parLibelle(y.verifications);
     const perdues = [...avant].filter(([l, ok]) => ok && apres.get(l) === false).map(([l]) => l), gagnees = [...apres].filter(([l, ok]) => ok && avant.get(l) === false).map(([l]) => l);
     const disparues = [...avant.keys()].filter(l => !apres.has(l)), nouvelles = [...apres.keys()].filter(l => !avant.has(l));
-    if (x.code !== y.code || perdues.length || gagnees.length || disparues.length || nouvelles.length || x.problemes !== y.problemes) { ecarts++;
+    // tests sans compteur (fumée, singe, profils, imports…) : lignes de sortie qui ont changé, durées mises à part
+    const net = l => l.replace(/\d+ ms/g, '… ms').replace(/\s+/g, ' ').trim(), sx = (x.sortie || []).map(net), sy = (y.sortie || []).map(net);
+    const lignesAvant = sx.filter(l => !sy.includes(l)), lignesApres = sy.filter(l => !sx.includes(l));
+    if (x.code !== y.code || perdues.length || gagnees.length || disparues.length || nouvelles.length || x.problemes !== y.problemes || lignesAvant.length || lignesApres.length) { ecarts++;
       console.log(`\n■ ${t} : code ${x.code} → ${y.code} · réussies ${x.reussies ?? '–'} → ${y.reussies ?? '–'} · en échec ${x.echecs ?? '–'} → ${y.echecs ?? '–'}${x.problemes !== y.problemes ? ` · problèmes signalés ${x.problemes} → ${y.problemes}` : ''}`);
       perdues.forEach(l => console.log('   ✗ RÉGRESSION :', l)); gagnees.forEach(l => console.log('   ✓ réparée :', l));
-      disparues.forEach(l => console.log('   – plus exécutée (ou libellé changé) :', l)); nouvelles.forEach(l => console.log('   + nouvelle (ou libellé changé) :', l)); } }
+      disparues.forEach(l => console.log('   – plus exécutée (ou libellé changé) :', l)); nouvelles.forEach(l => console.log('   + nouvelle (ou libellé changé) :', l));
+      lignesAvant.slice(0, 12).forEach(l => console.log('   avant :', l.slice(0, 300))); lignesApres.slice(0, 12).forEach(l => console.log('   après :', l.slice(0, 300)));
+      if (lignesAvant.length + lignesApres.length) console.log('   (test sans compteur : lis ces lignes ; les actions au hasard de t2 et t3 dépendent aussi de la vitesse de la machine)'); } }
   console.log(ecarts ? `\n${ecarts} test(s) avec un écart` : 'Aucun écart entre les deux relevés');
   process.exit(0);
 }
@@ -42,10 +49,11 @@ for (const [nom, script, ...args] of liste) {
   const bilan = /(\d+) vérifications réussies, (\d+) en échec/.exec(texte);
   const horsDelai = !!(r.error && r.error.code === 'ETIMEDOUT') || r.signal === 'SIGKILL';
   // tests sans compteur (fumée, singe, profils…) : lignes qui signalent un problème
-  const problemes = lignes.filter(l => /^###|ÉCHEC|ERREUR AFFICHÉE|EXCEPTIONS:|INCOHÉRENT|REJET|⚠|problème\(s\)|incohérent\(s\)/.test(l) && !/REJETS NON RATTRAPÉS \(0\)/.test(l)).length;
+  const problemes = lignes.filter(l => /^###|ÉCHEC|ERREUR AFFICHÉE|EXCEPTIONS:|INCOHÉRENT|REJET|⚠|problème\(s\)|incohérent\(s\)|exceptions:? [1-9]|rejets:? [1-9]/.test(l) && !/^\s*note :/.test(l)).length;
   releve.tests[nom] = { commande, code: horsDelai ? null : r.status, horsDelai, dureeSecondes: Math.round((Date.now() - t0) / 1000),
     reussies: bilan ? Number(bilan[1]) : verifications.length ? verifications.filter(v => v.ok).length : null, echecs: bilan ? Number(bilan[2]) : verifications.length ? verifications.filter(v => !v.ok).length : null,
-    bilanAffiche: !!bilan, problemes, verifications, dernieresLignes: lignes.filter(l => l.trim()).slice(-15).map(l => l.slice(0, 600)) };
+    bilanAffiche: !!bilan, problemes, verifications, dernieresLignes: lignes.filter(l => l.trim()).slice(-15).map(l => l.slice(0, 600)),
+    ...(verifications.length ? {} : { sortie: lignes.filter(l => l.trim()).slice(0, 250).map(l => l.slice(0, 600)) }) };
   const x = releve.tests[nom];
   console.log(`${nom.padEnd(4)} code ${String(x.code).padEnd(4)} ${String(x.dureeSecondes).padStart(4)} s · ${x.reussies === null ? 'sans compteur' : `${x.reussies} réussies, ${x.echecs} en échec`}${x.problemes ? ` · ${x.problemes} ligne(s) de problème` : ''}${horsDelai ? ' · HORS DÉLAI' : ''}`);
   fs.writeFileSync(sortie, JSON.stringify(releve, null, 1));

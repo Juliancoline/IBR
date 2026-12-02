@@ -25,6 +25,9 @@ Le Custom Widget Builder n'accepte qu'un seul fichier JavaScript : les modules n
    Cela crée `banc/donnees/db.json` (les dossiers Démarches Simplifiées).
 4. Pour tester les imports, déposer dans `banc/donnees/` un export FREGATA nommé `fregata.csv` (le tableau d'intendance n'est plus importé depuis l'alpha 0.61). Le fichier `banc/donnees/reglages_beauregard.json` contient les réglages déjà rangés dans les tables du document de Beauregard (établissement, classes, régimes, options, effectifs, tarifs, plans, discipline) : le faux Grist les remet en place pour la démarche 143979, comme dans le vrai document.
 
+**Tester sans données réelles** : `node banc/jeu_fictif.js` remplace les étapes 3 et 4. Il écrit dans `banc/donnees/` un document entièrement inventé (205 élèves, 13 classes, responsables, réponses de santé et bancaires factices, export FREGATA et réglages de l'établissement fictifs) sur lequel tous les tests tournent ; `node banc/releve_tests.js avant.json` lance les tests un par un sans reconstruire `dist/` et note leurs résultats, `--comparer avant.json apres.json` montre ce qui a changé.
+Ce jeu ne couvre pas ce qui fait la difficulté d'un vrai document : saisies irrégulières des familles (doublons, champs vides, fautes), questions réellement présentes dans la démarche, vrais tarifs, plans et effectifs, vrai export FREGATA, et le comportement des règles dans Grist lui-même (le banc les simule). Avant de livrer, refaire `npm run test:complet` sur un extrait réel.
+
 **Données personnelles** : `banc/donnees/` contient des informations sur les élèves. Ne le partage pas, ne l'envoie pas avec les sources, et vide-le après les tests.
 
 ## Modifier le widget

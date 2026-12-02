@@ -8,24 +8,24 @@ const cle = (tid, dossier, col) => `${tid}|${dossier}|${col}`;
 // que le widget écrit lui-même (couleur #hex, identifiants de colonnes et de sources sans caractère spécial, listes de chaînes, types connus) ;
 // une configuration illisible ou d'un autre type donne un tableau vide au lieu de bloquer la page pour tout le monde
 const RE_ID_COLONNE = /^[A-Za-z0-9_-]{1,40}$/, RE_ID_SOURCE = /^[A-Za-z0-9_-]{1,80}$/;
-const objetSimple = v => !!v && typeof v === 'object' && !Array.isArray(v);
+const objetConf = v => !!v && typeof v === 'object' && !Array.isArray(v);
 const texteConf = v => (typeof v === 'string' ? v : typeof v === 'number' && Number.isFinite(v) ? String(v) : '');
 const chainesConf = v => (Array.isArray(v) ? v.filter(x => typeof x === 'string' || (typeof x === 'number' && Number.isFinite(x))).map(String) : []);
 function normaliserConfigTableau(conf) {
-  if (!objetSimple(conf)) conf = {};
-  const P = objetSimple(conf.partage) ? conf.partage : {}, pr = conf.proprietaire;
+  if (!objetConf(conf)) conf = {};
+  const P = objetConf(conf.partage) ? conf.partage : {}, pr = conf.proprietaire;
   return { sources: chainesConf(conf.sources).filter(s => RE_ID_SOURCE.test(s) && !(s in Object.prototype)),   // « constructor »… : jamais un nom d'information
-    colonnes: (Array.isArray(conf.colonnes) ? conf.colonnes : []).filter(c => objetSimple(c) && typeof c.id === 'string' && RE_ID_COLONNE.test(c.id))
+    colonnes: (Array.isArray(conf.colonnes) ? conf.colonnes : []).filter(c => objetConf(c) && typeof c.id === 'string' && RE_ID_COLONNE.test(c.id))
       .map(c => ({ id: c.id, nom: texteConf(c.nom), type: typeof c.type === 'string' && Object.prototype.hasOwnProperty.call(TYPES, c.type) ? c.type : 'texte', choix: texteConf(c.choix) })),
     classes: chainesConf(conf.classes), regimes: chainesConf(conf.regimes), cible: conf.cible === 'eleves' ? 'eleves' : 'classes', eleves: chainesConf(conf.eleves), dossier: typeof conf.dossier === 'string' ? conf.dossier : '',
     // propriétaire illisible : gardé « inconnu » plutôt qu'absent, pour que le partage reste réservé à l'administration
-    proprietaire: !pr ? null : objetSimple(pr) ? { email: texteConf(pr.email), profil: texteConf(pr.profil) } : { email: '', profil: '' },
+    proprietaire: !pr ? null : objetConf(pr) ? { email: texteConf(pr.email), profil: texteConf(pr.profil) } : { email: '', profil: '' },
     partage: { mode: P.mode === 'profils' ? 'profils' : 'tous', lecture: chainesConf(P.lecture), modification: chainesConf(P.modification) }, couleur: couleurSure(conf.couleur) };
 }
 function normaliserDossiersTab(conf) {
-  const c = objetSimple(conf) ? conf : {};
+  const c = objetConf(conf) ? conf : {};
   return { liste: Array.isArray(c.liste) ? c.liste.filter(d => typeof d === 'string' && d) : [],
-    couleurs: Object.fromEntries(Object.entries(objetSimple(c.couleurs) ? c.couleurs : {}).map(([d, v]) => [d, couleurSure(v)]).filter(([, v]) => v)) };
+    couleurs: Object.fromEntries(Object.entries(objetConf(c.couleurs) ? c.couleurs : {}).map(([d, v]) => [d, couleurSure(v)]).filter(([, v]) => v)) };
 }
 
 async function chargerTableaux() {
@@ -33,7 +33,7 @@ async function chargerTableaux() {
     const tables = await listerTables();
     S.tablesPretes = tables.includes(T_TAB) && tables.includes(T_VAL);
     if (!S.tablesPretes) { S.dossiersTab = { rowId: null, liste: [], couleurs: {} }; S.tableaux = S.tableaux || []; return; }
-    const lignes = enLignes(await grist.docApi.fetchTable(T_TAB)).map(r => { let conf = {}; try { conf = JSON.parse(r.Config || '{}'); } catch (e) { /* config illisible */ } return [r, objetSimple(conf) ? conf : {}]; });
+    const lignes = enLignes(await grist.docApi.fetchTable(T_TAB)).map(r => { let conf = {}; try { conf = JSON.parse(r.Config || '{}'); } catch (e) { /* config illisible */ } return [r, objetConf(conf) ? conf : {}]; });
     // une ligne réservée range la liste des dossiers (alpha 0.62)
     const d = lignes.find(([, c]) => c.type === 'dossiers');
     S.dossiersTab = { rowId: d ? d[0].id : null, ...normaliserDossiersTab(d ? d[1] : null) };
