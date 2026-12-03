@@ -12,6 +12,9 @@ const ETATS_PIECE = [['', 'À traiter', 'pas encore reçue ni vérifiée'], ['re
   ['probleme', 'Non conforme', 'expirée, illisible, recto seulement…'], ['manquant', 'Manquante', 'à réclamer à la famille'], ['nc', 'Non concerné', 'sans objet pour cet élève']];
 const SYMBOLE_ETAT = { '': '', recu: '✓', verifier: '?', probleme: '!', manquant: '✕', nc: '/' };
 const libelleEtat = s => (ETATS_PIECE.find(x => x[0] === (s || '')) || ETATS_PIECE[0])[1];
+// La colonne Statut peut être réécrite dans Grist : seul un état de la liste est repris (il devient une classe CSS des gommettes), sinon « à traiter »
+const ETATS_CONNUS = new Set(ETATS_PIECE.map(x => x[0]));
+const statutSur = s => (ETATS_CONNUS.has(s) ? s : '');
 const libelleDe = (liste, k) => (liste.find(x => x[0] === k) || [k, k])[1];
 const CONDITIONS_PIECE = [['vehicule', 'élèves véhiculés'], ['interne', 'internes'], ['demi', 'demi-pensionnaires'], ['prelevement', 'familles prélevées'], ['mineur', 'élèves mineurs'],
   ['majeur', 'élèves majeurs'], ['nouveau', 'nouveaux inscrits'], ['boursier', 'boursiers'], ['apprenti', 'apprentis']];
@@ -50,7 +53,7 @@ async function chargerDossierScolaire() {
   try {
     const tables = await listerTables(); if (!tables.includes(T_DSC)) return;
     enLignes(await grist.docApi.fetchTable(T_DSC)).forEach(r => {
-      if (r.Dossier === '_referentiel') { S.dscRefLigne = r; try { S.dscRefSauve = JSON.parse(r.Donnees || 'null'); } catch (e) { S.dscRefSauve = null; } return; }
+      if (r.Dossier === '_referentiel') { S.dscRefLigne = r; try { S.dscRefSauve = nettoyerRefDossier(JSON.parse(r.Donnees || 'null')); } catch (e) { S.dscRefSauve = null; } return; }
       if (r.Dossier === '_examens') { S.exaRefLigne = r; try { S.exaRef = JSON.parse(r.Donnees || 'null'); } catch (e) { S.exaRef = null; } return; }
       const k = String(r.Dossier);
       if (String(r.Piece || '').startsWith('annexe:')) { if (!S.dscAnnexes.has(k)) S.dscAnnexes.set(k, []); S.dscAnnexes.get(k).push(r); return; }
@@ -66,6 +69,18 @@ async function assurerTableDossier() {
     try { await appliquerActions([d]); } catch (e) { /* ignoré */ }
   }
   await colonneEleveCalculee(T_DSC);
+}
+// La ligne « _referentiel » est lisible par tous et peut être réécrite dans Grist par tout service qui complète le dossier : la liste relue est
+// reconstruite champ par champ, dans la forme qu'enregistrerRefDossier écrit (couleur #hex, service de la liste, textes et listes de textes).
+// Fonction pure ; null : pas de liste enregistrée (la liste type sert alors).
+const texteDsc = v => (typeof v === 'string' ? v : typeof v === 'number' && Number.isFinite(v) ? String(v) : '');
+const listeDsc = v => (Array.isArray(v) ? v.map(texteDsc).filter(Boolean) : []);
+function nettoyerRefDossier(R) {
+  const objet = x => !!x && typeof x === 'object' && !Array.isArray(x);
+  if (!objet(R) || !Array.isArray(R.pieces) || !Array.isArray(R.rubriques)) return null;
+  return { rubriques: R.rubriques.filter(objet).map(r => ({ id: texteDsc(r.id), nom: texteDsc(r.nom), couleur: couleurSure(r.couleur, '#666'), service: SERVICES_DOSSIER.some(s => s[0] === r.service) ? r.service : 'secretariat' })),
+    pieces: R.pieces.filter(objet).map(p => ({ id: texteDsc(p.id), nom: texteDsc(p.nom), court: texteDsc(p.court), rubrique: texteDsc(p.rubrique), validite: !!p.validite,
+      conditions: listeDsc(p.conditions), classes: listeDsc(p.classes), regimes: listeDsc(p.regimes) })) };
 }
 function refDossier() {
   const R = S.dscRefSauve && Array.isArray(S.dscRefSauve.pieces) && Array.isArray(S.dscRefSauve.rubriques) ? S.dscRefSauve : null;
@@ -97,13 +112,13 @@ function pieceAncienne(e, id) {
   const a = ANCIENNES_PIECES[id]; if (!a) return null; const d = String(e[COL.dossier]);
   if (a[0] === 'docs') { const u = lienSur((((S.santeMaj && S.santeMaj.get(d)) || {}).docs || {})[a[1]]); return u ? { statut: 'recu', lien: u, validite: '', note: '', ancienne: true } : null; }
   const I = S.intendance && S.intendance.get(d); if (!I) return null;
-  const st = STATUT_ANCIEN[I[a[0]]] || '', u = lienSur(I[a[1]]);
+  const st = statutSur(STATUT_ANCIEN[I[a[0]]]), u = lienSur(I[a[1]]);
   return st || u ? { statut: st || 'recu', lien: u, validite: '', note: '', ancienne: true } : null;
 }
 // État d'une pièce pour un élève : saisie du dossier, sinon ancienne saisie, sinon « à traiter » (ou « non concerné » par la règle de la pièce)
 function etatPiece(e, p) {
   const r = (S.dsc || new Map()).get(`${e[COL.dossier]}|${p.id}`);
-  const base = r ? { statut: r.Statut || '', lien: lienSur(r.Lien), validite: r.Validite || '', note: r.Note || '', par: r.Modifie_par, le: r.Modifie_le, ligne: r }
+  const base = r ? { statut: statutSur(r.Statut), lien: lienSur(r.Lien), validite: String(r.Validite || ''), note: String(r.Note || ''), par: r.Modifie_par, le: r.Modifie_le, ligne: r }
     : pieceAncienne(e, p.id) || { statut: '', lien: '', validite: '', note: '' };
   if (!r && !base.ancienne && !pieceConcerne(p, e)) return { ...base, statut: 'nc', auto: true };
   const v = dmy(base.validite), auj = aujourdhuiUTC(), expire = !!v && v < auj;
@@ -156,9 +171,9 @@ const isoDeFr = s => { const d = dmy(s); return d ? isoJ(d) : ''; };
 const frDeIso = s => (/^\d{4}-\d{2}-\d{2}$/.test(s || '') ? s.split('-').reverse().join('/') : '');
 function gommette(e, p, s, { edition = false, petite = false } = {}) {
   const eff = etatEffectif(s), cls = `gommette g-${eff || 'vide'}${s.expire ? ' g-expire' : s.bientot ? ' g-bientot' : ''}${s.lien ? ' g-lien' : ''}${s.note ? ' g-note' : ''}${s.auto ? ' g-auto' : ''}${petite ? ' petite' : ''}`;
-  const attrs = `data-dsc-e="${e.id}" data-dsc-p="${esc(p.id)}"`, sym = `<span class="g-sym" aria-hidden="true">${SYMBOLE_ETAT[eff] || ''}</span>`;
+  const attrs = `data-dsc-e="${idSur(e.id)}" data-dsc-p="${esc(p.id)}"`, sym = `<span class="g-sym" aria-hidden="true">${SYMBOLE_ETAT[eff] || ''}</span>`;
   const lab = esc(`${p.nom} : ${libelleEtat(eff)}${s.auto ? ' (règle de la pièce)' : ''}${s.lien ? ', document en ligne' : ''}`);
-  const g = s.lien && !edition ? `<a class="${cls}" href="${esc(s.lien)}" target="_blank" rel="noopener" ${attrs} aria-label="${lab}, ouvrir le document">${sym}</a>` : `<button type="button" class="${cls}" ${attrs} aria-label="${lab}">${sym}</button>`;
+  const g = s.lien && !edition ? `<a class="${esc(cls)}" href="${esc(s.lien)}" target="_blank" rel="noopener" ${attrs} aria-label="${lab}, ouvrir le document">${sym}</a>` : `<button type="button" class="${esc(cls)}" ${attrs} aria-label="${lab}">${sym}</button>`;
   const date = p.validite && s.validite && !petite ? `<span class="g-date${s.expire ? ' expire' : s.bientot ? ' bientot' : ''}">${esc(s.validite.slice(0, 6) + s.validite.slice(8))}</span>` : '';
   return `<span class="g-boite">${g}${date}</span>`;
 }
@@ -167,17 +182,17 @@ function bandeDossier(e, service) {
   if (!peutVoirServiceDsc(service)) return '';
   const P = piecesService(service); if (!P.length) return '';
   return `<div class="bande-dossier" aria-label="Dossier scolaire">${P.map(p => `<span class="bande-piece">${gommette(e, p, etatPiece(e, p), { petite: true })}<span class="bp-nom">${esc(p.court || p.nom)}</span></span>`).join('')}
-    ${voitDossier() && peutVoir('dossier') ? `<button class="lien-bouton bd-lien" data-dsc-voir="${e.id}" title="Ouvrir le dossier scolaire de l’élève">Dossier ›</button>` : ''}</div>`;
+    ${voitDossier() && peutVoir('dossier') ? `<button class="lien-bouton bd-lien" data-dsc-voir="${idSur(e.id)}" title="Ouvrir le dossier scolaire de l’élève">Dossier ›</button>` : ''}</div>`;
 }
 // Liste détaillée (fiche élève, détail de la pension, fiche santé) : gommette, nom, état, note, ouvrir et modifier
 function piecesDetaillees(e, service = null, filtre = null) {
   const R = refDossier(), P = R.pieces.filter(p => (!service || servicePiece(R, p) === service) && peutVoirServiceDsc(servicePiece(R, p)) && (!filtre || filtre(p)));
   if (!P.length) return '<p class="note">Aucune pièce de dossier pour ce service (Secrétariat › Dossier scolaire › Pièces et rubriques).</p>';
   return `<ul class="pieces-liste">${P.map(p => { const s = etatPiece(e, p), eff = etatEffectif(s), svc = servicePiece(R, p);
-    return `<li style="--c:${rubriqueDe(R, p).couleur}">${gommette(e, p, s)}<span class="pl-nom">${esc(p.nom)}${service || filtre ? '' : `<small>${esc(rubriqueDe(R, p).nom)}</small>`}</span>
-      <span class="pl-etat e-${eff || 'vide'}">${esc(libelleEtat(eff))}${s.auto ? ' <small>(règle de la pièce)</small>' : ''}${s.validite ? ` · valable jusqu’au ${esc(s.validite)}${s.expire ? ' <strong>(expirée)</strong>' : s.bientot ? ' (bientôt expirée)' : ''}` : ''}${s.ancienne ? ' <small>(saisie d’avant l’alpha 0.63)</small>' : ''}</span>
+    return `<li style="--c:${esc(rubriqueDe(R, p).couleur)}">${gommette(e, p, s)}<span class="pl-nom">${esc(p.nom)}${service || filtre ? '' : `<small>${esc(rubriqueDe(R, p).nom)}</small>`}</span>
+      <span class="pl-etat e-${esc(eff || 'vide')}">${esc(libelleEtat(eff))}${s.auto ? ' <small>(règle de la pièce)</small>' : ''}${s.validite ? ` · valable jusqu’au ${esc(s.validite)}${s.expire ? ' <strong>(expirée)</strong>' : s.bientot ? ' (bientôt expirée)' : ''}` : ''}${s.ancienne ? ' <small>(saisie d’avant l’alpha 0.63)</small>' : ''}</span>
       ${s.note ? `<span class="pl-note">« ${esc(s.note)} »</span>` : ''}
-      <span class="pl-actions">${s.lien ? `<a href="${esc(s.lien)}" target="_blank" rel="noopener">Ouvrir ↗</a>` : ''}${peutModifierServiceDsc(svc) ? `<button class="bouton second petit" data-dsc-modifier="${e.id}|${esc(p.id)}">Modifier</button>` : ''}</span></li>`; }).join('')}</ul>`;
+      <span class="pl-actions">${s.lien ? `<a href="${esc(s.lien)}" target="_blank" rel="noopener">Ouvrir ↗</a>` : ''}${peutModifierServiceDsc(svc) ? `<button class="bouton second petit" data-dsc-modifier="${idSur(e.id)}|${esc(p.id)}">Modifier</button>` : ''}</span></li>`; }).join('')}</ul>`;
 }
 
 // ----- Bulle (survol) et fenêtre de saisie d'une pièce -----
@@ -186,8 +201,8 @@ function bulleDossier(g) {
   const e = eleveDsc(g.dataset.dscE), R = refDossier(), p = pieceDsc(g.dataset.dscP); if (!e || !p) return;
   const s = etatPiece(e, p), eff = etatEffectif(s), rub = rubriqueDe(R, p), peut = peutModifierServiceDsc(servicePiece(R, p));
   let b = $('#dsc-bulle'); if (!b) { b = document.createElement('div'); b.id = 'dsc-bulle'; b.className = 'dsc-bulle'; b.setAttribute('role', 'tooltip'); document.body.appendChild(b); }
-  b.innerHTML = `<div class="bulle-tete" style="--c:${rub.couleur}"><strong>${esc(p.nom)}</strong><span>${esc(maj(e[COL.nom]))} ${esc(e[COL.prenom] || '')}</span></div>
-    <div class="bulle-etat"><span class="gommette petite g-${eff || 'vide'}" aria-hidden="true"><span class="g-sym">${SYMBOLE_ETAT[eff] || ''}</span></span> ${esc(libelleEtat(eff))}${s.auto ? ' <em>(règle de la pièce)</em>' : ''}</div>
+  b.innerHTML = `<div class="bulle-tete" style="--c:${esc(rub.couleur)}"><strong>${esc(p.nom)}</strong><span>${esc(maj(e[COL.nom]))} ${esc(e[COL.prenom] || '')}</span></div>
+    <div class="bulle-etat"><span class="gommette petite g-${esc(eff || 'vide')}" aria-hidden="true"><span class="g-sym">${SYMBOLE_ETAT[eff] || ''}</span></span> ${esc(libelleEtat(eff))}${s.auto ? ' <em>(règle de la pièce)</em>' : ''}</div>
     ${s.validite ? `<div>Valable jusqu’au ${esc(s.validite)}${s.expire ? ' · <strong style="color:#b42318">expirée</strong>' : s.bientot ? ' · expire bientôt' : ''}</div>` : ''}
     ${s.note ? `<div class="bulle-note">« ${esc(s.note)} »</div>` : ''}
     ${s.ancienne ? '<div class="note" style="margin:0">Saisie d’avant l’alpha 0.63 (Pensions ou Infirmerie)</div>' : ''}
@@ -213,7 +228,7 @@ function ouvrirPop(eid, pid, ancre) {
   let pop = $('#dsc-pop'); if (!pop) { pop = document.createElement('div'); pop.id = 'dsc-pop'; pop.className = 'dsc-pop'; pop.setAttribute('role', 'dialog'); document.body.appendChild(pop); }
   S.dscPop = { eid: e.id, pid: p.id, statut: s.auto ? '' : s.statut };
   pop.setAttribute('aria-label', `${p.nom}, ${e[COL.prenom] || ''} ${maj(e[COL.nom])}`);
-  pop.innerHTML = `<div class="pop-tete" style="--c:${rub.couleur}"><span class="pop-rubrique">${esc(rub.nom)}</span><strong>${esc(p.nom)}</strong>
+  pop.innerHTML = `<div class="pop-tete" style="--c:${esc(rub.couleur)}"><span class="pop-rubrique">${esc(rub.nom)}</span><strong>${esc(p.nom)}</strong>
       <span class="pop-eleve">${esc(maj(e[COL.nom]))} ${esc(e[COL.prenom] || '')} · ${esc(courtClasse(e[COL.classe] || ''))}</span><button type="button" class="pop-fermer" id="pop-fermer" aria-label="Fermer">✕</button></div>
     <div class="pop-corps">
       ${s.auto && p.id === 'examen:eps' ? '<p class="note" style="margin:0 0 8px">Aucune dispense d’EPS n’est indiquée pour cet élève (fiche santé). Un état choisi ici la remplace.</p>' : s.auto && p.id === 'examen:fiche' ? '<p class="note" style="margin:0 0 8px">La classe de l’élève ne passe pas d’examen (Administration › Classes). Un état choisi ici la remplace.</p>' : ''}
@@ -252,7 +267,7 @@ async function enregistrerPop(suivant, effacer = false) {
     fermerPop(); const v = $('#vue'), y = v ? v.scrollTop : 0; rendre(); if (v) v.scrollTop = y;
     etat(`${p.nom} : ${libelleEtat(effacer ? '' : champs.statut)} (${e[COL.prenom] || ''} ${maj(e[COL.nom])})`);
     if (suivant) { const o = S.dscOrdre || [], i = o.indexOf(e.id), nx = i >= 0 ? o[i + 1] : null;
-      const g = nx && [...document.querySelectorAll(`.gommette[data-dsc-e="${nx}"]`)].find(x => x.dataset.dscP === p.id);
+      const g = nx && [...document.querySelectorAll(`.gommette[data-dsc-e="${idSur(nx)}"]`)].find(x => x.dataset.dscP === p.id);
       if (g) { try { g.scrollIntoView({ block: 'nearest' }); } catch (err) { /* ignoré */ } ouvrirPop(nx, p.id, g); } }
   } catch (err) { if (pop) pop.querySelectorAll('button,input').forEach(x => { x.disabled = false; }); erreur('Enregistrement impossible (droits insuffisants ?) : ' + err.message); }
 }
@@ -271,7 +286,7 @@ function fermerAnnexes() {
   const t = $('#dsc-annexes'); if (t) { t.classList.remove('ouvert'); t.hidden = true; }
   const ligne = document.querySelector('.fiche-ligne.annexes-ouvertes'); if (ligne) ligne.classList.remove('annexes-ouvertes');
   const a = S.dscAnn; S.dscAnn = null;
-  if (a) { const b = document.querySelector(`[data-dsc-annexes="${a.eid}"]`); if (b) try { b.focus(); } catch (err) { /* ignoré */ } }
+  if (a) { const b = document.querySelector(`[data-dsc-annexes="${idSur(a.eid)}"]`); if (b) try { b.focus(); } catch (err) { /* ignoré */ } }
 }
 // Le panneau se ferme d'un clic à côté, sauf si une saisie est en cours (rien n'est perdu par mégarde)
 function annexesFermables() {
@@ -319,7 +334,7 @@ function dessinerAnnexes(premiere = false) {
     </div>`;
   t.hidden = false; requestAnimationFrame(() => t.classList.add('ouvert'));
   document.querySelectorAll('.fiche-ligne.annexes-ouvertes').forEach(x => x.classList.remove('annexes-ouvertes'));
-  const ligne = document.querySelector(`.fiche-ligne[data-dsc-ligne="${e.id}"]`); if (ligne) ligne.classList.add('annexes-ouvertes');
+  const ligne = document.querySelector(`.fiche-ligne[data-dsc-ligne="${idSur(e.id)}"]`); if (ligne) ligne.classList.add('annexes-ouvertes');
   t.querySelector('#ann-fermer').addEventListener('click', fermerAnnexes);
   t.querySelectorAll('[data-annexe-modifier]').forEach(b => b.addEventListener('click', () => { S.dscAnn.edition = Number(b.dataset.annexeModifier); S.dscAnn.confirmer = null; dessinerAnnexes(); focusAnnexe('#ann-nom'); }));
   t.querySelectorAll('[data-annexe-suppr]').forEach(b => b.addEventListener('click', () => { S.dscAnn.confirmer = Number(b.dataset.annexeSuppr); S.dscAnn.edition = null; dessinerAnnexes(); focusAnnexe('[data-annexe-non]'); }));
@@ -434,29 +449,29 @@ function vueDossier() {
   const edition = S.dscMode === 'completer' && peutCompleterDossier();
   const nbComplet = l => l.filter(e => bilanEleve(e, pieces).complet).length;
   const intercalaires = `<div class="intercalaires" role="tablist" aria-label="Classes">${[['', 'Toutes les classes', '#000091', ins], ...classes.map(c => [c, courtClasse(c), couleurClasse(c), ins.filter(e => e[COL.classe] === c)])].map(([c, l, col, el]) =>
-    `<button class="intercalaire" role="tab" style="--c:${col}" data-dsc-classe="${esc(c)}" aria-selected="${S.dscClasse === c}"><span>${esc(l)}</span><small>${nbComplet(el)}/${el.length}</small></button>`).join('')}</div>`;
+    `<button class="intercalaire" role="tab" style="--c:${esc(col)}" data-dsc-classe="${esc(c)}" aria-selected="${S.dscClasse === c}"><span>${esc(l)}</span><small>${nbComplet(el)}/${el.length}</small></button>`).join('')}</div>`;
   const recues = deClasse.reduce((s, e) => s + bil.get(e.id).ok, 0), attendues = deClasse.reduce((s, e) => s + bil.get(e.id).total, 0), pct = attendues ? Math.round(recues / attendues * 100) : 0;
   const nCompl = deClasse.filter(e => bil.get(e.id).complet).length, colC = S.dscClasse ? couleurClasse(S.dscClasse) : '#000091';
   // Largeur de colonne selon le mot le plus long du libellé court : « Engagement » ne se coupe plus en « Engagem-ent »
   const largeurPiece = p => Math.min(96, Math.max(54, Math.ceil(Math.max(...String(p.court || p.nom).split(/\s+/).map(m => m.length)) * 7) + 10));
   const cols = `minmax(180px, 250px) ${ordrees.map(p => { const w = largeurPiece(p); return `minmax(${w}px, ${Math.max(70, w)}px)`; }).join(' ')} 100px`;
   const entete = `<div class="feuille-tete" style="--cols:${cols}">
-      <div class="ft-coin">Élève</div>${rubs.map(r => `<div class="ft-rubrique" style="--c:${r.couleur};grid-column:span ${affichees.filter(p => p.rubrique === r.id).length}" title="${esc(libelleDe(SERVICES_DOSSIER, r.service))}">${esc(r.nom)}</div>`).join('')}<div class="ft-coin">Dossier</div>
+      <div class="ft-coin">Élève</div>${rubs.map(r => `<div class="ft-rubrique" style="--c:${esc(r.couleur)};grid-column:span ${affichees.filter(p => p.rubrique === r.id).length}" title="${esc(libelleDe(SERVICES_DOSSIER, r.service))}">${esc(r.nom)}</div>`).join('')}<div class="ft-coin">Dossier</div>
       ${ordrees.map(p => { const c = deClasse.filter(e => etatPiece(e, p).statut !== 'nc'), ok = c.filter(e => pieceRecue(etatPiece(e, p))).length;
         return `<div class="ft-piece" title="${esc(p.nom)}${(p.conditions || []).length ? ` (${esc(p.conditions.map(x => libelleDe(CONDITIONS_PIECE, x)).join(', '))})` : ''}"><span>${esc(p.court || p.nom)}</span><small>${ok}/${c.length}</small></div>`; }).join('')}</div>`;
   let precedente = null;
   const lignes = L.map(e => { const b = bil.get(e.id), annexes = (S.dscAnnexes.get(String(e[COL.dossier])) || []).filter(r => peutVoirServiceDsc(r.Service)).length;
-    const sep = !S.dscClasse && e[COL.classe] !== precedente ? `<div class="feuille-classe" style="--c:${couleurClasse(e[COL.classe])}">${esc(courtClasse(e[COL.classe] || 'Sans classe'))}</div>` : ''; precedente = e[COL.classe];
+    const sep = !S.dscClasse && e[COL.classe] !== precedente ? `<div class="feuille-classe" style="--c:${esc(couleurClasse(e[COL.classe]))}">${esc(courtClasse(e[COL.classe] || 'Sans classe'))}</div>` : ''; precedente = e[COL.classe];
     const angle = b.total ? Math.round(b.ok / b.total * 360) : 0;
-    return `${sep}<div class="fiche-ligne${S.dscFocus === e.id ? ' focus' : ''}${b.complet ? ' complet' : ''}" style="--cols:${cols}" data-dsc-ligne="${e.id}">
-      <div class="fl-nom"><button class="lien-eleve" data-fiche-dsc="${e.id}"><strong>${esc(maj(e[COL.nom]))}</strong> ${esc(e[COL.prenom] || '')}</button>
+    return `${sep}<div class="fiche-ligne${S.dscFocus === e.id ? ' focus' : ''}${b.complet ? ' complet' : ''}" style="--cols:${cols}" data-dsc-ligne="${idSur(e.id)}">
+      <div class="fl-nom"><button class="lien-eleve" data-fiche-dsc="${idSur(e.id)}"><strong>${esc(maj(e[COL.nom]))}</strong> ${esc(e[COL.prenom] || '')}</button>
         <span class="note">${esc([e[COL.regime] ? courtRegime(e[COL.regime]) : '', e[COL.inscription] === 'Inscription' ? 'nouveau' : '', e[P.statut] === DEMISSION ? 'démissionnaire' : ''].filter(Boolean).join(' · '))}</span></div>
       ${ordrees.map(p => `<div class="fl-case">${gommette(e, p, etatPiece(e, p), { edition })}</div>`).join('')}
       <div class="fl-fin"><span class="anneau-dsc${b.complet ? ' complet' : ''}" style="--a:${angle}deg" title="${b.ok} pièce${b.ok > 1 ? 's' : ''} reçue${b.ok > 1 ? 's' : ''} sur ${b.total}">${b.complet ? '✓' : `${b.ok}/${b.total}`}</span>
-        <button type="button" class="trombone${annexes ? ' plein' : ''}" data-dsc-annexes="${e.id}" title="${annexes ? `Pièces annexes (${annexes})` : 'Ajouter une pièce annexe (document hors liste)'}" aria-label="Pièces annexes : ${annexes}"><span class="trombone-ico" aria-hidden="true"></span>${annexes || ''}</button></div></div>`; }).join('');
+        <button type="button" class="trombone${annexes ? ' plein' : ''}" data-dsc-annexes="${idSur(e.id)}" title="${annexes ? `Pièces annexes (${annexes})` : 'Ajouter une pièce annexe (document hors liste)'}" aria-label="Pièces annexes : ${annexes}"><span class="trombone-ico" aria-hidden="true"></span>${annexes || ''}</button></div></div>`; }).join('');
   $('#vue').innerHTML = `<div class="page page-dossier" style="max-width:none">${tete}${bandeaux}
     ${intercalaires}
-    <div class="chemise" style="--c:${colC}">
+    <div class="chemise" style="--c:${esc(colC)}">
       <div class="chemise-tete">
         <div class="etiquette"><span class="etiquette-titre">${esc(S.dscClasse ? (REF_CLASSES && REF_CLASSES.get(S.dscClasse) || {}).nom || S.dscClasse : 'Toutes les classes')}</span><span>Année ${esc(anneeScolaire())} · ${deClasse.length} élève${deClasse.length > 1 ? 's' : ''}</span></div>
         <div class="jauge-dsc"><div class="jauge-texte"><strong>${nCompl}</strong> dossier${nCompl > 1 ? 's' : ''} complet${nCompl > 1 ? 's' : ''} sur ${deClasse.length} · <strong>${pct} %</strong> des pièces reçues</div><div class="jauge-barre"><span style="width:${pct}%"></span></div></div>
@@ -464,7 +479,7 @@ function vueDossier() {
       </div>
       <div class="dsc-outils">
         <input type="search" id="dsc-q" placeholder="Chercher un élève…" value="${esc(S.dscQ || '')}" aria-label="Chercher un élève">
-        <div class="puces-rubriques" role="group" aria-label="Rubriques affichées">${R.rubriques.filter(r => pieces.some(p => p.rubrique === r.id)).map(r => `<button type="button" class="puce-rubrique" style="--c:${r.couleur}" data-dsc-rub="${esc(r.id)}" aria-pressed="${!filtreRub.length || filtreRub.includes(r.id)}">${esc(r.nom)}</button>`).join('')}</div>
+        <div class="puces-rubriques" role="group" aria-label="Rubriques affichées">${R.rubriques.filter(r => pieces.some(p => p.rubrique === r.id)).map(r => `<button type="button" class="puce-rubrique" style="--c:${esc(r.couleur)}" data-dsc-rub="${esc(r.id)}" aria-pressed="${!filtreRub.length || filtreRub.includes(r.id)}">${esc(r.nom)}</button>`).join('')}</div>
         <label class="note" style="margin:0;display:flex;gap:6px;align-items:center"><input type="checkbox" id="dsc-incomplets" ${S.dscIncomplets ? 'checked' : ''}>Dossiers incomplets seulement</label>
         <span style="flex:1"></span>
         ${peutCompleterDossier() ? `<div class="bascule" role="group" aria-label="Que fait un clic sur une gommette ?"><button data-dsc-mode="ouvrir" aria-pressed="${!edition}">Ouvrir les documents</button><button data-dsc-mode="completer" aria-pressed="${edition}">Compléter le dossier</button></div>` : ''}
@@ -487,7 +502,7 @@ function vueDossier() {
   $('#dsc-csv').addEventListener('click', () => telechargerCSV(`Dossier scolaire ${S.dscClasse ? courtClasse(S.dscClasse) : 'toutes classes'}`.replace(/[^\p{L}\d]+/gu, '_'),
     ['Classe', 'Nom', 'Prénom', ...ordrees.map(p => p.nom), 'Pièces reçues'], L.map(e => [courtClasse(e[COL.classe] || ''), maj(e[COL.nom]), e[COL.prenom] || '',
       ...ordrees.map(p => { const s = etatPiece(e, p); return `${libelleEtat(etatEffectif(s))}${s.validite ? ` (${s.validite})` : ''}`; }), `${bil.get(e.id).ok}/${bil.get(e.id).total}`])));
-  if (S.dscFocus) { const l = v.querySelector(`[data-dsc-ligne="${S.dscFocus}"]`); if (l) try { l.scrollIntoView({ block: 'center' }); } catch (e) { /* ignoré */ } }
+  if (S.dscFocus) { const l = v.querySelector(`[data-dsc-ligne="${idSur(S.dscFocus)}"]`); if (l) try { l.scrollIntoView({ block: 'center' }); } catch (e) { /* ignoré */ } }
 }
 function brancherDossierCommun() {
   $('#vue').querySelectorAll('[data-dsc-vue]').forEach(b => b.addEventListener('click', () => { S.dscVue = b.dataset.dscVue; S.dscBrouillon = null; vueDossier(); }));
@@ -504,7 +519,7 @@ function reglagesDossier() {
   const classes = (S.classes || []).map(c => c.nom), regimes = (S.regimes || []).map(r => r.nom);
   const restriction = (p, i, cle, liste, lib) => `<details class="restriction"><summary>${(p[cle] || []).length ? `${p[cle].length} ${lib}${p[cle].length > 1 ? 's' : ''}` : `toutes les ${lib}s`}</summary>
     <div class="cases">${liste.map(x => `<label><input type="checkbox" data-dscr-liste="${i}|${cle}" value="${esc(x)}" ${(p[cle] || []).includes(x) ? 'checked' : ''} ${dis}>${esc(cle === 'classes' ? courtClasse(x) : x)}</label>`).join('')}</div></details>`;
-  const lignePiece = (p, i) => `<div class="piece-reglage" style="--c:${(B.rubriques.find(r => r.id === p.rubrique) || {}).couleur || '#666'}">
+  const lignePiece = (p, i) => `<div class="piece-reglage" style="--c:${esc((B.rubriques.find(r => r.id === p.rubrique) || {}).couleur || '#666')}">
       <div class="pr-ordre"><button class="lien-bouton" data-dscp-monter="${i}" ${dis} title="Monter">↑</button><button class="lien-bouton" data-dscp-descendre="${i}" ${dis} title="Descendre">↓</button></div>
       <label class="champ"><div class="lbl">Nom de la pièce</div><input type="text" data-dscp="${i}|nom" value="${esc(p.nom)}" ${dis}></label>
       <label class="champ pr-court"><div class="lbl">Libellé court</div><input type="text" data-dscp="${i}|court" value="${esc(p.court || '')}" maxlength="14" ${dis}></label>
@@ -519,7 +534,7 @@ function reglagesDossier() {
       (Intendance : pensions ; Infirmerie : listes et fiches santé ; Vie scolaire : fiche élève). Une pièce peut n’être demandée qu’à certains élèves (véhiculés, internes, familles prélevées…).</p>
     ${R0.type ? '<div class="import-zone dsc-bandeau"><span><strong>Liste type :</strong> proposée au départ, elle n’est pas encore enregistrée. Adapte-la puis enregistre-la.</span></div>' : ''}
     <section class="graphe"><h2>Rubriques</h2>
-      <div class="rubriques-reglage">${B.rubriques.map((r, i) => `<div class="rubrique-reglage" style="--c:${r.couleur}">
+      <div class="rubriques-reglage">${B.rubriques.map((r, i) => `<div class="rubrique-reglage" style="--c:${esc(r.couleur)}">
         <div class="palette petite" role="radiogroup" aria-label="Couleur">${COULEURS_RUBRIQUE.map(c => `<button type="button" role="radio" style="--c:${c}" data-dscr-couleur="${i}|${c}" aria-checked="${r.couleur === c}" ${dis}></button>`).join('')}</div>
         <input type="text" data-dscr="${i}|nom" value="${esc(r.nom)}" aria-label="Nom de la rubrique" ${dis}>
         <select data-dscr="${i}|service" aria-label="Service" ${dis}>${SERVICES_DOSSIER.map(([k, l]) => `<option value="${k}" ${r.service === k ? 'selected' : ''}>${k === 'secretariat' ? 'Secrétariat seulement' : `Raccourci : ${esc(l)}`}</option>`).join('')}</select>
@@ -527,7 +542,7 @@ function reglagesDossier() {
         <span class="pr-ordre"><button class="lien-bouton" data-dscr-monter="${i}" ${i && peut ? '' : 'disabled'} title="Monter">↑</button><button class="lien-bouton" data-dscr-descendre="${i}" ${i < B.rubriques.length - 1 && peut ? '' : 'disabled'} title="Descendre">↓</button></span>
         ${B.pieces.some(p => p.rubrique === r.id) ? '' : `<button class="retirer" data-dscr-suppr="${i}" ${dis} title="Retirer la rubrique">✕</button>`}</div>`).join('')}</div>
       ${peut ? '<button class="bouton second" id="dscr-ajouter" style="margin-top:10px">Ajouter une rubrique</button>' : ''}</section>
-    ${B.rubriques.map(r => `<section class="graphe rubrique-pieces" style="--c:${r.couleur}"><h2><span class="pastille" style="background:${r.couleur}"></span>${esc(r.nom)}</h2>
+    ${B.rubriques.map(r => `<section class="graphe rubrique-pieces" style="--c:${esc(r.couleur)}"><h2><span class="pastille" style="background:${esc(r.couleur)}"></span>${esc(r.nom)}</h2>
       ${B.pieces.map((p, i) => [p, i]).filter(([p]) => p.rubrique === r.id).map(([p, i]) => lignePiece(p, i)).join('') || '<p class="note">Aucune pièce dans cette rubrique.</p>'}
       ${peut ? `<button class="bouton second petit" data-dscp-ajouter="${esc(r.id)}">Ajouter une pièce</button>` : ''}</section>`).join('')}
     ${peut ? `<div class="actions mod-pied" style="position:sticky;bottom:0"><button class="bouton" id="dscr-enregistrer">Enregistrer la liste des pièces</button><button class="bouton second" id="dscr-annuler">Annuler les changements</button>

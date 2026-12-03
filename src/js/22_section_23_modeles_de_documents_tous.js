@@ -145,7 +145,9 @@ async function chargerModeles() {
   S.modeles = new Map();
   try {
     if (!(await listerTables()).includes(T_MOD)) return;
-    enLignes(await grist.docApi.fetchTable(T_MOD)).forEach(r => { let d = {}; try { d = JSON.parse(r.Donnees || '{}'); } catch (e) { /* ignoré */ } S.modeles.set(r.Cle, { id: r.id, d, le: r.Modifie_le, par: r.Modifie_par }); });
+    enLignes(await grist.docApi.fetchTable(T_MOD)).forEach(r => { let d = {}; try { d = JSON.parse(r.Donnees || '{}'); } catch (e) { /* ignoré */ }
+      if (!estDicoJSON(d)) d = {}; if ('logos' in d) d.logos = logosSurs(d.logos);   // logos relus de Grist : images « data: » seulement (voir logosSurs)
+      S.modeles.set(r.Cle, { id: r.id, d, le: r.Modifie_le, par: r.Modifie_par }); });
   } catch (e) { /* modèles facultatifs : les PDF gardent leur présentation d'origine */ }
 }
 const modeleBrut = cle => ((S.modeles || new Map()).get(cle) || {}).d || {};
@@ -553,7 +555,7 @@ function brancherModeles(cle, nom, type, peut) {
 }
 function formulaireCommun(peut) {
   const C = communModeles(), dis = peut ? '' : 'disabled', L = logosCourrier(C), propres = Object.keys(C.logos || {}).length;
-  const logo = (k, l) => `<div class="champ"><div class="lbl">${esc(l)}</div>${L[k] ? `<img src="${L[k].data}" alt="" style="max-height:60px;max-width:160px;display:block;margin:4px 0">` : '<p class="note" style="margin:4px 0">aucune image</p>'}
+  const logo = (k, l) => `<div class="champ"><div class="lbl">${esc(l)}</div>${L[k] ? `<img src="${esc(L[k].data)}" alt="" style="max-height:60px;max-width:160px;display:block;margin:4px 0">` : '<p class="note" style="margin:4px 0">aucune image</p>'}
     ${peut ? `<input type="file" accept="image/png,image/jpeg" data-mod-logo="${k}">${(C.logos || {})[k] ? ` <button class="lien-bouton" data-mod-logo-suppr="${k}">retirer</button>` : ''}` : ''}</div>`;
   return `<p class="intro">La charte de tous les documents : nom et adresse de l’établissement, logos, pied de page, couleur des tableaux. Chaque document peut ensuite avoir sa propre mise en page (onglet Documents).</p>
     <fieldset><legend>Établissement</legend><div class="grille" style="grid-template-columns:1fr 1fr">

@@ -15,6 +15,9 @@ const libServiceNote = k => (SERVICES_NOTES.find(s => s[0] === k) || [k, k])[1];
 const couleurServiceNote = k => (SERVICES_NOTES.find(s => s[0] === k) || [0, 0, '#666'])[2];
 const lireJSON = (t, defaut) => { try { const v = JSON.parse(t || ''); return v ?? defaut; } catch (e) { return defaut; } };
 const auteurCourt = a => String(a || '').replace(/\s*\(.*$/, '').trim() || 'Quelqu’un';
+// Tout profil qui voit les élèves peut réécrire une ligne de Notes_services dans Grist : une cellule abîmée (Lu_par, services suivis, préférences
+// des visites) ne doit vider le panneau de personne. Liste de textes relue d'une cellule JSON ; autre chose qu'une liste : null.
+const listeNotes = t => { const v = lireJSON(t, []); return Array.isArray(v) ? v.filter(x => typeof x === 'string' || typeof x === 'number').map(String) : null; };
 
 async function assurerTableNotes() {
   if (!(await structureModifiable())) return;
@@ -30,10 +33,10 @@ async function chargerNotes() {
     const tables = await listerTables(); S.notesPretes = tables.includes(T_NOTES);
     if (!S.notesPretes) { S.notes = []; S.notesAbos = new Map(); majPrefsVisites(null); return; }
     const L = enLignes(await grist.docApi.fetchTable(T_NOTES));
-    S.notesAbos = new Map(L.filter(r => r.Service === '_abonnement').map(r => [String(r.Email || '').toLowerCase(), { id: r.id, services: lireJSON(r.Texte, []) }]));
-    majPrefsVisites(L.filter(r => r.Service === '_visites'));   // visites guidées vues ou faites (alpha 0.70)
-    S.notes = L.filter(r => !String(r.Service || '').startsWith('_')).map(r => ({ id: r.id, le: r.Le, auteur: auteurCourt(r.Auteur), email: String(r.Email || '').toLowerCase(), service: r.Service || 'tous',
-      texte: r.Texte || '', dossier: r.Dossier ? String(r.Dossier) : '', lu: lireJSON(r.Lu_par, []).map(x => String(x).toLowerCase()), supprimeLe: r.Supprime_le || '', supprimePar: r.Supprime_par || '' }))
+    S.notesAbos = new Map(L.filter(r => r.Service === '_abonnement').map(r => [String(r.Email || '').toLowerCase(), { id: r.id, services: listeNotes(r.Texte) }]));
+    try { majPrefsVisites(L.filter(r => r.Service === '_visites')); } catch (e) { /* préférences des visites illisibles : les notes sont rangées quand même */ }   // visites guidées vues ou faites (alpha 0.70)
+    S.notes = L.filter(r => !String(r.Service || '').startsWith('_')).map(r => ({ id: r.id, le: r.Le, auteur: auteurCourt(r.Auteur), email: String(r.Email || '').toLowerCase(), service: String(r.Service || 'tous'),
+      texte: String(r.Texte || ''), dossier: r.Dossier ? String(r.Dossier) : '', lu: (listeNotes(r.Lu_par) || []).map(x => x.toLowerCase()), supprimeLe: r.Supprime_le || '', supprimePar: r.Supprime_par || '' }))
       .sort((a, b) => (Number(b.le) || 0) - (Number(a.le) || 0) || b.id - a.id);
   } catch (e) { S.notes = S.notes || []; S.notesAbos = S.notesAbos || new Map(); majPrefsVisites(null); }
   majBadgeNotes();
@@ -123,7 +126,7 @@ function dessinerNotes(premiere = false) {
         <span class="note-texte">${esc(n.texte)}</span>
         <span class="note-meta">de ${esc(n.email === moi ? 'toi' : n.auteur)}${e ? ` · concerne <strong>${esc(maj(e[COL.nom]))} ${esc(e[COL.prenom] || '')}</strong> (${esc(courtClasse(e[COL.classe] || ''))})` : ''}${n.email === moi && n.lu.length ? ` · lue par ${n.lu.length} personne${n.lu.length > 1 ? 's' : ''}` : ''}${n.supprimeLe ? ` · à la corbeille depuis le ${esc(new Date(n.supprimeLe).toLocaleDateString('fr-FR'))}${n.supprimePar ? ` (${esc(auteurCourt(n.supprimePar))})` : ''}` : ''}</span></button>
       <div class="note-boutons">${!lue ? `<button type="button" class="lien-bouton" data-note-lue="${n.id}">Marquer comme lue</button>` : ''}
-        ${e && peutVoir('eleves') ? `<button type="button" class="lien-bouton" data-note-fiche="${e.id}">Fiche de l’élève</button>` : ''}
+        ${e && peutVoir('eleves') ? `<button type="button" class="lien-bouton" data-note-fiche="${idSur(e.id)}">Fiche de l’élève</button>` : ''}
         ${n.supprimeLe ? `<button type="button" class="lien-bouton" data-note-restaurer="${n.id}">Restaurer</button>${peutEffacerNote(n) ? `<button type="button" class="lien-bouton retirer-lien" data-note-suppr="${n.id}">Supprimer définitivement</button>` : ''}`
           : peutSupprimerNote(n) ? `<button type="button" class="lien-bouton retirer-lien" data-note-suppr="${n.id}">Supprimer</button>` : ''}</div></li>`; };
   const svcs = mesServicesNotes(), choixEleves = trierEleves(S.eleves.filter(estInscrit));

@@ -44,13 +44,16 @@ function erreurSi(domaine, msg) { if (niveau(domaine) !== 'Aucun') erreur(msg); 
 
 // ----- Paramètres : chaque service a sa table (les anciennes valeurs de Pension_parametres restent lues en secours) -----
 const TABLE_PARAM = { annee: T_PGEN, formulaire: T_PGEN, classes: T_PGEN, regimes: T_PGEN, etablissement: T_PGEN, options: T_PGEN, sauvegarde: T_PGEN, tarifs: 'Pension_parametres', effectifs_historiques: T_PGEN, messagerie: T_PGEN, plans_internat: T_PVS, plans_icones: T_PVS, effectifs_octobre_classes: T_PGEN, vie_scolaire: T_PVS, discipline: 'Parametres_secretariat' };
+const ANCIENNES_CLES_PARAM = ['effectifs_historiques', 'messagerie', 'plans_internat', 'plans_icones'];
 async function paramLire(cle) {
   const tables = await listerTables(), cible = TABLE_PARAM[cle];
   let lignes = [];
   const chercher = async t => { if (!tables.includes(t)) return null; try { lignes = enLignes(await grist.docApi.fetchTable(t)); return lignes.find(r => r.Cle === cle) || null; } catch (e) { return null; } };
   const l = await chercher(cible);
   if (l) return { ligne: l, valeur: l.Valeur, lignes };
-  const lignesCible = lignes, ancien = cible !== 'Pension_parametres' ? await chercher('Pension_parametres') : null;
+  // Secours limité aux réglages qui étaient rangés dans Pension_parametres avant d'avoir leur table (ANCIENNES_CLES_PARAM) : cette table s'écrit avec
+  // le seul droit Intendance, elle ne doit pas pouvoir fournir l'année, la correspondance, les effectifs d'octobre ou les réglages du secrétariat
+  const lignesCible = lignes, ancien = cible !== 'Pension_parametres' && ANCIENNES_CLES_PARAM.includes(cle) ? await chercher('Pension_parametres') : null;
   return { ligne: null, valeur: ancien ? ancien.Valeur : null, lignes: lignesCible };
 }
 async function assurerTableParam(t) {

@@ -9,16 +9,25 @@ const CIVILITES = ['Mme', 'M.'];
 const paramDiscDefaut = () => ({ ville: ETAB.ville || '', references: '', etablissement: ETAB.nom ? `l’établissement ${ETAB.nom}` : '',
   signataireFonction: 'Le chef d’établissement', signataireNom: '', cpe: '', salles: ['Salle du conseil'], chapitres: [],
   pied: [ETAB.nom, ...String(ETAB.adresse || '').split('\n')].map(x => String(x || '').trim()).filter(Boolean), logos: {}, suiviPar: '' });
+// Logos relus de Grist (paramètres de discipline, réglages communs des modèles) : seule une image « data:…;base64,… », celle que produit
+// le choix d'un fichier, est gardée (ni adresse web, ni guillemet) ; largeur et hauteur forcées en nombres
+const DATA_IMAGE = /^data:[a-z0-9.+/-]*;base64,[a-z0-9+/=]+$/i;
+function logosSurs(l) {
+  const out = {}, dim = v => { const n = Number(v); return Number.isFinite(n) && n > 0 ? n : 0; };
+  if (estDicoJSON(l)) ['entete', 'piedGauche', 'piedDroit'].forEach(k => { const x = l[k]; if (estDicoJSON(x) && typeof x.data === 'string' && DATA_IMAGE.test(x.data)) out[k] = { data: x.data, w: dim(x.w), h: dim(x.h) }; });
+  return out;
+}
 async function chargerDiscipline() {
   S.disc = { membres: [], conseils: [], param: paramDiscDefaut(), paramLigne: null };
   try {
     const tables = await listerTables();
     if (tables.includes(T_DMEM)) S.disc.membres = enLignes(await grist.docApi.fetchTable(T_DMEM));
-    if (tables.includes(T_DCON)) S.disc.conseils = enLignes(await grist.docApi.fetchTable(T_DCON)).map(r => { let d = {}; try { d = JSON.parse(r.Donnees || '{}'); } catch (e) { /* ignoré */ } return { id: r.id, ...d }; })
+    if (tables.includes(T_DCON)) S.disc.conseils = enLignes(await grist.docApi.fetchTable(T_DCON)).map(r => { let d = {}; try { d = JSON.parse(r.Donnees || '{}'); } catch (e) { /* ignoré */ } return { ...(estDicoJSON(d) ? d : {}), id: r.id }; })   // l'identifiant de la ligne Grist l'emporte sur une clé « id » du JSON
       .sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
     const p = await paramLire('discipline');
     let sauve = null; S.disc.paramLigne = p.ligne; if (p.valeur) { try { sauve = JSON.parse(p.valeur); } catch (e) { /* ignoré */ } }
-    Object.assign(S.disc.param, (sauve) || {});
+    Object.assign(S.disc.param, estDicoJSON(sauve) ? sauve : {});
+    S.disc.param.logos = logosSurs(S.disc.param.logos);
   } catch (e) { /* non autorisé */ }
 }
 async function assurerTablesDiscipline() {
@@ -41,7 +50,8 @@ function adresseLignes(v) {
   let j = null; try { j = typeof v === 'string' ? JSON.parse(v) : v; } catch (e) { return String(v).toUpperCase(); }
   const a = (j && j.address) || {}, com = (j && j.commune) || {};
   const cp = a.postalCode || com.postalCode || '', ville = a.cityName || com.name || '';
-  const rue = a.streetAddress || (a.label || j.label || '').replace(new RegExp(`\\s*,?\\s*${cp || '@@'}.*$`), '');
+  const cpMotif = String(cp || '@@').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');   // code postal saisi librement : pris au pied de la lettre dans l'expression (comme adrParts)
+  const rue = a.streetAddress || String(a.label || (j && j.label) || '').replace(new RegExp(`\\s*,?\\s*${cpMotif}.*$`), '');
   return [rue, [cp, ville].filter(Boolean).join(' ')].filter(Boolean).join('\n').toUpperCase();
 }
 
@@ -256,7 +266,7 @@ function vueDiscipline() {
         const e = S.eleves.find(x => String(x[COL.dossier]) === String(c.dossier)), nb = destinataires(c).filter(x => x.coche).length;
         return `<tr><td class="s">${esc(dateLongue(c.date))}${c.heure ? ` à ${esc(heureFr(c.heure))}` : ''}</td><td class="s">${e ? `<strong>${esc(maj(e[COL.nom]))}</strong> ${esc(e[COL.prenom] || '')}` : '?'}</td>
           <td class="s">${esc(c.classeLib || (e ? e[COL.classe] : ''))}</td><td class="s">${esc(c.salle || '')}</td><td class="s">${nb}</td>
-          <td style="white-space:nowrap"><button class="bouton second petit" data-dc-detail="${c.id}">${(S.dcOuverts || new Set()).has(c.id) ? 'Masquer ▴' : 'Récapitulatif ▾'}</button> <button class="bouton second petit" data-dc-ouvrir="${c.id}">Modifier</button></td></tr>
+          <td style="white-space:nowrap"><button class="bouton second petit" data-dc-detail="${idSur(c.id)}">${(S.dcOuverts || new Set()).has(c.id) ? 'Masquer ▴' : 'Récapitulatif ▾'}</button> <button class="bouton second petit" data-dc-ouvrir="${idSur(c.id)}">Modifier</button></td></tr>
           ${(S.dcOuverts || new Set()).has(c.id) ? `<tr class="recap-cd"><td colspan="6">${recapConseil(c)}</td></tr>` : ''}`; }).join('')}</tbody></table></div>` : '<p class="vide">Aucun conseil de discipline enregistré.</p>'}`;
   } else if (onglet === 'composition') {
     corps = `<p class="intro">Les membres de l’instance. Plusieurs personnes peuvent avoir la même qualité.</p>
@@ -276,7 +286,7 @@ function vueDiscipline() {
   } else {
     const P = D.param;
     const champ = (k, l, w = '100%') => `<label class="champ"><div class="lbl">${esc(l)}</div><input type="text" data-dp="${k}" value="${esc(P[k] || '')}" style="width:${w}"></label>`;
-    const logo = (k, l) => `<div class="champ"><div class="lbl">${esc(l)}</div>${(P.logos || {})[k] ? `<img src="${(P.logos || {})[k].data}" alt="" style="max-height:60px;max-width:160px;display:block;margin:4px 0">` : '<p class="note" style="margin:4px 0">aucune image</p>'}
+    const logo = (k, l) => `<div class="champ"><div class="lbl">${esc(l)}</div>${(P.logos || {})[k] ? `<img src="${esc((P.logos || {})[k].data)}" alt="" style="max-height:60px;max-width:160px;display:block;margin:4px 0">` : '<p class="note" style="margin:4px 0">aucune image</p>'}
       <input type="file" accept="image/png,image/jpeg" data-logo="${k}">${(P.logos || {})[k] ? ` <button class="lien-bouton" data-logo-suppr="${k}">retirer</button>` : ''}</div>`;
     corps = `<p class="intro">Ces éléments sont communs à toutes les convocations. Ils rendent le module utilisable par n’importe quel établissement.</p>
       <p class="note">Le <strong>texte</strong> des convocations et des notifications (paragraphes, formules) se modifie dans ${peutVoir('modeles') ? '<a href="#" id="dp-vers-modeles">Modèles de documents</a>' : 'Modèles de documents (Secrétariat)'}.</p>

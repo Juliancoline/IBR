@@ -14,7 +14,10 @@ const LIBELLE_EXAMEN = { 'examen:fiche': 'Fiche d’inscription à l’examen si
 
 // ----- Données -----
 const ligneExamen = (e, piece) => (S.dsc || new Map()).get(`${e[COL.dossier]}|${piece}`) || null;
-const donneesExamen = (e, piece) => { const r = ligneExamen(e, piece); if (!r || !r.Donnees) return {}; try { return JSON.parse(r.Donnees) || {}; } catch (err) { return {}; } };
+// La colonne Donnees peut être réécrite dans Grist : seul un objet est repris ; la liste des aménagements est une liste d'objets, leurs mesures une liste
+const donneesExamen = (e, piece) => { const r = ligneExamen(e, piece); if (!r || !r.Donnees) return {}; try { const d = JSON.parse(r.Donnees); return d && typeof d === 'object' && !Array.isArray(d) ? d : {}; } catch (err) { return {}; } };
+// (une entrée illisible reste à sa place, vide : les boutons Modifier et Retirer désignent un aménagement par son rang dans la liste)
+const listeAm = L => (Array.isArray(L) ? L.map(a => (a && typeof a === 'object' && !Array.isArray(a) ? (!a.mesures || Array.isArray(a.mesures) ? a : { ...a, mesures: [] }) : {})) : []);
 async function majDonneesExamen(e, piece, fn) {
   await assurerTableDossier();
   const r = ligneExamen(e, piece), data = cloner(donneesExamen(e, piece)); fn(data);
@@ -26,9 +29,9 @@ async function majDonneesExamen(e, piece, fn) {
   await chargerDossierScolaire();
 }
 // Aménagements d'épreuve : une liste par élève
-const amenagementsDe = e => donneesExamen(e, 'examen:amenagements').liste || [];
-const majAmenagements = (e, fn) => majDonneesExamen(e, 'examen:amenagements', d => { const L = [...(d.liste || [])]; fn(L); if (L.length) d.liste = L; else delete d.liste; });
-const tousAmenagements = () => [...(S.dsc || new Map()).values()].filter(r => r.Piece === 'examen:amenagements').flatMap(r => { try { return JSON.parse(r.Donnees || '{}').liste || []; } catch (err) { return []; } });
+const amenagementsDe = e => listeAm(donneesExamen(e, 'examen:amenagements').liste);
+const majAmenagements = (e, fn) => majDonneesExamen(e, 'examen:amenagements', d => { const L = [...listeAm(d.liste)]; fn(L); if (L.length) d.liste = L; else delete d.liste; });
+const tousAmenagements = () => [...(S.dsc || new Map()).values()].filter(r => r.Piece === 'examen:amenagements').flatMap(r => { try { return listeAm(JSON.parse(r.Donnees || '{}').liste); } catch (err) { return []; } });
 // Dispense d'EPS : { dispense: true, type: 'totale' | 'partielle', du, au }
 const TYPES_DISPENSE = [['totale', 'Totale'], ['partielle', 'Partielle']];
 const dispenseEPS = e => { const d = donneesExamen(e, 'examen:eps'); return d.dispense ? d : null; };
@@ -36,7 +39,7 @@ const libDispense = d => !d ? '' : `${d.type === 'partielle' ? 'partielle' : 'to
 const majDispense = (e, v) => majDonneesExamen(e, 'examen:eps', d => { if (v && v.dispense) Object.assign(d, { dispense: true, type: v.type || 'totale', du: v.du || '', au: v.au || '' }); else ['dispense', 'type', 'du', 'au'].forEach(k => delete d[k]); });
 // Dates limites par classe
 const reglagesExamens = () => (S.exaRef && typeof S.exaRef === 'object' ? S.exaRef : {});
-const dateLimiteExamen = c => ((reglagesExamens().classes || {})[c] || {}).dateLimite || '';
+const dateLimiteExamen = c => { const v = ((reglagesExamens().classes || {})[c] || {}).dateLimite; return typeof v === 'string' ? v : ''; };
 async function enregistrerDateLimite(c, fr) {
   await assurerTableDossier();
   const R = cloner(reglagesExamens()); R.classes = R.classes || {}; R.classes[c] = { ...(R.classes[c] || {}), dateLimite: fr }; if (!fr) delete R.classes[c].dateLimite;
@@ -104,7 +107,7 @@ function vueInscriptionsExamens() {
   }
   const ST = Object.fromEntries(CL.map(cl => [cl, stats(cl)]));
   const ongletsClasses = `<div class="statuts exa-classes" role="tablist" aria-label="Classes d’examen"><button role="tab" data-exa-classe="" aria-selected="${!c}">Récapitulatif</button>${CL.map(cl => `<button role="tab" data-exa-classe="${esc(cl)}" aria-selected="${c === cl}">
-      <span class="classe-pastille" style="--c:${couleurClasse(cl)}">${esc(courtClasse(cl))}</span><span class="nb" title="dossiers complets">${ST[cl].complets}/${ST[cl].n}</span></button>`).join('')}</div>`;
+      <span class="classe-pastille" style="--c:${esc(couleurClasse(cl))}">${esc(courtClasse(cl))}</span><span class="nb" title="dossiers complets">${ST[cl].complets}/${ST[cl].n}</span></button>`).join('')}</div>`;
   const champLimite = cl => `<span class="exa-limite">${peut ? `<input type="date" data-exa-limite="${esc(cl)}" value="${esc(isoDeFr(dateLimiteExamen(cl)))}" aria-label="Date limite d’inscription, ${esc(courtClasse(cl))}">` : `<strong>${esc(dateLimiteExamen(cl) || '–')}</strong>`} ${badgeLimite(dateLimiteExamen(cl))}</span>`;
   const sur = (a, n) => `<span class="${a < n ? 'exa-incomplet' : 'exa-complet'}">${a}/${n}</span>`;
   let corps = '';
@@ -116,7 +119,7 @@ function vueInscriptionsExamens() {
         <div class="chiffre"><b>${prochaines.length ? esc(courtClasse(prochaines[0][0])) : '–'}</b><span>${prochaines.length ? `prochaine date limite, ${prochaines[0][1] ? `dans ${prochaines[0][1]} j` : 'aujourd’hui'}` : 'aucune date limite à venir'}</span></div></div>
       ${alertePieces}
       <div class="conteneur-table plein"><table class="travail exa-recap"><thead><tr><th>Classe</th><th>Examen</th><th>Date limite d’inscription</th><th>Candidats</th><th>Pièce d’identité</th><th>JDC</th><th>Fiche signée</th><th>Dispenses EPS</th><th>Aménagements</th><th>Dossiers complets</th></tr></thead>
-      <tbody>${CL.map(cl => { const x = ST[cl]; return `<tr><td class="s"><button class="lien-bouton" data-exa-classe="${esc(cl)}"><span class="classe-pastille" style="--c:${couleurClasse(cl)}">${esc(courtClasse(cl))}</span></button></td>
+      <tbody>${CL.map(cl => { const x = ST[cl]; return `<tr><td class="s"><button class="lien-bouton" data-exa-classe="${esc(cl)}"><span class="classe-pastille" style="--c:${esc(couleurClasse(cl))}">${esc(courtClasse(cl))}</span></button></td>
         <td class="s">${esc(examenDeClasse(cl))}</td><td class="s">${champLimite(cl)}</td><td class="s" style="text-align:right">${x.n}</td>
         <td class="s">${PX.identite ? sur(x.identite, x.n) : '–'}</td><td class="s">${PX.jdc ? sur(x.jdc, x.n) : '–'}</td><td class="s">${sur(x.fiches, x.n)}</td><td class="s" style="text-align:right">${x.dispenses || '–'}</td><td class="s" style="text-align:right">${x.amenagements || '–'}</td>
         <td class="s">${sur(x.complets, x.n)}</td></tr>`; }).join('')}</tbody></table></div>
@@ -126,7 +129,7 @@ function vueInscriptionsExamens() {
     const L = x.B.filter(([e, b]) => (!S.exaIncomplets || !b.complet) && (!q || norm(`${e[COL.nom]} ${e[COL.prenom]}`).includes(q)));
     S.dscOrdre = L.map(([e]) => e.id);
     const g = (e, p, s) => (p && s ? gommette(e, p, s, { edition: peutPiece(servicePiece(refDossier(), p)) }) : '<span class="note" style="margin:0">–</span>');
-    corps = `<div class="exa-tete-classe" style="--c:${couleurClasse(c)}"><div><span class="classe-pastille" style="--c:${couleurClasse(c)}">${esc(courtClasse(c))}</span> <strong>${esc(examenDeClasse(c))}</strong>
+    corps = `<div class="exa-tete-classe" style="--c:${esc(couleurClasse(c))}"><div><span class="classe-pastille" style="--c:${esc(couleurClasse(c))}">${esc(courtClasse(c))}</span> <strong>${esc(examenDeClasse(c))}</strong>
         <span class="note" style="margin:0 0 0 6px">${pluriel(x.n, 'candidat', 'candidats')}</span></div><label class="note" style="margin:0;display:flex;gap:8px;align-items:center">Date limite d’inscription ${champLimite(c)}</label></div>
       <div class="chiffres">${[['dossier complet', 'dossiers complets', x.complets], ['pièce d’identité reçue', 'pièces d’identité reçues', x.identite], ['attestation JDC reçue', 'attestations JDC reçues', x.jdc], ['fiche signée reçue', 'fiches signées reçues', x.fiches], ['dispense d’EPS', 'dispenses d’EPS', x.dispenses], ['élève avec aménagement', 'élèves avec aménagement', x.amenagements]]
         .map(([u, p, n]) => `<div class="chiffre"><b>${n}</b><span>${esc(n > 1 ? p : u)}</span></div>`).join('')}</div>
@@ -134,11 +137,11 @@ function vueInscriptionsExamens() {
       <div class="actions" style="margin-bottom:8px"><label class="note" style="margin:0;display:flex;gap:6px;align-items:center"><input type="checkbox" id="exa-incomplets" ${S.exaIncomplets ? 'checked' : ''}>Seulement les dossiers incomplets (${x.n - x.complets})</label>
         <input type="search" id="exa-q" value="${esc(S.exaQ || '')}" placeholder="Rechercher un élève" style="width:220px"></div>
       <div class="conteneur-table plein"><table class="travail exa-table sans-tri"><thead><tr><th>Élève</th><th>Pièce d’identité</th><th>JDC</th><th>Langue vivante</th><th>Options</th><th>Dispense d’EPS</th><th>Aménagements</th><th>Fiche d’inscription signée</th><th>État</th></tr></thead>
-      <tbody>${L.map(([e, b]) => `<tr${b.complet ? '' : ' class="exa-ligne-incomplete"'}><td class="s"><button class="lien-eleve" data-fiche-el="${e.id}"><strong>${esc(maj(e[COL.nom]))}</strong>&nbsp;${esc(e[COL.prenom] || '')}</button><div class="note" style="margin:0">né${e[COL.civilite] === 'Mme' ? 'e' : ''} le ${esc(date(e[COL.naissance]))}</div></td>
+      <tbody>${L.map(([e, b]) => `<tr${b.complet ? '' : ' class="exa-ligne-incomplete"'}><td class="s"><button class="lien-eleve" data-fiche-el="${idSur(e.id)}"><strong>${esc(maj(e[COL.nom]))}</strong>&nbsp;${esc(e[COL.prenom] || '')}</button><div class="note" style="margin:0">né${e[COL.civilite] === 'Mme' ? 'e' : ''} le ${esc(date(e[COL.naissance]))}</div></td>
         <td class="s exa-g">${g(e, PX.identite, b.id)}</td><td class="s exa-g">${g(e, PX.jdc, b.jdc)}</td>
         <td class="s">${esc(e[COL.lv] || '–')}</td><td class="s" style="white-space:normal">${esc(optionsEleve(e).join(', ') || '–')}</td>
         <td class="exa-eps"><div class="exa-eps-c">${b.disp ? `<span class="tag-am">${esc(libDispense(b.disp))}</span>${g(e, PX.eps, b.eps)}` : '<span class="note" style="margin:0">non</span>'}
-          ${peut ? `<label class="exa-case" title="Dispense d’EPS (se précise dans la fiche santé)"><input type="checkbox" data-exa-dispense="${e.id}" ${b.disp ? 'checked' : ''}>dispensé${e[COL.civilite] === 'Mme' ? 'e' : ''}</label>` : ''}</div></td>
+          ${peut ? `<label class="exa-case" title="Dispense d’EPS (se précise dans la fiche santé)"><input type="checkbox" data-exa-dispense="${idSur(e.id)}" ${b.disp ? 'checked' : ''}>dispensé${e[COL.civilite] === 'Mme' ? 'e' : ''}</label>` : ''}</div></td>
         <td class="s" style="white-space:normal;min-width:160px">${b.am.length ? b.am.map(a => `${pastilleStatutAm(a.statut)} <span class="note" style="margin:0">${esc((a.mesures || []).join(', ') || 'mesures à préciser')}</span>`).join('<br>') : '<span class="note" style="margin:0">–</span>'}</td>
         <td class="s exa-g">${g(e, PX.fiche, b.fiche)}</td>
         <td class="exa-etat">${b.complet ? '<span class="exa-complet">✓ complet</span>' : `<span class="exa-incomplet">manque : ${esc(b.manque.map(nomCourtPiece).join(', '))}</span>`}</td></tr>`).join('')
@@ -213,7 +216,7 @@ function vueAmenagementsExamens() {
   const formulaire = !ed ? '' : `<fieldset class="am-form" id="am-form"><legend>${modif ? 'Modifier l’aménagement' : 'Nouvel aménagement d’épreuve'}</legend>
     <div class="grille" style="grid-template-columns:minmax(220px,1.4fr) minmax(220px,1.4fr) minmax(160px,1fr)">
       <label class="champ"><div class="lbl">Élève</div>${modif ? `<input type="text" value="${esc(`${maj(eEd[COL.nom])} ${eEd[COL.prenom] || ''} · ${courtClasse(eEd[COL.classe] || '')}`)}" disabled>`
-        : `<select id="am-eleve"><option value="">Choisir un élève…</option>${choixEleves.map(e => `<option value="${e.id}" ${eEd === e ? 'selected' : ''}>${esc(`${maj(e[COL.nom])} ${e[COL.prenom] || ''} · ${courtClasse(e[COL.classe] || '')}`)}${dispositifsDe(e).length ? ` (${dispositifsDe(e).join(', ')})` : ''}</option>`).join('')}</select>`}</label>
+        : `<select id="am-eleve"><option value="">Choisir un élève…</option>${choixEleves.map(e => `<option value="${idSur(e.id)}" ${eEd === e ? 'selected' : ''}>${esc(`${maj(e[COL.nom])} ${e[COL.prenom] || ''} · ${courtClasse(e[COL.classe] || '')}`)}${dispositifsDe(e).length ? ` (${dispositifsDe(e).join(', ')})` : ''}</option>`).join('')}</select>`}</label>
       <label class="champ"><div class="lbl">Examen ou session</div><input type="text" id="am-examen" list="am-examens" value="${esc(a0.examen || '')}" placeholder="Ex. Baccalauréat, session ${an}"></label>
       <label class="champ"><div class="lbl">Date de la demande</div><input type="text" id="am-demande" value="${esc(a0.dateDemande || '')}" placeholder="jj/mm/aaaa"></label></div>
     <datalist id="am-examens">${[...new Set([...CL.map(c => `${examenDeClasse(c)} ${an}`), ...EXAMENS_SUGGERES.map(x => `${x} ${an}`), ...tousAmenagements().map(a => a.examen).filter(Boolean)])].map(x => `<option value="${esc(x)}">`).join('')}</datalist>
@@ -232,12 +235,12 @@ function vueAmenagementsExamens() {
     ${peut && !ed ? '<div class="actions" style="margin-bottom:10px"><button class="bouton" id="am-nouveau">+ Nouvel aménagement</button></div>' : ''}
     ${formulaire}
     ${aExaminer.length ? `<details class="am-examiner" ${S.amExaminer ? 'open' : ''}><summary><strong>${aExaminer.length} élève${aExaminer.length > 1 ? 's' : ''} avec un PAP, un PPS, un PAI ou une demande à l’inscription, sans aménagement saisi</strong> <span class="note" style="margin:0">à examiner</span></summary>
-      <div class="am-puces">${aExaminer.map(e => `<span class="am-puce">${nomE(e)} <span class="note" style="margin:0">${esc(courtClasse(e[COL.classe] || ''))} · ${esc(dispositifsDe(e).join(', '))}</span>${peut ? ` <button class="bouton second petit" data-am-preparer="${e.id}">Préparer</button>` : ''}</span>`).join('')}</div></details>` : ''}
+      <div class="am-puces">${aExaminer.map(e => `<span class="am-puce">${nomE(e)} <span class="note" style="margin:0">${esc(courtClasse(e[COL.classe] || ''))} · ${esc(dispositifsDe(e).join(', '))}</span>${peut ? ` <button class="bouton second petit" data-am-preparer="${idSur(e.id)}">Préparer</button>` : ''}</span>`).join('')}</div></details>` : ''}
     <div class="conteneur-table plein"><table class="travail"><thead><tr><th>Élève</th><th>Classe</th><th>Dispositif</th><th>Examen</th><th>Mesures</th><th>Statut</th><th>Demande</th><th>Décision</th><th>Notes</th>${peut ? '<th></th>' : ''}</tr></thead>
       <tbody>${lignes.map(({ e, a, i }) => `<tr><td class="s">${nomE(e)}</td><td class="s">${esc(courtClasse(e[COL.classe] || ''))}</td><td class="s">${esc(libOrigineAm(a.origine))}</td>
         <td class="s" style="white-space:normal">${esc(a.examen || '')}</td><td class="s" style="white-space:normal;min-width:200px">${(a.mesures || []).map(m => `<span class="tag-am">${esc(m)}</span>`).join(' ') || '<span class="note">à préciser</span>'}</td>
         <td class="s">${pastilleStatutAm(a.statut)}</td><td class="s">${esc(a.dateDemande || '')}</td><td class="s">${esc(a.dateDecision || '')}</td><td class="s" style="white-space:normal;max-width:260px">${esc(a.notes || '')}</td>
-        ${peut ? `<td style="white-space:nowrap"><button class="bouton second petit" data-am-modifier="${e.id}|${i}">Modifier</button> <button class="retirer" data-am-suppr="${e.id}|${i}" title="Retirer cet aménagement">✕</button></td>` : ''}</tr>`).join('')
+        ${peut ? `<td style="white-space:nowrap"><button class="bouton second petit" data-am-modifier="${idSur(e.id)}|${i}">Modifier</button> <button class="retirer" data-am-suppr="${idSur(e.id)}|${i}" title="Retirer cet aménagement">✕</button></td>` : ''}</tr>`).join('')
       || `<tr><td colspan="${peut ? 10 : 9}" class="vide">${filtre ? 'Aucun aménagement avec ce statut.' : 'Aucun aménagement d’épreuve saisi.'}</td></tr>`}</tbody></table></div>`;
   const tri = [...lignes].sort((x, y) => triClasses(x.e[COL.classe], y.e[COL.classe]) || String(x.e[COL.nom]).localeCompare(String(y.e[COL.nom]), 'fr'));
   $('#vue').innerHTML = `<div class="page" style="max-width:none">

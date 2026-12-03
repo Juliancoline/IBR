@@ -70,8 +70,16 @@ function motifColonne(c) {
 const aliaser = l => { const A = S.liensActifs || [], V = S.liensVides || []; if (!A.length && !V.length) return l;
   return l.map(r => { const o = { ...r }; A.forEach(([a, f]) => { o[a] = f(r); }); V.forEach(a => { o[a] = null; }); return o; }); };
 const tableDS = (suffixe = 'champs') => `Demarche_${NUM_DEMARCHE}_${suffixe}`;
+// Parametres_generaux peut être modifiée hors du widget : un réglage relu qui n'a pas la forme enregistrée par le widget est écarté ou ramené à sa
+// valeur par défaut, pour ne bloquer ni fausser aucune page (recalculer, appelée au démarrage, passe par appliquerClasses)
+const objetRef = x => !!x && typeof x === 'object' && !Array.isArray(x);
+const texteRef = (v, defaut) => (typeof v === 'string' && v ? v : defaut);
+const listeRef = v => (Array.isArray(v) ? v.filter(x => typeof x === 'string' || (typeof x === 'number' && Number.isFinite(x))).map(String) : []);
 // Établissement enregistré dans Parametres_generaux
-function appliquerEtab() { ETAB = { nom: '', ville: '', adresse: '', titre: '', termine: false, ...((S.etabSauve) || {}) }; }
+function appliquerEtab() {
+  ETAB = { nom: '', ville: '', adresse: '', titre: '', termine: false, ...(objetRef(S.etabSauve) ? S.etabSauve : {}) };
+  ['nom', 'ville', 'adresse', 'titre'].forEach(k => { if (typeof ETAB[k] !== 'string') ETAB[k] = ''; });
+}
 function appliquerAnnee() {
   if (dmy(ANNEE.rentree)) DATE_RENTREE = ANNEE.rentree;
   const num = String(ANNEE.demarche || (S.syncMeta || {}).demarche_number || NUM_DEMARCHE).trim();
@@ -86,10 +94,13 @@ function appliquerAnnee() {
 }
 async function chargerAnnee() {
   try {
-    const { ligne, valeur, lignes } = await paramLire('annee'); S.anneeLigne = ligne; if (valeur) ANNEE = { ...ANNEE, ...JSON.parse(valeur) };
+    const { ligne, valeur, lignes } = await paramLire('annee'); S.anneeLigne = ligne;
+    if (valeur) { let a = null; try { a = JSON.parse(valeur); } catch (e) { a = null; } if (objetRef(a)) ANNEE = { ...ANNEE, ...a }; }   // réglage illisible : ceux par défaut, et la suite est lue quand même
     // le référentiel des classes est rangé dans la même table : lu sans nouvelle lecture
     const lire = cle => { const l = (lignes || []).find(r => r.Cle === cle) || null; let v = null; try { v = l && l.Valeur ? JSON.parse(l.Valeur) : null; } catch (e) { v = null; } return [l, v]; };
     [S.etabLigne, S.etabSauve] = lire('etablissement'); [S.optionsLigne, S.optionsSauve] = lire('options'); [S.formLigne, S.formulaire] = lire('formulaire');
+    // identifiants, modes et listes conformes avant appliquerFormulaire (module « Formulaire ») ; si le nettoyage échoue : pas de correspondance, lecture automatique
+    try { S.formulaire = nettoyerCorrespondance(S.formulaire); } catch (e) { S.formulaire = null; }
     appliquerEtab();
     const c = (lignes || []).find(r => r.Cle === 'classes'); S.classesLigne = c || null;
     try { S.refClassesSauve = c && c.Valeur ? JSON.parse(c.Valeur) : null; } catch (e) { S.refClassesSauve = null; }
@@ -102,12 +113,14 @@ async function chargerAnnee() {
 // Classes enregistrées (ou celles de départ), complétées des classes trouvées dans la démarche ; une classe nouvelle ne bloque rien :
 // elle reçoit un libellé court, une couleur et un rang par défaut, et une alerte invite à vérifier ses réglages.
 function appliquerClasses() {
-  const ref = (S.refClassesSauve), sauve = Array.isArray(ref) ? ref : [];
-  // Options : liste enregistrée (paramètre « options »), sinon les réponses trouvées dans la démarche
-  const opts = (S.optionsSauve);
-  OPTIONS.splice(0, OPTIONS.length, ...(Array.isArray(opts) && opts.length ? opts.map(o => [...o]) : optionsDetectees()));
-  const base = sauve.map(c => ({ nom: c.nom, court: c.court || courtAuto(c.nom), couleur: c.couleur || '#5d6b64', postbac: c.postbac !== undefined ? !!c.postbac : /^BTS/i.test(c.nom),
-    divisions: Array.isArray(c.divisions) ? c.divisions : [], apprentissage: !!c.apprentissage, vacances: c.vacances !== false, entreprise: Array.isArray(c.entreprise) ? c.entreprise : [], examen: String(c.examen || '').trim() }));
+  const ref = (S.refClassesSauve), sauve = (Array.isArray(ref) ? ref : []).filter(c => objetRef(c) && typeof c.nom === 'string' && c.nom);
+  // Options : liste enregistrée (paramètre « options », paires [réponse, libellé]), sinon les réponses trouvées dans la démarche
+  const opts = (Array.isArray(S.optionsSauve) ? S.optionsSauve : []).filter(o => Array.isArray(o) && typeof o[0] === 'string' && o[0]);
+  OPTIONS.splice(0, OPTIONS.length, ...(opts.length ? opts.map(o => [...o]) : optionsDetectees()));
+  // la couleur part dans des attributs style sur presque toutes les pages : seule une couleur #hex est gardée (le sélecteur de couleur n'en produit pas d'autre)
+  const base = sauve.map(c => ({ nom: c.nom, court: texteRef(c.court, courtAuto(c.nom)), couleur: couleurSure(c.couleur, '#5d6b64'), postbac: c.postbac !== undefined ? !!c.postbac : /^BTS/i.test(c.nom),
+    divisions: listeRef(c.divisions), apprentissage: !!c.apprentissage, vacances: c.vacances !== false,
+    entreprise: Array.isArray(c.entreprise) ? c.entreprise.filter(objetRef).map(p => ({ du: texteRef(p.du, ''), au: texteRef(p.au, '') })) : [], examen: texteRef(c.examen, '').trim() }));
   const presentes = new Map(); (S.eleves || []).forEach(e => { const c = e[COL.classe]; if (c) presentes.set(c, (presentes.get(c) || 0) + 1); });
   const connues = new Set(base.map(c => c.nom));
   [...presentes.keys()].filter(c => !connues.has(c)).sort((a, b) => a.localeCompare(b)).forEach(nom => base.push({ nom, court: courtAuto(nom),
@@ -121,7 +134,7 @@ function appliquerClasses() {
 // ----- 21.2 ter Référentiel des régimes (alpha 0.60), même principe que les classes -----
 function appliquerRegimes() {
   const ref = (S.refRegimesSauve), sauve = Array.isArray(ref) ? ref : [];
-  const base = sauve.filter(r => r && r.nom).map(r => { const categorie = r.categorie || categorieAuto(r.nom); return { nom: r.nom, court: r.court || courtRegimeAuto(r.nom, categorie), categorie }; });
+  const base = sauve.filter(r => objetRef(r) && typeof r.nom === 'string' && r.nom).map(r => { const categorie = texteRef(r.categorie, categorieAuto(r.nom)); return { nom: r.nom, court: texteRef(r.court, courtRegimeAuto(r.nom, categorie)), categorie }; });
   const presents = new Map(); (S.eleves || []).forEach(e => { const r = e[COL.regime]; if (r) presents.set(r, (presents.get(r) || 0) + 1); });
   const connus = new Set(base.map(r => r.nom));
   [...presents.keys()].filter(r => !connus.has(r)).sort((a, b) => a.localeCompare(b)).forEach(nom => { const categorie = categorieAuto(nom);
@@ -526,13 +539,13 @@ function resultatsRecherche(q, mode) {
     if (!res.length) return '<p class="vide">Aucun tiers ne correspond.</p>';
     return res.map(t => `<div class="resultat-tiers"><strong>${esc(`${t.civilite} ${t.nom}`.trim())}</strong>
       <div class="note" style="margin:2px 0">${[t.tel && lienTel(t.tel), t.email && lienMail(t.email), t.adresse && esc(t.adresse)].filter(Boolean).join(' · ')}</div>
-      <ul class="liste-simple">${t.eleves.map(x => `<li><button class="lien-eleve" data-acc-pension="${x.e.id}">${esc(maj(x.e[COL.nom]))} ${esc(x.e[COL.prenom] || '')}</button>
+      <ul class="liste-simple">${t.eleves.map(x => `<li><button class="lien-eleve" data-acc-pension="${idSur(x.e.id)}">${esc(maj(x.e[COL.nom]))} ${esc(x.e[COL.prenom] || '')}</button>
         <span class="note">${esc(courtClasse(x.e[COL.classe] || ''))} · ${esc(x.role)}${x.payeur ? ` · <strong>tiers payeur</strong>${x.mode ? `, ${esc(x.mode.toLowerCase())}` : ''}${x.iban ? `, ${esc(masquerIBAN(x.iban))}` : ''}` : ''}${x.e[P.statut] ? ` · ${esc(x.e[P.statut].toLowerCase())}` : ''}</span></li>`).join('')}</ul></div>`).join('');
   }
   const res = S.eleves.filter(e => norm(`${e[COL.nom]} ${e[COL.prenom]} ${e[COL.prenom]} ${e[COL.nom]}`).includes(n) || (chiffres.length >= 4 && String(e[COL.dossier]).includes(chiffres)))
     .sort((a, b) => estInscrit(b) - estInscrit(a) || String(a[COL.nom]).localeCompare(String(b[COL.nom]), 'fr')).slice(0, 15);
   if (!res.length) return '<p class="vide">Aucun élève ne correspond.</p>';
-  return `<ul class="liste-simple" style="columns:1">${res.map(e => `<li><button class="lien-eleve" data-acc-eleve="${e.id}"><strong>${esc(maj(e[COL.nom]))}</strong>&nbsp;${esc(e[COL.prenom] || '')}</button>
+  return `<ul class="liste-simple" style="columns:1">${res.map(e => `<li><button class="lien-eleve" data-acc-eleve="${idSur(e.id)}"><strong>${esc(maj(e[COL.nom]))}</strong>&nbsp;${esc(e[COL.prenom] || '')}</button>
     <span class="note">${esc(e[COL.classe] || '')} · ${esc(e[COL.regime] || '')}${e[P.statut] ? ` · <span style="color:var(--rouge)">${esc(e[P.statut].toLowerCase())}</span>` : ''} · dossier n°${esc(e[COL.dossier])}</span></li>`).join('')}</ul>`;
 }
 function zoneRecherche() {
@@ -943,7 +956,7 @@ function brancherDonnees() {
   if ($('#sv-telecharger')) $('#sv-telecharger').addEventListener('click', () => sauvegarder());
   if ($('#sv-fichier')) $('#sv-fichier').addEventListener('change', async ev => {
     const f = ev.target.files && ev.target.files[0]; if (!f) return;
-    try { const j = JSON.parse(await f.text()); if (j.format !== 'gestion-eleves-sauvegarde' || !j.tables) throw new Error('ce fichier n’est pas une sauvegarde du widget'); S._restauration = j; apercuRestauration(); }
+    try { const j = JSON.parse(await f.text()); if (!j || j.format !== 'gestion-eleves-sauvegarde' || !j.tables) throw new Error('ce fichier n’est pas une sauvegarde du widget'); S._restauration = verifierSauvegarde(j); apercuRestauration(); }
     catch (err) { erreur('Fichier illisible : ' + err.message); }
   });
 }
@@ -968,6 +981,19 @@ async function sauvegarder(prefixe = 'Sauvegarde') {
   etat(`Sauvegarde téléchargée : ${Object.keys(contenu).length} tables${illisibles.length ? `, ${illisibles.length} non lisibles avec ton profil` : ''}`);
   return j;
 }
+// Un fichier de sauvegarde peut venir d'ailleurs : avant tout affichage, seules les tables du widget en sont gardées, et chacune doit avoir la forme
+// rendue par Grist (une liste d'identifiants entiers, des colonnes de même longueur), sinon le fichier est refusé. Fonction pure.
+function verifierSauvegarde(j) {
+  if (!objetRef(j) || !objetRef(j.tables)) throw new Error('ce fichier n’est pas une sauvegarde du widget');
+  const connues = new Set(TABLES_WIDGET()), tables = {}, ignorees = [];
+  Object.keys(j.tables).forEach(t => {
+    if (!connues.has(t)) { ignorees.push(t); return; }
+    const T = j.tables[t];
+    if (!objetRef(T) || !Array.isArray(T.id) || !T.id.every(Number.isInteger) || Object.keys(T).some(k => !Array.isArray(T[k]) || T[k].length !== T.id.length)) throw new Error(`la table « ${t} » de ce fichier est abîmée`);
+    tables[t] = T;
+  });
+  return { ...j, tables, ignorees };
+}
 async function apercuRestauration() {
   const j = S._restauration, z = $('#sv-apercu'); if (!j || !z) return;
   const tables = await listerTables().catch(() => []);
@@ -975,7 +1001,8 @@ async function apercuRestauration() {
   z.innerHTML = `<div class="import-zone" style="display:block;border-style:solid;margin-top:10px"><strong>Sauvegarde du ${esc(new Date(j.le).toLocaleString('fr-FR', { dateStyle: 'long', timeStyle: 'short' }))}</strong>${j.par ? ` par ${esc(j.par)}` : ''} · version ${esc(j.version || '?')} · année ${esc(j.annee || '?')}
     <p class="note">Coche les tables à remettre dans l’état de la sauvegarde. Leur contenu actuel sera <strong>remplacé</strong> ; une sauvegarde de l’état actuel est d’abord téléchargée automatiquement.</p>
     <table class="travail sans-tri"><thead><tr><th></th><th class="t">Table</th><th>Lignes sauvegardées</th><th>Lignes actuelles</th></tr></thead><tbody>${Object.keys(j.tables).map(t => `<tr>
-      <td><input type="checkbox" data-sv-table="${esc(t)}" ${actuel[t] === null ? 'disabled' : ''}></td><td class="s">${esc(t)}</td><td class="s">${(j.tables[t].id || []).length}</td><td class="s">${actuel[t] === null ? 'table absente' : actuel[t]}</td></tr>`).join('')}</tbody></table>
+      <td><input type="checkbox" data-sv-table="${esc(t)}" ${actuel[t] === null ? 'disabled' : ''}></td><td class="s">${esc(t)}</td><td class="s">${Number(Array.isArray(j.tables[t].id) ? j.tables[t].id.length : 0)}</td><td class="s">${actuel[t] === null ? 'table absente' : actuel[t]}</td></tr>`).join('')}</tbody></table>
+    ${(j.ignorees || []).length ? `<p class="note">${j.ignorees.length} table(s) de ce fichier ne sont pas des tables du widget (${esc(j.ignorees.slice(0, 5).join(', '))}${j.ignorees.length > 5 ? '…' : ''}) : elles sont laissées de côté.</p>` : ''}
     <div class="actions" style="margin-top:8px"><button class="bouton danger" id="sv-restaurer">Restaurer les tables cochées</button><button class="bouton second" id="sv-abandon">Abandonner</button></div></div>`;
   $('#sv-abandon').addEventListener('click', () => { S._restauration = null; z.innerHTML = ''; });
   $('#sv-restaurer').addEventListener('click', async ev => {

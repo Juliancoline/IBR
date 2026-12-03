@@ -4,6 +4,7 @@
 const T_CAND = 'Candidatures', T_INF = 'Infirmerie_carnet', T_SANTE = 'Infirmerie_sante';
 // Mises à jour de l'infirmier : rangées dans une table réservée à l'infirmerie (et non dans Corrections_DM, lisible par tous)
 const santeMaj = e => (S.santeMaj && S.santeMaj.get(String(e[COL.dossier]))) || {};
+const reperesSurs = l => (Array.isArray(l) ? l.filter(r => typeof r === 'string' || typeof r === 'number').map(String).filter(Boolean) : []);
 const COL_SANTE = { antecedents: 'antecedents_medicaux_ou_chirurgicaux_de_l_eleve', allergies: 'allergie_s_de_l_eleve', traitementOui: 'votre_enfant_prend_t_il_un_traitement',
   traitement: 'indiquez_le_traitement_de_votre_enfant', vaccins: 'copie_du_carnet_de_vaccinations_avec_le_nom_de_l_apprenant' };
 const COL_MAP = { candidat: 'souhaitez_vous_deposer_une_candidature_pour_le_poste_de_maitre_au_pair', lettre: 'lettre_de_motivation_pour_le_poste_de_maitre_au_pair' };
@@ -27,6 +28,7 @@ async function chargerCandidatures() {
   try {
     const tables = await listerTables();
     if (tables.includes(T_SANTE)) enLignes(await grist.docApi.fetchTable(T_SANTE)).forEach(r => { let d = {}; try { d = JSON.parse(r.Donnees || '{}'); } catch (e) { /* ignoré */ }
+      if (!estDicoJSON(d)) d = {}; if ('reperes' in d) d.reperes = reperesSurs(d.reperes);   // JSON modifiable hors du widget : forme attendue, sinon vide
       S.santeMaj.set(String(r.Dossier), d); S.santeLignes.set(String(r.Dossier), r.id); });
   } catch (e) { /* non autorisé */ }
 }
@@ -71,9 +73,9 @@ function vueMap() {
     ${F.map(e => { const st = statut(e), lettre = String(e[COL_MAP.lettre] || '').trim();
       return `<section class="carte-cand ${st === 'Recruté' ? 'ok' : st === 'Sans suite' ? 'non' : ''}">
         <header><div><strong>${esc(maj(e[COL.nom]))} ${esc(e[COL.prenom] || '')}</strong> <span class="note">${esc(courtClasse(e[COL.classe] || ''))} · ${esc(e[COL.regime] || '')} · ${age(e[COL.naissance]) ?? '?'} ans</span></div>
-          <div class="actions-anomalie">${st ? `<span class="statut-pastille ${st === 'Recruté' ? 'corrige' : ''}">${esc(st)}</span><button data-map-rouvrir="${e.id}">Rouvrir</button>`
-            : `<button class="principal" data-map-recruter="${e.id}">Recruté</button><button data-map-sans-suite="${e.id}">Classé sans suite</button>`}
-            <button data-fiche-map="${e.id}">Fiche</button></div></header>
+          <div class="actions-anomalie">${st ? `<span class="statut-pastille ${st === 'Recruté' ? 'corrige' : ''}">${esc(st)}</span><button data-map-rouvrir="${idSur(e.id)}">Rouvrir</button>`
+            : `<button class="principal" data-map-recruter="${idSur(e.id)}">Recruté</button><button data-map-sans-suite="${idSur(e.id)}">Classé sans suite</button>`}
+            <button data-fiche-map="${idSur(e.id)}">Fiche</button></div></header>
         <div class="lettre-motivation">${lettre ? esc(lettre).replace(/\n/g, '<br>') : '<span class="note">Pas de lettre de motivation saisie.</span>'}</div>
         <div class="note">${e[COL.tel] ? `Tél. ${esc(e[COL.tel])}` : ''}${e[COL.email] ? ` · ${esc(e[COL.email])}` : ''}</div></section>`; }).join('') || '<p class="vide">Aucune candidature.</p>'}
   </div>`;
@@ -117,7 +119,7 @@ function vueElections() {
   const parClasse = onglet === 'cc';
   const groupes = parClasse ? [...new Set(F.map(c => c.e[COL.classe]))].sort(triClasses).map(cl => [cl, F.filter(c => c.e[COL.classe] === cl)]) : [['', F]];
   const ligne = c => `<tr><td class="s"><strong>${esc(c.parent)}</strong><div class="note" style="margin:0">${esc(c.lien)}</div></td>
-    <td class="s"><button class="lien-eleve" data-fiche-el="${c.e.id}">${esc(maj(c.e[COL.nom]))} ${esc(c.e[COL.prenom] || '')}</button><div class="note" style="margin:0">${esc(courtClasse(c.e[COL.classe] || ''))}</div></td>
+    <td class="s"><button class="lien-eleve" data-fiche-el="${idSur(c.e.id)}">${esc(maj(c.e[COL.nom]))} ${esc(c.e[COL.prenom] || '')}</button><div class="note" style="margin:0">${esc(courtClasse(c.e[COL.classe] || ''))}</div></td>
     <td class="s" style="white-space:normal">${esc(c.adresse)}</td><td class="s">${esc(c.tel)}${c.email ? `<div class="note" style="margin:0">${esc(c.email)}</div>` : ''}</td>
     <td class="s" style="white-space:normal">${c.inst.map(k => esc(INSTANCES.find(i => i[0] === k)[1])).join(', ')}</td></tr>`;
   $('#vue').innerHTML = `<div class="page" style="max-width:1200px">
@@ -146,7 +148,7 @@ const vraiTexte = v => { const t = String(v ?? '').trim(); return !!t && !/^(non
 const sante = e => { const m = e._sansMaj ? {} : santeMaj(e), dsT = bool(e[COL_SANTE.traitementOui]) === true || vraiTexte(e[COL_SANTE.traitement]) ? (String(e[COL_SANTE.traitement] || '').trim() || 'Oui (non précisé)') : '';
   return { antecedents: 'antecedents' in m ? m.antecedents : vraiTexte(e[COL_SANTE.antecedents]) ? String(e[COL_SANTE.antecedents]).trim() : '',
   allergies: 'allergies' in m ? m.allergies : vraiTexte(e[COL_SANTE.allergies]) ? String(e[COL_SANTE.allergies]).trim() : '',
-  traitement: 'traitement' in m ? m.traitement : dsT, reperes: m.reperes || [],
+  traitement: 'traitement' in m ? m.traitement : dsT, reperes: reperesSurs(m.reperes),
   pai: 'pai' in m ? !!m.pai : bool(e[COL.pai]) === true, pps: 'pps' in m ? !!m.pps : bool(e[COL.pps]) === true, pap: 'pap' in m ? !!m.pap : bool(e[COL.pap]) === true, vaccins: vraiTexte(e[COL_SANTE.vaccins]) }; };
 async function majSante(e, fn) {
   try {
@@ -159,9 +161,9 @@ async function majSante(e, fn) {
 }
 // Repères santé personnalisés (ex. asthme, épilepsie) : pastilles avec ajout et retrait
 function reperesHTML(e, peut) {
-  const l = santeMaj(e).reperes || [];
-  return `<div class="reperes">${l.map((r, i) => `<span class="mini violet">${esc(r)}${peut ? `<button data-rep-suppr="${e.id}" data-i="${i}" title="Retirer">✕</button>` : ''}</span>`).join(' ')}
-    ${peut ? `<input type="text" data-rep-ajout="${e.id}" placeholder="+ repère" list="liste-reperes" style="width:110px;font-size:12px;padding:2px 6px">` : (l.length ? '' : '<span class="note">–</span>')}</div>`;
+  const l = reperesSurs(santeMaj(e).reperes);
+  return `<div class="reperes">${l.map((r, i) => `<span class="mini violet">${esc(r)}${peut ? `<button data-rep-suppr="${idSur(e.id)}" data-i="${i}" title="Retirer">✕</button>` : ''}</span>`).join(' ')}
+    ${peut ? `<input type="text" data-rep-ajout="${idSur(e.id)}" placeholder="+ repère" list="liste-reperes" style="width:110px;font-size:12px;padding:2px 6px">` : (l.length ? '' : '<span class="note">–</span>')}</div>`;
 }
 function brancherReperes(scope, apres) {
   const eleve = id => S.eleves.find(x => x.id === Number(id));
@@ -184,8 +186,8 @@ function vueInfirmerie() {
     ['particulier', 'Suivi particulier', e => suiviParticulier(e)], ['listes', 'Listes par classe', () => true],
     ['stats', 'Statistiques', () => true], ['carnet', 'Carnet de bord', () => true]];
   const marques = e => { const s = sante(e); return [s.antecedents && 'ATCD', s.allergies && 'ALLERGIE', s.traitement && 'TRAITEMENT', s.pai && 'PAI', s.pps && 'PPS', suiviParticulier(e) && 'SUIVI', ...s.reperes].filter(Boolean)
-    .map(m => `<span class="mini ${m === 'SUIVI' || m === 'PAI' ? 'rouge' : ''}">${m}</span>`).join(' '); };
-  const lienE = e => `<button class="lien-eleve" data-sante="${e.id}"><strong>${esc(maj(e[COL.nom]))}</strong>&nbsp;${esc(e[COL.prenom] || '')}</button>`;
+    .map(m => `<span class="mini ${m === 'SUIVI' || m === 'PAI' ? 'rouge' : ''}">${esc(m)}</span>`).join(' '); };   // les repères sont une saisie libre
+  const lienE = e => `<button class="lien-eleve" data-sante="${idSur(e.id)}"><strong>${esc(maj(e[COL.nom]))}</strong>&nbsp;${esc(e[COL.prenom] || '')}</button>`;
   let corps = '', pdf = null;
   if (['antecedents', 'allergies', 'traitement'].includes(onglet)) {
     const champ = onglet, L = base.filter(e => sante(e)[champ]);
@@ -213,7 +215,7 @@ function vueInfirmerie() {
         <td class="s">${lienE(e)}</td><td class="s">${esc(e[COL.regime] || '')}</td><td class="s">${age(e[COL.naissance]) ?? ''}</td>
         <td class="s" style="white-space:normal;min-width:180px">${auto(e)} ${reperesHTML(e, peut)}</td>
         <td class="s">${bandeDossier(e, 'infirmerie') || '<span class="note">–</span>'}</td>
-        <td class="s">${peut ? `<div class="note-rapide"><input type="text" data-note-rapide="${e.id}" placeholder="Écrire une note…"><label title="Suivi particulier"><input type="checkbox" data-note-part="${e.id}">part.</label><button class="bouton second petit" data-note-ok="${e.id}">+</button></div>` : ''}</td>
+        <td class="s">${peut ? `<div class="note-rapide"><input type="text" data-note-rapide="${idSur(e.id)}" placeholder="Écrire une note…"><label title="Suivi particulier"><input type="checkbox" data-note-part="${idSur(e.id)}">part.</label><button class="bouton second petit" data-note-ok="${idSur(e.id)}">+</button></div>` : ''}</td>
         <td class="s">${notesDe(e).length || ''}</td></tr>`).join('')}</tbody></table></div>`).join('') || '<p class="vide">Aucun élève.</p>'}`;
     const flat = groupes.flatMap(([, l]) => l);
     pdf = { entetes: ['Élève', 'Classe', 'Régime', 'Âge', 'Antécédents', 'Allergies', 'Traitement', 'Repères', 'Documents manquants'], lignes: flat.map(e => { const s = sante(e);

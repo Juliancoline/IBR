@@ -107,7 +107,8 @@ const PALETTE = ['#000091', '#e4794a', '#68a532', '#a558a0', '#417dc4', '#c8aa39
 // Référentiel des classes (Administration › Classes) : appliquerClasses() le lit dans Parametres_generaux et le complète
 // des classes nouvelles trouvées dans la démarche.
 let REF_CLASSES = null;   // Map nom → { nom, court, couleur, postbac, eleves, nouvelle }
-const couleurClasse = c => ((REF_CLASSES && REF_CLASSES.get(c)) || {}).couleur || '#5d6b64';
+// La couleur est relue de Parametres_generaux et posée dans des attributs style : seule une couleur #hex est rendue (couleurSure, module 02)
+const couleurClasse = c => couleurSure(((REF_CLASSES && REF_CLASSES.get(c)) || {}).couleur, '#5d6b64');
 // Examen préparé par la classe (Administration › Classes, alpha 0.68) : vide = pas d'examen cette année
 const examenDeClasse = c => String(((REF_CLASSES && REF_CLASSES.get(c)) || {}).examen || '').trim();
 // Proposition d'après le nom de la classe (bouton « Proposer » d'Administration › Classes ; rien n'est enregistré sans validation)
@@ -130,6 +131,9 @@ const T_TAB = 'Tableaux_travail', T_VAL = 'Tableaux_valeurs';
 // =====================================================================
 const $ = s => document.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+// Une table Grist peut être modifiée hors du widget : ce qui en est relu puis placé dans un attribut HTML ne garde que la forme attendue
+const couleurSure = (c, defaut = '') => { const t = String(c ?? '').trim(); return /^#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/.test(t) ? t : defaut; };
+const idSur = v => { const n = Number(v); return Number.isFinite(n) ? n : 0; };
 const norm = s => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 const vide = v => v === null || v === undefined || v === '';
 const bool = v => v === true || v === 1 ? true : v === false || v === 0 ? false : null;
@@ -160,7 +164,8 @@ function adrParts(v) {
   let j = null; try { j = typeof v === 'string' ? JSON.parse(v) : v; } catch (e) { return { rue: String(v), cp: '', ville: '' }; }
   const a = (j && j.address) || {}, com = (j && j.commune) || {};
   const cp = a.postalCode || com.postalCode || '', ville = a.cityName || com.name || '';
-  const rue = a.streetAddress || String(a.label || (j && j.label) || '').replace(new RegExp(`\\s*,?\\s*${cp || '@@'}.*$`), '').trim();
+  const cpMotif = String(cp || '@@').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');   // code postal saisi librement : pris au pied de la lettre dans l'expression
+  const rue = a.streetAddress || String(a.label || (j && j.label) || '').replace(new RegExp(`\\s*,?\\s*${cpMotif}.*$`), '').trim();
   return { rue, cp, ville };
 }
 function adrJSON(rue, cp, ville, ancien) {
@@ -580,7 +585,7 @@ function vueMenu() {
   let derniers = ''; try { if (!service && peutVoir('eleves')) { const ev = evenementsImportants().filter(v => v.le).slice(0, 3);
     if (ev.length) derniers = `<section class="dernieres" aria-label="Dernières modifications importantes"><div class="dernieres-tete">${monoIBR(22, COULEURS_ESPACE.eleves)}<h2>Dernières modifications</h2>
       ${peutVoir('stats') ? '<a href="#" id="voir-cas">Tous les cas particuliers</a>' : ''}</div>
-      <ul>${ev.map(v => `<li><button class="lien-eleve" data-eleve-menu="${v.e.id}"><strong>${esc(maj(v.e[COL.nom]))} ${esc(v.e[COL.prenom] || '')}</strong></button>
+      <ul>${ev.map(v => `<li><button class="lien-eleve" data-eleve-menu="${idSur(v.e.id)}"><strong>${esc(maj(v.e[COL.nom]))} ${esc(v.e[COL.prenom] || '')}</strong></button>
         <span class="classe-pastille" style="--c:${couleurClasse(v.e[COL.classe] || '')}">${esc(courtClasse(v.e[COL.classe] || ''))}</span>
         <span class="quoi">${esc(v.texte)}</span><span class="quand">le ${esc(dateSaisie(v.le))}${v.auteur ? ` par ${esc(v.auteur)}` : ''}</span></li>`).join('')}</ul></section>`; } } catch (e) { /* facultatif */ }
   if (service) {
@@ -790,7 +795,7 @@ function afficherListe() {
   $('#compteur').textContent = `${visibles.length} élève${visibles.length > 1 ? 's' : ''} sur ${S.eleves.length}`;
   $('#liste').innerHTML = Object.keys(groupes).sort(triClasses).map(classe =>
     `<div class="groupe"><span class="pastille" style="background:${couleurClasse(classe)}"></span>${esc(classe)} <span class="nb">${groupes[classe].length}</span></div>` +
-    groupes[classe].map(e => `<button class="eleve ${e.id === S.selection ? 'actif' : ''}" data-id="${e.id}" role="listitem">
+    groupes[classe].map(e => `<button class="eleve ${e.id === S.selection ? 'actif' : ''}" data-id="${idSur(e.id)}" role="listitem">
       <span><strong>${esc(maj(e[COL.nom]))}</strong> ${esc(e[COL.prenom])}</span>
       <span style="display:flex;gap:4px">${cas(e).length ? `<span class="mini" title="${esc(cas(e).join(' ; '))}">Cas part.</span>` : ''}${bep(e) ? '<span class="mini" title="PAP, PAI ou PPS">BEP</span>' : ''}</span></button>`).join('')
   ).join('') || '<div class="vide">Aucun élève ne correspond.</div>';
@@ -902,7 +907,7 @@ const PANNEAUX = {
     <div class="cases" style="margin-bottom:6px">${OPTIONS.map(([k, l]) => `<label><input type="checkbox" data-opt-fiche="${esc(k)}" ${String(e[COL.options] || '').includes(k) ? 'checked' : ''}>${esc(l)}</label>`).join('')}</div>
     <p class="note" id="vie-options-note" style="margin:0 0 4px">Deux options au maximum.</p>
     <h2 class="section">Autorisations</h2>
-    <ul class="autorisations">${AUTS.map(a => !concerne(e, a.c) ? `<li class="non-concerne"><span class="rep nr" style="width:70px;margin-right:10px">n/c</span><span>${esc(a.long)} <em class="note">(non concerné${a.c === AUTORISATIONS[6][1] ? ' : mineur toute l’année' : a.c === AUTORISATIONS[3][1] ? ' : externe' : ''})</em></span></li>` : `<li><select data-aut="${a.c}" class="sel-aut ${({ Oui: 'oui', Non: 'non' })[repAut(e[a.c], e, a.c)] || 'nr'}" aria-label="${esc(a.long)}">
+    <ul class="autorisations">${AUTS.map(a => !concerne(e, a.c) ? `<li class="non-concerne"><span class="rep nr" style="width:70px;margin-right:10px">n/c</span><span>${esc(a.long)} <em class="note">(non concerné${a.c === AUTORISATIONS[6][1] ? ' : mineur toute l’année' : a.c === AUTORISATIONS[3][1] ? ' : externe' : ''})</em></span></li>` : `<li><select data-aut="${esc(a.c)}" class="sel-aut ${({ Oui: 'oui', Non: 'non' })[repAut(e[a.c], e, a.c)] || 'nr'}" aria-label="${esc(a.long)}">
       ${[['', '—'], ['Oui', 'Oui'], ['Non', 'Non']].map(([v, l]) => `<option value="${v}" ${repAut(e[a.c], e, a.c) === v ? 'selected' : ''}>${l}</option>`).join('')}</select><span>${esc(a.long)}</span></li>`).join('')}</ul>
     ${estCategorie(e, 'interne', 'interne-externe') ? `<p class="note" style="margin-top:12px">Chambre à l’internat : <strong>${esc(vsco(e).Chambre || 'non attribuée')}</strong>${vsco(e).Remarque ? ` · ${esc(vsco(e).Remarque)}` : ''}</p>` : ''}
     <div class="actions" style="margin-top:14px"><button class="bouton" id="vie-enregistrer" disabled>Enregistrer la vie scolaire</button><span class="note" id="vie-etat" style="margin:0"></span></div>
@@ -912,11 +917,11 @@ const PANNEAUX = {
   dossier: e => { const R = refDossier(), A = (S.dscAnnexes && S.dscAnnexes.get(String(e[COL.dossier])) || []).filter(r => peutVoirServiceDsc(r.Service)), b = bilanEleve(e, R.pieces.filter(p => peutVoirServiceDsc(servicePiece(R, p))));
     return `<div class="actions" style="margin-bottom:6px"><span class="anneau-dsc${b.complet ? ' complet' : ''}" style="--a:${b.total ? Math.round(b.ok / b.total * 360) : 0}deg">${b.complet ? '✓' : `${b.ok}/${b.total}`}</span>
       <span>${b.complet ? 'Dossier complet' : `${b.ok} pièce${b.ok > 1 ? 's' : ''} reçue${b.ok > 1 ? 's' : ''} sur ${b.total}`}${b.manque.length ? ` · manquent : ${esc(b.manque.map(p => p.nom).join(', '))}` : ''}</span><span style="flex:1"></span>
-      ${peutVoir('dossier') ? `<button class="bouton second petit" data-dsc-voir="${e.id}">Voir avec sa classe</button>` : ''}</div>
-      ${R.rubriques.filter(r => R.pieces.some(p => p.rubrique === r.id && peutVoirServiceDsc(servicePiece(R, p)))).map(r => `<h2 class="section" style="color:${r.couleur}">${esc(r.nom)}</h2>${piecesDetaillees(e, null, p => p.rubrique === r.id)}`).join('')}
+      ${peutVoir('dossier') ? `<button class="bouton second petit" data-dsc-voir="${idSur(e.id)}">Voir avec sa classe</button>` : ''}</div>
+      ${R.rubriques.filter(r => R.pieces.some(p => p.rubrique === r.id && peutVoirServiceDsc(servicePiece(R, p)))).map(r => `<h2 class="section" style="color:${esc(couleurSure(r.couleur))}">${esc(r.nom)}</h2>${piecesDetaillees(e, null, p => p.rubrique === r.id)}`).join('')}
       <h2 class="section">Pièces annexes</h2>${A.length ? `<ul class="annexes-liste">${A.map(r => `<li><span class="annexe-ico" aria-hidden="true"></span><span class="annexe-infos">${lienSur(r.Lien) ? `<a class="annexe-nom" href="${esc(lienSur(r.Lien))}" target="_blank" rel="noopener">${esc(r.Libelle || 'Document')} ↗</a>` : `<span class="annexe-nom">${esc(r.Libelle || 'Document')}</span>`}
         <span class="annexe-meta">Visible par : ${esc(visibiliteAnnexe(r.Service))}${r.Note ? ` · « ${esc(r.Note)} »` : ''}</span></span></li>`).join('')}</ul>` : '<p class="note">Aucune pièce annexe.</p>'}
-      ${peutCompleterDossier() ? `<button class="bouton second petit" data-dsc-annexes="${e.id}">${A.length ? 'Gérer les pièces annexes' : '＋ Ajouter une pièce annexe'}</button>` : ''}`; },
+      ${peutCompleterDossier() ? `<button class="bouton second petit" data-dsc-annexes="${idSur(e.id)}">${A.length ? 'Gérer les pièces annexes' : '＋ Ajouter une pièce annexe'}</button>` : ''}`; },
   besoins: e => `<div class="grille">
     ${champ('PAP', bool(e[COL.pap]) ? `Oui${e[COL.papDebut] ? `, depuis le ${date(e[COL.papDebut])}` : ''}` : 'Non')}
     ${champ('PAI', ouiNon(e[COL.pai]) || 'Non')}
@@ -941,7 +946,7 @@ function photoAu(D) {
   });
 }
 const aujourdhuiUTC = () => { const a = new Date(); return new Date(Date.UTC(a.getFullYear(), a.getMonth(), a.getDate())); };
-const codeRegime = r => r ? courtRegime(r) : '?';
+const codeRegime = r => r ? String(courtRegime(r)) : '?';   // le libellé court est relu du référentiel des régimes : toujours du texte
 
 function vueEffectifs() {
   if (S.modeEleves === 'liste') return vueListeGenerale();
@@ -1051,7 +1056,7 @@ function vueListeGenerale() {
       <span style="flex:1"></span><button class="bouton second" id="lg-pdf">PDF (une page)</button><button class="bouton second" id="vers-effectifs-lg">Tableau des effectifs</button><button class="bouton" id="vers-fiches-lg">Fiches élèves</button></div>
     <p class="legende-lg"><span class="sx-F">Nom en rose : fille</span> · <span class="sx-G">Nom en bleu : garçon</span> · Régime : <span class="rg rg-INT">INT</span> interne <span class="rg rg-DP">DP</span> demi-pensionnaire <span class="rg rg-E">E</span> externe <span class="rg rg-MAP">MAP</span> maître au pair</p>
     <div class="liste-generale">${classes.map(g => `<section class="bloc-classe" style="--c:${couleurClasse(g.c)}"><h3><span>${esc(courtClasse(g.c))}</span><span>${g.l.length}</span></h3>
-      <ul>${g.l.map(x => `<li><button class="lien-eleve sx-${sexe(x.e) || 'X'}" data-fiche-lg="${x.e.id}">${esc(maj(x.e[COL.nom]))} ${esc(x.e[COL.prenom] || '')}</button><span class="rg rg-${codeRegime(x.regime).replace(/[^A-Z]/g, '')}">${esc(codeRegime(x.regime))}</span></li>`).join('')}</ul></section>`).join('')}</div>
+      <ul>${g.l.map(x => `<li><button class="lien-eleve sx-${sexe(x.e) || 'X'}" data-fiche-lg="${idSur(x.e.id)}">${esc(maj(x.e[COL.nom]))} ${esc(x.e[COL.prenom] || '')}</button><span class="rg rg-${codeRegime(x.regime).replace(/[^A-Z]/g, '')}">${esc(codeRegime(x.regime))}</span></li>`).join('')}</ul></section>`).join('')}</div>
     <div class="chiffres" style="margin-top:14px"><div class="chiffre"><b>${F}</b><span>filles</span></div><div class="chiffre"><b>${G}</b><span>garçons</span></div><div class="chiffre"><b>${photo.length}</b><span>élèves</span></div></div>
   </div>`;
   $('#vers-fiches-lg').addEventListener('click', () => { S.modeEleves = 'fiches'; vueEleves(); });
@@ -1093,7 +1098,8 @@ async function pdfListeGenerale(classes, F, G, total) {
     cols.forEach((col, ci) => {
       let y = haut; const x = mx + ci * cw;
       col.forEach(({ g, de, a, suite }) => {
-        const c = couleurClasse(g.c), rgb = [1, 3, 5].map(k => parseInt(c.slice(k, k + 2), 16));
+        // couleurClasse peut rendre une forme courte (#abc) : elle est développée, le PDF attend trois octets
+        const c0 = couleurClasse(g.c), c = c0.length < 7 ? c0.replace(/^#(.)(.)(.).*$/, '#$1$1$2$2$3$3') : c0, rgb = [1, 3, 5].map(k => parseInt(c.slice(k, k + 2), 16));
         doc.setFillColor(...rgb); doc.rect(x, y, cw - 2.5, lh * 1.25, 'F');
         doc.setTextColor(255); doc.setFont('helvetica', 'bold'); doc.setFontSize(taille);
         doc.text(pdfTexte(`${courtClasse(g.c)}${suite ? ' (suite)' : ''}`), x + 1.2, y + lh * 0.95); doc.text(suite ? '' : String(g.l.length), x + cw - 4, y + lh * 0.95, { align: 'right' });
@@ -1121,7 +1127,7 @@ function vueListeClasse() {
   const tous = S.eleves.filter(e => e[COL.classe] === c);
   const ins = trierEleves(tous.filter(estInscrit)), sortis = trierEleves(tous.filter(e => !estInscrit(e)));
   const n = (f) => ins.filter(f).length;
-  const lienE = (e, txt) => `<button class="lien-eleve" data-eleve="${e.id}">${esc(txt)}</button>`;
+  const lienE = (e, txt) => `<button class="lien-eleve" data-eleve="${idSur(e.id)}">${esc(txt)}</button>`;
   $('#vue').innerHTML = `<div class="page">
     <button class="lien-bouton" id="retour-eff" style="margin:0 0 10px">← Effectifs</button>
     <h1 style="border-left:6px solid ${couleurClasse(c)};padding-left:10px">${esc(court)} <span style="font-weight:400;color:var(--gris);font-size:16px">${esc(c)}</span></h1>
@@ -1131,7 +1137,7 @@ function vueListeClasse() {
     <div class="conteneur-table"><table class="travail"><thead><tr><th>Nom</th><th>Prénom</th><th>Fille / garçon</th><th>Régime</th><th class="t">Boursier</th><th>Suivi</th></tr></thead>
     <tbody>${ins.map(e => `<tr><td class="s">${lienE(e, maj(e[COL.nom]))}</td><td class="s">${lienE(e, e[COL.prenom] || '')}</td>
       <td class="s">${({ F: 'Fille', G: 'Garçon' })[sexe(e)] || '?'}</td><td class="s">${esc(e[COL.regime] || '')}</td>
-      <td class="t"><select data-boursier="${e.id}" aria-label="Boursier">${['', 'Oui', 'Non'].map(v => `<option value="${v}" ${(e[P.boursier] || '') === v ? 'selected' : ''}>${v || '—'}</option>`).join('')}</select>
+      <td class="t"><select data-boursier="${idSur(e.id)}" aria-label="Boursier">${['', 'Oui', 'Non'].map(v => `<option value="${v}" ${(e[P.boursier] || '') === v ? 'selected' : ''}>${v || '—'}</option>`).join('')}</select>
         ${bool(e[COL.bourse]) && !e[P.boursier] ? '<span class="note" style="margin:0 6px">demande déposée</span>' : ''}${bool(e[COL_F('boursier_avant')]) && !e[P.boursier] ? '<span class="note" style="margin:0 6px">boursier l’an dernier</span>' : ''}</td>
       <td class="s">${cas(e).length ? `<span class="mini" title="${esc(cas(e).join(' ; '))}">Cas part.</span>` : ''} ${e[P.arrivee] ? `arrivé le ${esc(e[P.arrivee])}` : ''}</td></tr>`).join('')
       || '<tr><td colspan="6" class="vide">Aucun élève inscrit dans cette classe.</td></tr>'}</tbody></table></div>
@@ -1170,7 +1176,7 @@ function barres(titre, donnees, { total, max = 10, couleur, action, note } = {})
     const tag = cliquable ? 'button' : 'div';
     return `<${tag} class="barre-ligne" ${cliquable ? `data-action="${action}" data-valeur="${esc(lib)}" title="Voir ces élèves"` : ''}>
       <span class="lib" title="${esc(lib)}">${esc(lib)}</span>
-      <span class="piste"><span class="rempli" style="display:block;width:${(n / plus * 100).toFixed(1)}%;background:${c}"></span></span>
+      <span class="piste"><span class="rempli" style="display:block;width:${(n / plus * 100).toFixed(1)}%;background:${esc(c)}"></span></span>
       <span class="val">${n}${total ? ` (${Math.round(n / total * 100)} %)` : ''}</span></${tag}>`;
   }).join('')}${note ? `<p class="note">${esc(note)}</p>` : ''}</section>`;
 }
@@ -1190,7 +1196,7 @@ function anneau(titre, donnees, { couleurs = PALETTE, action } = {}) {
 function listeStat(x) {
   const triable = !!x.evenements, parSaisie = triable && S.statTriCas !== 'classe';
   const tri = triable ? `<div class="bascule" role="group" aria-label="Ordre de la liste"><button data-tri-cas="saisie" aria-pressed="${parSaisie}">Dernières saisies d’abord</button><button data-tri-cas="classe" aria-pressed="${!parSaisie}">Par classe</button></div>` : '';
-  const lien = (e, t) => `<button class="lien-eleve" data-eleve="${e.id}">${esc(t)}</button>`;
+  const lien = (e, t) => `<button class="lien-eleve" data-eleve="${idSur(e.id)}">${esc(t)}</button>`;
   const corps = parSaisie
     ? `<thead><tr><th>Saisi le</th><th>Nom</th><th>Prénom</th><th>Classe</th><th>Changement</th><th>Saisi par</th></tr></thead>
     <tbody>${x.evenements().map(v => `<tr><td class="s">${esc(dateSaisie(v.le))}</td><td class="s">${lien(v.e, maj(v.e[COL.nom]))}</td><td class="s">${lien(v.e, v.e[COL.prenom] || '')}</td>
@@ -1216,11 +1222,28 @@ function effectifsMensuelsEnCours() {
     return effectifAu(fin > auj ? new Date(Date.UTC(auj.getFullYear(), auj.getMonth(), auj.getDate())) : fin);
   });
 }
+// Les effectifs enregistrés sont du JSON relu de Parametres_generaux, modifiable hors du widget : seule la forme que le widget écrit
+// lui-même est gardée (années « 2023-2024 », effectifs en nombres, listes de textes). Tout le reste est écarté à la lecture.
+const effectifSur = v => { const n = typeof v === 'number' ? v : typeof v === 'string' && v.trim() ? Number(v) : NaN; return Number.isFinite(n) ? n : null; };
+const objetEffectifs = o => !!o && typeof o === 'object' && !Array.isArray(o);
+// Historique mensuel : { année: [12 effectifs de fin de mois, ou null] }
+const nettoyerHistorique = o => !objetEffectifs(o) ? {} : Object.fromEntries(Object.keys(o).filter(a => RE_ANNEE.test(a))
+  .map(a => [a, Array.from({ length: 12 }, (_, i) => effectifSur(Array.isArray(o[a]) ? o[a][i] : null))]));
+// Effectifs d'octobre : { année: { classe: effectif }, _annees, _classes, _masquees, _classesRetirees }
+function nettoyerOctobre(o) {
+  if (!objetEffectifs(o)) return {};
+  const textes = l => (Array.isArray(l) ? l : []).filter(x => typeof x === 'string' || typeof x === 'number').map(String);
+  const R = Object.fromEntries(Object.keys(o).filter(a => RE_ANNEE.test(a))
+    .map(a => [a, Object.fromEntries(Object.entries(objetEffectifs(o[a]) ? o[a] : {}).filter(([c]) => c !== '__proto__').map(([c, n]) => [c, effectifSur(n)]))]));
+  ['_annees', '_masquees'].forEach(k => { const l = textes(o[k]).filter(a => RE_ANNEE.test(a)); if (l.length) R[k] = l; });
+  ['_classes', '_classesRetirees'].forEach(k => { const l = textes(o[k]); if (l.length) R[k] = l; });
+  return R;
+}
 async function chargerHistorique() {
   S.historique = {}; S.historiqueLigne = null;
   try {
     const { ligne, valeur } = await paramLire('effectifs_historiques');
-    S.historiqueLigne = ligne; if (valeur) { try { S.historique = JSON.parse(valeur || '{}'); } catch (e) { /* ignoré */ } }
+    S.historiqueLigne = ligne; if (valeur) { try { S.historique = nettoyerHistorique(JSON.parse(valeur || '{}')); } catch (e) { /* ignoré */ } }
     S.historique = (valeur ? S.historique : null) || {};
   } catch (e) { /* facultatif */ }
 }
@@ -1236,21 +1259,21 @@ function courbesEffectifs(series) {
     const pts = s.v.map((v, j) => v === null || v === undefined || v === '' ? null : [x(j), y(Number(v)), v]);
     const segs = []; let cur = [];
     pts.forEach(p => { if (p) cur.push(p); else if (cur.length) { segs.push(cur); cur = []; } }); if (cur.length) segs.push(cur);
-    return segs.map(sg => `<polyline fill="none" stroke="${s.c}" stroke-width="${s.fort ? 3.5 : 2}" ${s.fort ? '' : 'stroke-opacity=".85"'} points="${sg.map(p => p.slice(0, 2).join(',')).join(' ')}"/>`).join('')
-      + pts.filter(Boolean).map(p => `<circle cx="${p[0]}" cy="${p[1]}" r="${s.fort ? 4 : 3}" fill="${s.c}"><title>${esc(s.nom)}, ${MOIS_SCOLAIRES[pts.indexOf(p)]} : ${p[2]}</title></circle>`).join('');
+    return segs.map(sg => `<polyline fill="none" stroke="${esc(s.c)}" stroke-width="${s.fort ? 3.5 : 2}" ${s.fort ? '' : 'stroke-opacity=".85"'} points="${sg.map(p => p.slice(0, 2).join(',')).join(' ')}"/>`).join('')
+      + pts.filter(Boolean).map(p => `<circle cx="${p[0]}" cy="${p[1]}" r="${s.fort ? 4 : 3}" fill="${esc(s.c)}"><title>${esc(s.nom)}, ${MOIS_SCOLAIRES[pts.indexOf(p)]} : ${esc(p[2])}</title></circle>`).join('');
   }).join('');
   return `<div class="graphe-defile"><svg viewBox="0 0 ${W} ${H}" style="width:100%;max-width:${Math.round(W * 1.3)}px;min-width:560px;height:auto" role="img" aria-label="Évolution mensuelle des effectifs par année">
     ${graduations.map(v => `<line x1="${g}" x2="${W - d}" y1="${y(v)}" y2="${y(v)}" stroke="#e3e8e5"/><text x="${g - 8}" y="${y(v) + 4}" text-anchor="end" font-size="11" fill="#5d6b64">${v}</text>`).join('')}
     ${MOIS_SCOLAIRES.map((m, j) => `<text x="${x(j)}" y="${H - 12}" text-anchor="middle" font-size="11" fill="#5d6b64">${m.slice(0, 4)}.</text>`).join('')}
     ${lignes}</svg></div>
-    <ul class="legende" style="display:flex;flex-wrap:wrap;gap:4px 16px">${series.map(s => `<li><i style="background:${s.c}"></i>${esc(s.nom)}${s.fort ? ' (en cours)' : ''}</li>`).join('')}</ul>`;
+    <ul class="legende" style="display:flex;flex-wrap:wrap;gap:4px 16px">${series.map(s => `<li><i style="background:${esc(s.c)}"></i>${esc(s.nom)}${s.fort ? ' (en cours)' : ''}</li>`).join('')}</ul>`;
 }
 
 // ----- Effectifs d'octobre : total pluriannuel et détail par classe -----
 const I_OCT = MOIS_SCOLAIRES.indexOf('Octobre');
 async function chargerOctobreClasses() {
   S.octClasses = {}; S.octLigne = null;
-  try { const { ligne, valeur } = await paramLire('effectifs_octobre_classes'); S.octLigne = ligne; if (valeur) S.octClasses = JSON.parse(valeur || '{}');
+  try { const { ligne, valeur } = await paramLire('effectifs_octobre_classes'); S.octLigne = ligne; if (valeur) S.octClasses = nettoyerOctobre(JSON.parse(valeur || '{}'));
     S.octClasses = (valeur ? S.octClasses : null) || {}; } catch (e) { /* facultatif */ }
 }
 // Diagramme en barres verticales, groupées (une barre par série) : utilisé pour les années et pour les classes.
@@ -1272,10 +1295,10 @@ function barresGroupees(groupes, series, { hauteur = 260, valeurs = true } = {})
     ${grad.map(v => `<line x1="40" x2="${W - 6}" y1="${y(v)}" y2="${y(v)}" stroke="#e3e8e5"/><text x="34" y="${y(v) + 4}" text-anchor="end" font-size="11" fill="#5d6b64">${v}</text>`).join('')}
     ${groupes.map((g, i) => { const x0 = gauche + i * lg + (lg - nb * lb) / 2;
       return series.map((s, j) => { const v = g.v[s.cle]; if (v === null || v === undefined || v === '') return ''; const x = x0 + j * lb;
-        return `<rect x="${x}" y="${y(Number(v))}" width="${lb - 2}" height="${Math.max(0, H - b - y(Number(v)))}" fill="${s.c}" rx="2"><title>${esc(g.nom)} · ${esc(s.nom)} : ${v}</title></rect>
-          ${valeurs && nb <= 2 ? `<text x="${x + (lb - 2) / 2}" y="${y(Number(v)) - 4}" text-anchor="middle" font-size="${nb > 1 ? 9 : 11}" fill="#1d2521">${v}</text>` : ''}`; }).join('')
+        return `<rect x="${x}" y="${y(Number(v))}" width="${lb - 2}" height="${Math.max(0, H - b - y(Number(v)))}" fill="${esc(s.c)}" rx="2"><title>${esc(g.nom)} · ${esc(s.nom)} : ${esc(v)}</title></rect>
+          ${valeurs && nb <= 2 ? `<text x="${x + (lb - 2) / 2}" y="${y(Number(v)) - 4}" text-anchor="middle" font-size="${nb > 1 ? 9 : 11}" fill="#1d2521">${esc(v)}</text>` : ''}`; }).join('')
         + `<text x="${gauche + i * lg + lg / 2}" y="${H - b + 15}" text-anchor="middle" font-size="11" fill="#1d2521"><title>${esc(g.nom)}</title>${etiq[i].map((l, k) => `<tspan x="${gauche + i * lg + lg / 2}" dy="${k ? 13 : 0}">${esc(l)}</tspan>`).join('')}</text>`; }).join('')}
-  </svg></div>${nb > 1 ? `<div class="legende-classes" style="margin-top:6px">${series.map(s => `<span style="--c:${s.c}">${esc(s.nom)}</span>`).join('')}</div>` : ''}`;
+  </svg></div>${nb > 1 ? `<div class="legende-classes" style="margin-top:6px">${series.map(s => `<span style="--c:${esc(s.c)}">${esc(s.nom)}</span>`).join('')}</div>` : ''}`;
 }
 // Diagramme en barres groupées dans un PDF (jsPDF), avec légende
 function dessinerBarresPDF(doc, x0, y0, W, H, groupes, seriesTout) {
@@ -1339,7 +1362,7 @@ function vueOctobre() {
     <p class="aide">Effectifs au 31 octobre de chaque année. L’année ${courante} est calculée automatiquement (au ${dateC.toLocaleDateString('fr-FR', { timeZone: 'UTC' })}) ; les années passées viennent du tableau des effectifs et restent modifiables.</p>
     <section class="graphe" style="margin-bottom:16px"><div class="actions" style="margin-bottom:8px"><h2 style="margin:0">Effectif total en octobre</h2><span style="flex:1"></span><button class="bouton second" id="oct-pdf">PDF</button></div>
       ${barresGroupees(toutes.map(a => ({ nom: a, v: { n: totalOct(a) } })), [{ cle: 'n', nom: 'Octobre', c: '#1d6fa3' }])}
-      <p class="note">${toutes.map((a, i) => { const v = totalOct(a), p = i ? totalOct(toutes[i - 1]) : null; return v === null ? '' : `${a} : <strong>${v}</strong>${p !== null && p !== undefined ? ` (${v - p >= 0 ? '+' : ''}${v - p})` : ''}`; }).filter(Boolean).join(' · ')}</p></section>
+      <p class="note">${toutes.map((a, i) => { const v = totalOct(a), p = i ? totalOct(toutes[i - 1]) : null; return v === null ? '' : `${esc(a)} : <strong>${esc(v)}</strong>${p !== null && p !== undefined ? ` (${v - p >= 0 ? '+' : ''}${v - p})` : ''}`; }).filter(Boolean).join(' · ')}</p></section>
     <section class="graphe" style="margin-bottom:16px"><div class="actions" style="margin-bottom:8px"><h2 style="margin:0">Effectif d’octobre par classe</h2><span style="flex:1"></span>
       <div class="bascule"><button data-oct-vue="classes" aria-pressed="${vue === 'classes'}">Toutes les classes</button><button data-oct-vue="classe" aria-pressed="${vue === 'classe'}">Une classe</button></div>
       <button class="bouton second" id="oct-pdf-classes">PDF du graphique</button>
@@ -1351,8 +1374,8 @@ function vueOctobre() {
         : peutOct ? ` <button class="retirer" data-oct-retirer-annee="${esc(a)}" title="Retirer l’année ${esc(a)} de ce tableau">${S.octConfirme === 'a:' + a ? 'Confirmer ?' : '✕'}</button>` : ''}</th>`).join('')}</tr></thead>
       <tbody>${classes.map(c => `<tr><td class="cl"><span class="pastille" style="background:${couleurClasse(c)}"></span>${esc(c)}${anciennes.includes(c) && peutOct ? ` <button class="retirer" data-oct-retirer-classe="${esc(c)}" title="Retirer la classe ${esc(c)} de ce tableau">${S.octConfirme === 'c:' + c ? 'Confirmer ?' : '✕'}</button>` : ''}</td>${toutes.map((a, i) => a === courante
         ? `<td class="fort">${valeur(a, c) || '–'} ${ecart(a, c, i)}</td>`
-        : `<td><input type="text" inputmode="numeric" class="num" data-oct="${esc(a)}" data-cl="${esc(c)}" value="${valeur(a, c) ?? ''}" style="width:48px"> ${ecart(a, c, i)}</td>`).join('')}</tr>`).join('')}</tbody>
-      <tfoot><tr><td class="cl">Total des classes</td>${toutes.map(a => `<td class="fort">${sommeClasses(a) ?? '–'}${totalOct(a) !== null && totalOct(a) !== undefined && sommeClasses(a) !== null && sommeClasses(a) !== totalOct(a) ? `<div class="note" style="margin:0">effectif total : ${totalOct(a)}</div>` : ''}</td>`).join('')}</tr></tfoot></table></div>
+        : `<td><input type="text" inputmode="numeric" class="num" data-oct="${esc(a)}" data-cl="${esc(c)}" value="${esc(valeur(a, c) ?? '')}" style="width:48px"> ${ecart(a, c, i)}</td>`).join('')}</tr>`).join('')}</tbody>
+      <tfoot><tr><td class="cl">Total des classes</td>${toutes.map(a => `<td class="fort">${sommeClasses(a) ?? '–'}${totalOct(a) !== null && totalOct(a) !== undefined && sommeClasses(a) !== null && sommeClasses(a) !== totalOct(a) ? `<div class="note" style="margin:0">effectif total : ${esc(totalOct(a))}</div>` : ''}</td>`).join('')}</tr></tfoot></table></div>
     ${peutOct ? `<div class="actions oct-ajouts" style="margin-top:10px">
       <label class="note" style="margin:0">Année <input type="text" id="oct-nouvelle-annee" placeholder="ex. ${an - annees.length - 1}-${an - annees.length}" style="width:100px"></label><button class="bouton second" id="oct-ajouter-annee">Ajouter l’année</button>
       <label class="note" style="margin:0 0 0 16px">Classe <input type="text" id="oct-nouvelle-classe" placeholder="ex. BTS ACSE 1" style="width:140px"></label><button class="bouton second" id="oct-ajouter-classe">Ajouter la classe</button></div>
@@ -1441,7 +1464,7 @@ function vuePluriannuel() {
       <button class="bouton second" id="pluri-annuler" ${S.histoModifie ? '' : 'disabled'}>Annuler</button>
       <button class="bouton" id="pluri-enregistrer" ${S.histoModifie ? '' : 'disabled'}>Enregistrer les effectifs</button></div>
     <div class="conteneur-table"><table class="eff"><thead><tr><th class="cl">Année scolaire</th>${MOIS_SCOLAIRES.map(m => `<th>${m}</th>`).join('')}<th>Moyenne</th><th>Maximum</th></tr></thead>
-      <tbody>${annees.map(a => `<tr><td class="cl">${esc(a)}</td>${H[a].map((v, j) => `<td><input type="text" inputmode="numeric" class="num" data-histo="${esc(a)}" data-mois="${j}" value="${v ?? ''}" style="width:52px"></td>`).join('')}
+      <tbody>${annees.map(a => `<tr><td class="cl">${esc(a)}</td>${H[a].map((v, j) => `<td><input type="text" inputmode="numeric" class="num" data-histo="${esc(a)}" data-mois="${j}" value="${esc(v ?? '')}" style="width:52px"></td>`).join('')}
         <td class="fort" data-moy="${esc(a)}">${moy(H[a]) ?? '–'}</td><td data-max="${esc(a)}">${maxi(H[a]) ?? '–'}</td></tr>`).join('')}
         <tr class="annee-courante"><td class="cl"><strong>${esc(courante)}</strong><div class="note" style="margin:0">automatique</div></td>${enCours.map(v => `<td class="fort">${v ?? '–'}</td>`).join('')}
         <td class="fort">${moy(enCours) ?? '–'}</td><td>${maxi(enCours) ?? '–'}</td></tr></tbody></table></div>
@@ -1516,7 +1539,7 @@ function courbeLineaire(points) {
     ${grad.map(v => `<line x1="${g}" x2="${W - d}" y1="${y(v)}" y2="${y(v)}" stroke="#e3e8e5"/><text x="${g - 8}" y="${y(v) + 4}" text-anchor="end" font-size="11" fill="#5d6b64">${v}</text>`).join('')}
     ${debutsAnnee.map(([p, i]) => `<line x1="${x(i)}" x2="${x(i)}" y1="${h}" y2="${H - b + 4}" stroke="#b9c2bd" stroke-dasharray="3 3"/><text x="${x(i) + 3}" y="${H - 14}" font-size="11" fill="#1d2521">${esc(p.annee)}</text>`).join('')}
     ${segs.map(sg => `<polyline fill="none" stroke="#1d6fa3" stroke-width="2.5" points="${sg.map(q => `${q[0]},${q[1]}`).join(' ')}"/>`).join('')}
-    ${segs.flat().map(q => `<circle cx="${q[0]}" cy="${q[1]}" r="${q[2].courante ? 4 : 2.6}" fill="${q[2].courante ? '#b42318' : '#1d6fa3'}"><title>${esc(MOIS_SCOLAIRES[q[2].mois])} (${esc(q[2].annee)}) : ${q[2].v}</title></circle>`).join('')}
+    ${segs.flat().map(q => `<circle cx="${q[0]}" cy="${q[1]}" r="${q[2].courante ? 4 : 2.6}" fill="${q[2].courante ? '#b42318' : '#1d6fa3'}"><title>${esc(MOIS_SCOLAIRES[q[2].mois])} (${esc(q[2].annee)}) : ${esc(q[2].v)}</title></circle>`).join('')}
   </svg></div><p class="note">Chaque point est l’effectif de fin de mois ; les pointillés marquent le début de chaque année scolaire (août). En rouge, l’année en cours.</p>`;
 }
 // Dessin d'une courbe dans le PDF (jsPDF) : séries superposées ou vue continue
@@ -1630,17 +1653,40 @@ function vueStats() {
 const enLignes = t => (t.id || []).map((id, i) => Object.fromEntries(Object.keys(t).map(k => [k, t[k][i]])));
 const cle = (tid, dossier, col) => `${tid}|${dossier}|${col}`;
 
+// La cellule Config peut être réécrite à la main dans Grist (tout profil qui modifie les tableaux) : ce qui en est relu est ramené à la forme
+// que le widget écrit lui-même (couleur #hex, identifiants de colonnes et de sources sans caractère spécial, listes de chaînes, types connus) ;
+// une configuration illisible ou d'un autre type donne un tableau vide au lieu de bloquer la page pour tout le monde
+const RE_ID_COLONNE = /^[A-Za-z0-9_-]{1,40}$/, RE_ID_SOURCE = /^[A-Za-z0-9_-]{1,80}$/;
+const objetConf = v => !!v && typeof v === 'object' && !Array.isArray(v);
+const texteConf = v => (typeof v === 'string' ? v : typeof v === 'number' && Number.isFinite(v) ? String(v) : '');
+const chainesConf = v => (Array.isArray(v) ? v.filter(x => typeof x === 'string' || (typeof x === 'number' && Number.isFinite(x))).map(String) : []);
+function normaliserConfigTableau(conf) {
+  if (!objetConf(conf)) conf = {};
+  const P = objetConf(conf.partage) ? conf.partage : {}, pr = conf.proprietaire;
+  return { sources: chainesConf(conf.sources).filter(s => RE_ID_SOURCE.test(s) && !(s in Object.prototype)),   // « constructor »… : jamais un nom d'information
+    colonnes: (Array.isArray(conf.colonnes) ? conf.colonnes : []).filter(c => objetConf(c) && typeof c.id === 'string' && RE_ID_COLONNE.test(c.id))
+      .map(c => ({ id: c.id, nom: texteConf(c.nom), type: typeof c.type === 'string' && Object.prototype.hasOwnProperty.call(TYPES, c.type) ? c.type : 'texte', choix: texteConf(c.choix) })),
+    classes: chainesConf(conf.classes), regimes: chainesConf(conf.regimes), cible: conf.cible === 'eleves' ? 'eleves' : 'classes', eleves: chainesConf(conf.eleves), dossier: typeof conf.dossier === 'string' ? conf.dossier : '',
+    // propriétaire illisible : gardé « inconnu » plutôt qu'absent, pour que le partage reste réservé à l'administration
+    proprietaire: !pr ? null : objetConf(pr) ? { email: texteConf(pr.email), profil: texteConf(pr.profil) } : { email: '', profil: '' },
+    partage: { mode: P.mode === 'profils' ? 'profils' : 'tous', lecture: chainesConf(P.lecture), modification: chainesConf(P.modification) }, couleur: couleurSure(conf.couleur) };
+}
+function normaliserDossiersTab(conf) {
+  const c = objetConf(conf) ? conf : {};
+  return { liste: Array.isArray(c.liste) ? c.liste.filter(d => typeof d === 'string' && d) : [],
+    couleurs: Object.fromEntries(Object.entries(objetConf(c.couleurs) ? c.couleurs : {}).map(([d, v]) => [d, couleurSure(v)]).filter(([, v]) => v)) };
+}
+
 async function chargerTableaux() {
   try {
     const tables = await listerTables();
     S.tablesPretes = tables.includes(T_TAB) && tables.includes(T_VAL);
     if (!S.tablesPretes) { S.dossiersTab = { rowId: null, liste: [], couleurs: {} }; S.tableaux = S.tableaux || []; return; }
-    const lignes = enLignes(await grist.docApi.fetchTable(T_TAB)).map(r => { let conf = {}; try { conf = JSON.parse(r.Config || '{}'); } catch (e) { /* config illisible */ } return [r, conf]; });
+    const lignes = enLignes(await grist.docApi.fetchTable(T_TAB)).map(r => { let conf = {}; try { conf = JSON.parse(r.Config || '{}'); } catch (e) { /* config illisible */ } return [r, objetConf(conf) ? conf : {}]; });
     // une ligne réservée range la liste des dossiers (alpha 0.62)
     const d = lignes.find(([, c]) => c.type === 'dossiers');
-    S.dossiersTab = { rowId: d ? d[0].id : null, liste: d && Array.isArray(d[1].liste) ? d[1].liste : [], couleurs: d && d[1].couleurs && typeof d[1].couleurs === 'object' ? d[1].couleurs : {} };
-    S.tableaux = lignes.filter(([, c]) => c.type !== 'dossiers').map(([r, conf]) => ({ id: r.id, nom: r.Nom || 'Sans titre', modifie: r.Modifie_le, sources: conf.sources || [], colonnes: conf.colonnes || [],
-      classes: conf.classes || [], regimes: conf.regimes || [], cible: conf.cible === 'eleves' ? 'eleves' : 'classes', eleves: Array.isArray(conf.eleves) ? conf.eleves.map(String) : [], dossier: conf.dossier || '', proprietaire: conf.proprietaire || null, partage: conf.partage || { mode: 'tous', lecture: [], modification: [] }, couleur: conf.couleur || '' }))
+    S.dossiersTab = { rowId: d ? d[0].id : null, ...normaliserDossiersTab(d ? d[1] : null) };
+    S.tableaux = lignes.filter(([, c]) => c.type !== 'dossiers').map(([r, conf]) => ({ id: r.id, nom: String(r.Nom || 'Sans titre'), modifie: r.Modifie_le, ...normaliserConfigTableau(conf) }))
       .sort((a, b) => String(b.modifie).localeCompare(String(a.modifie)));
     S.valeurs = new Map(enLignes(await grist.docApi.fetchTable(T_VAL)).map(r => [cle(r.Tableau, r.Dossier, r.Colonne), { rowId: r.id, valeur: r.Valeur }]));
   } catch (e) { erreurSi('Tableaux', 'Lecture des tableaux impossible : vérifie que le widget a le niveau « Accès complet au document ». ' + e.message); }
@@ -1679,7 +1725,7 @@ function enregistrerValeur(tid, dossier, col, valeur) {
 // ----- Partage par profil, pastille du créateur, dossiers (alpha 0.62) -----
 // Le partage règle ce que le widget affiche et laisse modifier ; il ne remplace pas les règles d'accès de Grist sur les tables.
 const COULEURS_PROFIL = { Administrateur: '#3a3a3a', Direction: '#000091', Intendance: COULEURS_ESPACE.intendance, 'Vie scolaire': COULEURS_ESPACE.viesco, CPE: '#006B5F', 'Secrétariat': COULEURS_ESPACE.secretariat, Infirmier: COULEURS_ESPACE.infirmerie, Enseignant: '#6e445a' };
-const couleurProfil = p => COULEURS_PROFIL[p] || `hsl(${[...String(p || '?')].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7)} 35% 38%)`;
+const couleurProfil = p => (Object.prototype.hasOwnProperty.call(COULEURS_PROFIL, p) && COULEURS_PROFIL[p]) || `hsl(${[...String(p || '?')].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7)} 35% 38%)`;
 const listeProfils = () => [...new Set([...Object.keys(PROFILS_DEFAUT), ...(S.droitsProfils || []).map(p => p.Profil).filter(Boolean)])];
 const restreint = t => !!(t && t.partage && t.partage.mode === 'profils');
 const estCreateurTab = t => !!(t && t.proprietaire && S.moi && String(t.proprietaire.email).toLowerCase() === S.moi);
@@ -1717,7 +1763,7 @@ async function rangerTableau(id, dossier) {
   etat(`« ${t.nom} » rangé dans ${dossier ? `« ${nomDe(dossier)} »` : 'la racine'}`);
 }
 const COULEURS_TABLEAU = ['#000091', '#6A6AF4', '#6B3D96', '#447049', '#00877A', '#B5830A', '#b34000', '#A3305A', '#a558a0', '#716043'];
-const couleurDossier = d => ((S.dossiersTab || {}).couleurs || {})[d] || '';
+const couleurDossier = d => couleurSure(((S.dossiersTab || {}).couleurs || {})[d]);   // validée à la lecture, et de nouveau avant d'entrer dans un attribut style
 const dateCourte = v => { const d = enDate(v); return d ? d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' }) : ''; };
 
 // ----- Liste des tableaux, rangés par dossiers (alpha 0.63 : dossiers sous « Créer un tableau ici », couleurs, recherche, glisser-déposer) -----
@@ -1733,13 +1779,13 @@ async function vueTableaux() {
   const ariane = `<nav class="ariane-dossiers" aria-label="Dossier ouvert"><button class="lien-bouton" data-dossier="" data-depot="">Tous les tableaux</button>${chemin.map((n, i) => { const d = chemin.slice(0, i + 1).join('/');
     return ` › <button class="lien-bouton" data-dossier="${esc(d)}" data-depot="${esc(d)}"${couleurDossier(d) ? ` style="--c:${couleurDossier(d)}"` : ''}>${esc(n)}</button>`; }).join('')}</nav>`;
   const nbSous = d => tousDossiers().filter(x => parentDe(x) === d).length;
-  const carteDossier = d => { const n = tableauxSous(d).length, ns = nbSous(d), pts = tableauxSous(d).slice(0, 8).map(t => `<i style="--c:${t.couleur || '#b8b0a0'}"></i>`).join('');
+  const carteDossier = d => { const n = tableauxSous(d).length, ns = nbSous(d), pts = tableauxSous(d).slice(0, 8).map(t => `<i style="--c:${couleurSure(t.couleur, '#b8b0a0')}"></i>`).join('');
     return `<button class="carte-dossier" data-dossier="${esc(d)}" data-depot="${esc(d)}" style="--c:${couleurDossier(d) || '#c8a45a'}"><span class="cd-icone" aria-hidden="true"></span>
       <strong>${esc(nomDe(d))}</strong><span class="cd-compte">${n || ns ? `${n ? `${n} tableau${n > 1 ? 'x' : ''}` : ''}${n && ns ? ', ' : ''}${ns ? `${ns} sous-dossier${ns > 1 ? 's' : ''}` : ''}` : 'vide'}</span>${pts ? `<span class="cd-points" aria-hidden="true">${pts}</span>` : ''}</button>`; };
-  const carteTableau = t => `<button class="carte-tableau" data-id="${t.id}" style="--c:${t.couleur || '#716043'}" ${peutModifierTab(t) ? 'draggable="true"' : ''}>
+  const carteTableau = t => `<button class="carte-tableau" data-id="${idSur(t.id)}" style="--c:${couleurSure(t.couleur, '#716043')}" ${peutModifierTab(t) ? 'draggable="true"' : ''}>
       <span class="ct-tete"><span class="ct-ico" aria-hidden="true"></span><strong>${esc(t.nom)}</strong>${pastilleProfil(t)}</span>
       <span class="ct-meta">${t.cible === 'eleves' ? resumeElevesTab(t) : `${t.classes.length ? esc(t.classes.map(courtClasse).join(', ')) : 'Toutes les classes'}${t.regimes.length ? ` · ${esc(t.regimes.join(', '))}` : ''}`}</span>
-      <span class="ct-meta">${t.sources.length} information${t.sources.length > 1 ? 's' : ''} élève, ${t.colonnes.length} colonne${t.colonnes.length > 1 ? 's' : ''} de travail</span>
+      <span class="ct-meta">${Number(t.sources.length) || 0} information${t.sources.length > 1 ? 's' : ''} élève, ${Number(t.colonnes.length) || 0} colonne${t.colonnes.length > 1 ? 's' : ''} de travail</span>
       <span class="ct-pied">${q && t.dossier ? `<span class="ct-dossier">${esc(t.dossier.split('/').join(' › '))}</span>` : ''}${restreint(t) ? `<span class="partage-tab">Partage restreint${peutModifierTab(t) ? '' : ' · lecture seule'}</span>` : ''}
         ${t.modifie ? `<span class="note" style="margin:0 0 0 auto">${esc(dateCourte(t.modifie))}</span>` : ''}</span></button>`;
   $('#vue').innerHTML = `<div class="page page-tableaux">
@@ -1836,7 +1882,7 @@ function vueEditeur() {
         <h4>Régime</h4>${regimes.map(r => `<label><input type="checkbox" data-liste="regimes" value="${esc(r)}" ${B.regimes.includes(r) ? 'checked' : ''}>${esc(r)}</label>`).join('')}</div>`}</fieldset>
     <fieldset><legend>Informations élève (lecture seule)</legend>
       <div class="cases">${groupes.map(g => `<h4>${esc(g)}</h4>` + SOURCES.filter(s => s.groupe === g).map(s =>
-        `<label><input type="checkbox" data-liste="sources" value="${s.id}" ${B.sources.includes(s.id) ? 'checked' : ''}>${esc(s.label)}</label>`).join('')).join('')}</div></fieldset>
+        `<label><input type="checkbox" data-liste="sources" value="${esc(s.id)}" ${B.sources.includes(s.id) ? 'checked' : ''}>${esc(s.label)}</label>`).join('')).join('')}</div></fieldset>
     <fieldset><legend>Colonnes de travail (modifiables)</legend>
       <p class="aide">Pour une liste de choix, indique les valeurs séparées par des virgules, par exemple : Rendu, Manquant, Relancé.</p>
       <div id="ed-colonnes">${B.colonnes.map((c, i) => `<div class="col-travail" data-i="${i}">
@@ -2053,7 +2099,7 @@ async function vueTableau() {
 
 function celluleTravail(t, c, e) {
   const v = (S.valeurs.get(cle(t.id, e[COL.dossier], c.id)) || {}).valeur ?? '';
-  const attrs = `data-col="${c.id}" data-dossier="${esc(e[COL.dossier])}"`;
+  const attrs = `data-col="${esc(c.id)}" data-dossier="${esc(e[COL.dossier])}"`;
   const lab = `aria-label="${esc(c.nom)}, ${esc(e[COL.prenom])} ${esc(maj(e[COL.nom]))}"${S.tabEditable === false ? ' disabled' : ''}`;
   if (c.type === 'case') return `<td class="t" ${attrs}><input type="checkbox" ${v ? 'checked' : ''} ${lab}></td>`;
   if (c.type === 'choix') {
@@ -2093,6 +2139,15 @@ function exporterCSV(t) {
 const T_FREG = 'Fregata_import', T_DEC = 'Anomalies_decisions', T_COR = 'Corrections_DM', T_JOU = 'Journal_modifications';
 const EXCLUS_FREG = /IBAN|BIC|Banque|Bureau/i;   // les coordonnées bancaires ne sont pas importées
 const DATE_COLS = new Set([COL.naissance, COL.papDebut, COL.ppsDebut]);
+// Colonnes qu'une correction peut porter : uniquement celles que le widget écrit lui-même (formulaire de la fiche, onglet Vie scolaire,
+// anomalies FREGATA, intégration d'un élève, tiers payeur, suivi du lycée). Corrections_DM peut être modifiée hors du widget : toute autre
+// colonne (« id », numéro de dossier, clé interne comme « _corriges », colonne de santé ou bancaire…) est ignorée à la lecture.
+// À compléter si champsEdition ou un autre appel d'actionsModif reçoit une nouvelle colonne.
+const COLS_CORRIGIBLES = new Set([COL.nom, COL.prenom, COL.prenomsCI, COL.civilite, COL.naissance, COL.lieuNaissance, COL.nationalite, COL.classe, COL.regime,
+  COL.tel, COL.email, COL.adresse, COL.lv, COL.options, COL.vehicule, ...AUTORISATIONS.map(a => a[1]),
+  ...[1, 2, 3].flatMap(n => { const r = RESP(n); return [r.lien, r.civilite, r.nom, r.prenom, r.tel, r.telPro, r.email, r.adresse]; }), ...Object.values(P)]);
+// Les autorisations ajoutées dans « Formulaire de la démarche » portent un nom interne « _aut_<identifiant> » (rangées dans BOOL_COLS quand elles sont actives)
+const corrigible = c => typeof c === 'string' && c !== 'id' && c !== COL.dossier && (COLS_CORRIGIBLES.has(c) || BOOL_COLS.has(c) || /^_aut_[\w-]+$/.test(c));
 // Code division FREGATA → classe de la démarche : codes saisis dans le référentiel des classes (Administration › Classes)
 const divisionClasse = div => { const d = String(div || '').trim().toUpperCase(); if (!d) return undefined;
   return ((S.classes || []).find(c => (c.divisions || []).some(x => String(x).toUpperCase() === d)) || {}).nom; };
@@ -2281,7 +2336,8 @@ function appliquerCorrections(brut) {
     if (!cs) return r;
     const e = { ...r, _corriges: [] };
     cs.forEach(c => {
-      let v = c.Valeur;
+      if (!corrigible(c.Colonne)) return;   // colonne non prévue ou non textuelle : la ligne est ignorée (elle ne peut ni remplacer l'identifiant ni bloquer le chargement)
+      let v = c.Valeur; if (v !== null && v !== undefined && typeof v !== 'string') v = String(v);   // cellule saisie hors du widget (nombre, case, liste)
       if (DATE_COLS.has(c.Colonne)) { const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(String(v).trim()); if (m) v = new Date(Date.UTC(+m[3], +m[2] - 1, +m[1])); }
       if (BOOL_COLS.has(c.Colonne)) v = v === 'Oui' ? true : v === 'Non' ? false : null;
       e[c.Colonne] = v; if (!c.Colonne.startsWith('_')) e._corriges.push(c.Colonne);
@@ -2570,7 +2626,9 @@ function brancherEdition(e) {
 
 // ----- Page FREGATA -----
 const STATUTS = [['a_traiter', 'À traiter'], ['fregata', 'À corriger dans FREGATA'], ['ignoree', 'Laissées telles quelles'], ['corrige', 'Corrigées autrement'], ['tout', 'Tout']];
-const statutDe = a => a.decision ? a.decision.Decision : 'a_traiter';
+// Decision est relue d'Anomalies_decisions et sert de nom de classe : seules les trois décisions que le widget enregistre sont reconnues
+const DECISIONS = new Set(['fregata', 'ignoree', 'corrige']);
+const statutDe = a => a.decision && DECISIONS.has(a.decision.Decision) ? a.decision.Decision : 'a_traiter';
 
 function vueFregata() {
   if (S.page !== 'fregata') return;
@@ -2636,7 +2694,7 @@ function carteAnomalies(as) {
         <button class="principal" data-act="appliquer" data-cle="${k}">Enregistrer dans DM</button><button data-act="fermer" data-cle="${k}">Annuler</button>`;
     } else if (st !== 'a_traiter') {
       const txt = { fregata: 'À corriger dans FREGATA', ignoree: 'Laissée telle quelle', corrige: 'Corrigée dans DM' }[st];
-      actions = `<span class="statut-pastille ${st}">${txt}</span><span class="note" style="margin:0">${esc(a.decision.Decide_par || '')}${a.decision.Decide_le ? `, ${dateHeure(a.decision.Decide_le)}` : ''}</span>
+      actions = `<span class="statut-pastille ${st}">${txt}</span><span class="note" style="margin:0">${esc(a.decision.Decide_par || '')}${a.decision.Decide_le ? `, ${esc(dateHeure(a.decision.Decide_le))}` : ''}</span>
         <button data-act="annuler" data-cle="${k}">Rouvrir</button>`;
     } else if (a.integrer && S.integrer === a.cle) {
       const f = a.integrer, cl = divisionClasse(Fv(f, 'Code division')) || '', rg = regimeFregata(f), entree = Fv(f, 'Date entrée formation');
@@ -2668,8 +2726,8 @@ function carteAnomalies(as) {
   return `<section class="carte-anomalies" style="--couleur:${couleurClasse(a0.classe)}">
     <header><strong>${esc(a0.eleve)}</strong><span>${esc(a0.classe || '')}</span>
       ${a0.comment ? `<span class="note">rapproché sur ${esc(a0.comment)}</span>` : ''}
-      ${a0.eleveId ? `<button class="lien-bouton" data-act="fiche" data-id="${a0.eleveId}">Voir la fiche</button>
-        <button class="lien-bouton" style="margin-left:12px" data-act="modifier" data-id="${a0.eleveId}">Modifier l’élève</button>` : ''}</header>
+      ${a0.eleveId ? `<button class="lien-bouton" data-act="fiche" data-id="${idSur(a0.eleveId)}">Voir la fiche</button>
+        <button class="lien-bouton" style="margin-left:12px" data-act="modifier" data-id="${idSur(a0.eleveId)}">Modifier l’élève</button>` : ''}</header>
     <table class="anomalies"><thead><tr><th style="width:24%">Écart</th><th style="width:22%">Démarches Simplifiées</th><th style="width:22%">FREGATA</th><th>Décision</th></tr></thead>
     <tbody>${as.map(ligne).join('')}</tbody></table></section>`;
 }
@@ -3012,21 +3070,45 @@ function tarifsNeutres() {
   return T;
 }
 const tarifsDefaut = () => tarifsNeutres();
+// Pension_parametres et Pension_ajustements peuvent être modifiées hors du widget : ce qui en est relu reprend la forme que le widget
+// enregistre lui-même (noms et dates en texte, semaines en nombre, listes en tableaux) ; les noms restent libres, ils sont échappés à l'affichage
+const objetPension = x => !!x && typeof x === 'object' && !Array.isArray(x);
+const simplePension = v => v === null || typeof v !== 'object';   // texte, nombre, booléen
+const textesPension = x => Array.isArray(x) ? x.filter(v => v !== null && typeof v !== 'object').map(String) : [];
+// Un objet glissé à la place d'un texte ou d'un nombre ferait échouer le calcul ou l'affichage : il est retiré (hors listes attendues)
+const sansObjets = (o, listes = []) => { Object.keys(o).forEach(k => { if (!simplePension(o[k]) && !listes.includes(k)) delete o[k]; }); return o; };
+const entreesPension = o => Object.entries(objetPension(o) ? o : {}).filter(([k, v]) => k !== '__proto__' && objetPension(v));
 function fusionTarifs(sauve) {
   const T = tarifsDefaut();
-  if (!sauve) return T;
-  if (Array.isArray(sauve.trimestres)) T.trimestres = sauve.trimestres;
-  if (Array.isArray(sauve.vacances)) T.vacances = sauve.vacances;
-  Object.assign(T.regimes, sauve.regimes || {});
-  Object.assign(T.classes, sauve.classes || {});
-  ['semainesProlongation', 'dateProlongation', 'repasTicket', 'nuiteeWE', 'modules'].forEach(k => { if (sauve[k] !== undefined) T[k] = sauve[k]; });
-  T.modules = Array.isArray(T.modules) ? T.modules : [];
-  T.modules.forEach(m => { if (Number(m.montant) < 0) m.aide = true; if (m.cible === 'eleves') m.eleves = (m.eleves || []).map(String); });
+  if (!objetPension(sauve)) return T;
+  if (Array.isArray(sauve.trimestres)) {   // sans trimestre exploitable, le calendrier type reste en place
+    const L = sauve.trimestres.filter(objetPension).map(t => ({ ...sansObjets(t), nom: String(t.nom ?? ''), debut: String(t.debut ?? ''), fin: String(t.fin ?? ''), semaines: Number(t.semaines) || 0 }));
+    if (L.length) T.trimestres = L;
+  }
+  if (Array.isArray(sauve.vacances)) T.vacances = sauve.vacances.filter(objetPension).map(v => sansObjets(v));
+  entreesPension(sauve.regimes).forEach(([r, v]) => { T.regimes[r] = sansObjets(v); });
+  entreesPension(sauve.classes).forEach(([c, v]) => { T.classes[c] = { ...sansObjets(v, ['stage']), stage: Array.isArray(v.stage) ? v.stage.map(n => simplePension(n) ? Number(n) || 0 : 0) : [0, 0, 0] }; });
+  ['semainesProlongation', 'dateProlongation', 'repasTicket', 'nuiteeWE'].forEach(k => { if (sauve[k] !== undefined && simplePension(sauve[k])) T[k] = sauve[k]; });
+  T.modules = (Array.isArray(sauve.modules) ? sauve.modules : []).filter(objetPension);
+  T.modules.forEach(m => { sansObjets(m, ['trimestres', 'classes', 'regimes', 'eleves']);
+    if (Number(m.montant) < 0) m.aide = true; if (m.cible === 'eleves' || m.eleves !== undefined) m.eleves = textesPension(m.eleves);
+    m.nom = String(m.nom ?? ''); if (m.id) m.id = String(m.id);
+    if (m.trimestres !== undefined) m.trimestres = Array.isArray(m.trimestres) ? m.trimestres.filter(k => Number.isInteger(k) && k >= 0) : [];
+    ['classes', 'regimes'].forEach(c => { if (m[c] !== undefined) m[c] = textesPension(m[c]); }); });
   // alpha 0.67 : l'ancienne popinette (montant et classes en dur) devient un module facultatif, que l'on peut modifier ou supprimer
-  const pop = sauve.popinette;
-  if (pop && (Number(pop.montant) || (pop.classes || []).length) && !T.modules.some(m => m.id === 'popinette'))
-    T.modules.push({ id: 'popinette', nom: 'Popinette', montant: Number(pop.montant) || 0, trimestres: T.trimestres.map((t, k) => k), classes: [...(pop.classes || [])], regimes: [], nouveaux: true, premier: true });
+  const pop = objetPension(sauve.popinette) ? sansObjets(sauve.popinette, ['classes']) : null;
+  if (pop && (Number(pop.montant) || textesPension(pop.classes).length) && !T.modules.some(m => m.id === 'popinette'))
+    T.modules.push({ id: 'popinette', nom: 'Popinette', montant: Number(pop.montant) || 0, trimestres: T.trimestres.map((t, k) => k), classes: textesPension(pop.classes), regimes: [], nouveaux: true, premier: true });
   return T;
+}
+// Saisies manuelles relues de Pension_ajustements : un objet par trimestre (et « _annuel »), des valeurs simples, les nuitées de week-end en liste de dates
+function ajustementsSurs(d) {
+  if (!objetPension(d)) return {};
+  Object.keys(d).forEach(t => { const o = d[t];
+    if (!objetPension(o)) { delete d[t]; return; }
+    sansObjets(o, ['weekendNuits']);
+    if (o.weekendNuits !== undefined) { if (Array.isArray(o.weekendNuits)) o.weekendNuits = o.weekendNuits.filter(n => typeof n === 'string'); else delete o.weekendNuits; } });
+  return d;
 }
 
 async function assurerTablesPension() {
@@ -3057,7 +3139,7 @@ async function chargerPension() {
     } else S.tarifs = fusionTarifs((null));
     if (tables.includes(T_AJU)) enLignes(await grist.docApi.fetchTable(T_AJU)).forEach(r => {
       let d = {}; try { d = JSON.parse(r.Donnees || '{}'); } catch (e) { /* ignoré */ }
-      S.ajust.set(String(r.Dossier), { id: r.id, d, par: r.Modifie_par, le: r.Modifie_le });
+      S.ajust.set(String(r.Dossier), { id: r.id, d: ajustementsSurs(d), par: r.Modifie_par, le: r.Modifie_le });
     });
   } catch (e) { erreurSi('Intendance', 'Lecture des paramètres de pension impossible : ' + e.message); }
 }
@@ -3124,7 +3206,7 @@ function vueTarifs() {
   const champNum = (k, val, largeur = 90) => `<input type="text" inputmode="decimal" class="num" data-k="${esc(k)}" value="${esc(String(val ?? '').replace('.', ','))}" style="width:${largeur}px">`;
   const enTeteT = tri.map(t => `<th colspan="${1 + RG.length}">${esc(t.nom)} (${esc(t.debut)} au ${esc(t.fin)})<br>${calc(`sem-${tri.indexOf(t)}`)}</th>`).join('');
   const classes = classesTarif(T);
-  const modif = S.tarifsLigne ? `Dernière modification : ${esc(S.tarifsLigne.Modifie_par || '')}${S.tarifsLigne.Modifie_le ? `, ${dateHeure(S.tarifsLigne.Modifie_le)}` : ''}` : 'Valeurs par défaut (jamais enregistrées)';
+  const modif = S.tarifsLigne ? `Dernière modification : ${esc(S.tarifsLigne.Modifie_par || '')}${S.tarifsLigne.Modifie_le ? `, ${esc(dateHeure(S.tarifsLigne.Modifie_le))}` : ''}` : 'Valeurs par défaut (jamais enregistrées)';
 
   const panneaux = {
     remises: `
@@ -3185,7 +3267,7 @@ function vueTarifs() {
             ${m.cible === 'eleves' ? choixElevesModule(m, i) : `<h4>Classes</h4>${classes.map(c => `<label><input type="checkbox" data-mod="${i}|classes|${esc(c)}" ${(m.classes || []).includes(c) ? 'checked' : ''}>${esc(courtClasse(c))}</label>`).join('')}
             <h4>Régimes</h4>${REF_REGIMES.map(r => `<label><input type="checkbox" data-mod="${i}|regimes|${esc(r.nom)}" ${(m.regimes || []).includes(r.nom) ? 'checked' : ''}>${esc(r.nom)}</label>`).join('')}
             <label class="note" style="margin:6px 0 0;display:block"><input type="checkbox" data-mod="${i}|nouveaux" ${m.nouveaux ? 'checked' : ''}> nouveaux inscrits seulement</label>`}</div>
-          <p class="note module-resume" style="margin:4px 0 0">${moduleResume(T, m)}</p></div>`).join('')}
+          <p class="note module-resume" style="margin:4px 0 0">${esc(moduleResume(T, m))}</p></div>`).join('')}
         <button class="bouton second" id="mod-ajouter">Ajouter un module</button></fieldset>`,
     bilan: `
       <p class="aide">Bilan annuel par classe. Seuls les frais de photocopie se saisissent ici (facturés au premier trimestre de présence) ; le reste provient des onglets Tarifs et Remises de stage.</p>
@@ -3325,7 +3407,7 @@ function calculPension(e, T = S.tarifs) {
     new Set([...Object.keys(modulesAuto), ...Object.keys(o).filter(c => /^m:/.test(c) && o[c] !== '').map(c => c.slice(2))]).forEach(id => { const v = force(`m:${id}`) ?? modulesAuto[id]; if (v !== undefined && v !== null) modules[id] = v; });
     const modulesTotal = r2(Object.values(modules).reduce((a, b) => a + b, 0));
     const maladie = force('maladie') ?? 0;   // remise maladie accordée sur justificatif
-    const weekend = r2(nombre(o.weekend) || 0), weekendNuits = o.weekendNuits || [];   // nuitées de week-end intégrées (BTS)
+    const weekend = r2(nombre(o.weekend) || 0), weekendNuits = Array.isArray(o.weekendNuits) ? o.weekendNuits : [];   // nuitées de week-end intégrées (BTS)
     // Présence partielle : la remise de stage n'est pas appliquée d'office (la date du stage n'est pas connue) ; apprentis : jamais de remise de stage
     const stagePrevu = !app && dues === t.semaines ? (cfg.stage[k] || 0) : 0;
     if (!app && dues > 0 && dues < t.semaines && (cfg.stage[k] || 0) && (o.semainesStage === undefined || o.semainesStage === ''))
@@ -3401,9 +3483,13 @@ async function chargerVerrous() {
   S.verrous = [];
   try {
     const tables = await listerTables();
-    if (tables.includes(T_VER)) S.verrous = enLignes(await grist.docApi.fetchTable(T_VER)).map(r => { let d = []; try { d = JSON.parse(r.Donnees || '[]'); } catch (e) { /* ignoré */ } return { ...r, lignes: d.map(ligneVerrou) }; });
+    // Une cellule mal formée (Donnees qui n'est pas une liste, ligne vide, objet à la place d'un montant, Lot non textuel) ne doit pas faire disparaître
+    // tous les verrous ni bloquer la page : lignes figées en objets de valeurs simples (plus la liste des modules), période et lot en texte
+    if (tables.includes(T_VER)) S.verrous = enLignes(await grist.docApi.fetchTable(T_VER)).map(r => { let d = []; try { d = JSON.parse(r.Donnees || '[]'); } catch (e) { /* ignoré */ }
+      return { ...r, Periode: String(r.Periode ?? ''), Lot: String(r.Lot ?? ''), lignes: (Array.isArray(d) ? d : []).filter(objetPension).map(ligneFigeeSure).map(ligneVerrou) }; });
   } catch (e) { erreurSi('Intendance', 'Lecture des verrous impossible : ' + e.message); }
 }
+const ligneFigeeSure = z => { sansObjets(z, ['modules']); if (z.modules !== undefined) z.modules = objetPension(z.modules) ? sansObjets(z.modules) : {}; return z; };
 // alpha 0.67 : la popinette des factures verrouillées avant qu'elle devienne un module rejoint les modules (« Autres frais »)
 function ligneVerrou(z) {
   if (!z || !Number(z.popinette)) return z;
@@ -3716,15 +3802,15 @@ function vuePension() {
   const colMode = lot === 'tous' || lot === 'anomalies';
 
   // Tuiles : période, puis lots
-  const tuilePeriode = (cle, titre, sous, valeur, actif) => `<button class="lot periode" data-periode="${cle}" aria-pressed="${actif}"><strong>${esc(titre)}</strong><b>${valeur}</b><span>${esc(sous)}</span></button>`;
+  const tuilePeriode = (cle, titre, sous, valeur, actif) => `<button class="lot periode" data-periode="${esc(cle)}" aria-pressed="${actif}"><strong>${esc(titre)}</strong><b>${valeur}</b><span>${esc(sous)}</span></button>`;
   const tuileLot = (cle, titre, l, extra) => {
     const v = !annuel && (LOTS_FACTURATION.includes(cle) || /^comp[PF]?\d/.test(cle)) ? verrouDe(periode, cle) : null;
-    return `<button class="lot ${cle === 'anomalies' ? 'lot-anomalies' : ''} ${v ? 'lot-verrouille' : ''}" data-lot="${cle}" aria-pressed="${lot === cle}">
+    return `<button class="lot ${cle === 'anomalies' ? 'lot-anomalies' : ''} ${v ? 'lot-verrouille' : ''}" data-lot="${esc(cle)}" aria-pressed="${lot === cle}">
       <strong>${v ? '🔒 ' : ''}${esc(titre)}</strong><b>${l.length}</b><span>${extra ?? eur(somme(l, montant))}</span></button>`;
   };
 
   // Cellules élève et tiers payeur (communes aux vues)
-  const celluleEleve = (e, calc) => `<td><button class="lien-eleve" data-fiche="${e.id}"><strong>${esc(maj(e[COL.nom]))}</strong>&nbsp;${esc(e[COL.prenom] || '')}</button>
+  const celluleEleve = (e, calc) => `<td><button class="lien-eleve" data-fiche="${idSur(e.id)}"><strong>${esc(maj(e[COL.nom]))}</strong>&nbsp;${esc(e[COL.prenom] || '')}</button>
     <div class="note" style="margin:0">${esc(courtClasse(e[COL.classe] || ''))}${e[P.statut] === DEMISSION ? ' · démissionnaire' : ''}</div>
     ${cas(e).length ? `<div class="motifs-cas">Cas particulier : ${esc(cas(e).join(' ; '))}</div>` : ''}
     ${avoirsDe(e[COL.dossier]).length ? `<div class="motifs-cas">Régularisation : ${esc(avoirsDe(e[COL.dossier]).map(a => `${a.Numero} (${a.Periode}${nombre(a.Montant) ? `, avoir ${eur(nombre(a.Montant))}` : ''}${lignesRegul({ reliquat: nombre(a.Reliquat_bourse), reversement: nombre(a.Reversement_bourse), complement: nombre(a.Complement_pension) }).map(t => `, ${t.toLowerCase()}`).join('')})`).join(' ; '))}</div>` : ''}
@@ -3734,11 +3820,11 @@ function vuePension() {
     ${pay.tiers.iban ? `<div class="note" style="margin:0">${esc(masquerIBAN(pay.tiers.iban))}${pay.tiers.banque ? ` · ${esc(pay.tiers.banque)}` : ''}</div>` : ''}
     ${pastillesPieces(e)}
     ${pay.alerte ? `<div class="motifs-cas" style="color:var(--rouge)">${esc(pay.alerte.texte)}
-      <span class="mini-actions">${pay.alerte.kF ? `<button data-tiers-set="${e.id}" data-k="${pay.alerte.kF}">En faire le tiers payeur</button>` : ''}
-      <button data-ignorer="${e.id}" data-nom="${esc(pay.alerte.nom)}">Ignorer</button></span></div>` : ''}
+      <span class="mini-actions">${pay.alerte.kF ? `<button data-tiers-set="${idSur(e.id)}" data-k="${pay.alerte.kF}">En faire le tiers payeur</button>` : ''}
+      <button data-ignorer="${idSur(e.id)}" data-nom="${esc(pay.alerte.nom)}">Ignorer</button></span></div>` : ''}
     ${pay.suivi.map(a => `<div class="motifs-cas" style="color:var(--rouge)">${esc(a)}</div>`).join('')}
     ${pay.commentaire ? `<div class="motifs-cas">« ${esc(pay.commentaire)} »</div>` : ''}</td>`;
-  const celluleMode = (e, pay, fixe) => `<td>${fixe ? esc(libMode(codeMode(pay))) : `<select class="select-mode" data-mode="${e.id}" aria-label="Mode de paiement">${MODES.map(([c, l]) => `<option value="${c}" ${codeMode(pay) === c ? 'selected' : ''}>${l}</option>`).join('')}</select>`}
+  const celluleMode = (e, pay, fixe) => `<td>${fixe ? esc(libMode(codeMode(pay))) : `<select class="select-mode" data-mode="${idSur(e.id)}" aria-label="Mode de paiement">${MODES.map(([c, l]) => `<option value="${c}" ${codeMode(pay) === c ? 'selected' : ''}>${l}</option>`).join('')}</select>`}
     ${pay.source === 'FREGATA' && !fixe ? '<div class="note" style="margin:0">repris de FREGATA</div>' : ''}${colMode && boursier(e) ? '<div class="note" style="margin:0">boursier</div>' : ''}</td>`;
   const eurOuTiret = n => n ? eur(n) : '–';
 
@@ -3752,7 +3838,7 @@ function vuePension() {
       <td class="montant">${v.remise ? `− ${eur(v.remise)}` : '–'}</td>${colBourse ? `<td class="montant">${v.bourse ? `− ${eur(v.bourse)}` : '<span class="note">à venir</span>'}</td>` : ''}
       <td class="montant">${v.maladie ? `− ${eur(v.maladie)}` : '–'}</td><td class="montant">${v.ajustement ? eur(v.ajustement) : '–'}</td>
       <td class="montant fort ${!f && l.force ? 'force' : ''}">${f ? '🔒 ' : ''}${eur(v.total)}${f && r2(l.total) !== r2(f.l.total) ? `<div class="motifs-cas">calcul actuel : ${eur(l.total)}</div>` : ''}</td>
-      <td><button class="bouton second petit" data-detail="${e.id}">Détail</button></td></tr>`;
+      <td><button class="bouton second petit" data-detail="${idSur(e.id)}">Détail</button></td></tr>`;
   };
   // Vue annuelle : T1, T2, T3 et estimation
   const enteteA = `<th>Élève</th><th>Régime</th><th class="tiers">Tiers payeur</th><th>Mode de paiement</th>${colBourse ? '<th class="montant">Bourse annuelle</th>' : ''}
@@ -3760,10 +3846,10 @@ function vuePension() {
   const ligneA = x => {
     const { e, calc, pay } = x;
     return `<tr class="${cas(e).length ? 'cas' : ''}">${celluleEleve(e, calc)}<td>${esc(e[COL.regime] || '?')}</td>${celluleTiers(e, pay)}${celluleMode(e, pay, false)}
-      ${colBourse ? `<td class="montant">${boursier(e) ? `<input type="text" inputmode="decimal" class="num" data-bourse-an="${e.id}" value="${x.bA !== null ? String(x.bA).replace('.', ',') : ''}" placeholder="montant annuel" style="width:95px" aria-label="Bourse annuelle"> €
+      ${colBourse ? `<td class="montant">${boursier(e) ? `<input type="text" inputmode="decimal" class="num" data-bourse-an="${idSur(e.id)}" value="${x.bA !== null ? String(x.bA).replace('.', ',') : ''}" placeholder="montant annuel" style="width:95px" aria-label="Bourse annuelle"> €
         ${x.bT ? `<div class="note" style="margin:0">dont ${eur(x.bT)} déjà saisis aux trimestres</div>` : ''}` : '<span class="note">non boursier</span>'}</td>` : ''}
       ${tri.map((t, i) => `<td class="montant ${!x.figes[i] && calc.lignes[i].force ? 'force' : ''}" title="${x.figes[i] ? `Verrouillé (${esc(/^comp/.test(x.figes[i].v.Lot) ? titreComp(x.figes[i].v.Lot) : LOTS.find(z => z[0] === x.figes[i].v.Lot)?.[1] || '')})` : ''}">${x.figes[i] ? '🔒 ' : ''}${eur(x.totalT(i))}</td>`).join('')}
-      <td class="montant fort">${eur(x.annuelAff)}${x.bourseReste ? `<div class="note" style="margin:0;font-weight:400">bourse déduite : − ${eur(x.bourseReste)}</div>` : ''}${x.weEstime ? `<div class="note" style="margin:0;font-weight:400">dont ${eur(x.weEstime)} de week-ends non intégrés</div>` : ''}</td><td><button class="bouton second petit" data-detail="${e.id}">Détail</button></td></tr>`;
+      <td class="montant fort">${eur(x.annuelAff)}${x.bourseReste ? `<div class="note" style="margin:0;font-weight:400">bourse déduite : − ${eur(x.bourseReste)}</div>` : ''}${x.weEstime ? `<div class="note" style="margin:0;font-weight:400">dont ${eur(x.weEstime)} de week-ends non intégrés</div>` : ''}</td><td><button class="bouton second petit" data-detail="${idSur(e.id)}">Détail</button></td></tr>`;
   };
   const nbCol = annuel ? 6 + tri.length + (colBourse ? 1 : 0) : 13 + (colBourse ? 1 : 0);
   const pied = l => annuel
@@ -3794,14 +3880,14 @@ function vuePension() {
         <td class="montant">${eur(z.montant)}</td><td class="montant">${eurOuTiret(z.supplement)}</td><td class="montant">${eurOuTiret(z.photocopie)}</td><td class="montant" title="${esc(Object.keys(z.modules || {}).map(nomModule).join(', '))}">${eurOuTiret(z.modulesTotal)}</td><td class="montant">${eurOuTiret(z.weekend)}</td>
         <td class="montant">${z.remise ? `− ${eur(z.remise)}` : '–'}</td><td class="montant">${z.bourse ? `− ${eur(z.bourse)}` : '–'}</td><td class="montant">${z.maladie ? `− ${eur(z.maladie)}` : '–'}</td><td class="montant">${z.ajustement ? eur(z.ajustement) : '–'}</td>
         <td class="montant fort">🔒 ${eur(z.total)}${x && r2(x.calc.lignes[k].total) !== r2(z.total) ? `<div class="motifs-cas">calcul actuel : ${eur(x.calc.lignes[k].total)}</div>` : ''}</td>
-        <td>${x ? `<button class="bouton second petit" data-detail="${x.e.id}">Détail</button>` : ''}</td></tr>`; }).join('')}</tbody>
+        <td>${x ? `<button class="bouton second petit" data-detail="${idSur(x.e.id)}">Détail</button>` : ''}</td></tr>`; }).join('')}</tbody>
     <tfoot><tr><td colspan="12">Total ${esc(periode)} validé (${lignes.length} élève${lignes.length > 1 ? 's' : ''})</td><td class="montant">${eur(lignes.reduce((s, z) => s + z.total, 0))}</td><td></td></tr></tfoot></table></div>`;
   };
 
   const anomaliesLot = membres.filter(aVerifier).length;
   const barreVerrou = annuel || !estLotFact(lot) ? (annuel && LOTS_FACTURATION.includes(lot) ? '<p class="note">Choisis T1, T2 ou T3 pour établir et verrouiller la facturation d’un trimestre.</p>' : '') : verrou
     ? `<div class="bandeau-verrou">🔒 <span><strong>Lot validé et verrouillé</strong>${verrou.Verrouille_le ? ` le ${esc(dateHeure(verrou.Verrouille_le))}` : ''}${verrou.Verrouille_par ? ` par ${esc(verrou.Verrouille_par)}` : ''} :
-        ${verrou.Nb} élèves, ${eur(nombre(verrou.Total))}. Les montants ${esc(periode)} de ces élèves ne sont plus modifiables.</span><span style="flex:1"></span>
+        ${esc(verrou.Nb)} élèves, ${eur(nombre(verrou.Total))}. Les montants ${esc(periode)} de ces élèves ne sont plus modifiables.</span><span style="flex:1"></span>
         <button class="bouton ${S.pConfDever ? 'danger' : 'second'}" id="p-deverrouiller">${S.pConfDever ? 'Confirmer le déverrouillage' : 'Déverrouiller'}</button></div>`
     : `<div class="bandeau-verrou ouvert"><span>${lot === 'compP' || lot === 'compF' ? `Élèves arrivés dans un lot ${esc(periode)} après son verrouillage (bourse refusée, changement de mode de paiement…). Ils ne sont facturés que dans ce lot pour le ${esc(periode)} ; aux trimestres suivants, ils retrouvent leur lot normal. ` : ''}Lot ${esc(periode)} en préparation : ${membres.length} élèves, ${eur(somme(membres, x => x.totalT(k)))}.
         ${anomaliesLot ? `<strong style="color:var(--rouge)">${anomaliesLot} élève${anomaliesLot > 1 ? 's' : ''} avec une anomalie à vérifier.</strong>` : ''}</span><span style="flex:1"></span>
@@ -3813,12 +3899,12 @@ function vuePension() {
       S’il s’agissait seulement d’une erreur de saisie corrigée (pas d’un vrai changement), indique-le : l’élève ne sera plus compté comme cas particulier pour ce motif.</p>
     <div class="conteneur-table"><table class="pension"><thead><tr><th>Élève</th><th>Changement</th><th>Enregistré</th><th>Date d’effet</th><th></th></tr></thead><tbody>
     ${sansDate.flatMap(x => changementsSansDate(x.e).map(c => `<tr>
-      <td><button class="lien-eleve" data-fiche="${x.e.id}"><strong>${esc(maj(x.e[COL.nom]))}</strong>&nbsp;${esc(x.e[COL.prenom] || '')}</button><div class="note" style="margin:0">${esc(courtClasse(x.e[COL.classe] || ''))}</div></td>
+      <td><button class="lien-eleve" data-fiche="${idSur(x.e.id)}"><strong>${esc(maj(x.e[COL.nom]))}</strong>&nbsp;${esc(x.e[COL.prenom] || '')}</button><div class="note" style="margin:0">${esc(courtClasse(x.e[COL.classe] || ''))}</div></td>
       <td>${c.Colonne === COL.regime ? 'Régime' : 'Classe'} : ${esc(c.Valeur_origine || '?')} → <strong>${esc(c.Valeur)}</strong></td>
       <td class="note">${esc(c.Auteur || '')}${c.Cree_le ? `<br>${esc(dateHeure(c.Cree_le))}` : ''}</td>
-      <td><input type="text" placeholder="jj/mm/aaaa" data-date-effet="${c.id}" style="width:110px"></td>
-      <td><div class="actions-anomalie"><button class="principal" data-valider-effet="${c.id}">Enregistrer</button>
-        <button data-sans-objet="${c.id}">Erreur de saisie, pas un changement</button></div></td></tr>`)).join('')}
+      <td><input type="text" placeholder="jj/mm/aaaa" data-date-effet="${idSur(c.id)}" style="width:110px"></td>
+      <td><div class="actions-anomalie"><button class="principal" data-valider-effet="${idSur(c.id)}">Enregistrer</button>
+        <button data-sans-objet="${idSur(c.id)}">Erreur de saisie, pas un changement</button></div></td></tr>`)).join('')}
     </tbody></table></div></section>`;
 
   const ouvert = S.pOuvert ? base.find(x => x.e.id === S.pOuvert) : null;
@@ -4073,7 +4159,7 @@ function detailPension({ e, calc, pay }) {
   const tri = S.tarifs.trimestres, A = (S.ajust.get(String(e[COL.dossier])) || { d: {} }).d, I = S.intendance.get(String(e[COL.dossier])) || {};
   const val = (t, c) => ajTrimestre(A[t])[c] ?? '';
   const figes = new Map(tri.map(t => [t.nom, fige(String(e[COL.dossier]), t.nom)]).filter(([, f]) => f));
-  const saisie = (t, c, ph, largeur = 80) => `<input type="text" inputmode="decimal" class="num ${val(t, c) !== '' ? 'force' : ''}" data-aj="${t}.${c}" value="${esc(String(val(t, c)).replace('.', ','))}" placeholder="${esc(ph ?? '')}" style="width:${largeur}px" ${figes.has(t) ? 'disabled title="Trimestre verrouillé"' : ''}>`;
+  const saisie = (t, c, ph, largeur = 80) => `<input type="text" inputmode="decimal" class="num ${val(t, c) !== '' ? 'force' : ''}" data-aj="${esc(t)}.${esc(c)}" value="${esc(String(val(t, c)).replace('.', ','))}" placeholder="${esc(ph ?? '')}" style="width:${largeur}px" ${figes.has(t) ? 'disabled title="Trimestre verrouillé"' : ''}>`;
   const auto = n => n ? String(r2(n)).replace('.', ',') : '0';
   return `<div class="detail-pension">
     <div class="actions" style="margin-bottom:10px"><strong>Détail du calcul</strong>
@@ -4083,7 +4169,7 @@ function detailPension({ e, calc, pay }) {
     ${[COL.regime, COL.classe].map(cc => correctionDe(e, cc)).filter(Boolean).map(c => `<div class="actions" style="margin-bottom:10px;padding:8px 12px;border-radius:8px;background:${dmy(c.Date_effet) || c.Date_effet === SANS_OBJET ? '#fff' : '#fdecea'}">
       <span>Changement de ${c.Colonne === COL.regime ? 'régime' : 'classe'} : ${esc(c.Valeur_origine || '?')} → <strong>${esc(c.Valeur)}</strong></span>
       <label class="note" style="margin:0;display:flex;gap:6px;align-items:center">Date d’effet
-        <input type="text" data-effet-detail="${c.id}" value="${esc(c.Date_effet === SANS_OBJET ? '' : c.Date_effet || '')}" placeholder="${c.Date_effet === SANS_OBJET ? 'sans objet' : 'jj/mm/aaaa'}" style="width:110px"></label>
+        <input type="text" data-effet-detail="${idSur(c.id)}" value="${esc(c.Date_effet === SANS_OBJET ? '' : c.Date_effet || '')}" placeholder="${c.Date_effet === SANS_OBJET ? 'sans objet' : 'jj/mm/aaaa'}" style="width:110px"></label>
       ${dmy(c.Date_effet) || c.Date_effet === SANS_OBJET ? '' : '<span class="motifs-cas" style="color:var(--rouge);margin:0">date manquante</span>'}</div>`).join('')}
     <fieldset><legend>Suivi comptable</legend>
       <div class="actions" style="margin-bottom:4px"><strong style="font-size:13.5px">Pièces du dossier scolaire</strong><span class="note" style="margin:0">rangées avec le secrétariat : un clic sur une gommette ouvre le document, « Modifier » change son état ou son lien</span></div>
@@ -4096,24 +4182,24 @@ function detailPension({ e, calc, pay }) {
     <table class="travail"><thead><tr><th></th>${tri.map(t => `<th class="montant">${figes.has(t.nom) ? '🔒 ' : ''}${esc(t.nom)} <span class="note" style="font-weight:400">(${esc(t.debut)} au ${esc(t.fin)})</span>
       ${figes.has(t.nom) ? `<div class="note" style="font-weight:400;margin:0">verrouillé${figes.get(t.nom).v.Verrouille_le ? ` le ${esc(dateHeure(figes.get(t.nom).v.Verrouille_le))}` : ''} : ${eur(figes.get(t.nom).l.total)}</div>` : ''}</th>`).join('')}</tr></thead>
     <tbody>
-      <tr><td class="s">Semaines dues</td>${calc.lignes.map(l => `<td>${saisie(l.t.nom, 'semainesDues', l.calculees, 60)} <span class="note">${l.app ? `sur ${l.semLycee} au lycée (apprentissage)` : `sur ${l.t.semaines}`}</span></td>`).join('')}</tr>
+      <tr><td class="s">Semaines dues</td>${calc.lignes.map(l => `<td>${saisie(l.t.nom, 'semainesDues', l.calculees, 60)} <span class="note">${l.app ? `sur ${l.semLycee} au lycée (apprentissage)` : `sur ${esc(l.t.semaines)}`}</span></td>`).join('')}</tr>
       <tr><td class="s">Régime facturé</td>${calc.lignes.map(l => `<td class="montant">${esc(l.parts.map(p => `${p.regime || '?'} (${p.semaines} sem.)`).join(' + ') || '–')}</td>`).join('')}</tr>
       <tr><td class="s">Pension / demi-pension (€)</td>${calc.lignes.map(l => `<td>${saisie(l.t.nom, 'montant', auto(l.montantAuto))}</td>`).join('')}</tr>
       <tr><td class="s">Prolongation fin d’année (€)</td>${calc.lignes.map(l => `<td>${saisie(l.t.nom, 'supplement', auto(l.supplementAuto))}</td>`).join('')}</tr>
       <tr><td class="s">Photocopie (€)</td>${calc.lignes.map(l => `<td>${saisie(l.t.nom, 'photocopie', auto(l.photocopieAuto))}</td>`).join('')}</tr>
       ${[...new Set(calc.lignes.flatMap(l => [...Object.keys(l.modulesAuto || {}), ...Object.keys(l.modules || {})]))].map(id => `<tr><td class="s">${esc(nomModule(id))} (€) <span class="note">${((S.tarifs && S.tarifs.modules) || []).some(m => (m.id || m.nom) === id && estAide(m)) ? 'aide déduite' : 'module'}</span></td>${calc.lignes.map(l => `<td>${saisie(l.t.nom, `m:${segK(id)}`, auto((l.modulesAuto || {})[id]))}</td>`).join('')}</tr>`).join('')}
       ${estBTS(e) || calc.lignes.some(l => l.weekend) ? `<tr><td class="s">Nuitées de week-end (BTS)</td>${calc.lignes.map(l => `<td class="montant">${l.weekend ? `${eur(l.weekend)}<div class="note" style="margin:2px 0;white-space:normal;text-align:left">${l.weekendNuits.length} nuit${l.weekendNuits.length > 1 ? 's' : ''} : ${esc(l.weekendNuits.map(jourFr).join(', '))}</div>
-        ${figes.has(l.t.nom) ? '' : `<button class="lien-bouton" style="font-size:12px" data-we-annuler="${l.t.nom}">Annuler l’intégration</button>`}` : '–'}</td>`).join('')}</tr>` : ''}
+        ${figes.has(l.t.nom) ? '' : `<button class="lien-bouton" style="font-size:12px" data-we-annuler="${esc(l.t.nom)}">Annuler l’intégration</button>`}` : '–'}</td>`).join('')}</tr>` : ''}
       <tr><td class="s">Semaines de stage</td>${calc.lignes.map(l => `<td>${saisie(l.t.nom, 'semainesStage', l.stagePrevu, 60)}</td>`).join('')}</tr>
       <tr><td class="s">Remise de stage (€, déduite)</td>${calc.lignes.map(l => `<td>${saisie(l.t.nom, 'remise', auto(l.remiseAuto))}</td>`).join('')}</tr>
       ${boursier(e) ? `<tr><td class="s">Remise de bourse (€, déduite)</td>${calc.lignes.map(l => `<td>${saisie(l.t.nom, 'bourse', 'à venir')}</td>`).join('')}</tr>` : ''}
       <tr><td class="s">Remise maladie (€, déduite, sur justificatif)</td>${calc.lignes.map(l => `<td>${saisie(l.t.nom, 'maladie', '0')}</td>`).join('')}</tr>
       <tr><td class="s">Ajustement (+/− €)</td>${calc.lignes.map(l => `<td>${saisie(l.t.nom, 'ajustement', '0')}</td>`).join('')}</tr>
-      <tr><td class="s">Commentaire</td>${calc.lignes.map(l => `<td><input type="text" data-aj="${l.t.nom}.note" value="${esc(l.note)}" style="width:100%" ${figes.has(l.t.nom) ? 'disabled' : ''}></td>`).join('')}</tr>
+      <tr><td class="s">Commentaire</td>${calc.lignes.map(l => `<td><input type="text" data-aj="${esc(l.t.nom)}.note" value="${esc(l.note)}" style="width:100%" ${figes.has(l.t.nom) ? 'disabled' : ''}></td>`).join('')}</tr>
       <tr class="total"><td class="s">Total</td>${calc.lignes.map(l => `<td class="montant fort">${eur(l.total)}</td>`).join('')}</tr>
     </tbody></table>
     <p class="note">Chaque ligne est modifiable. Un champ vide reprend le calcul automatique (valeur grisée) ; une valeur saisie le remplace et apparaît en orange.
-      ${(S.ajust.get(String(e[COL.dossier])) || {}).par ? `Dernière modification : ${esc(S.ajust.get(String(e[COL.dossier])).par)}, ${dateHeure(S.ajust.get(String(e[COL.dossier])).le)}.` : ''}</p>
+      ${(S.ajust.get(String(e[COL.dossier])) || {}).par ? `Dernière modification : ${esc(S.ajust.get(String(e[COL.dossier])).par)}, ${esc(dateHeure(S.ajust.get(String(e[COL.dossier])).le))}.` : ''}</p>
     <div class="actions"><button class="bouton" id="dp-enregistrer">Enregistrer</button><button class="bouton second" id="dp-reinit">Revenir au calcul automatique</button></div></div>`;
 }
 
@@ -4561,7 +4647,7 @@ function vueAutorisations() {
       <button class="bouton second" id="al-csv">CSV</button><button class="bouton second" id="al-pdf">PDF</button><button class="bouton second" id="al-fermer">Fermer</button></div>
     ${liste.nr.length ? `<p class="note">Et ${liste.nr.length} élève${liste.nr.length > 1 ? 's' : ''} sans réponse : ${esc(liste.nr.map(e => `${maj(e[COL.nom])} ${e[COL.prenom] || ''}`).join(', '))}</p>` : ''}
     <div class="conteneur-table" style="max-height:420px"><table class="travail"><thead><tr><th>Élève</th><th>Classe</th><th>Régime</th><th>Tél. responsable 1</th></tr></thead>
-    <tbody>${trierEleves(liste.non).map(e => `<tr><td class="s"><button class="lien-eleve" data-fiche-vie="${e.id}"><strong>${esc(maj(e[COL.nom]))}</strong>&nbsp;${esc(e[COL.prenom] || '')}</button></td>
+    <tbody>${trierEleves(liste.non).map(e => `<tr><td class="s"><button class="lien-eleve" data-fiche-vie="${idSur(e.id)}"><strong>${esc(maj(e[COL.nom]))}</strong>&nbsp;${esc(e[COL.prenom] || '')}</button></td>
       <td class="s">${esc(courtClasse(e[COL.classe] || ''))}</td><td class="s">${esc(e[COL.regime] || '')}</td><td class="s">${esc(telResp1(e))}</td></tr>`).join('') || '<tr><td colspan="4" class="vide">Aucun élève.</td></tr>'}</tbody></table></div></section>`;
 
   $('#vue').innerHTML = `<div class="page" style="max-width:none">
@@ -4584,7 +4670,7 @@ function vueAutorisations() {
     <div class="conteneur-table plein"><table class="travail recap-aut"><thead><tr>
       <th data-tri="nom">Élève${fleche('nom')}</th><th data-tri="classe">Classe${fleche('classe')}</th><th data-tri="regime">Régime${fleche('regime')}</th>
       ${SET.map((a, i) => `<th data-tri="${i}" class="aut-tete" title="${esc(a.long)}">${esc(a.court)}${fleche(i)}<div class="compte-aut"><span class="oui">${compte(i, 'Oui')}</span> / <span class="non">${compte(i, 'Non')}</span></div></th>`).join('')}</tr></thead>
-    <tbody>${L.map(e => `<tr><td class="s"><button class="lien-eleve" data-fiche-vie="${e.id}"><strong>${esc(maj(e[COL.nom]))}</strong>&nbsp;${esc(e[COL.prenom] || '')}</button></td>
+    <tbody>${L.map(e => `<tr><td class="s"><button class="lien-eleve" data-fiche-vie="${idSur(e.id)}"><strong>${esc(maj(e[COL.nom]))}</strong>&nbsp;${esc(e[COL.prenom] || '')}</button></td>
       <td class="s">${esc(courtClasse(e[COL.classe] || ''))}</td><td class="s">${esc(e[COL.regime] || '')}</td>${SET.map(a => celluleAut(e[a.c], e, a.c)).join('')}</tr>`).join('')
       || `<tr><td colspan="${SET.length + 3}" class="vide">Aucun élève.</td></tr>`}</tbody></table></div></div>`;
   const re = fn => ev => { fn(ev.target.value); vueAutorisations(); };
@@ -4646,11 +4732,16 @@ const ICONES_DEFAUT = Object.fromEntries(TYPES_CASE.map(([t, , i]) => [t, i]));
 const iconeCase = c => c.icone || (S.plansIcones || {})[c.t] || ICONES_DEFAUT[c.t] || '';
 const libCase = c => c.t === 'perso' || c.t === 'couloir' ? (c.nom || LIB_CASE[c.t]) : LIB_CASE[c.t] || '';
 const PUBLICS = [['F', 'Internes filles (lycée)'], ['G', 'Internes garçons (lycée)'], ['bts', 'Étudiants de BTS'], ['tous', 'Tous les internes']];
-// Anciens plans (deux rangées « haut » et « bas ») convertis au format générique
+// Anciens plans (deux rangées « haut » et « bas ») convertis au format générique.
+// Le JSON d'un plan peut être modifié hors du widget : rangées et cases sont ramenées à la forme attendue (type de case connu, nombre de lits)
+const estDicoJSON = o => !!o && typeof o === 'object' && !Array.isArray(o);   // un objet JSON (ni liste, ni texte, ni null) ; sert aussi aux modules suivants
+const litsSurs = v => { const n = Number(v); return Number.isFinite(n) && n > 0 ? n : 0; };
 function normaliserPlan(p, cle) {
-  if (!p) return p;
+  if (!estDicoJSON(p)) return p;
   if (!p.rangees) p.rangees = [p.haut || [], p.bas || []].filter(r => r.length || true);
   delete p.haut; delete p.bas;
+  p.rangees = (Array.isArray(p.rangees) ? p.rangees : []).map(rg => (Array.isArray(rg) ? rg : []).filter(estDicoJSON));
+  p.rangees.flat().forEach(c => { if (!TYPES_CASE.some(x => x[0] === c.t)) c.t = 'perso'; if (c.t === 'chambre') c.lits = litsSurs(c.lits); });
   p.public ??= { filles: 'F', garcons: 'G', bts: 'bts' }[cle] || 'tous';
   return p;
 }
@@ -4687,10 +4778,10 @@ async function chargerPlans() {
     const pl = await paramLire('plans_internat');
     S.plansLigne = pl.ligne;
     let sauve = null; if (pl.valeur) { try { sauve = JSON.parse(pl.valeur || '{}'); } catch (e) { /* ignoré */ } }
-    S.plans = (sauve && Object.keys(sauve).length ? sauve : null) || {};
+    S.plans = estDicoJSON(sauve) ? Object.fromEntries(Object.entries(sauve).filter(([, p]) => estDicoJSON(p))) : {};
     Object.entries(S.plans).forEach(([k, p]) => normaliserPlan(p, k));
     const ic = await paramLire('plans_icones');
-    S.iconesLigne = ic.ligne; if (ic.valeur) { try { S.plansIcones = JSON.parse(ic.valeur || '{}'); } catch (e) { /* ignoré */ } }
+    S.iconesLigne = ic.ligne; if (ic.valeur) { try { const j = JSON.parse(ic.valeur || '{}'); if (estDicoJSON(j)) S.plansIcones = j; } catch (e) { /* ignoré */ } }
     const v = await paramLire('vie_scolaire');
     let j = null; S.vsParamLigne = v.ligne; if (v.valeur) { try { j = JSON.parse(v.valeur || '{}'); } catch (e) { /* ignoré */ } }
     j = (j) || {}; S.etudeCreneaux = j.creneaux || null; S.etudeSoir = j.etudeSoir || null; S.classesEncadrees = Array.isArray(j.classesEncadrees) ? j.classesEncadrees : null;
@@ -4727,7 +4818,7 @@ function vuePlans() {
       <label class="note" style="margin:0;display:flex;gap:6px;align-items:center"><input type="checkbox" id="pt-eleves" checked>copier les élèves actuellement placés</label>
       <button class="bouton" id="pt-creer">Créer la copie</button></div>` : '<p class="note" style="margin-top:0">Un plan temporaire se crée à partir d’un plan existant : crée d’abord un plan ci-dessus.</p>'}
       <p class="note">La copie est indépendante : on y ajoute des invités, on déplace qui l’on veut, sans toucher au plan original ni aux cahiers.</p></fieldset>
-    ${(S.plansTemp || []).length ? `<div class="liste-tableaux">${S.plansTemp.map(pt => `<button class="carte-tableau" data-plan-temp="${pt.id}"><strong>${esc(pt.titre)}</strong>
+    ${(S.plansTemp || []).length ? `<div class="liste-tableaux">${S.plansTemp.map(pt => `<button class="carte-tableau" data-plan-temp="${idSur(pt.id)}"><strong>${esc(pt.titre)}</strong>
       <span>${pt.dateIso ? esc(new Date(pt.dateIso + 'T12:00:00').toLocaleDateString('fr-FR', { dateStyle: 'long' })) : 'sans date'} · ${esc(S.plans[pt.base]?.titre || pt.base)}</span><br>
       <span>${Number(pt.invites) || 0} invité${Number(pt.invites) > 1 ? 's' : ''}${pt.organisme ? ` · ${esc(pt.organisme)}` : ''}</span></button>`).join('')}</div>` : '<p class="note">Aucun plan temporaire.</p>'}
   </div>`;
@@ -4771,18 +4862,18 @@ function vuePlan(qui) {
   const choix = [...sansChambre, ...inconnues, ...mineursLibres.filter(e => !sansChambre.includes(e))]
     .sort((a, b) => triClasses(a[COL.classe], b[COL.classe]) || String(a[COL.nom]).localeCompare(String(b[COL.nom]), 'fr'));
   const etiquette = e => `${maj(e[COL.nom])} ${e[COL.prenom] || ''} (${courtClasse(e[COL.classe] || '')}${!sx ? `, ${sexe(e) === 'F' ? 'fille' : 'garçon'}${mineur(e) ? ', mineur' : ''}` : estBTS(e) ? ', BTS mineur' : ''})`;
-  const caseFixe = c => `<div class="case-plan ${c.t}"><span class="icone">${esc(iconeCase(c))}</span><span>${esc(libCase(c))}</span></div>`;
+  const caseFixe = c => `<div class="case-plan ${esc(c.t)}"><span class="icone">${esc(iconeCase(c))}</span><span>${esc(libCase(c))}</span></div>`;
   const cellule = c => {
     if (c.t !== 'chambre') return caseFixe(c);
     const occ = occupants.get(cleChambre(c.nom)) || [], plein = occ.length >= c.lits, trop = occ.length > c.lits;
-    return `<div class="case-plan chambre ${trop ? 'trop' : plein ? 'pleine' : ''}"><div class="tete-ch"><strong>${esc(c.nom)}</strong><span>${occ.length}/${c.lits} lits</span></div>
-      <ul>${occ.map(e => `<li><button class="lien-eleve" data-fiche-vie="${e.id}">${esc(maj(e[COL.nom]))} ${esc(e[COL.prenom] || '')}</button><span class="cl">${esc(courtClasse(e[COL.classe] || ''))}${!sx ? ` · ${sexe(e) === 'F' ? 'F' : 'G'}` : estBTS(e) ? ' · BTS' : ''}</span>
-        <button class="retirer" data-retirer="${e.id}" title="Retirer de la chambre" aria-label="Retirer">✕</button></li>`).join('')}</ul>
-      ${!plein && choix.length ? `<select data-placer="${esc(c.nom)}" aria-label="Ajouter un élève dans ${esc(c.nom)}"><option value="">+ Ajouter…</option>${choix.map(e => `<option value="${e.id}">${esc(etiquette(e))}</option>`).join('')}</select>` : ''}
+    return `<div class="case-plan chambre ${trop ? 'trop' : plein ? 'pleine' : ''}"><div class="tete-ch"><strong>${esc(c.nom)}</strong><span>${occ.length}/${litsSurs(c.lits)} lits</span></div>
+      <ul>${occ.map(e => `<li><button class="lien-eleve" data-fiche-vie="${idSur(e.id)}">${esc(maj(e[COL.nom]))} ${esc(e[COL.prenom] || '')}</button><span class="cl">${esc(courtClasse(e[COL.classe] || ''))}${!sx ? ` · ${sexe(e) === 'F' ? 'F' : 'G'}` : estBTS(e) ? ' · BTS' : ''}</span>
+        <button class="retirer" data-retirer="${idSur(e.id)}" title="Retirer de la chambre" aria-label="Retirer">✕</button></li>`).join('')}</ul>
+      ${!plein && choix.length ? `<select data-placer="${esc(c.nom)}" aria-label="Ajouter un élève dans ${esc(c.nom)}"><option value="">+ Ajouter…</option>${choix.map(e => `<option value="${idSur(e.id)}">${esc(etiquette(e))}</option>`).join('')}</select>` : ''}
       ${trop ? '<div class="motifs-cas" style="color:var(--rouge)">Plus d’élèves que de lits</div>' : ''}</div>`;
   };
   // Case en mode édition
-  const celluleEdition = (c, r, i, n) => `<div class="case-plan edition ${c.t}">
+  const celluleEdition = (c, r, i, n) => `<div class="case-plan edition ${esc(c.t)}">
     <select data-pe-type="${r}.${i}" aria-label="Type de case">${TYPES_CASE.map(([t, l]) => `<option value="${t}" ${c.t === t ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>
     ${c.t === 'chambre' ? `<input type="text" data-pe="${r}.${i}.nom" value="${esc(c.nom || '')}" placeholder="Nom (ex. CH 12)" style="font-weight:700">
       <label class="note" style="margin:0;display:flex;gap:4px;align-items:center"><input type="number" min="0" data-pe="${r}.${i}.lits" value="${Number(c.lits) || 0}" style="width:52px"> lits</label>`
@@ -4791,7 +4882,7 @@ function vuePlan(qui) {
     <div class="outils-case"><button data-pe-op="gauche" data-pos="${r}.${i}" ${i === 0 ? 'disabled' : ''} title="Déplacer à gauche">◀</button><button data-pe-op="droite" data-pos="${r}.${i}" ${i === n - 1 ? 'disabled' : ''} title="Déplacer à droite">▶</button>
       <button data-pe-op="dupliquer" data-pos="${r}.${i}" title="Dupliquer">⧉</button><button data-pe-op="supprimer" data-pos="${r}.${i}" title="Supprimer la case" class="danger">✕</button></div></div>`;
   const doublons = edition ? (() => { const vus = {}, d = new Set(); chambres.forEach(c => { const k = cleChambre(c.nom); if (vus[k]) d.add(c.nom); vus[k] = 1; }); chambres.forEach(c => { if (autresCles.has(cleChambre(c.nom))) d.add(c.nom); }); return [...d]; })() : [];
-  const liste = l => `<ul class="liste-simple">${l.map(e => `<li><button class="lien-eleve" data-fiche-vie="${e.id}">${esc(maj(e[COL.nom]))} ${esc(e[COL.prenom] || '')}</button> <span class="note">${esc(courtClasse(e[COL.classe] || ''))}${!sx ? ` · ${sexe(e) === 'F' ? 'fille' : 'garçon'}${mineur(e) ? ' · mineur' : ''}` : ''}</span></li>`).join('')}</ul>`;
+  const liste = l => `<ul class="liste-simple">${l.map(e => `<li><button class="lien-eleve" data-fiche-vie="${idSur(e.id)}">${esc(maj(e[COL.nom]))} ${esc(e[COL.prenom] || '')}</button> <span class="note">${esc(courtClasse(e[COL.classe] || ''))}${!sx ? ` · ${sexe(e) === 'F' ? 'fille' : 'garçon'}${mineur(e) ? ' · mineur' : ''}` : ''}</span></li>`).join('')}</ul>`;
   const lieu = e => { const k = cleCh(e); if (!k) return '<strong style="color:var(--rouge)">sans chambre</strong>'; return k.startsWith('bts-') ? `pôle BTS, ${esc(vsco(e).Chambre)}` : `internat lycée, ${esc(vsco(e).Chambre)}`; };
   $('#vue').innerHTML = `<div class="page" style="max-width:none">
     <button class="lien-bouton" id="pl-retour" style="margin:0 0 10px">← Plans d’internat</button>
@@ -4816,9 +4907,9 @@ function vuePlan(qui) {
         <section class="graphe"><h2>Sans chambre (${sansChambre.length})</h2>${sansChambre.length ? liste(sansChambre) : '<p class="note">Tous les internes concernés ont une chambre.</p>'}</section>
         ${sx ? `<section class="graphe"><h2>Étudiants de BTS mineurs (${mineursBTS.length})</h2>
           <p class="note" style="margin-top:0">À placer de préférence à l’internat lycée : ils apparaissent dans « + Ajouter… ». Ils peuvent aussi être placés sur le plan du pôle BTS pour un cas particulier.</p>
-          ${mineursBTS.length ? `<ul class="liste-simple" style="columns:1">${mineursBTS.map(e => `<li><button class="lien-eleve" data-fiche-vie="${e.id}">${esc(maj(e[COL.nom]))} ${esc(e[COL.prenom] || '')}</button>
+          ${mineursBTS.length ? `<ul class="liste-simple" style="columns:1">${mineursBTS.map(e => `<li><button class="lien-eleve" data-fiche-vie="${idSur(e.id)}">${esc(maj(e[COL.nom]))} ${esc(e[COL.prenom] || '')}</button>
             <span class="note">${esc(courtClasse(e[COL.classe] || ''))}, ${age(e[COL.naissance]) ?? '?'} ans : ${lieu(e)}</span></li>`).join('')}</ul>` : '<p class="note">Aucun étudiant de BTS mineur interne.</p>'}</section>` : ''}
-        ${inconnues.length ? `<section class="graphe"><h2 style="color:var(--rouge)">Chambre absente du plan (${inconnues.length})</h2><ul class="liste-simple">${inconnues.map(e => `<li>${esc(maj(e[COL.nom]))} ${esc(e[COL.prenom] || '')} : « ${esc(vsco(e).Chambre)} » <button class="retirer" data-retirer="${e.id}">✕</button></li>`).join('')}</ul></section>` : ''}
+        ${inconnues.length ? `<section class="graphe"><h2 style="color:var(--rouge)">Chambre absente du plan (${inconnues.length})</h2><ul class="liste-simple">${inconnues.map(e => `<li>${esc(maj(e[COL.nom]))} ${esc(e[COL.prenom] || '')} : « ${esc(vsco(e).Chambre)} » <button class="retirer" data-retirer="${idSur(e.id)}">✕</button></li>`).join('')}</ul></section>` : ''}
       </div>`}
   </div>`;
   $('#pl-retour').addEventListener('click', () => { S.planCourant = null; S.planEdition = null; vuePlans(); });
@@ -4934,7 +5025,7 @@ function vueCahiers() {
   const triDefaut = internat ? 'chambre' : 'classe', tri = S.cTri || triDefaut;
   const parNom = (a, b) => String(a[COL.nom]).localeCompare(String(b[COL.nom]), 'fr') || String(a[COL.prenom]).localeCompare(String(b[COL.prenom]), 'fr');
   L = [...L].sort(tri === 'chambre' ? (a, b) => triNaturel(cleChambre(vsco(a).Chambre), cleChambre(vsco(b).Chambre)) || parNom(a, b) : tri === 'nom' ? parNom : (a, b) => triClasses(a[COL.classe], b[COL.classe]) || parNom(a, b));
-  const lienE = e => `<button class="lien-eleve" data-fiche-vie="${e.id}"><strong>${esc(maj(e[COL.nom]))}</strong>&nbsp;${esc(e[COL.prenom] || '')}</button>`;
+  const lienE = e => `<button class="lien-eleve" data-fiche-vie="${idSur(e.id)}"><strong>${esc(maj(e[COL.nom]))}</strong>&nbsp;${esc(e[COL.prenom] || '')}</button>`;
   const selTri = options => `<select id="c-tri">${options.map(([v, l]) => `<option value="${v}" ${tri === v ? 'selected' : ''}>Trier par ${l}</option>`).join('')}</select>`;
   let corps = '', pdf = null;
   const nomComplet = e => `${maj(e[COL.nom])} ${e[COL.prenom] || ''}`;
@@ -4948,10 +5039,10 @@ function vueCahiers() {
       ${bts ? `Les ${bts} étudiant${bts > 1 ? 's' : ''} de BTS (internat pôle BTS) ne figurent pas dans ce cahier.` : ''} Les cases grisées du mercredi signalent les élèves qui ne dorment pas à l’internat le mercredi.</p>
       <div class="conteneur-table plein"><table class="travail cahier"><thead><tr><th class="t">Chambre</th><th>Élève</th><th>Classe</th><th>Âge</th><th>Part mercredi, retour jeudi</th><th>Sortie mercredi AM</th><th>Sortie sans cours</th><th>Tél. responsable 1</th><th class="t">Remarque</th></tr></thead>
       <tbody>${L.map(e => { const ch = vsco(e).Chambre || '', sep = tri === 'chambre' && prec !== null && cleChambre(ch) !== prec; prec = cleChambre(ch);
-        return `<tr class="${sep ? 'nouvelle-chambre' : ''}"><td class="t"><input type="text" data-chambre="${e.id}" value="${esc(ch)}" style="width:80px" aria-label="Chambre"></td>
+        return `<tr class="${sep ? 'nouvelle-chambre' : ''}"><td class="t"><input type="text" data-chambre="${idSur(e.id)}" value="${esc(ch)}" style="width:80px" aria-label="Chambre"></td>
           <td class="s">${lienE(e)}</td><td class="s">${esc(courtClasse(e[COL.classe] || ''))}</td><td class="s">${age(e[COL.naissance]) ?? ''}</td>
           ${celluleAut(e[AUTORISATIONS[5][1]], e, AUTORISATIONS[5][1])}${celluleAut(e[AUTORISATIONS[4][1]], e, AUTORISATIONS[4][1])}${celluleAut(e[AUTORISATIONS[2][1]], e, AUTORISATIONS[2][1])}<td class="s">${esc(telResp1(e))}</td>
-          <td class="t"><input type="text" data-remarque="${e.id}" value="${esc(vsco(e).Remarque || '')}" style="width:100%;min-width:160px" aria-label="Remarque"></td></tr>`; }).join('') || '<tr><td colspan="9" class="vide">Aucun élève.</td></tr>'}</tbody></table></div>`;
+          <td class="t"><input type="text" data-remarque="${idSur(e.id)}" value="${esc(vsco(e).Remarque || '')}" style="width:100%;min-width:160px" aria-label="Remarque"></td></tr>`; }).join('') || '<tr><td colspan="9" class="vide">Aucun élève.</td></tr>'}</tbody></table></div>`;
     const partMercredi = e => bool(e[AUTORISATIONS[5][1]]) === true;   // ne dort pas à l'internat le mercredi
     pdf = { sousTitre: 'Appel du soir, semaine du ____ / ____ / ________', annotations: ['Lundi', 'Mardi', 'Mercredi', 'Jeudi'],
       sections: [{ entetes: ['Chambre', 'Élève', 'Classe', 'Part mer., retour jeu.', 'Sortie mer. AM', 'Tél. responsable 1', 'Lundi', 'Mardi', 'Mercredi', 'Jeudi'],
@@ -5185,7 +5276,7 @@ function vueWeekends() {
         return `<tr><td class="s">${esc(maj(x.e[COL.nom]))} ${esc(x.e[COL.prenom] || '')}${weDe(x.e).annee ? ' <span class="mini">à l’année</span>' : ''}</td><td class="s">${esc(courtClasse(x.e[COL.classe] || ''))}</td>
         <td class="montant">${x.n.length}</td><td class="montant">${x.f.length}</td><td class="montant fort">${nb ? eur(nb * prix) : '–'}</td>
         <td class="s" style="white-space:normal;font-size:12px">${esc(x.n.map(jourFr).join(', '))}${x.f.length ? `<span class="note" style="font-style:italic">${x.n.length ? ' · ' : ''}à venir : ${esc(x.f.length > 8 ? `${x.f.slice(0, 8).map(jourFr).join(', ')}… (+${x.f.length - 8})` : x.f.map(jourFr).join(', '))}</span>` : ''}</td>
-        <td>${nb ? `<button class="bouton second petit" data-we-integrer="${x.e.id}">Intégrer</button>` : ''}</td></tr>`; }).join('')}</tbody></table></div>
+        <td>${nb ? `<button class="bouton second petit" data-we-integrer="${idSur(x.e.id)}">Intégrer</button>` : ''}</td></tr>`; }).join('')}</tbody></table></div>
       <p class="note">Les nuits à venir sont comptées dans l’estimation annuelle des pensions. Elles ne sont intégrées à un trimestre que si tu coches « Inclure les nuits à venir ».</p></section>`
       : aIntegrer.length ? '' : '<p class="note">Toutes les nuitées cochées sont intégrées aux pensions.</p>'}
     <div class="actions" style="margin:6px 0 10px">
@@ -5199,10 +5290,10 @@ function vueWeekends() {
       <th class="t">Vendredi ${esc(jourFr(ven).slice(4))}</th><th class="t">Samedi ${esc(jourFr(sam).slice(4))}</th><th class="montant">Nuits de l’année</th><th class="montant">Non intégré (dont à venir)</th></tr></thead>
     <tbody>${L.map(e => { const w = weDe(e), tot = nuitsEleve(e).length, ni = nuitsNonIntegrees(e, true).length;
       const caseN = n => { const auto = w.annee && enTrimestre(n) && !w.nuits.has(n), integ = w.integre.has(n);
-        return `<td class="t" style="text-align:center"><input type="checkbox" data-we-nuit="${e.id}" data-nuit="${n}" ${coche(e, n) ? 'checked' : ''} ${auto || integ ? 'disabled' : ''} title="${integ ? 'Déjà intégré à la pension' : auto ? 'Compté automatiquement (reste à l’année)' : ''}">${integ ? ' <span class="note">intégré</span>' : ''}</td>`; };
-      return `<tr><td class="s"><button class="lien-eleve" data-fiche-vie="${e.id}"><strong>${esc(maj(e[COL.nom]))}</strong>&nbsp;${esc(e[COL.prenom] || '')}</button></td>
+        return `<td class="t" style="text-align:center"><input type="checkbox" data-we-nuit="${idSur(e.id)}" data-nuit="${n}" ${coche(e, n) ? 'checked' : ''} ${auto || integ ? 'disabled' : ''} title="${integ ? 'Déjà intégré à la pension' : auto ? 'Compté automatiquement (reste à l’année)' : ''}">${integ ? ' <span class="note">intégré</span>' : ''}</td>`; };
+      return `<tr><td class="s"><button class="lien-eleve" data-fiche-vie="${idSur(e.id)}"><strong>${esc(maj(e[COL.nom]))}</strong>&nbsp;${esc(e[COL.prenom] || '')}</button></td>
         <td class="s">${esc(courtClasse(e[COL.classe] || ''))}</td><td class="s">${esc(vsco(e).Chambre || '')}</td>
-        <td class="t" style="text-align:center"><input type="checkbox" data-we-annee="${e.id}" ${w.annee ? 'checked' : ''}></td>${caseN(ven)}${caseN(sam)}
+        <td class="t" style="text-align:center"><input type="checkbox" data-we-annee="${idSur(e.id)}" ${w.annee ? 'checked' : ''}></td>${caseN(ven)}${caseN(sam)}
         <td class="montant">${tot}</td><td class="montant ${ni ? 'fort' : ''}">${ni ? eur(ni * prix) : '–'}${nuitsAVenir(e).length ? `<div class="note" style="margin:0">dont ${eur(nuitsAVenir(e).length * prix)} à venir</div>` : ''}</td></tr>`; }).join('') || '<tr><td colspan="8" class="vide">Aucun étudiant de BTS interne.</td></tr>'}</tbody></table></div>
     <div class="actions" style="margin-top:10px"><span style="flex:1"></span><button class="bouton second" id="we-pdf">PDF de la feuille du week-end</button></div>
   </div>`;
@@ -5235,9 +5326,19 @@ async function chargerPlansTemp() {
   S.plansTemp = [];
   try {
     const tables = await listerTables();
-    if (tables.includes(T_PTMP)) S.plansTemp = enLignes(await grist.docApi.fetchTable(T_PTMP)).map(r => { let d = {}; try { d = JSON.parse(r.Donnees || '{}'); } catch (e) { /* ignoré */ } return { id: r.id, ...d }; })
+    if (tables.includes(T_PTMP)) S.plansTemp = enLignes(await grist.docApi.fetchTable(T_PTMP)).map(r => { let d = {}; try { d = JSON.parse(r.Donnees || '{}'); } catch (e) { /* ignoré */ } return planTempSur(d, r.id); })
       .sort((a, b) => String(b.dateIso || '').localeCompare(String(a.dateIso || '')));
   } catch (e) { /* facultatif */ }
+}
+// Plan temporaire relu de Grist : l'identifiant est celui de la ligne (une clé « id » du JSON ne le remplace pas),
+// le nombre d'invités est borné, le plan et les placements sont ramenés à la forme attendue
+function planTempSur(d, id) {
+  const p = { ...(estDicoJSON(d) ? d : {}), id };
+  p.invites = Math.min(300, Math.max(0, Number(p.invites) || 0));
+  p.plan = normaliserPlan(estDicoJSON(p.plan) ? p.plan : {}, p.base);
+  p.placements = Object.fromEntries(Object.entries(estDicoJSON(p.placements) ? p.placements : {}).map(([k, l]) =>
+    [k, (Array.isArray(l) ? l : []).filter(estDicoJSON).map(it => (it.t === 'i' ? { t: 'i', n: Number(it.n) || 0 } : { t: 'e', d: String(it.d ?? '') }))]));
+  return p;
 }
 async function enregistrerPlanTemp(p) {
   const tables = await listerTables();
@@ -5262,18 +5363,18 @@ function vuePlanTemp() {
   const eleveDe = d => S.eleves.find(e => String(e[COL.dossier]) === String(d));
   const libelle = it => { if (it.t === 'i') return { nom: nomInvite(p, it.n), sous: p.organisme || 'invité' }; const e = eleveDe(it.d); return e ? { nom: `${maj(e[COL.nom])} ${e[COL.prenom] || ''}`, sous: courtClasse(e[COL.classe] || '') } : { nom: 'Élève inconnu', sous: '' }; };
   const disponibles = [...elevesPlan(p.base).filter(e => !places.has(`e:${e[COL.dossier]}`)).map(e => ({ t: 'e', d: String(e[COL.dossier]) })),
-    ...Array.from({ length: Number(p.invites) || 0 }, (_, i) => ({ t: 'i', n: i + 1 })).filter(it => !places.has(cleEl(it)))];
+    ...Array.from({ length: Math.min(300, Number(p.invites) || 0) }, (_, i) => ({ t: 'i', n: i + 1 })).filter(it => !places.has(cleEl(it)))];
   const lits = chambres.reduce((s, c) => s + (Number(c.lits) || 0), 0), occ = Object.values(p.placements).reduce((s, l) => s + l.length, 0);
   const nbInv = Object.values(p.placements).flat().filter(it => it.t === 'i').length;
   const cellule = c => {
-    if (c.t !== 'chambre') return `<div class="case-plan ${c.t}"><span class="icone">${esc(iconeCase(c))}</span><span>${esc(libCase(c))}</span></div>`;
+    if (c.t !== 'chambre') return `<div class="case-plan ${esc(c.t)}"><span class="icone">${esc(iconeCase(c))}</span><span>${esc(libCase(c))}</span></div>`;
     const k = cleChambre(c.nom), l = p.placements[k] || [], plein = l.length >= c.lits;
-    return `<div class="case-plan chambre ${l.length > c.lits ? 'trop' : plein ? 'pleine' : ''}"><div class="tete-ch"><strong>${esc(c.nom)}</strong><span>${l.length}/${c.lits} lits</span></div>
+    return `<div class="case-plan chambre ${l.length > c.lits ? 'trop' : plein ? 'pleine' : ''}"><div class="tete-ch"><strong>${esc(c.nom)}</strong><span>${l.length}/${litsSurs(c.lits)} lits</span></div>
       <ul>${l.map((it, j) => { const L2 = libelle(it); return `<li class="${it.t === 'i' ? 'invite' : ''}"><span style="font-weight:600;font-size:12px">${esc(L2.nom)}</span><span class="cl">${esc(L2.sous)}</span>
         <button class="retirer" data-pt-retirer="${esc(k)}.${j}" aria-label="Retirer">✕</button></li>`; }).join('')}</ul>
       ${!plein && disponibles.length ? `<select data-pt-placer="${esc(k)}"><option value="">+ Ajouter…</option>
-        ${disponibles.some(it => it.t === 'i') ? `<optgroup label="Invités">${disponibles.filter(it => it.t === 'i').map(it => `<option value="${cleEl(it)}">${esc(nomInvite(p, it.n))}</option>`).join('')}</optgroup>` : ''}
-        <optgroup label="Élèves">${disponibles.filter(it => it.t === 'e').map(it => { const L2 = libelle(it); return `<option value="${cleEl(it)}">${esc(L2.nom)} (${esc(L2.sous)})</option>`; }).join('')}</optgroup></select>` : ''}</div>`;
+        ${disponibles.some(it => it.t === 'i') ? `<optgroup label="Invités">${disponibles.filter(it => it.t === 'i').map(it => `<option value="${esc(cleEl(it))}">${esc(nomInvite(p, it.n))}</option>`).join('')}</optgroup>` : ''}
+        <optgroup label="Élèves">${disponibles.filter(it => it.t === 'e').map(it => { const L2 = libelle(it); return `<option value="${esc(cleEl(it))}">${esc(L2.nom)} (${esc(L2.sous)})</option>`; }).join('')}</optgroup></select>` : ''}</div>`;
   };
   $('#vue').innerHTML = `<div class="page" style="max-width:none">
     <button class="lien-bouton" id="c-retour" style="margin:0 0 10px">← Plans d’internat</button>
@@ -5337,7 +5438,7 @@ function vueOptions() {
   const tuiles = [...groupes, { cle: '__sans', titre: sans.titre, sous: 'élèves', f: sans.f }].map(g => ({ ...g, l: base.filter(g.f) }));
   const ouverte = tuiles.find(t => t.cle === S.oListe) || null;
   const q = norm(S.oQ).trim(), L = base.filter(e => !q || norm(`${e[COL.nom]} ${e[COL.prenom]}`).includes(q));
-  const ligneEleve = e => `<tr><td class="s"><button class="lien-eleve" data-fiche-opt="${e.id}"><strong>${esc(maj(e[COL.nom]))}</strong>&nbsp;${esc(e[COL.prenom] || '')}</button></td>
+  const ligneEleve = e => `<tr><td class="s"><button class="lien-eleve" data-fiche-opt="${idSur(e.id)}"><strong>${esc(maj(e[COL.nom]))}</strong>&nbsp;${esc(e[COL.prenom] || '')}</button></td>
     <td class="s">${esc(courtClasse(e[COL.classe] || ''))}</td><td class="s">${esc(e[COL.regime] || '')}</td><td class="s">${esc(e[COL.lv] || '')}</td>
     <td class="s" style="white-space:normal">${esc(OPTIONS.filter(([k]) => aOption(e, k)).map(o => o[1]).join(', ') || '–')}</td></tr>`;
   $('#vue').innerHTML = `<div class="page" style="max-width:none">
@@ -5356,7 +5457,7 @@ function vueOptions() {
     <div class="outils"><input type="search" id="o-q" placeholder="Rechercher un élève…" value="${esc(S.oQ)}" aria-label="Rechercher"><span class="note" style="margin:0">${L.length} élèves</span>
       <span style="flex:1"></span><button class="bouton second" id="o-csv">CSV</button><button class="bouton second" id="o-pdf">PDF</button></div>
     <div class="conteneur-table plein"><table class="travail recap-aut"><thead><tr><th>Élève</th><th>Classe</th><th>Régime</th><th>Langue vivante</th>${OPTIONS.map(o => `<th class="aut-tete">${esc(o[1])}</th>`).join('')}</tr></thead>
-    <tbody>${L.map(e => `<tr><td class="s"><button class="lien-eleve" data-fiche-opt="${e.id}"><strong>${esc(maj(e[COL.nom]))}</strong>&nbsp;${esc(e[COL.prenom] || '')}</button></td>
+    <tbody>${L.map(e => `<tr><td class="s"><button class="lien-eleve" data-fiche-opt="${idSur(e.id)}"><strong>${esc(maj(e[COL.nom]))}</strong>&nbsp;${esc(e[COL.prenom] || '')}</button></td>
       <td class="s">${esc(courtClasse(e[COL.classe] || ''))}</td><td class="s">${esc(e[COL.regime] || '')}</td><td class="s">${esc(e[COL.lv] || '')}</td>
       ${OPTIONS.map(([k]) => aOption(e, k) ? '<td class="aut oui">✓</td>' : '<td class="aut nr">–</td>').join('')}</tr>`).join('')}</tbody></table></div></div>`;
   const re = fn => ev => { fn(ev.target.value); vueOptions(); };
@@ -5425,13 +5526,16 @@ function erreurSi(domaine, msg) { if (niveau(domaine) !== 'Aucun') erreur(msg); 
 
 // ----- Paramètres : chaque service a sa table (les anciennes valeurs de Pension_parametres restent lues en secours) -----
 const TABLE_PARAM = { annee: T_PGEN, formulaire: T_PGEN, classes: T_PGEN, regimes: T_PGEN, etablissement: T_PGEN, options: T_PGEN, sauvegarde: T_PGEN, tarifs: 'Pension_parametres', effectifs_historiques: T_PGEN, messagerie: T_PGEN, plans_internat: T_PVS, plans_icones: T_PVS, effectifs_octobre_classes: T_PGEN, vie_scolaire: T_PVS, discipline: 'Parametres_secretariat' };
+const ANCIENNES_CLES_PARAM = ['effectifs_historiques', 'messagerie', 'plans_internat', 'plans_icones'];
 async function paramLire(cle) {
   const tables = await listerTables(), cible = TABLE_PARAM[cle];
   let lignes = [];
   const chercher = async t => { if (!tables.includes(t)) return null; try { lignes = enLignes(await grist.docApi.fetchTable(t)); return lignes.find(r => r.Cle === cle) || null; } catch (e) { return null; } };
   const l = await chercher(cible);
   if (l) return { ligne: l, valeur: l.Valeur, lignes };
-  const lignesCible = lignes, ancien = cible !== 'Pension_parametres' ? await chercher('Pension_parametres') : null;
+  // Secours limité aux réglages qui étaient rangés dans Pension_parametres avant d'avoir leur table (ANCIENNES_CLES_PARAM) : cette table s'écrit avec
+  // le seul droit Intendance, elle ne doit pas pouvoir fournir l'année, la correspondance, les effectifs d'octobre ou les réglages du secrétariat
+  const lignesCible = lignes, ancien = cible !== 'Pension_parametres' && ANCIENNES_CLES_PARAM.includes(cle) ? await chercher('Pension_parametres') : null;
   return { ligne: null, valeur: ancien ? ancien.Valeur : null, lignes: lignesCible };
 }
 async function assurerTableParam(t) {
@@ -5831,16 +5935,25 @@ const CIVILITES = ['Mme', 'M.'];
 const paramDiscDefaut = () => ({ ville: ETAB.ville || '', references: '', etablissement: ETAB.nom ? `l’établissement ${ETAB.nom}` : '',
   signataireFonction: 'Le chef d’établissement', signataireNom: '', cpe: '', salles: ['Salle du conseil'], chapitres: [],
   pied: [ETAB.nom, ...String(ETAB.adresse || '').split('\n')].map(x => String(x || '').trim()).filter(Boolean), logos: {}, suiviPar: '' });
+// Logos relus de Grist (paramètres de discipline, réglages communs des modèles) : seule une image « data:…;base64,… », celle que produit
+// le choix d'un fichier, est gardée (ni adresse web, ni guillemet) ; largeur et hauteur forcées en nombres
+const DATA_IMAGE = /^data:[a-z0-9.+/-]*;base64,[a-z0-9+/=]+$/i;
+function logosSurs(l) {
+  const out = {}, dim = v => { const n = Number(v); return Number.isFinite(n) && n > 0 ? n : 0; };
+  if (estDicoJSON(l)) ['entete', 'piedGauche', 'piedDroit'].forEach(k => { const x = l[k]; if (estDicoJSON(x) && typeof x.data === 'string' && DATA_IMAGE.test(x.data)) out[k] = { data: x.data, w: dim(x.w), h: dim(x.h) }; });
+  return out;
+}
 async function chargerDiscipline() {
   S.disc = { membres: [], conseils: [], param: paramDiscDefaut(), paramLigne: null };
   try {
     const tables = await listerTables();
     if (tables.includes(T_DMEM)) S.disc.membres = enLignes(await grist.docApi.fetchTable(T_DMEM));
-    if (tables.includes(T_DCON)) S.disc.conseils = enLignes(await grist.docApi.fetchTable(T_DCON)).map(r => { let d = {}; try { d = JSON.parse(r.Donnees || '{}'); } catch (e) { /* ignoré */ } return { id: r.id, ...d }; })
+    if (tables.includes(T_DCON)) S.disc.conseils = enLignes(await grist.docApi.fetchTable(T_DCON)).map(r => { let d = {}; try { d = JSON.parse(r.Donnees || '{}'); } catch (e) { /* ignoré */ } return { ...(estDicoJSON(d) ? d : {}), id: r.id }; })   // l'identifiant de la ligne Grist l'emporte sur une clé « id » du JSON
       .sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
     const p = await paramLire('discipline');
     let sauve = null; S.disc.paramLigne = p.ligne; if (p.valeur) { try { sauve = JSON.parse(p.valeur); } catch (e) { /* ignoré */ } }
-    Object.assign(S.disc.param, (sauve) || {});
+    Object.assign(S.disc.param, estDicoJSON(sauve) ? sauve : {});
+    S.disc.param.logos = logosSurs(S.disc.param.logos);
   } catch (e) { /* non autorisé */ }
 }
 async function assurerTablesDiscipline() {
@@ -5863,7 +5976,8 @@ function adresseLignes(v) {
   let j = null; try { j = typeof v === 'string' ? JSON.parse(v) : v; } catch (e) { return String(v).toUpperCase(); }
   const a = (j && j.address) || {}, com = (j && j.commune) || {};
   const cp = a.postalCode || com.postalCode || '', ville = a.cityName || com.name || '';
-  const rue = a.streetAddress || (a.label || j.label || '').replace(new RegExp(`\\s*,?\\s*${cp || '@@'}.*$`), '');
+  const cpMotif = String(cp || '@@').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');   // code postal saisi librement : pris au pied de la lettre dans l'expression (comme adrParts)
+  const rue = a.streetAddress || String(a.label || (j && j.label) || '').replace(new RegExp(`\\s*,?\\s*${cpMotif}.*$`), '');
   return [rue, [cp, ville].filter(Boolean).join(' ')].filter(Boolean).join('\n').toUpperCase();
 }
 
@@ -6078,7 +6192,7 @@ function vueDiscipline() {
         const e = S.eleves.find(x => String(x[COL.dossier]) === String(c.dossier)), nb = destinataires(c).filter(x => x.coche).length;
         return `<tr><td class="s">${esc(dateLongue(c.date))}${c.heure ? ` à ${esc(heureFr(c.heure))}` : ''}</td><td class="s">${e ? `<strong>${esc(maj(e[COL.nom]))}</strong> ${esc(e[COL.prenom] || '')}` : '?'}</td>
           <td class="s">${esc(c.classeLib || (e ? e[COL.classe] : ''))}</td><td class="s">${esc(c.salle || '')}</td><td class="s">${nb}</td>
-          <td style="white-space:nowrap"><button class="bouton second petit" data-dc-detail="${c.id}">${(S.dcOuverts || new Set()).has(c.id) ? 'Masquer ▴' : 'Récapitulatif ▾'}</button> <button class="bouton second petit" data-dc-ouvrir="${c.id}">Modifier</button></td></tr>
+          <td style="white-space:nowrap"><button class="bouton second petit" data-dc-detail="${idSur(c.id)}">${(S.dcOuverts || new Set()).has(c.id) ? 'Masquer ▴' : 'Récapitulatif ▾'}</button> <button class="bouton second petit" data-dc-ouvrir="${idSur(c.id)}">Modifier</button></td></tr>
           ${(S.dcOuverts || new Set()).has(c.id) ? `<tr class="recap-cd"><td colspan="6">${recapConseil(c)}</td></tr>` : ''}`; }).join('')}</tbody></table></div>` : '<p class="vide">Aucun conseil de discipline enregistré.</p>'}`;
   } else if (onglet === 'composition') {
     corps = `<p class="intro">Les membres de l’instance. Plusieurs personnes peuvent avoir la même qualité.</p>
@@ -6098,7 +6212,7 @@ function vueDiscipline() {
   } else {
     const P = D.param;
     const champ = (k, l, w = '100%') => `<label class="champ"><div class="lbl">${esc(l)}</div><input type="text" data-dp="${k}" value="${esc(P[k] || '')}" style="width:${w}"></label>`;
-    const logo = (k, l) => `<div class="champ"><div class="lbl">${esc(l)}</div>${(P.logos || {})[k] ? `<img src="${(P.logos || {})[k].data}" alt="" style="max-height:60px;max-width:160px;display:block;margin:4px 0">` : '<p class="note" style="margin:4px 0">aucune image</p>'}
+    const logo = (k, l) => `<div class="champ"><div class="lbl">${esc(l)}</div>${(P.logos || {})[k] ? `<img src="${esc((P.logos || {})[k].data)}" alt="" style="max-height:60px;max-width:160px;display:block;margin:4px 0">` : '<p class="note" style="margin:4px 0">aucune image</p>'}
       <input type="file" accept="image/png,image/jpeg" data-logo="${k}">${(P.logos || {})[k] ? ` <button class="lien-bouton" data-logo-suppr="${k}">retirer</button>` : ''}</div>`;
     corps = `<p class="intro">Ces éléments sont communs à toutes les convocations. Ils rendent le module utilisable par n’importe quel établissement.</p>
       <p class="note">Le <strong>texte</strong> des convocations et des notifications (paragraphes, formules) se modifie dans ${peutVoir('modeles') ? '<a href="#" id="dp-vers-modeles">Modèles de documents</a>' : 'Modèles de documents (Secrétariat)'}.</p>
@@ -6253,6 +6367,7 @@ function vueConseil() {
 const T_CAND = 'Candidatures', T_INF = 'Infirmerie_carnet', T_SANTE = 'Infirmerie_sante';
 // Mises à jour de l'infirmier : rangées dans une table réservée à l'infirmerie (et non dans Corrections_DM, lisible par tous)
 const santeMaj = e => (S.santeMaj && S.santeMaj.get(String(e[COL.dossier]))) || {};
+const reperesSurs = l => (Array.isArray(l) ? l.filter(r => typeof r === 'string' || typeof r === 'number').map(String).filter(Boolean) : []);
 const COL_SANTE = { antecedents: 'antecedents_medicaux_ou_chirurgicaux_de_l_eleve', allergies: 'allergie_s_de_l_eleve', traitementOui: 'votre_enfant_prend_t_il_un_traitement',
   traitement: 'indiquez_le_traitement_de_votre_enfant', vaccins: 'copie_du_carnet_de_vaccinations_avec_le_nom_de_l_apprenant' };
 const COL_MAP = { candidat: 'souhaitez_vous_deposer_une_candidature_pour_le_poste_de_maitre_au_pair', lettre: 'lettre_de_motivation_pour_le_poste_de_maitre_au_pair' };
@@ -6276,6 +6391,7 @@ async function chargerCandidatures() {
   try {
     const tables = await listerTables();
     if (tables.includes(T_SANTE)) enLignes(await grist.docApi.fetchTable(T_SANTE)).forEach(r => { let d = {}; try { d = JSON.parse(r.Donnees || '{}'); } catch (e) { /* ignoré */ }
+      if (!estDicoJSON(d)) d = {}; if ('reperes' in d) d.reperes = reperesSurs(d.reperes);   // JSON modifiable hors du widget : forme attendue, sinon vide
       S.santeMaj.set(String(r.Dossier), d); S.santeLignes.set(String(r.Dossier), r.id); });
   } catch (e) { /* non autorisé */ }
 }
@@ -6320,9 +6436,9 @@ function vueMap() {
     ${F.map(e => { const st = statut(e), lettre = String(e[COL_MAP.lettre] || '').trim();
       return `<section class="carte-cand ${st === 'Recruté' ? 'ok' : st === 'Sans suite' ? 'non' : ''}">
         <header><div><strong>${esc(maj(e[COL.nom]))} ${esc(e[COL.prenom] || '')}</strong> <span class="note">${esc(courtClasse(e[COL.classe] || ''))} · ${esc(e[COL.regime] || '')} · ${age(e[COL.naissance]) ?? '?'} ans</span></div>
-          <div class="actions-anomalie">${st ? `<span class="statut-pastille ${st === 'Recruté' ? 'corrige' : ''}">${esc(st)}</span><button data-map-rouvrir="${e.id}">Rouvrir</button>`
-            : `<button class="principal" data-map-recruter="${e.id}">Recruté</button><button data-map-sans-suite="${e.id}">Classé sans suite</button>`}
-            <button data-fiche-map="${e.id}">Fiche</button></div></header>
+          <div class="actions-anomalie">${st ? `<span class="statut-pastille ${st === 'Recruté' ? 'corrige' : ''}">${esc(st)}</span><button data-map-rouvrir="${idSur(e.id)}">Rouvrir</button>`
+            : `<button class="principal" data-map-recruter="${idSur(e.id)}">Recruté</button><button data-map-sans-suite="${idSur(e.id)}">Classé sans suite</button>`}
+            <button data-fiche-map="${idSur(e.id)}">Fiche</button></div></header>
         <div class="lettre-motivation">${lettre ? esc(lettre).replace(/\n/g, '<br>') : '<span class="note">Pas de lettre de motivation saisie.</span>'}</div>
         <div class="note">${e[COL.tel] ? `Tél. ${esc(e[COL.tel])}` : ''}${e[COL.email] ? ` · ${esc(e[COL.email])}` : ''}</div></section>`; }).join('') || '<p class="vide">Aucune candidature.</p>'}
   </div>`;
@@ -6366,7 +6482,7 @@ function vueElections() {
   const parClasse = onglet === 'cc';
   const groupes = parClasse ? [...new Set(F.map(c => c.e[COL.classe]))].sort(triClasses).map(cl => [cl, F.filter(c => c.e[COL.classe] === cl)]) : [['', F]];
   const ligne = c => `<tr><td class="s"><strong>${esc(c.parent)}</strong><div class="note" style="margin:0">${esc(c.lien)}</div></td>
-    <td class="s"><button class="lien-eleve" data-fiche-el="${c.e.id}">${esc(maj(c.e[COL.nom]))} ${esc(c.e[COL.prenom] || '')}</button><div class="note" style="margin:0">${esc(courtClasse(c.e[COL.classe] || ''))}</div></td>
+    <td class="s"><button class="lien-eleve" data-fiche-el="${idSur(c.e.id)}">${esc(maj(c.e[COL.nom]))} ${esc(c.e[COL.prenom] || '')}</button><div class="note" style="margin:0">${esc(courtClasse(c.e[COL.classe] || ''))}</div></td>
     <td class="s" style="white-space:normal">${esc(c.adresse)}</td><td class="s">${esc(c.tel)}${c.email ? `<div class="note" style="margin:0">${esc(c.email)}</div>` : ''}</td>
     <td class="s" style="white-space:normal">${c.inst.map(k => esc(INSTANCES.find(i => i[0] === k)[1])).join(', ')}</td></tr>`;
   $('#vue').innerHTML = `<div class="page" style="max-width:1200px">
@@ -6395,7 +6511,7 @@ const vraiTexte = v => { const t = String(v ?? '').trim(); return !!t && !/^(non
 const sante = e => { const m = e._sansMaj ? {} : santeMaj(e), dsT = bool(e[COL_SANTE.traitementOui]) === true || vraiTexte(e[COL_SANTE.traitement]) ? (String(e[COL_SANTE.traitement] || '').trim() || 'Oui (non précisé)') : '';
   return { antecedents: 'antecedents' in m ? m.antecedents : vraiTexte(e[COL_SANTE.antecedents]) ? String(e[COL_SANTE.antecedents]).trim() : '',
   allergies: 'allergies' in m ? m.allergies : vraiTexte(e[COL_SANTE.allergies]) ? String(e[COL_SANTE.allergies]).trim() : '',
-  traitement: 'traitement' in m ? m.traitement : dsT, reperes: m.reperes || [],
+  traitement: 'traitement' in m ? m.traitement : dsT, reperes: reperesSurs(m.reperes),
   pai: 'pai' in m ? !!m.pai : bool(e[COL.pai]) === true, pps: 'pps' in m ? !!m.pps : bool(e[COL.pps]) === true, pap: 'pap' in m ? !!m.pap : bool(e[COL.pap]) === true, vaccins: vraiTexte(e[COL_SANTE.vaccins]) }; };
 async function majSante(e, fn) {
   try {
@@ -6408,9 +6524,9 @@ async function majSante(e, fn) {
 }
 // Repères santé personnalisés (ex. asthme, épilepsie) : pastilles avec ajout et retrait
 function reperesHTML(e, peut) {
-  const l = santeMaj(e).reperes || [];
-  return `<div class="reperes">${l.map((r, i) => `<span class="mini violet">${esc(r)}${peut ? `<button data-rep-suppr="${e.id}" data-i="${i}" title="Retirer">✕</button>` : ''}</span>`).join(' ')}
-    ${peut ? `<input type="text" data-rep-ajout="${e.id}" placeholder="+ repère" list="liste-reperes" style="width:110px;font-size:12px;padding:2px 6px">` : (l.length ? '' : '<span class="note">–</span>')}</div>`;
+  const l = reperesSurs(santeMaj(e).reperes);
+  return `<div class="reperes">${l.map((r, i) => `<span class="mini violet">${esc(r)}${peut ? `<button data-rep-suppr="${idSur(e.id)}" data-i="${i}" title="Retirer">✕</button>` : ''}</span>`).join(' ')}
+    ${peut ? `<input type="text" data-rep-ajout="${idSur(e.id)}" placeholder="+ repère" list="liste-reperes" style="width:110px;font-size:12px;padding:2px 6px">` : (l.length ? '' : '<span class="note">–</span>')}</div>`;
 }
 function brancherReperes(scope, apres) {
   const eleve = id => S.eleves.find(x => x.id === Number(id));
@@ -6433,8 +6549,8 @@ function vueInfirmerie() {
     ['particulier', 'Suivi particulier', e => suiviParticulier(e)], ['listes', 'Listes par classe', () => true],
     ['stats', 'Statistiques', () => true], ['carnet', 'Carnet de bord', () => true]];
   const marques = e => { const s = sante(e); return [s.antecedents && 'ATCD', s.allergies && 'ALLERGIE', s.traitement && 'TRAITEMENT', s.pai && 'PAI', s.pps && 'PPS', suiviParticulier(e) && 'SUIVI', ...s.reperes].filter(Boolean)
-    .map(m => `<span class="mini ${m === 'SUIVI' || m === 'PAI' ? 'rouge' : ''}">${m}</span>`).join(' '); };
-  const lienE = e => `<button class="lien-eleve" data-sante="${e.id}"><strong>${esc(maj(e[COL.nom]))}</strong>&nbsp;${esc(e[COL.prenom] || '')}</button>`;
+    .map(m => `<span class="mini ${m === 'SUIVI' || m === 'PAI' ? 'rouge' : ''}">${esc(m)}</span>`).join(' '); };   // les repères sont une saisie libre
+  const lienE = e => `<button class="lien-eleve" data-sante="${idSur(e.id)}"><strong>${esc(maj(e[COL.nom]))}</strong>&nbsp;${esc(e[COL.prenom] || '')}</button>`;
   let corps = '', pdf = null;
   if (['antecedents', 'allergies', 'traitement'].includes(onglet)) {
     const champ = onglet, L = base.filter(e => sante(e)[champ]);
@@ -6462,7 +6578,7 @@ function vueInfirmerie() {
         <td class="s">${lienE(e)}</td><td class="s">${esc(e[COL.regime] || '')}</td><td class="s">${age(e[COL.naissance]) ?? ''}</td>
         <td class="s" style="white-space:normal;min-width:180px">${auto(e)} ${reperesHTML(e, peut)}</td>
         <td class="s">${bandeDossier(e, 'infirmerie') || '<span class="note">–</span>'}</td>
-        <td class="s">${peut ? `<div class="note-rapide"><input type="text" data-note-rapide="${e.id}" placeholder="Écrire une note…"><label title="Suivi particulier"><input type="checkbox" data-note-part="${e.id}">part.</label><button class="bouton second petit" data-note-ok="${e.id}">+</button></div>` : ''}</td>
+        <td class="s">${peut ? `<div class="note-rapide"><input type="text" data-note-rapide="${idSur(e.id)}" placeholder="Écrire une note…"><label title="Suivi particulier"><input type="checkbox" data-note-part="${idSur(e.id)}">part.</label><button class="bouton second petit" data-note-ok="${idSur(e.id)}">+</button></div>` : ''}</td>
         <td class="s">${notesDe(e).length || ''}</td></tr>`).join('')}</tbody></table></div>`).join('') || '<p class="vide">Aucun élève.</p>'}`;
     const flat = groupes.flatMap(([, l]) => l);
     pdf = { entetes: ['Élève', 'Classe', 'Régime', 'Âge', 'Antécédents', 'Allergies', 'Traitement', 'Repères', 'Documents manquants'], lignes: flat.map(e => { const s = sante(e);
@@ -6722,8 +6838,16 @@ function motifColonne(c) {
 const aliaser = l => { const A = S.liensActifs || [], V = S.liensVides || []; if (!A.length && !V.length) return l;
   return l.map(r => { const o = { ...r }; A.forEach(([a, f]) => { o[a] = f(r); }); V.forEach(a => { o[a] = null; }); return o; }); };
 const tableDS = (suffixe = 'champs') => `Demarche_${NUM_DEMARCHE}_${suffixe}`;
+// Parametres_generaux peut être modifiée hors du widget : un réglage relu qui n'a pas la forme enregistrée par le widget est écarté ou ramené à sa
+// valeur par défaut, pour ne bloquer ni fausser aucune page (recalculer, appelée au démarrage, passe par appliquerClasses)
+const objetRef = x => !!x && typeof x === 'object' && !Array.isArray(x);
+const texteRef = (v, defaut) => (typeof v === 'string' && v ? v : defaut);
+const listeRef = v => (Array.isArray(v) ? v.filter(x => typeof x === 'string' || (typeof x === 'number' && Number.isFinite(x))).map(String) : []);
 // Établissement enregistré dans Parametres_generaux
-function appliquerEtab() { ETAB = { nom: '', ville: '', adresse: '', titre: '', termine: false, ...((S.etabSauve) || {}) }; }
+function appliquerEtab() {
+  ETAB = { nom: '', ville: '', adresse: '', titre: '', termine: false, ...(objetRef(S.etabSauve) ? S.etabSauve : {}) };
+  ['nom', 'ville', 'adresse', 'titre'].forEach(k => { if (typeof ETAB[k] !== 'string') ETAB[k] = ''; });
+}
 function appliquerAnnee() {
   if (dmy(ANNEE.rentree)) DATE_RENTREE = ANNEE.rentree;
   const num = String(ANNEE.demarche || (S.syncMeta || {}).demarche_number || NUM_DEMARCHE).trim();
@@ -6738,10 +6862,13 @@ function appliquerAnnee() {
 }
 async function chargerAnnee() {
   try {
-    const { ligne, valeur, lignes } = await paramLire('annee'); S.anneeLigne = ligne; if (valeur) ANNEE = { ...ANNEE, ...JSON.parse(valeur) };
+    const { ligne, valeur, lignes } = await paramLire('annee'); S.anneeLigne = ligne;
+    if (valeur) { let a = null; try { a = JSON.parse(valeur); } catch (e) { a = null; } if (objetRef(a)) ANNEE = { ...ANNEE, ...a }; }   // réglage illisible : ceux par défaut, et la suite est lue quand même
     // le référentiel des classes est rangé dans la même table : lu sans nouvelle lecture
     const lire = cle => { const l = (lignes || []).find(r => r.Cle === cle) || null; let v = null; try { v = l && l.Valeur ? JSON.parse(l.Valeur) : null; } catch (e) { v = null; } return [l, v]; };
     [S.etabLigne, S.etabSauve] = lire('etablissement'); [S.optionsLigne, S.optionsSauve] = lire('options'); [S.formLigne, S.formulaire] = lire('formulaire');
+    // identifiants, modes et listes conformes avant appliquerFormulaire (module « Formulaire ») ; si le nettoyage échoue : pas de correspondance, lecture automatique
+    try { S.formulaire = nettoyerCorrespondance(S.formulaire); } catch (e) { S.formulaire = null; }
     appliquerEtab();
     const c = (lignes || []).find(r => r.Cle === 'classes'); S.classesLigne = c || null;
     try { S.refClassesSauve = c && c.Valeur ? JSON.parse(c.Valeur) : null; } catch (e) { S.refClassesSauve = null; }
@@ -6754,12 +6881,14 @@ async function chargerAnnee() {
 // Classes enregistrées (ou celles de départ), complétées des classes trouvées dans la démarche ; une classe nouvelle ne bloque rien :
 // elle reçoit un libellé court, une couleur et un rang par défaut, et une alerte invite à vérifier ses réglages.
 function appliquerClasses() {
-  const ref = (S.refClassesSauve), sauve = Array.isArray(ref) ? ref : [];
-  // Options : liste enregistrée (paramètre « options »), sinon les réponses trouvées dans la démarche
-  const opts = (S.optionsSauve);
-  OPTIONS.splice(0, OPTIONS.length, ...(Array.isArray(opts) && opts.length ? opts.map(o => [...o]) : optionsDetectees()));
-  const base = sauve.map(c => ({ nom: c.nom, court: c.court || courtAuto(c.nom), couleur: c.couleur || '#5d6b64', postbac: c.postbac !== undefined ? !!c.postbac : /^BTS/i.test(c.nom),
-    divisions: Array.isArray(c.divisions) ? c.divisions : [], apprentissage: !!c.apprentissage, vacances: c.vacances !== false, entreprise: Array.isArray(c.entreprise) ? c.entreprise : [], examen: String(c.examen || '').trim() }));
+  const ref = (S.refClassesSauve), sauve = (Array.isArray(ref) ? ref : []).filter(c => objetRef(c) && typeof c.nom === 'string' && c.nom);
+  // Options : liste enregistrée (paramètre « options », paires [réponse, libellé]), sinon les réponses trouvées dans la démarche
+  const opts = (Array.isArray(S.optionsSauve) ? S.optionsSauve : []).filter(o => Array.isArray(o) && typeof o[0] === 'string' && o[0]);
+  OPTIONS.splice(0, OPTIONS.length, ...(opts.length ? opts.map(o => [...o]) : optionsDetectees()));
+  // la couleur part dans des attributs style sur presque toutes les pages : seule une couleur #hex est gardée (le sélecteur de couleur n'en produit pas d'autre)
+  const base = sauve.map(c => ({ nom: c.nom, court: texteRef(c.court, courtAuto(c.nom)), couleur: couleurSure(c.couleur, '#5d6b64'), postbac: c.postbac !== undefined ? !!c.postbac : /^BTS/i.test(c.nom),
+    divisions: listeRef(c.divisions), apprentissage: !!c.apprentissage, vacances: c.vacances !== false,
+    entreprise: Array.isArray(c.entreprise) ? c.entreprise.filter(objetRef).map(p => ({ du: texteRef(p.du, ''), au: texteRef(p.au, '') })) : [], examen: texteRef(c.examen, '').trim() }));
   const presentes = new Map(); (S.eleves || []).forEach(e => { const c = e[COL.classe]; if (c) presentes.set(c, (presentes.get(c) || 0) + 1); });
   const connues = new Set(base.map(c => c.nom));
   [...presentes.keys()].filter(c => !connues.has(c)).sort((a, b) => a.localeCompare(b)).forEach(nom => base.push({ nom, court: courtAuto(nom),
@@ -6773,7 +6902,7 @@ function appliquerClasses() {
 // ----- 21.2 ter Référentiel des régimes (alpha 0.60), même principe que les classes -----
 function appliquerRegimes() {
   const ref = (S.refRegimesSauve), sauve = Array.isArray(ref) ? ref : [];
-  const base = sauve.filter(r => r && r.nom).map(r => { const categorie = r.categorie || categorieAuto(r.nom); return { nom: r.nom, court: r.court || courtRegimeAuto(r.nom, categorie), categorie }; });
+  const base = sauve.filter(r => objetRef(r) && typeof r.nom === 'string' && r.nom).map(r => { const categorie = texteRef(r.categorie, categorieAuto(r.nom)); return { nom: r.nom, court: texteRef(r.court, courtRegimeAuto(r.nom, categorie)), categorie }; });
   const presents = new Map(); (S.eleves || []).forEach(e => { const r = e[COL.regime]; if (r) presents.set(r, (presents.get(r) || 0) + 1); });
   const connus = new Set(base.map(r => r.nom));
   [...presents.keys()].filter(r => !connus.has(r)).sort((a, b) => a.localeCompare(b)).forEach(nom => { const categorie = categorieAuto(nom);
@@ -7178,13 +7307,13 @@ function resultatsRecherche(q, mode) {
     if (!res.length) return '<p class="vide">Aucun tiers ne correspond.</p>';
     return res.map(t => `<div class="resultat-tiers"><strong>${esc(`${t.civilite} ${t.nom}`.trim())}</strong>
       <div class="note" style="margin:2px 0">${[t.tel && lienTel(t.tel), t.email && lienMail(t.email), t.adresse && esc(t.adresse)].filter(Boolean).join(' · ')}</div>
-      <ul class="liste-simple">${t.eleves.map(x => `<li><button class="lien-eleve" data-acc-pension="${x.e.id}">${esc(maj(x.e[COL.nom]))} ${esc(x.e[COL.prenom] || '')}</button>
+      <ul class="liste-simple">${t.eleves.map(x => `<li><button class="lien-eleve" data-acc-pension="${idSur(x.e.id)}">${esc(maj(x.e[COL.nom]))} ${esc(x.e[COL.prenom] || '')}</button>
         <span class="note">${esc(courtClasse(x.e[COL.classe] || ''))} · ${esc(x.role)}${x.payeur ? ` · <strong>tiers payeur</strong>${x.mode ? `, ${esc(x.mode.toLowerCase())}` : ''}${x.iban ? `, ${esc(masquerIBAN(x.iban))}` : ''}` : ''}${x.e[P.statut] ? ` · ${esc(x.e[P.statut].toLowerCase())}` : ''}</span></li>`).join('')}</ul></div>`).join('');
   }
   const res = S.eleves.filter(e => norm(`${e[COL.nom]} ${e[COL.prenom]} ${e[COL.prenom]} ${e[COL.nom]}`).includes(n) || (chiffres.length >= 4 && String(e[COL.dossier]).includes(chiffres)))
     .sort((a, b) => estInscrit(b) - estInscrit(a) || String(a[COL.nom]).localeCompare(String(b[COL.nom]), 'fr')).slice(0, 15);
   if (!res.length) return '<p class="vide">Aucun élève ne correspond.</p>';
-  return `<ul class="liste-simple" style="columns:1">${res.map(e => `<li><button class="lien-eleve" data-acc-eleve="${e.id}"><strong>${esc(maj(e[COL.nom]))}</strong>&nbsp;${esc(e[COL.prenom] || '')}</button>
+  return `<ul class="liste-simple" style="columns:1">${res.map(e => `<li><button class="lien-eleve" data-acc-eleve="${idSur(e.id)}"><strong>${esc(maj(e[COL.nom]))}</strong>&nbsp;${esc(e[COL.prenom] || '')}</button>
     <span class="note">${esc(e[COL.classe] || '')} · ${esc(e[COL.regime] || '')}${e[P.statut] ? ` · <span style="color:var(--rouge)">${esc(e[P.statut].toLowerCase())}</span>` : ''} · dossier n°${esc(e[COL.dossier])}</span></li>`).join('')}</ul>`;
 }
 function zoneRecherche() {
@@ -7595,7 +7724,7 @@ function brancherDonnees() {
   if ($('#sv-telecharger')) $('#sv-telecharger').addEventListener('click', () => sauvegarder());
   if ($('#sv-fichier')) $('#sv-fichier').addEventListener('change', async ev => {
     const f = ev.target.files && ev.target.files[0]; if (!f) return;
-    try { const j = JSON.parse(await f.text()); if (j.format !== 'gestion-eleves-sauvegarde' || !j.tables) throw new Error('ce fichier n’est pas une sauvegarde du widget'); S._restauration = j; apercuRestauration(); }
+    try { const j = JSON.parse(await f.text()); if (!j || j.format !== 'gestion-eleves-sauvegarde' || !j.tables) throw new Error('ce fichier n’est pas une sauvegarde du widget'); S._restauration = verifierSauvegarde(j); apercuRestauration(); }
     catch (err) { erreur('Fichier illisible : ' + err.message); }
   });
 }
@@ -7620,6 +7749,19 @@ async function sauvegarder(prefixe = 'Sauvegarde') {
   etat(`Sauvegarde téléchargée : ${Object.keys(contenu).length} tables${illisibles.length ? `, ${illisibles.length} non lisibles avec ton profil` : ''}`);
   return j;
 }
+// Un fichier de sauvegarde peut venir d'ailleurs : avant tout affichage, seules les tables du widget en sont gardées, et chacune doit avoir la forme
+// rendue par Grist (une liste d'identifiants entiers, des colonnes de même longueur), sinon le fichier est refusé. Fonction pure.
+function verifierSauvegarde(j) {
+  if (!objetRef(j) || !objetRef(j.tables)) throw new Error('ce fichier n’est pas une sauvegarde du widget');
+  const connues = new Set(TABLES_WIDGET()), tables = {}, ignorees = [];
+  Object.keys(j.tables).forEach(t => {
+    if (!connues.has(t)) { ignorees.push(t); return; }
+    const T = j.tables[t];
+    if (!objetRef(T) || !Array.isArray(T.id) || !T.id.every(Number.isInteger) || Object.keys(T).some(k => !Array.isArray(T[k]) || T[k].length !== T.id.length)) throw new Error(`la table « ${t} » de ce fichier est abîmée`);
+    tables[t] = T;
+  });
+  return { ...j, tables, ignorees };
+}
 async function apercuRestauration() {
   const j = S._restauration, z = $('#sv-apercu'); if (!j || !z) return;
   const tables = await listerTables().catch(() => []);
@@ -7627,7 +7769,8 @@ async function apercuRestauration() {
   z.innerHTML = `<div class="import-zone" style="display:block;border-style:solid;margin-top:10px"><strong>Sauvegarde du ${esc(new Date(j.le).toLocaleString('fr-FR', { dateStyle: 'long', timeStyle: 'short' }))}</strong>${j.par ? ` par ${esc(j.par)}` : ''} · version ${esc(j.version || '?')} · année ${esc(j.annee || '?')}
     <p class="note">Coche les tables à remettre dans l’état de la sauvegarde. Leur contenu actuel sera <strong>remplacé</strong> ; une sauvegarde de l’état actuel est d’abord téléchargée automatiquement.</p>
     <table class="travail sans-tri"><thead><tr><th></th><th class="t">Table</th><th>Lignes sauvegardées</th><th>Lignes actuelles</th></tr></thead><tbody>${Object.keys(j.tables).map(t => `<tr>
-      <td><input type="checkbox" data-sv-table="${esc(t)}" ${actuel[t] === null ? 'disabled' : ''}></td><td class="s">${esc(t)}</td><td class="s">${(j.tables[t].id || []).length}</td><td class="s">${actuel[t] === null ? 'table absente' : actuel[t]}</td></tr>`).join('')}</tbody></table>
+      <td><input type="checkbox" data-sv-table="${esc(t)}" ${actuel[t] === null ? 'disabled' : ''}></td><td class="s">${esc(t)}</td><td class="s">${Number(Array.isArray(j.tables[t].id) ? j.tables[t].id.length : 0)}</td><td class="s">${actuel[t] === null ? 'table absente' : actuel[t]}</td></tr>`).join('')}</tbody></table>
+    ${(j.ignorees || []).length ? `<p class="note">${j.ignorees.length} table(s) de ce fichier ne sont pas des tables du widget (${esc(j.ignorees.slice(0, 5).join(', '))}${j.ignorees.length > 5 ? '…' : ''}) : elles sont laissées de côté.</p>` : ''}
     <div class="actions" style="margin-top:8px"><button class="bouton danger" id="sv-restaurer">Restaurer les tables cochées</button><button class="bouton second" id="sv-abandon">Abandonner</button></div></div>`;
   $('#sv-abandon').addEventListener('click', () => { S._restauration = null; z.innerHTML = ''; });
   $('#sv-restaurer').addEventListener('click', async ev => {
@@ -7766,7 +7909,7 @@ function vueAvoirs(base, ongletsP) {
         `<button data-av-filtre="${k}" aria-pressed="${filtre === k}">${l}</button>`).join('')}</div></div>
       <div class="conteneur-table"><table class="travail"><thead><tr><th>Élève</th><th>Trimestre et lot</th><th class="montant">Facturé</th><th class="montant">Dû aujourd’hui</th><th>Bourse recalculée</th><th class="montant">Avoirs émis</th><th>Avoir et régularisation</th><th>Motif et décision</th></tr></thead>
       <tbody>${visibles.map((p, i) => `<tr>
-        <td class="s"><button class="lien-eleve" data-fiche-av="${p.x.e.id}"><strong>${esc(maj(p.x.e[COL.nom]))}</strong>&nbsp;${esc(p.x.e[COL.prenom] || '')}</button>
+        <td class="s"><button class="lien-eleve" data-fiche-av="${idSur(p.x.e.id)}"><strong>${esc(maj(p.x.e[COL.nom]))}</strong>&nbsp;${esc(p.x.e[COL.prenom] || '')}</button>
           <div class="note" style="margin:0">${esc(courtClasse(p.x.e[COL.classe] || ''))}${p.demission ? ' · démissionnaire' : ''}</div></td>
         <td class="s">${esc(p.periode)}<div class="note" style="margin:0">🔒 ${esc(libLotAvoir(p.lot))}</div></td>
         <td class="montant">${eur(p.facture)}${p.bourseFact ? `<div class="note" style="margin:0">dont bourse − ${eur(p.bourseFact)}</div>` : ''}</td>
@@ -7777,7 +7920,7 @@ function vueAvoirs(base, ongletsP) {
         <td class="s" style="white-space:normal;min-width:120px;max-width:150px">${p.ignore ? `<span class="note" style="margin:0">ignorée${p.ignore.Cree_par ? ` par ${esc(String(p.ignore.Cree_par).replace(/\s*\(.*$/, ''))}` : ''}</span>` : `<input type="text" data-av-montant="${i}" value="${esc(String(p.z0.avoir).replace('.', ','))}" style="width:80px;text-align:right" aria-label="Montant de l’avoir"> €
           <div class="motifs-cas" data-av-regul="${i}" style="margin:4px 0 0">${lignesRegul(p.z0).map(esc).join('<br>')}</div>`}</td>
         <td class="s" style="white-space:normal;min-width:200px">${p.ignore ? esc(p.ignore.Motif || '') : `<textarea data-av-motif="${i}" rows="3" style="width:100%;min-width:190px">${esc(p.motif)}</textarea>`}
-          <div class="actions" style="margin-top:6px;gap:6px">${!peut ? '' : p.ignore ? `<button class="bouton second petit" data-av-retablir="${p.ignore.id}">Rétablir</button>`
+          <div class="actions" style="margin-top:6px;gap:6px">${!peut ? '' : p.ignore ? `<button class="bouton second petit" data-av-retablir="${idSur(p.ignore.id)}">Rétablir</button>`
           : `<button class="bouton petit" data-av-creer="${i}">Enregistrer</button><button class="bouton second petit" data-av-ignorer="${i}">Ignorer</button>`}</div></td></tr>`).join('')
         || `<tr><td colspan="8" class="vide">${filtre === 'ignorees' ? 'Aucune proposition ignorée.' : filtre === 'demissions' ? 'Aucune démission dans un lot verrouillé qui appelle un avoir.' : 'Aucun montant verrouillé à rendre.'}</td></tr>`}</tbody></table></div>
       ${filtre === 'demissions' && nb.baisses > nb.demissions ? `<p class="note">${nb.baisses - nb.demissions} autre${nb.baisses - nb.demissions > 1 ? 's' : ''} baisse${nb.baisses - nb.demissions > 1 ? 's' : ''} (changement de régime, bourse, remise…) dans « Toutes les baisses ».</p>` : ''}
@@ -7791,14 +7934,14 @@ function vueAvoirs(base, ongletsP) {
         <td class="s">${esc(a.Eleve || '')}<div class="note" style="margin:0">${esc(courtClasse(a.Classe || ''))}</div></td><td class="s">${esc(a.Periode || '')}<div class="note" style="margin:0">${esc(libLotAvoir(a.Lot || ''))}</div></td>
         <td class="s">${esc(a.Tiers || '')}<div class="note" style="margin:0">${esc(libMode(a.Mode || ''))}</div></td><td class="montant"><strong>${nombre(a.Montant) ? eur(nombre(a.Montant)) : '–'}</strong></td>
         <td class="s" style="white-space:normal;min-width:180px;max-width:280px">${esc(a.Motif || '')}${a.Bourse_recalculee !== undefined && a.Bourse_recalculee !== null && a.Bourse_recalculee !== '' ? `<div class="note" style="margin:0">bourse : ${eur(nombre(a.Bourse_facturee))} facturée → ${eur(nombre(a.Bourse_recalculee))} recalculée</div>` : ''}${lignesRegul({ reliquat: nombre(a.Reliquat_bourse), reversement: nombre(a.Reversement_bourse), complement: nombre(a.Complement_pension) }).map(t => `<div class="motifs-cas" style="margin:2px 0 0">${esc(t)}</div>`).join('')}</td>
-        <td class="s">${peut ? `<select data-av-statut="${a.id}">${STATUTS_AVOIR.map(s => `<option ${(a.Statut || 'À transmettre') === s ? 'selected' : ''}>${s}</option>`).join('')}</select>` : esc(a.Statut || 'À transmettre')}
+        <td class="s">${peut ? `<select data-av-statut="${idSur(a.id)}">${STATUTS_AVOIR.map(s => `<option ${(a.Statut || 'À transmettre') === s ? 'selected' : ''}>${s}</option>`).join('')}</select>` : esc(a.Statut || 'À transmettre')}
           ${a.Transmis_le ? `<div class="note" style="margin:0">le ${esc(a.Transmis_le)}</div>` : ''}</td>
-        <td style="white-space:nowrap"><button class="bouton second petit" data-av-pdf="${a.id}">PDF</button>${peut && a.Statut !== 'Transmis' ? ` <button class="retirer" data-av-suppr="${a.id}" title="Supprimer cet avoir">✕</button>` : ''}</td></tr>`).join('')
+        <td style="white-space:nowrap"><button class="bouton second petit" data-av-pdf="${idSur(a.id)}">PDF</button>${peut && a.Statut !== 'Transmis' ? ` <button class="retirer" data-av-suppr="${idSur(a.id)}" title="Supprimer cet avoir">✕</button>` : ''}</td></tr>`).join('')
         || '<tr><td colspan="8" class="vide">Aucun avoir émis.</td></tr>'}</tbody></table></div>
       ${peut ? `<details style="margin-top:12px"><summary>Créer un avoir à la main</summary>
         <div class="actions" style="margin-top:8px;align-items:flex-end">
           <label class="champ"><div class="lbl">Élève et trimestre verrouillé</div><select id="av-m-sel" style="min-width:320px"><option value="">Choisir…</option>${figes.map(({ x, k, t }) =>
-            `<option value="${x.e.id}|${k}">${esc(nomX(x))} · ${esc(t.nom)} (${esc(libLotAvoir(x.figes[k].v.Lot))}, ${eur(x.figes[k].l.total)})</option>`).join('')}</select></label>
+            `<option value="${idSur(x.e.id)}|${k}">${esc(nomX(x))} · ${esc(t.nom)} (${esc(libLotAvoir(x.figes[k].v.Lot))}, ${eur(x.figes[k].l.total)})</option>`).join('')}</select></label>
           <label class="champ"><div class="lbl">Montant (€)</div><input type="text" id="av-m-montant" style="width:100px"></label>
           <label class="champ"><div class="lbl">Bourse recalculée (€, boursiers)</div><input type="text" id="av-m-bourse" style="width:110px" placeholder="facultatif"></label>
           <label class="champ"><div class="lbl">Reliquat de bourse à verser (€)</div><input type="text" id="av-m-reliquat" style="width:110px" placeholder="facultatif"></label>
@@ -8079,7 +8222,9 @@ async function chargerModeles() {
   S.modeles = new Map();
   try {
     if (!(await listerTables()).includes(T_MOD)) return;
-    enLignes(await grist.docApi.fetchTable(T_MOD)).forEach(r => { let d = {}; try { d = JSON.parse(r.Donnees || '{}'); } catch (e) { /* ignoré */ } S.modeles.set(r.Cle, { id: r.id, d, le: r.Modifie_le, par: r.Modifie_par }); });
+    enLignes(await grist.docApi.fetchTable(T_MOD)).forEach(r => { let d = {}; try { d = JSON.parse(r.Donnees || '{}'); } catch (e) { /* ignoré */ }
+      if (!estDicoJSON(d)) d = {}; if ('logos' in d) d.logos = logosSurs(d.logos);   // logos relus de Grist : images « data: » seulement (voir logosSurs)
+      S.modeles.set(r.Cle, { id: r.id, d, le: r.Modifie_le, par: r.Modifie_par }); });
   } catch (e) { /* modèles facultatifs : les PDF gardent leur présentation d'origine */ }
 }
 const modeleBrut = cle => ((S.modeles || new Map()).get(cle) || {}).d || {};
@@ -8487,7 +8632,7 @@ function brancherModeles(cle, nom, type, peut) {
 }
 function formulaireCommun(peut) {
   const C = communModeles(), dis = peut ? '' : 'disabled', L = logosCourrier(C), propres = Object.keys(C.logos || {}).length;
-  const logo = (k, l) => `<div class="champ"><div class="lbl">${esc(l)}</div>${L[k] ? `<img src="${L[k].data}" alt="" style="max-height:60px;max-width:160px;display:block;margin:4px 0">` : '<p class="note" style="margin:4px 0">aucune image</p>'}
+  const logo = (k, l) => `<div class="champ"><div class="lbl">${esc(l)}</div>${L[k] ? `<img src="${esc(L[k].data)}" alt="" style="max-height:60px;max-width:160px;display:block;margin:4px 0">` : '<p class="note" style="margin:4px 0">aucune image</p>'}
     ${peut ? `<input type="file" accept="image/png,image/jpeg" data-mod-logo="${k}">${(C.logos || {})[k] ? ` <button class="lien-bouton" data-mod-logo-suppr="${k}">retirer</button>` : ''}` : ''}</div>`;
   return `<p class="intro">La charte de tous les documents : nom et adresse de l’établissement, logos, pied de page, couleur des tableaux. Chaque document peut ensuite avoir sa propre mise en page (onglet Documents).</p>
     <fieldset><legend>Établissement</legend><div class="grille" style="grid-template-columns:1fr 1fr">
@@ -8792,7 +8937,7 @@ function vuePublipostage() {
       <input type="search" id="pp-q" value="${esc(S.ppQ || '')}" placeholder="Rechercher un élève" style="flex:1;min-width:160px"></div>
     <div class="conteneur-table" style="max-height:360px;margin-top:10px"><table class="travail sans-tri"><thead><tr><th><input type="checkbox" id="pp-tout" ${choisis.length === L.length && L.length ? 'checked' : ''} aria-label="Tout cocher"></th><th>Élève</th><th>Classe</th><th>Destinataire(s)</th></tr></thead>
       <tbody>${L.map(e => { const ds = destinatairesPubli(e, mode);
-        return `<tr><td><input type="checkbox" data-pp-el="${e.id}" ${S.ppExclus.has(e.id) ? '' : 'checked'}></td><td class="s"><strong>${esc(maj(e[COL.nom]))}</strong> ${esc(e[COL.prenom] || '')}</td><td class="s">${esc(courtClasse(e[COL.classe] || ''))}</td>
+        return `<tr><td><input type="checkbox" data-pp-el="${idSur(e.id)}" ${S.ppExclus.has(e.id) ? '' : 'checked'}></td><td class="s"><strong>${esc(maj(e[COL.nom]))}</strong> ${esc(e[COL.prenom] || '')}</td><td class="s">${esc(courtClasse(e[COL.classe] || ''))}</td>
           <td class="s" style="white-space:normal">${ds.map(x => `${esc(x.nom)} <span class="note" style="margin:0">${x.email ? esc(x.email) : '<span style="color:var(--rouge)">pas d’adresse mail</span>'}${!x.adresse && d.type === 'lettre' ? ' · <span style="color:var(--rouge)">pas d’adresse postale</span>' : ''}</span>`).join('<br>') || '<span class="note" style="margin:0">aucun responsable renseigné</span>'}</td></tr>`; }).join('')
         || '<tr><td colspan="4" class="vide">Aucun élève.</td></tr>'}</tbody></table></div>
     <p class="note" id="pp-compte">${compte}</p>`;
@@ -8986,6 +9131,9 @@ const ETATS_PIECE = [['', 'À traiter', 'pas encore reçue ni vérifiée'], ['re
   ['probleme', 'Non conforme', 'expirée, illisible, recto seulement…'], ['manquant', 'Manquante', 'à réclamer à la famille'], ['nc', 'Non concerné', 'sans objet pour cet élève']];
 const SYMBOLE_ETAT = { '': '', recu: '✓', verifier: '?', probleme: '!', manquant: '✕', nc: '/' };
 const libelleEtat = s => (ETATS_PIECE.find(x => x[0] === (s || '')) || ETATS_PIECE[0])[1];
+// La colonne Statut peut être réécrite dans Grist : seul un état de la liste est repris (il devient une classe CSS des gommettes), sinon « à traiter »
+const ETATS_CONNUS = new Set(ETATS_PIECE.map(x => x[0]));
+const statutSur = s => (ETATS_CONNUS.has(s) ? s : '');
 const libelleDe = (liste, k) => (liste.find(x => x[0] === k) || [k, k])[1];
 const CONDITIONS_PIECE = [['vehicule', 'élèves véhiculés'], ['interne', 'internes'], ['demi', 'demi-pensionnaires'], ['prelevement', 'familles prélevées'], ['mineur', 'élèves mineurs'],
   ['majeur', 'élèves majeurs'], ['nouveau', 'nouveaux inscrits'], ['boursier', 'boursiers'], ['apprenti', 'apprentis']];
@@ -9024,7 +9172,7 @@ async function chargerDossierScolaire() {
   try {
     const tables = await listerTables(); if (!tables.includes(T_DSC)) return;
     enLignes(await grist.docApi.fetchTable(T_DSC)).forEach(r => {
-      if (r.Dossier === '_referentiel') { S.dscRefLigne = r; try { S.dscRefSauve = JSON.parse(r.Donnees || 'null'); } catch (e) { S.dscRefSauve = null; } return; }
+      if (r.Dossier === '_referentiel') { S.dscRefLigne = r; try { S.dscRefSauve = nettoyerRefDossier(JSON.parse(r.Donnees || 'null')); } catch (e) { S.dscRefSauve = null; } return; }
       if (r.Dossier === '_examens') { S.exaRefLigne = r; try { S.exaRef = JSON.parse(r.Donnees || 'null'); } catch (e) { S.exaRef = null; } return; }
       const k = String(r.Dossier);
       if (String(r.Piece || '').startsWith('annexe:')) { if (!S.dscAnnexes.has(k)) S.dscAnnexes.set(k, []); S.dscAnnexes.get(k).push(r); return; }
@@ -9040,6 +9188,18 @@ async function assurerTableDossier() {
     try { await appliquerActions([d]); } catch (e) { /* ignoré */ }
   }
   await colonneEleveCalculee(T_DSC);
+}
+// La ligne « _referentiel » est lisible par tous et peut être réécrite dans Grist par tout service qui complète le dossier : la liste relue est
+// reconstruite champ par champ, dans la forme qu'enregistrerRefDossier écrit (couleur #hex, service de la liste, textes et listes de textes).
+// Fonction pure ; null : pas de liste enregistrée (la liste type sert alors).
+const texteDsc = v => (typeof v === 'string' ? v : typeof v === 'number' && Number.isFinite(v) ? String(v) : '');
+const listeDsc = v => (Array.isArray(v) ? v.map(texteDsc).filter(Boolean) : []);
+function nettoyerRefDossier(R) {
+  const objet = x => !!x && typeof x === 'object' && !Array.isArray(x);
+  if (!objet(R) || !Array.isArray(R.pieces) || !Array.isArray(R.rubriques)) return null;
+  return { rubriques: R.rubriques.filter(objet).map(r => ({ id: texteDsc(r.id), nom: texteDsc(r.nom), couleur: couleurSure(r.couleur, '#666'), service: SERVICES_DOSSIER.some(s => s[0] === r.service) ? r.service : 'secretariat' })),
+    pieces: R.pieces.filter(objet).map(p => ({ id: texteDsc(p.id), nom: texteDsc(p.nom), court: texteDsc(p.court), rubrique: texteDsc(p.rubrique), validite: !!p.validite,
+      conditions: listeDsc(p.conditions), classes: listeDsc(p.classes), regimes: listeDsc(p.regimes) })) };
 }
 function refDossier() {
   const R = S.dscRefSauve && Array.isArray(S.dscRefSauve.pieces) && Array.isArray(S.dscRefSauve.rubriques) ? S.dscRefSauve : null;
@@ -9071,13 +9231,13 @@ function pieceAncienne(e, id) {
   const a = ANCIENNES_PIECES[id]; if (!a) return null; const d = String(e[COL.dossier]);
   if (a[0] === 'docs') { const u = lienSur((((S.santeMaj && S.santeMaj.get(d)) || {}).docs || {})[a[1]]); return u ? { statut: 'recu', lien: u, validite: '', note: '', ancienne: true } : null; }
   const I = S.intendance && S.intendance.get(d); if (!I) return null;
-  const st = STATUT_ANCIEN[I[a[0]]] || '', u = lienSur(I[a[1]]);
+  const st = statutSur(STATUT_ANCIEN[I[a[0]]]), u = lienSur(I[a[1]]);
   return st || u ? { statut: st || 'recu', lien: u, validite: '', note: '', ancienne: true } : null;
 }
 // État d'une pièce pour un élève : saisie du dossier, sinon ancienne saisie, sinon « à traiter » (ou « non concerné » par la règle de la pièce)
 function etatPiece(e, p) {
   const r = (S.dsc || new Map()).get(`${e[COL.dossier]}|${p.id}`);
-  const base = r ? { statut: r.Statut || '', lien: lienSur(r.Lien), validite: r.Validite || '', note: r.Note || '', par: r.Modifie_par, le: r.Modifie_le, ligne: r }
+  const base = r ? { statut: statutSur(r.Statut), lien: lienSur(r.Lien), validite: String(r.Validite || ''), note: String(r.Note || ''), par: r.Modifie_par, le: r.Modifie_le, ligne: r }
     : pieceAncienne(e, p.id) || { statut: '', lien: '', validite: '', note: '' };
   if (!r && !base.ancienne && !pieceConcerne(p, e)) return { ...base, statut: 'nc', auto: true };
   const v = dmy(base.validite), auj = aujourdhuiUTC(), expire = !!v && v < auj;
@@ -9130,9 +9290,9 @@ const isoDeFr = s => { const d = dmy(s); return d ? isoJ(d) : ''; };
 const frDeIso = s => (/^\d{4}-\d{2}-\d{2}$/.test(s || '') ? s.split('-').reverse().join('/') : '');
 function gommette(e, p, s, { edition = false, petite = false } = {}) {
   const eff = etatEffectif(s), cls = `gommette g-${eff || 'vide'}${s.expire ? ' g-expire' : s.bientot ? ' g-bientot' : ''}${s.lien ? ' g-lien' : ''}${s.note ? ' g-note' : ''}${s.auto ? ' g-auto' : ''}${petite ? ' petite' : ''}`;
-  const attrs = `data-dsc-e="${e.id}" data-dsc-p="${esc(p.id)}"`, sym = `<span class="g-sym" aria-hidden="true">${SYMBOLE_ETAT[eff] || ''}</span>`;
+  const attrs = `data-dsc-e="${idSur(e.id)}" data-dsc-p="${esc(p.id)}"`, sym = `<span class="g-sym" aria-hidden="true">${SYMBOLE_ETAT[eff] || ''}</span>`;
   const lab = esc(`${p.nom} : ${libelleEtat(eff)}${s.auto ? ' (règle de la pièce)' : ''}${s.lien ? ', document en ligne' : ''}`);
-  const g = s.lien && !edition ? `<a class="${cls}" href="${esc(s.lien)}" target="_blank" rel="noopener" ${attrs} aria-label="${lab}, ouvrir le document">${sym}</a>` : `<button type="button" class="${cls}" ${attrs} aria-label="${lab}">${sym}</button>`;
+  const g = s.lien && !edition ? `<a class="${esc(cls)}" href="${esc(s.lien)}" target="_blank" rel="noopener" ${attrs} aria-label="${lab}, ouvrir le document">${sym}</a>` : `<button type="button" class="${esc(cls)}" ${attrs} aria-label="${lab}">${sym}</button>`;
   const date = p.validite && s.validite && !petite ? `<span class="g-date${s.expire ? ' expire' : s.bientot ? ' bientot' : ''}">${esc(s.validite.slice(0, 6) + s.validite.slice(8))}</span>` : '';
   return `<span class="g-boite">${g}${date}</span>`;
 }
@@ -9141,17 +9301,17 @@ function bandeDossier(e, service) {
   if (!peutVoirServiceDsc(service)) return '';
   const P = piecesService(service); if (!P.length) return '';
   return `<div class="bande-dossier" aria-label="Dossier scolaire">${P.map(p => `<span class="bande-piece">${gommette(e, p, etatPiece(e, p), { petite: true })}<span class="bp-nom">${esc(p.court || p.nom)}</span></span>`).join('')}
-    ${voitDossier() && peutVoir('dossier') ? `<button class="lien-bouton bd-lien" data-dsc-voir="${e.id}" title="Ouvrir le dossier scolaire de l’élève">Dossier ›</button>` : ''}</div>`;
+    ${voitDossier() && peutVoir('dossier') ? `<button class="lien-bouton bd-lien" data-dsc-voir="${idSur(e.id)}" title="Ouvrir le dossier scolaire de l’élève">Dossier ›</button>` : ''}</div>`;
 }
 // Liste détaillée (fiche élève, détail de la pension, fiche santé) : gommette, nom, état, note, ouvrir et modifier
 function piecesDetaillees(e, service = null, filtre = null) {
   const R = refDossier(), P = R.pieces.filter(p => (!service || servicePiece(R, p) === service) && peutVoirServiceDsc(servicePiece(R, p)) && (!filtre || filtre(p)));
   if (!P.length) return '<p class="note">Aucune pièce de dossier pour ce service (Secrétariat › Dossier scolaire › Pièces et rubriques).</p>';
   return `<ul class="pieces-liste">${P.map(p => { const s = etatPiece(e, p), eff = etatEffectif(s), svc = servicePiece(R, p);
-    return `<li style="--c:${rubriqueDe(R, p).couleur}">${gommette(e, p, s)}<span class="pl-nom">${esc(p.nom)}${service || filtre ? '' : `<small>${esc(rubriqueDe(R, p).nom)}</small>`}</span>
-      <span class="pl-etat e-${eff || 'vide'}">${esc(libelleEtat(eff))}${s.auto ? ' <small>(règle de la pièce)</small>' : ''}${s.validite ? ` · valable jusqu’au ${esc(s.validite)}${s.expire ? ' <strong>(expirée)</strong>' : s.bientot ? ' (bientôt expirée)' : ''}` : ''}${s.ancienne ? ' <small>(saisie d’avant l’alpha 0.63)</small>' : ''}</span>
+    return `<li style="--c:${esc(rubriqueDe(R, p).couleur)}">${gommette(e, p, s)}<span class="pl-nom">${esc(p.nom)}${service || filtre ? '' : `<small>${esc(rubriqueDe(R, p).nom)}</small>`}</span>
+      <span class="pl-etat e-${esc(eff || 'vide')}">${esc(libelleEtat(eff))}${s.auto ? ' <small>(règle de la pièce)</small>' : ''}${s.validite ? ` · valable jusqu’au ${esc(s.validite)}${s.expire ? ' <strong>(expirée)</strong>' : s.bientot ? ' (bientôt expirée)' : ''}` : ''}${s.ancienne ? ' <small>(saisie d’avant l’alpha 0.63)</small>' : ''}</span>
       ${s.note ? `<span class="pl-note">« ${esc(s.note)} »</span>` : ''}
-      <span class="pl-actions">${s.lien ? `<a href="${esc(s.lien)}" target="_blank" rel="noopener">Ouvrir ↗</a>` : ''}${peutModifierServiceDsc(svc) ? `<button class="bouton second petit" data-dsc-modifier="${e.id}|${esc(p.id)}">Modifier</button>` : ''}</span></li>`; }).join('')}</ul>`;
+      <span class="pl-actions">${s.lien ? `<a href="${esc(s.lien)}" target="_blank" rel="noopener">Ouvrir ↗</a>` : ''}${peutModifierServiceDsc(svc) ? `<button class="bouton second petit" data-dsc-modifier="${idSur(e.id)}|${esc(p.id)}">Modifier</button>` : ''}</span></li>`; }).join('')}</ul>`;
 }
 
 // ----- Bulle (survol) et fenêtre de saisie d'une pièce -----
@@ -9160,8 +9320,8 @@ function bulleDossier(g) {
   const e = eleveDsc(g.dataset.dscE), R = refDossier(), p = pieceDsc(g.dataset.dscP); if (!e || !p) return;
   const s = etatPiece(e, p), eff = etatEffectif(s), rub = rubriqueDe(R, p), peut = peutModifierServiceDsc(servicePiece(R, p));
   let b = $('#dsc-bulle'); if (!b) { b = document.createElement('div'); b.id = 'dsc-bulle'; b.className = 'dsc-bulle'; b.setAttribute('role', 'tooltip'); document.body.appendChild(b); }
-  b.innerHTML = `<div class="bulle-tete" style="--c:${rub.couleur}"><strong>${esc(p.nom)}</strong><span>${esc(maj(e[COL.nom]))} ${esc(e[COL.prenom] || '')}</span></div>
-    <div class="bulle-etat"><span class="gommette petite g-${eff || 'vide'}" aria-hidden="true"><span class="g-sym">${SYMBOLE_ETAT[eff] || ''}</span></span> ${esc(libelleEtat(eff))}${s.auto ? ' <em>(règle de la pièce)</em>' : ''}</div>
+  b.innerHTML = `<div class="bulle-tete" style="--c:${esc(rub.couleur)}"><strong>${esc(p.nom)}</strong><span>${esc(maj(e[COL.nom]))} ${esc(e[COL.prenom] || '')}</span></div>
+    <div class="bulle-etat"><span class="gommette petite g-${esc(eff || 'vide')}" aria-hidden="true"><span class="g-sym">${SYMBOLE_ETAT[eff] || ''}</span></span> ${esc(libelleEtat(eff))}${s.auto ? ' <em>(règle de la pièce)</em>' : ''}</div>
     ${s.validite ? `<div>Valable jusqu’au ${esc(s.validite)}${s.expire ? ' · <strong style="color:#b42318">expirée</strong>' : s.bientot ? ' · expire bientôt' : ''}</div>` : ''}
     ${s.note ? `<div class="bulle-note">« ${esc(s.note)} »</div>` : ''}
     ${s.ancienne ? '<div class="note" style="margin:0">Saisie d’avant l’alpha 0.63 (Pensions ou Infirmerie)</div>' : ''}
@@ -9187,7 +9347,7 @@ function ouvrirPop(eid, pid, ancre) {
   let pop = $('#dsc-pop'); if (!pop) { pop = document.createElement('div'); pop.id = 'dsc-pop'; pop.className = 'dsc-pop'; pop.setAttribute('role', 'dialog'); document.body.appendChild(pop); }
   S.dscPop = { eid: e.id, pid: p.id, statut: s.auto ? '' : s.statut };
   pop.setAttribute('aria-label', `${p.nom}, ${e[COL.prenom] || ''} ${maj(e[COL.nom])}`);
-  pop.innerHTML = `<div class="pop-tete" style="--c:${rub.couleur}"><span class="pop-rubrique">${esc(rub.nom)}</span><strong>${esc(p.nom)}</strong>
+  pop.innerHTML = `<div class="pop-tete" style="--c:${esc(rub.couleur)}"><span class="pop-rubrique">${esc(rub.nom)}</span><strong>${esc(p.nom)}</strong>
       <span class="pop-eleve">${esc(maj(e[COL.nom]))} ${esc(e[COL.prenom] || '')} · ${esc(courtClasse(e[COL.classe] || ''))}</span><button type="button" class="pop-fermer" id="pop-fermer" aria-label="Fermer">✕</button></div>
     <div class="pop-corps">
       ${s.auto && p.id === 'examen:eps' ? '<p class="note" style="margin:0 0 8px">Aucune dispense d’EPS n’est indiquée pour cet élève (fiche santé). Un état choisi ici la remplace.</p>' : s.auto && p.id === 'examen:fiche' ? '<p class="note" style="margin:0 0 8px">La classe de l’élève ne passe pas d’examen (Administration › Classes). Un état choisi ici la remplace.</p>' : ''}
@@ -9226,7 +9386,7 @@ async function enregistrerPop(suivant, effacer = false) {
     fermerPop(); const v = $('#vue'), y = v ? v.scrollTop : 0; rendre(); if (v) v.scrollTop = y;
     etat(`${p.nom} : ${libelleEtat(effacer ? '' : champs.statut)} (${e[COL.prenom] || ''} ${maj(e[COL.nom])})`);
     if (suivant) { const o = S.dscOrdre || [], i = o.indexOf(e.id), nx = i >= 0 ? o[i + 1] : null;
-      const g = nx && [...document.querySelectorAll(`.gommette[data-dsc-e="${nx}"]`)].find(x => x.dataset.dscP === p.id);
+      const g = nx && [...document.querySelectorAll(`.gommette[data-dsc-e="${idSur(nx)}"]`)].find(x => x.dataset.dscP === p.id);
       if (g) { try { g.scrollIntoView({ block: 'nearest' }); } catch (err) { /* ignoré */ } ouvrirPop(nx, p.id, g); } }
   } catch (err) { if (pop) pop.querySelectorAll('button,input').forEach(x => { x.disabled = false; }); erreur('Enregistrement impossible (droits insuffisants ?) : ' + err.message); }
 }
@@ -9245,7 +9405,7 @@ function fermerAnnexes() {
   const t = $('#dsc-annexes'); if (t) { t.classList.remove('ouvert'); t.hidden = true; }
   const ligne = document.querySelector('.fiche-ligne.annexes-ouvertes'); if (ligne) ligne.classList.remove('annexes-ouvertes');
   const a = S.dscAnn; S.dscAnn = null;
-  if (a) { const b = document.querySelector(`[data-dsc-annexes="${a.eid}"]`); if (b) try { b.focus(); } catch (err) { /* ignoré */ } }
+  if (a) { const b = document.querySelector(`[data-dsc-annexes="${idSur(a.eid)}"]`); if (b) try { b.focus(); } catch (err) { /* ignoré */ } }
 }
 // Le panneau se ferme d'un clic à côté, sauf si une saisie est en cours (rien n'est perdu par mégarde)
 function annexesFermables() {
@@ -9293,7 +9453,7 @@ function dessinerAnnexes(premiere = false) {
     </div>`;
   t.hidden = false; requestAnimationFrame(() => t.classList.add('ouvert'));
   document.querySelectorAll('.fiche-ligne.annexes-ouvertes').forEach(x => x.classList.remove('annexes-ouvertes'));
-  const ligne = document.querySelector(`.fiche-ligne[data-dsc-ligne="${e.id}"]`); if (ligne) ligne.classList.add('annexes-ouvertes');
+  const ligne = document.querySelector(`.fiche-ligne[data-dsc-ligne="${idSur(e.id)}"]`); if (ligne) ligne.classList.add('annexes-ouvertes');
   t.querySelector('#ann-fermer').addEventListener('click', fermerAnnexes);
   t.querySelectorAll('[data-annexe-modifier]').forEach(b => b.addEventListener('click', () => { S.dscAnn.edition = Number(b.dataset.annexeModifier); S.dscAnn.confirmer = null; dessinerAnnexes(); focusAnnexe('#ann-nom'); }));
   t.querySelectorAll('[data-annexe-suppr]').forEach(b => b.addEventListener('click', () => { S.dscAnn.confirmer = Number(b.dataset.annexeSuppr); S.dscAnn.edition = null; dessinerAnnexes(); focusAnnexe('[data-annexe-non]'); }));
@@ -9408,29 +9568,29 @@ function vueDossier() {
   const edition = S.dscMode === 'completer' && peutCompleterDossier();
   const nbComplet = l => l.filter(e => bilanEleve(e, pieces).complet).length;
   const intercalaires = `<div class="intercalaires" role="tablist" aria-label="Classes">${[['', 'Toutes les classes', '#000091', ins], ...classes.map(c => [c, courtClasse(c), couleurClasse(c), ins.filter(e => e[COL.classe] === c)])].map(([c, l, col, el]) =>
-    `<button class="intercalaire" role="tab" style="--c:${col}" data-dsc-classe="${esc(c)}" aria-selected="${S.dscClasse === c}"><span>${esc(l)}</span><small>${nbComplet(el)}/${el.length}</small></button>`).join('')}</div>`;
+    `<button class="intercalaire" role="tab" style="--c:${esc(col)}" data-dsc-classe="${esc(c)}" aria-selected="${S.dscClasse === c}"><span>${esc(l)}</span><small>${nbComplet(el)}/${el.length}</small></button>`).join('')}</div>`;
   const recues = deClasse.reduce((s, e) => s + bil.get(e.id).ok, 0), attendues = deClasse.reduce((s, e) => s + bil.get(e.id).total, 0), pct = attendues ? Math.round(recues / attendues * 100) : 0;
   const nCompl = deClasse.filter(e => bil.get(e.id).complet).length, colC = S.dscClasse ? couleurClasse(S.dscClasse) : '#000091';
   // Largeur de colonne selon le mot le plus long du libellé court : « Engagement » ne se coupe plus en « Engagem-ent »
   const largeurPiece = p => Math.min(96, Math.max(54, Math.ceil(Math.max(...String(p.court || p.nom).split(/\s+/).map(m => m.length)) * 7) + 10));
   const cols = `minmax(180px, 250px) ${ordrees.map(p => { const w = largeurPiece(p); return `minmax(${w}px, ${Math.max(70, w)}px)`; }).join(' ')} 100px`;
   const entete = `<div class="feuille-tete" style="--cols:${cols}">
-      <div class="ft-coin">Élève</div>${rubs.map(r => `<div class="ft-rubrique" style="--c:${r.couleur};grid-column:span ${affichees.filter(p => p.rubrique === r.id).length}" title="${esc(libelleDe(SERVICES_DOSSIER, r.service))}">${esc(r.nom)}</div>`).join('')}<div class="ft-coin">Dossier</div>
+      <div class="ft-coin">Élève</div>${rubs.map(r => `<div class="ft-rubrique" style="--c:${esc(r.couleur)};grid-column:span ${affichees.filter(p => p.rubrique === r.id).length}" title="${esc(libelleDe(SERVICES_DOSSIER, r.service))}">${esc(r.nom)}</div>`).join('')}<div class="ft-coin">Dossier</div>
       ${ordrees.map(p => { const c = deClasse.filter(e => etatPiece(e, p).statut !== 'nc'), ok = c.filter(e => pieceRecue(etatPiece(e, p))).length;
         return `<div class="ft-piece" title="${esc(p.nom)}${(p.conditions || []).length ? ` (${esc(p.conditions.map(x => libelleDe(CONDITIONS_PIECE, x)).join(', '))})` : ''}"><span>${esc(p.court || p.nom)}</span><small>${ok}/${c.length}</small></div>`; }).join('')}</div>`;
   let precedente = null;
   const lignes = L.map(e => { const b = bil.get(e.id), annexes = (S.dscAnnexes.get(String(e[COL.dossier])) || []).filter(r => peutVoirServiceDsc(r.Service)).length;
-    const sep = !S.dscClasse && e[COL.classe] !== precedente ? `<div class="feuille-classe" style="--c:${couleurClasse(e[COL.classe])}">${esc(courtClasse(e[COL.classe] || 'Sans classe'))}</div>` : ''; precedente = e[COL.classe];
+    const sep = !S.dscClasse && e[COL.classe] !== precedente ? `<div class="feuille-classe" style="--c:${esc(couleurClasse(e[COL.classe]))}">${esc(courtClasse(e[COL.classe] || 'Sans classe'))}</div>` : ''; precedente = e[COL.classe];
     const angle = b.total ? Math.round(b.ok / b.total * 360) : 0;
-    return `${sep}<div class="fiche-ligne${S.dscFocus === e.id ? ' focus' : ''}${b.complet ? ' complet' : ''}" style="--cols:${cols}" data-dsc-ligne="${e.id}">
-      <div class="fl-nom"><button class="lien-eleve" data-fiche-dsc="${e.id}"><strong>${esc(maj(e[COL.nom]))}</strong> ${esc(e[COL.prenom] || '')}</button>
+    return `${sep}<div class="fiche-ligne${S.dscFocus === e.id ? ' focus' : ''}${b.complet ? ' complet' : ''}" style="--cols:${cols}" data-dsc-ligne="${idSur(e.id)}">
+      <div class="fl-nom"><button class="lien-eleve" data-fiche-dsc="${idSur(e.id)}"><strong>${esc(maj(e[COL.nom]))}</strong> ${esc(e[COL.prenom] || '')}</button>
         <span class="note">${esc([e[COL.regime] ? courtRegime(e[COL.regime]) : '', e[COL.inscription] === 'Inscription' ? 'nouveau' : '', e[P.statut] === DEMISSION ? 'démissionnaire' : ''].filter(Boolean).join(' · '))}</span></div>
       ${ordrees.map(p => `<div class="fl-case">${gommette(e, p, etatPiece(e, p), { edition })}</div>`).join('')}
       <div class="fl-fin"><span class="anneau-dsc${b.complet ? ' complet' : ''}" style="--a:${angle}deg" title="${b.ok} pièce${b.ok > 1 ? 's' : ''} reçue${b.ok > 1 ? 's' : ''} sur ${b.total}">${b.complet ? '✓' : `${b.ok}/${b.total}`}</span>
-        <button type="button" class="trombone${annexes ? ' plein' : ''}" data-dsc-annexes="${e.id}" title="${annexes ? `Pièces annexes (${annexes})` : 'Ajouter une pièce annexe (document hors liste)'}" aria-label="Pièces annexes : ${annexes}"><span class="trombone-ico" aria-hidden="true"></span>${annexes || ''}</button></div></div>`; }).join('');
+        <button type="button" class="trombone${annexes ? ' plein' : ''}" data-dsc-annexes="${idSur(e.id)}" title="${annexes ? `Pièces annexes (${annexes})` : 'Ajouter une pièce annexe (document hors liste)'}" aria-label="Pièces annexes : ${annexes}"><span class="trombone-ico" aria-hidden="true"></span>${annexes || ''}</button></div></div>`; }).join('');
   $('#vue').innerHTML = `<div class="page page-dossier" style="max-width:none">${tete}${bandeaux}
     ${intercalaires}
-    <div class="chemise" style="--c:${colC}">
+    <div class="chemise" style="--c:${esc(colC)}">
       <div class="chemise-tete">
         <div class="etiquette"><span class="etiquette-titre">${esc(S.dscClasse ? (REF_CLASSES && REF_CLASSES.get(S.dscClasse) || {}).nom || S.dscClasse : 'Toutes les classes')}</span><span>Année ${esc(anneeScolaire())} · ${deClasse.length} élève${deClasse.length > 1 ? 's' : ''}</span></div>
         <div class="jauge-dsc"><div class="jauge-texte"><strong>${nCompl}</strong> dossier${nCompl > 1 ? 's' : ''} complet${nCompl > 1 ? 's' : ''} sur ${deClasse.length} · <strong>${pct} %</strong> des pièces reçues</div><div class="jauge-barre"><span style="width:${pct}%"></span></div></div>
@@ -9438,7 +9598,7 @@ function vueDossier() {
       </div>
       <div class="dsc-outils">
         <input type="search" id="dsc-q" placeholder="Chercher un élève…" value="${esc(S.dscQ || '')}" aria-label="Chercher un élève">
-        <div class="puces-rubriques" role="group" aria-label="Rubriques affichées">${R.rubriques.filter(r => pieces.some(p => p.rubrique === r.id)).map(r => `<button type="button" class="puce-rubrique" style="--c:${r.couleur}" data-dsc-rub="${esc(r.id)}" aria-pressed="${!filtreRub.length || filtreRub.includes(r.id)}">${esc(r.nom)}</button>`).join('')}</div>
+        <div class="puces-rubriques" role="group" aria-label="Rubriques affichées">${R.rubriques.filter(r => pieces.some(p => p.rubrique === r.id)).map(r => `<button type="button" class="puce-rubrique" style="--c:${esc(r.couleur)}" data-dsc-rub="${esc(r.id)}" aria-pressed="${!filtreRub.length || filtreRub.includes(r.id)}">${esc(r.nom)}</button>`).join('')}</div>
         <label class="note" style="margin:0;display:flex;gap:6px;align-items:center"><input type="checkbox" id="dsc-incomplets" ${S.dscIncomplets ? 'checked' : ''}>Dossiers incomplets seulement</label>
         <span style="flex:1"></span>
         ${peutCompleterDossier() ? `<div class="bascule" role="group" aria-label="Que fait un clic sur une gommette ?"><button data-dsc-mode="ouvrir" aria-pressed="${!edition}">Ouvrir les documents</button><button data-dsc-mode="completer" aria-pressed="${edition}">Compléter le dossier</button></div>` : ''}
@@ -9461,7 +9621,7 @@ function vueDossier() {
   $('#dsc-csv').addEventListener('click', () => telechargerCSV(`Dossier scolaire ${S.dscClasse ? courtClasse(S.dscClasse) : 'toutes classes'}`.replace(/[^\p{L}\d]+/gu, '_'),
     ['Classe', 'Nom', 'Prénom', ...ordrees.map(p => p.nom), 'Pièces reçues'], L.map(e => [courtClasse(e[COL.classe] || ''), maj(e[COL.nom]), e[COL.prenom] || '',
       ...ordrees.map(p => { const s = etatPiece(e, p); return `${libelleEtat(etatEffectif(s))}${s.validite ? ` (${s.validite})` : ''}`; }), `${bil.get(e.id).ok}/${bil.get(e.id).total}`])));
-  if (S.dscFocus) { const l = v.querySelector(`[data-dsc-ligne="${S.dscFocus}"]`); if (l) try { l.scrollIntoView({ block: 'center' }); } catch (e) { /* ignoré */ } }
+  if (S.dscFocus) { const l = v.querySelector(`[data-dsc-ligne="${idSur(S.dscFocus)}"]`); if (l) try { l.scrollIntoView({ block: 'center' }); } catch (e) { /* ignoré */ } }
 }
 function brancherDossierCommun() {
   $('#vue').querySelectorAll('[data-dsc-vue]').forEach(b => b.addEventListener('click', () => { S.dscVue = b.dataset.dscVue; S.dscBrouillon = null; vueDossier(); }));
@@ -9478,7 +9638,7 @@ function reglagesDossier() {
   const classes = (S.classes || []).map(c => c.nom), regimes = (S.regimes || []).map(r => r.nom);
   const restriction = (p, i, cle, liste, lib) => `<details class="restriction"><summary>${(p[cle] || []).length ? `${p[cle].length} ${lib}${p[cle].length > 1 ? 's' : ''}` : `toutes les ${lib}s`}</summary>
     <div class="cases">${liste.map(x => `<label><input type="checkbox" data-dscr-liste="${i}|${cle}" value="${esc(x)}" ${(p[cle] || []).includes(x) ? 'checked' : ''} ${dis}>${esc(cle === 'classes' ? courtClasse(x) : x)}</label>`).join('')}</div></details>`;
-  const lignePiece = (p, i) => `<div class="piece-reglage" style="--c:${(B.rubriques.find(r => r.id === p.rubrique) || {}).couleur || '#666'}">
+  const lignePiece = (p, i) => `<div class="piece-reglage" style="--c:${esc((B.rubriques.find(r => r.id === p.rubrique) || {}).couleur || '#666')}">
       <div class="pr-ordre"><button class="lien-bouton" data-dscp-monter="${i}" ${dis} title="Monter">↑</button><button class="lien-bouton" data-dscp-descendre="${i}" ${dis} title="Descendre">↓</button></div>
       <label class="champ"><div class="lbl">Nom de la pièce</div><input type="text" data-dscp="${i}|nom" value="${esc(p.nom)}" ${dis}></label>
       <label class="champ pr-court"><div class="lbl">Libellé court</div><input type="text" data-dscp="${i}|court" value="${esc(p.court || '')}" maxlength="14" ${dis}></label>
@@ -9493,7 +9653,7 @@ function reglagesDossier() {
       (Intendance : pensions ; Infirmerie : listes et fiches santé ; Vie scolaire : fiche élève). Une pièce peut n’être demandée qu’à certains élèves (véhiculés, internes, familles prélevées…).</p>
     ${R0.type ? '<div class="import-zone dsc-bandeau"><span><strong>Liste type :</strong> proposée au départ, elle n’est pas encore enregistrée. Adapte-la puis enregistre-la.</span></div>' : ''}
     <section class="graphe"><h2>Rubriques</h2>
-      <div class="rubriques-reglage">${B.rubriques.map((r, i) => `<div class="rubrique-reglage" style="--c:${r.couleur}">
+      <div class="rubriques-reglage">${B.rubriques.map((r, i) => `<div class="rubrique-reglage" style="--c:${esc(r.couleur)}">
         <div class="palette petite" role="radiogroup" aria-label="Couleur">${COULEURS_RUBRIQUE.map(c => `<button type="button" role="radio" style="--c:${c}" data-dscr-couleur="${i}|${c}" aria-checked="${r.couleur === c}" ${dis}></button>`).join('')}</div>
         <input type="text" data-dscr="${i}|nom" value="${esc(r.nom)}" aria-label="Nom de la rubrique" ${dis}>
         <select data-dscr="${i}|service" aria-label="Service" ${dis}>${SERVICES_DOSSIER.map(([k, l]) => `<option value="${k}" ${r.service === k ? 'selected' : ''}>${k === 'secretariat' ? 'Secrétariat seulement' : `Raccourci : ${esc(l)}`}</option>`).join('')}</select>
@@ -9501,7 +9661,7 @@ function reglagesDossier() {
         <span class="pr-ordre"><button class="lien-bouton" data-dscr-monter="${i}" ${i && peut ? '' : 'disabled'} title="Monter">↑</button><button class="lien-bouton" data-dscr-descendre="${i}" ${i < B.rubriques.length - 1 && peut ? '' : 'disabled'} title="Descendre">↓</button></span>
         ${B.pieces.some(p => p.rubrique === r.id) ? '' : `<button class="retirer" data-dscr-suppr="${i}" ${dis} title="Retirer la rubrique">✕</button>`}</div>`).join('')}</div>
       ${peut ? '<button class="bouton second" id="dscr-ajouter" style="margin-top:10px">Ajouter une rubrique</button>' : ''}</section>
-    ${B.rubriques.map(r => `<section class="graphe rubrique-pieces" style="--c:${r.couleur}"><h2><span class="pastille" style="background:${r.couleur}"></span>${esc(r.nom)}</h2>
+    ${B.rubriques.map(r => `<section class="graphe rubrique-pieces" style="--c:${esc(r.couleur)}"><h2><span class="pastille" style="background:${esc(r.couleur)}"></span>${esc(r.nom)}</h2>
       ${B.pieces.map((p, i) => [p, i]).filter(([p]) => p.rubrique === r.id).map(([p, i]) => lignePiece(p, i)).join('') || '<p class="note">Aucune pièce dans cette rubrique.</p>'}
       ${peut ? `<button class="bouton second petit" data-dscp-ajouter="${esc(r.id)}">Ajouter une pièce</button>` : ''}</section>`).join('')}
     ${peut ? `<div class="actions mod-pied" style="position:sticky;bottom:0"><button class="bouton" id="dscr-enregistrer">Enregistrer la liste des pièces</button><button class="bouton second" id="dscr-annuler">Annuler les changements</button>
@@ -9557,7 +9717,10 @@ const LIBELLE_EXAMEN = { 'examen:fiche': 'Fiche d’inscription à l’examen si
 
 // ----- Données -----
 const ligneExamen = (e, piece) => (S.dsc || new Map()).get(`${e[COL.dossier]}|${piece}`) || null;
-const donneesExamen = (e, piece) => { const r = ligneExamen(e, piece); if (!r || !r.Donnees) return {}; try { return JSON.parse(r.Donnees) || {}; } catch (err) { return {}; } };
+// La colonne Donnees peut être réécrite dans Grist : seul un objet est repris ; la liste des aménagements est une liste d'objets, leurs mesures une liste
+const donneesExamen = (e, piece) => { const r = ligneExamen(e, piece); if (!r || !r.Donnees) return {}; try { const d = JSON.parse(r.Donnees); return d && typeof d === 'object' && !Array.isArray(d) ? d : {}; } catch (err) { return {}; } };
+// (une entrée illisible reste à sa place, vide : les boutons Modifier et Retirer désignent un aménagement par son rang dans la liste)
+const listeAm = L => (Array.isArray(L) ? L.map(a => (a && typeof a === 'object' && !Array.isArray(a) ? (!a.mesures || Array.isArray(a.mesures) ? a : { ...a, mesures: [] }) : {})) : []);
 async function majDonneesExamen(e, piece, fn) {
   await assurerTableDossier();
   const r = ligneExamen(e, piece), data = cloner(donneesExamen(e, piece)); fn(data);
@@ -9569,9 +9732,9 @@ async function majDonneesExamen(e, piece, fn) {
   await chargerDossierScolaire();
 }
 // Aménagements d'épreuve : une liste par élève
-const amenagementsDe = e => donneesExamen(e, 'examen:amenagements').liste || [];
-const majAmenagements = (e, fn) => majDonneesExamen(e, 'examen:amenagements', d => { const L = [...(d.liste || [])]; fn(L); if (L.length) d.liste = L; else delete d.liste; });
-const tousAmenagements = () => [...(S.dsc || new Map()).values()].filter(r => r.Piece === 'examen:amenagements').flatMap(r => { try { return JSON.parse(r.Donnees || '{}').liste || []; } catch (err) { return []; } });
+const amenagementsDe = e => listeAm(donneesExamen(e, 'examen:amenagements').liste);
+const majAmenagements = (e, fn) => majDonneesExamen(e, 'examen:amenagements', d => { const L = [...listeAm(d.liste)]; fn(L); if (L.length) d.liste = L; else delete d.liste; });
+const tousAmenagements = () => [...(S.dsc || new Map()).values()].filter(r => r.Piece === 'examen:amenagements').flatMap(r => { try { return listeAm(JSON.parse(r.Donnees || '{}').liste); } catch (err) { return []; } });
 // Dispense d'EPS : { dispense: true, type: 'totale' | 'partielle', du, au }
 const TYPES_DISPENSE = [['totale', 'Totale'], ['partielle', 'Partielle']];
 const dispenseEPS = e => { const d = donneesExamen(e, 'examen:eps'); return d.dispense ? d : null; };
@@ -9579,7 +9742,7 @@ const libDispense = d => !d ? '' : `${d.type === 'partielle' ? 'partielle' : 'to
 const majDispense = (e, v) => majDonneesExamen(e, 'examen:eps', d => { if (v && v.dispense) Object.assign(d, { dispense: true, type: v.type || 'totale', du: v.du || '', au: v.au || '' }); else ['dispense', 'type', 'du', 'au'].forEach(k => delete d[k]); });
 // Dates limites par classe
 const reglagesExamens = () => (S.exaRef && typeof S.exaRef === 'object' ? S.exaRef : {});
-const dateLimiteExamen = c => ((reglagesExamens().classes || {})[c] || {}).dateLimite || '';
+const dateLimiteExamen = c => { const v = ((reglagesExamens().classes || {})[c] || {}).dateLimite; return typeof v === 'string' ? v : ''; };
 async function enregistrerDateLimite(c, fr) {
   await assurerTableDossier();
   const R = cloner(reglagesExamens()); R.classes = R.classes || {}; R.classes[c] = { ...(R.classes[c] || {}), dateLimite: fr }; if (!fr) delete R.classes[c].dateLimite;
@@ -9647,7 +9810,7 @@ function vueInscriptionsExamens() {
   }
   const ST = Object.fromEntries(CL.map(cl => [cl, stats(cl)]));
   const ongletsClasses = `<div class="statuts exa-classes" role="tablist" aria-label="Classes d’examen"><button role="tab" data-exa-classe="" aria-selected="${!c}">Récapitulatif</button>${CL.map(cl => `<button role="tab" data-exa-classe="${esc(cl)}" aria-selected="${c === cl}">
-      <span class="classe-pastille" style="--c:${couleurClasse(cl)}">${esc(courtClasse(cl))}</span><span class="nb" title="dossiers complets">${ST[cl].complets}/${ST[cl].n}</span></button>`).join('')}</div>`;
+      <span class="classe-pastille" style="--c:${esc(couleurClasse(cl))}">${esc(courtClasse(cl))}</span><span class="nb" title="dossiers complets">${ST[cl].complets}/${ST[cl].n}</span></button>`).join('')}</div>`;
   const champLimite = cl => `<span class="exa-limite">${peut ? `<input type="date" data-exa-limite="${esc(cl)}" value="${esc(isoDeFr(dateLimiteExamen(cl)))}" aria-label="Date limite d’inscription, ${esc(courtClasse(cl))}">` : `<strong>${esc(dateLimiteExamen(cl) || '–')}</strong>`} ${badgeLimite(dateLimiteExamen(cl))}</span>`;
   const sur = (a, n) => `<span class="${a < n ? 'exa-incomplet' : 'exa-complet'}">${a}/${n}</span>`;
   let corps = '';
@@ -9659,7 +9822,7 @@ function vueInscriptionsExamens() {
         <div class="chiffre"><b>${prochaines.length ? esc(courtClasse(prochaines[0][0])) : '–'}</b><span>${prochaines.length ? `prochaine date limite, ${prochaines[0][1] ? `dans ${prochaines[0][1]} j` : 'aujourd’hui'}` : 'aucune date limite à venir'}</span></div></div>
       ${alertePieces}
       <div class="conteneur-table plein"><table class="travail exa-recap"><thead><tr><th>Classe</th><th>Examen</th><th>Date limite d’inscription</th><th>Candidats</th><th>Pièce d’identité</th><th>JDC</th><th>Fiche signée</th><th>Dispenses EPS</th><th>Aménagements</th><th>Dossiers complets</th></tr></thead>
-      <tbody>${CL.map(cl => { const x = ST[cl]; return `<tr><td class="s"><button class="lien-bouton" data-exa-classe="${esc(cl)}"><span class="classe-pastille" style="--c:${couleurClasse(cl)}">${esc(courtClasse(cl))}</span></button></td>
+      <tbody>${CL.map(cl => { const x = ST[cl]; return `<tr><td class="s"><button class="lien-bouton" data-exa-classe="${esc(cl)}"><span class="classe-pastille" style="--c:${esc(couleurClasse(cl))}">${esc(courtClasse(cl))}</span></button></td>
         <td class="s">${esc(examenDeClasse(cl))}</td><td class="s">${champLimite(cl)}</td><td class="s" style="text-align:right">${x.n}</td>
         <td class="s">${PX.identite ? sur(x.identite, x.n) : '–'}</td><td class="s">${PX.jdc ? sur(x.jdc, x.n) : '–'}</td><td class="s">${sur(x.fiches, x.n)}</td><td class="s" style="text-align:right">${x.dispenses || '–'}</td><td class="s" style="text-align:right">${x.amenagements || '–'}</td>
         <td class="s">${sur(x.complets, x.n)}</td></tr>`; }).join('')}</tbody></table></div>
@@ -9669,7 +9832,7 @@ function vueInscriptionsExamens() {
     const L = x.B.filter(([e, b]) => (!S.exaIncomplets || !b.complet) && (!q || norm(`${e[COL.nom]} ${e[COL.prenom]}`).includes(q)));
     S.dscOrdre = L.map(([e]) => e.id);
     const g = (e, p, s) => (p && s ? gommette(e, p, s, { edition: peutPiece(servicePiece(refDossier(), p)) }) : '<span class="note" style="margin:0">–</span>');
-    corps = `<div class="exa-tete-classe" style="--c:${couleurClasse(c)}"><div><span class="classe-pastille" style="--c:${couleurClasse(c)}">${esc(courtClasse(c))}</span> <strong>${esc(examenDeClasse(c))}</strong>
+    corps = `<div class="exa-tete-classe" style="--c:${esc(couleurClasse(c))}"><div><span class="classe-pastille" style="--c:${esc(couleurClasse(c))}">${esc(courtClasse(c))}</span> <strong>${esc(examenDeClasse(c))}</strong>
         <span class="note" style="margin:0 0 0 6px">${pluriel(x.n, 'candidat', 'candidats')}</span></div><label class="note" style="margin:0;display:flex;gap:8px;align-items:center">Date limite d’inscription ${champLimite(c)}</label></div>
       <div class="chiffres">${[['dossier complet', 'dossiers complets', x.complets], ['pièce d’identité reçue', 'pièces d’identité reçues', x.identite], ['attestation JDC reçue', 'attestations JDC reçues', x.jdc], ['fiche signée reçue', 'fiches signées reçues', x.fiches], ['dispense d’EPS', 'dispenses d’EPS', x.dispenses], ['élève avec aménagement', 'élèves avec aménagement', x.amenagements]]
         .map(([u, p, n]) => `<div class="chiffre"><b>${n}</b><span>${esc(n > 1 ? p : u)}</span></div>`).join('')}</div>
@@ -9677,11 +9840,11 @@ function vueInscriptionsExamens() {
       <div class="actions" style="margin-bottom:8px"><label class="note" style="margin:0;display:flex;gap:6px;align-items:center"><input type="checkbox" id="exa-incomplets" ${S.exaIncomplets ? 'checked' : ''}>Seulement les dossiers incomplets (${x.n - x.complets})</label>
         <input type="search" id="exa-q" value="${esc(S.exaQ || '')}" placeholder="Rechercher un élève" style="width:220px"></div>
       <div class="conteneur-table plein"><table class="travail exa-table sans-tri"><thead><tr><th>Élève</th><th>Pièce d’identité</th><th>JDC</th><th>Langue vivante</th><th>Options</th><th>Dispense d’EPS</th><th>Aménagements</th><th>Fiche d’inscription signée</th><th>État</th></tr></thead>
-      <tbody>${L.map(([e, b]) => `<tr${b.complet ? '' : ' class="exa-ligne-incomplete"'}><td class="s"><button class="lien-eleve" data-fiche-el="${e.id}"><strong>${esc(maj(e[COL.nom]))}</strong>&nbsp;${esc(e[COL.prenom] || '')}</button><div class="note" style="margin:0">né${e[COL.civilite] === 'Mme' ? 'e' : ''} le ${esc(date(e[COL.naissance]))}</div></td>
+      <tbody>${L.map(([e, b]) => `<tr${b.complet ? '' : ' class="exa-ligne-incomplete"'}><td class="s"><button class="lien-eleve" data-fiche-el="${idSur(e.id)}"><strong>${esc(maj(e[COL.nom]))}</strong>&nbsp;${esc(e[COL.prenom] || '')}</button><div class="note" style="margin:0">né${e[COL.civilite] === 'Mme' ? 'e' : ''} le ${esc(date(e[COL.naissance]))}</div></td>
         <td class="s exa-g">${g(e, PX.identite, b.id)}</td><td class="s exa-g">${g(e, PX.jdc, b.jdc)}</td>
         <td class="s">${esc(e[COL.lv] || '–')}</td><td class="s" style="white-space:normal">${esc(optionsEleve(e).join(', ') || '–')}</td>
         <td class="exa-eps"><div class="exa-eps-c">${b.disp ? `<span class="tag-am">${esc(libDispense(b.disp))}</span>${g(e, PX.eps, b.eps)}` : '<span class="note" style="margin:0">non</span>'}
-          ${peut ? `<label class="exa-case" title="Dispense d’EPS (se précise dans la fiche santé)"><input type="checkbox" data-exa-dispense="${e.id}" ${b.disp ? 'checked' : ''}>dispensé${e[COL.civilite] === 'Mme' ? 'e' : ''}</label>` : ''}</div></td>
+          ${peut ? `<label class="exa-case" title="Dispense d’EPS (se précise dans la fiche santé)"><input type="checkbox" data-exa-dispense="${idSur(e.id)}" ${b.disp ? 'checked' : ''}>dispensé${e[COL.civilite] === 'Mme' ? 'e' : ''}</label>` : ''}</div></td>
         <td class="s" style="white-space:normal;min-width:160px">${b.am.length ? b.am.map(a => `${pastilleStatutAm(a.statut)} <span class="note" style="margin:0">${esc((a.mesures || []).join(', ') || 'mesures à préciser')}</span>`).join('<br>') : '<span class="note" style="margin:0">–</span>'}</td>
         <td class="s exa-g">${g(e, PX.fiche, b.fiche)}</td>
         <td class="exa-etat">${b.complet ? '<span class="exa-complet">✓ complet</span>' : `<span class="exa-incomplet">manque : ${esc(b.manque.map(nomCourtPiece).join(', '))}</span>`}</td></tr>`).join('')
@@ -9756,7 +9919,7 @@ function vueAmenagementsExamens() {
   const formulaire = !ed ? '' : `<fieldset class="am-form" id="am-form"><legend>${modif ? 'Modifier l’aménagement' : 'Nouvel aménagement d’épreuve'}</legend>
     <div class="grille" style="grid-template-columns:minmax(220px,1.4fr) minmax(220px,1.4fr) minmax(160px,1fr)">
       <label class="champ"><div class="lbl">Élève</div>${modif ? `<input type="text" value="${esc(`${maj(eEd[COL.nom])} ${eEd[COL.prenom] || ''} · ${courtClasse(eEd[COL.classe] || '')}`)}" disabled>`
-        : `<select id="am-eleve"><option value="">Choisir un élève…</option>${choixEleves.map(e => `<option value="${e.id}" ${eEd === e ? 'selected' : ''}>${esc(`${maj(e[COL.nom])} ${e[COL.prenom] || ''} · ${courtClasse(e[COL.classe] || '')}`)}${dispositifsDe(e).length ? ` (${dispositifsDe(e).join(', ')})` : ''}</option>`).join('')}</select>`}</label>
+        : `<select id="am-eleve"><option value="">Choisir un élève…</option>${choixEleves.map(e => `<option value="${idSur(e.id)}" ${eEd === e ? 'selected' : ''}>${esc(`${maj(e[COL.nom])} ${e[COL.prenom] || ''} · ${courtClasse(e[COL.classe] || '')}`)}${dispositifsDe(e).length ? ` (${dispositifsDe(e).join(', ')})` : ''}</option>`).join('')}</select>`}</label>
       <label class="champ"><div class="lbl">Examen ou session</div><input type="text" id="am-examen" list="am-examens" value="${esc(a0.examen || '')}" placeholder="Ex. Baccalauréat, session ${an}"></label>
       <label class="champ"><div class="lbl">Date de la demande</div><input type="text" id="am-demande" value="${esc(a0.dateDemande || '')}" placeholder="jj/mm/aaaa"></label></div>
     <datalist id="am-examens">${[...new Set([...CL.map(c => `${examenDeClasse(c)} ${an}`), ...EXAMENS_SUGGERES.map(x => `${x} ${an}`), ...tousAmenagements().map(a => a.examen).filter(Boolean)])].map(x => `<option value="${esc(x)}">`).join('')}</datalist>
@@ -9775,12 +9938,12 @@ function vueAmenagementsExamens() {
     ${peut && !ed ? '<div class="actions" style="margin-bottom:10px"><button class="bouton" id="am-nouveau">+ Nouvel aménagement</button></div>' : ''}
     ${formulaire}
     ${aExaminer.length ? `<details class="am-examiner" ${S.amExaminer ? 'open' : ''}><summary><strong>${aExaminer.length} élève${aExaminer.length > 1 ? 's' : ''} avec un PAP, un PPS, un PAI ou une demande à l’inscription, sans aménagement saisi</strong> <span class="note" style="margin:0">à examiner</span></summary>
-      <div class="am-puces">${aExaminer.map(e => `<span class="am-puce">${nomE(e)} <span class="note" style="margin:0">${esc(courtClasse(e[COL.classe] || ''))} · ${esc(dispositifsDe(e).join(', '))}</span>${peut ? ` <button class="bouton second petit" data-am-preparer="${e.id}">Préparer</button>` : ''}</span>`).join('')}</div></details>` : ''}
+      <div class="am-puces">${aExaminer.map(e => `<span class="am-puce">${nomE(e)} <span class="note" style="margin:0">${esc(courtClasse(e[COL.classe] || ''))} · ${esc(dispositifsDe(e).join(', '))}</span>${peut ? ` <button class="bouton second petit" data-am-preparer="${idSur(e.id)}">Préparer</button>` : ''}</span>`).join('')}</div></details>` : ''}
     <div class="conteneur-table plein"><table class="travail"><thead><tr><th>Élève</th><th>Classe</th><th>Dispositif</th><th>Examen</th><th>Mesures</th><th>Statut</th><th>Demande</th><th>Décision</th><th>Notes</th>${peut ? '<th></th>' : ''}</tr></thead>
       <tbody>${lignes.map(({ e, a, i }) => `<tr><td class="s">${nomE(e)}</td><td class="s">${esc(courtClasse(e[COL.classe] || ''))}</td><td class="s">${esc(libOrigineAm(a.origine))}</td>
         <td class="s" style="white-space:normal">${esc(a.examen || '')}</td><td class="s" style="white-space:normal;min-width:200px">${(a.mesures || []).map(m => `<span class="tag-am">${esc(m)}</span>`).join(' ') || '<span class="note">à préciser</span>'}</td>
         <td class="s">${pastilleStatutAm(a.statut)}</td><td class="s">${esc(a.dateDemande || '')}</td><td class="s">${esc(a.dateDecision || '')}</td><td class="s" style="white-space:normal;max-width:260px">${esc(a.notes || '')}</td>
-        ${peut ? `<td style="white-space:nowrap"><button class="bouton second petit" data-am-modifier="${e.id}|${i}">Modifier</button> <button class="retirer" data-am-suppr="${e.id}|${i}" title="Retirer cet aménagement">✕</button></td>` : ''}</tr>`).join('')
+        ${peut ? `<td style="white-space:nowrap"><button class="bouton second petit" data-am-modifier="${idSur(e.id)}|${i}">Modifier</button> <button class="retirer" data-am-suppr="${idSur(e.id)}|${i}" title="Retirer cet aménagement">✕</button></td>` : ''}</tr>`).join('')
       || `<tr><td colspan="${peut ? 10 : 9}" class="vide">${filtre ? 'Aucun aménagement avec ce statut.' : 'Aucun aménagement d’épreuve saisi.'}</td></tr>`}</tbody></table></div>`;
   const tri = [...lignes].sort((x, y) => triClasses(x.e[COL.classe], y.e[COL.classe]) || String(x.e[COL.nom]).localeCompare(String(y.e[COL.nom]), 'fr'));
   $('#vue').innerHTML = `<div class="page" style="max-width:none">
@@ -9858,6 +10021,9 @@ const libServiceNote = k => (SERVICES_NOTES.find(s => s[0] === k) || [k, k])[1];
 const couleurServiceNote = k => (SERVICES_NOTES.find(s => s[0] === k) || [0, 0, '#666'])[2];
 const lireJSON = (t, defaut) => { try { const v = JSON.parse(t || ''); return v ?? defaut; } catch (e) { return defaut; } };
 const auteurCourt = a => String(a || '').replace(/\s*\(.*$/, '').trim() || 'Quelqu’un';
+// Tout profil qui voit les élèves peut réécrire une ligne de Notes_services dans Grist : une cellule abîmée (Lu_par, services suivis, préférences
+// des visites) ne doit vider le panneau de personne. Liste de textes relue d'une cellule JSON ; autre chose qu'une liste : null.
+const listeNotes = t => { const v = lireJSON(t, []); return Array.isArray(v) ? v.filter(x => typeof x === 'string' || typeof x === 'number').map(String) : null; };
 
 async function assurerTableNotes() {
   if (!(await structureModifiable())) return;
@@ -9873,10 +10039,10 @@ async function chargerNotes() {
     const tables = await listerTables(); S.notesPretes = tables.includes(T_NOTES);
     if (!S.notesPretes) { S.notes = []; S.notesAbos = new Map(); majPrefsVisites(null); return; }
     const L = enLignes(await grist.docApi.fetchTable(T_NOTES));
-    S.notesAbos = new Map(L.filter(r => r.Service === '_abonnement').map(r => [String(r.Email || '').toLowerCase(), { id: r.id, services: lireJSON(r.Texte, []) }]));
-    majPrefsVisites(L.filter(r => r.Service === '_visites'));   // visites guidées vues ou faites (alpha 0.70)
-    S.notes = L.filter(r => !String(r.Service || '').startsWith('_')).map(r => ({ id: r.id, le: r.Le, auteur: auteurCourt(r.Auteur), email: String(r.Email || '').toLowerCase(), service: r.Service || 'tous',
-      texte: r.Texte || '', dossier: r.Dossier ? String(r.Dossier) : '', lu: lireJSON(r.Lu_par, []).map(x => String(x).toLowerCase()), supprimeLe: r.Supprime_le || '', supprimePar: r.Supprime_par || '' }))
+    S.notesAbos = new Map(L.filter(r => r.Service === '_abonnement').map(r => [String(r.Email || '').toLowerCase(), { id: r.id, services: listeNotes(r.Texte) }]));
+    try { majPrefsVisites(L.filter(r => r.Service === '_visites')); } catch (e) { /* préférences des visites illisibles : les notes sont rangées quand même */ }   // visites guidées vues ou faites (alpha 0.70)
+    S.notes = L.filter(r => !String(r.Service || '').startsWith('_')).map(r => ({ id: r.id, le: r.Le, auteur: auteurCourt(r.Auteur), email: String(r.Email || '').toLowerCase(), service: String(r.Service || 'tous'),
+      texte: String(r.Texte || ''), dossier: r.Dossier ? String(r.Dossier) : '', lu: (listeNotes(r.Lu_par) || []).map(x => x.toLowerCase()), supprimeLe: r.Supprime_le || '', supprimePar: r.Supprime_par || '' }))
       .sort((a, b) => (Number(b.le) || 0) - (Number(a.le) || 0) || b.id - a.id);
   } catch (e) { S.notes = S.notes || []; S.notesAbos = S.notesAbos || new Map(); majPrefsVisites(null); }
   majBadgeNotes();
@@ -9966,7 +10132,7 @@ function dessinerNotes(premiere = false) {
         <span class="note-texte">${esc(n.texte)}</span>
         <span class="note-meta">de ${esc(n.email === moi ? 'toi' : n.auteur)}${e ? ` · concerne <strong>${esc(maj(e[COL.nom]))} ${esc(e[COL.prenom] || '')}</strong> (${esc(courtClasse(e[COL.classe] || ''))})` : ''}${n.email === moi && n.lu.length ? ` · lue par ${n.lu.length} personne${n.lu.length > 1 ? 's' : ''}` : ''}${n.supprimeLe ? ` · à la corbeille depuis le ${esc(new Date(n.supprimeLe).toLocaleDateString('fr-FR'))}${n.supprimePar ? ` (${esc(auteurCourt(n.supprimePar))})` : ''}` : ''}</span></button>
       <div class="note-boutons">${!lue ? `<button type="button" class="lien-bouton" data-note-lue="${n.id}">Marquer comme lue</button>` : ''}
-        ${e && peutVoir('eleves') ? `<button type="button" class="lien-bouton" data-note-fiche="${e.id}">Fiche de l’élève</button>` : ''}
+        ${e && peutVoir('eleves') ? `<button type="button" class="lien-bouton" data-note-fiche="${idSur(e.id)}">Fiche de l’élève</button>` : ''}
         ${n.supprimeLe ? `<button type="button" class="lien-bouton" data-note-restaurer="${n.id}">Restaurer</button>${peutEffacerNote(n) ? `<button type="button" class="lien-bouton retirer-lien" data-note-suppr="${n.id}">Supprimer définitivement</button>` : ''}`
           : peutSupprimerNote(n) ? `<button type="button" class="lien-bouton retirer-lien" data-note-suppr="${n.id}">Supprimer</button>` : ''}</div></li>`; };
   const svcs = mesServicesNotes(), choixEleves = trierEleves(S.eleves.filter(estInscrit));
@@ -10154,12 +10320,15 @@ const etapesDe = v => v.etapes.filter(e => (!e.p || e.p === 'menu' || peutVoir(e
 const cleVisitesLS = () => `ibr-visites:${(S.moi || 'anonyme').toLowerCase()}`;
 const prefsVisitesDefaut = () => ({ faites: [], vues: [], ignorer: false });
 const prefsVisites = () => S.visitesPrefs || prefsVisitesDefaut();
-function lirePrefsVisites(texte) { const o = lireJSON(texte, null); return o && typeof o === 'object' ? { ...prefsVisitesDefaut(), ...o, faites: (o.faites || []).map(String), vues: (o.vues || []).map(String) } : null; }
+// La ligne « _visites » peut être réécrite dans Grist : seules les trois préférences connues sont reprises, avec leur type (liste de noms de visites, oui / non)
+const nomsVisites = v => (Array.isArray(v) ? v.filter(x => typeof x === 'string' || typeof x === 'number').map(String) : []);
+function lirePrefsVisites(texte) { const o = lireJSON(texte, null); return o && typeof o === 'object' ? { faites: nomsVisites(o.faites), vues: nomsVisites(o.vues), ignorer: !!o.ignorer } : null; }
 // Appelée par chargerNotes avec les lignes « _visites » (null : table absente ou illisible)
 function majPrefsVisites(lignes) {
   const premiere = !S.visitesChargees;
   let P = null;
-  if (lignes) { const r = lignes.find(x => String(x.Email || '').toLowerCase() === moiNotes().toLowerCase()); S.visitesLigne = r ? r.id : null; if (r) P = lirePrefsVisites(r.Texte); }
+  // une ligne abîmée ne doit ni interrompre chargerNotes (qui appelle cette fonction avant de ranger les notes) ni empêcher les visites : le navigateur prend le relais
+  try { if (lignes) { const r = lignes.find(x => String(x.Email || '').toLowerCase() === moiNotes().toLowerCase()); S.visitesLigne = r ? r.id : null; if (r) P = lirePrefsVisites(r.Texte); } } catch (e) { P = null; }
   if (!P) { try { P = lirePrefsVisites(localStorage.getItem(cleVisitesLS())); } catch (e) { P = null; } }
   if (!S.visitesEcriture) S.visitesPrefs = P || S.visitesPrefs || prefsVisitesDefaut();
   S.visitesChargees = true;
@@ -10316,7 +10485,7 @@ function visitesAideHTML() {
     <div class="visites-liste">${L.map(v => { const n = etapesDe(v).length, fait = P.faites.includes(v.id);
       return `<button type="button" class="visite-carte${v.id === ici ? ' ici' : ''}" style="--c:${couleurVisite(v)}" data-visite-lancer="${v.id}"><strong>${esc(v.titre)}</strong><span>${n} étape${n > 1 ? 's' : ''}${fait ? ' · <b>✓ faite</b>' : ''}</span></button>`; }).join('')}</div></section>`;
 }
-const lienVisite = id => (VISITE[id] && visiteOuverte(VISITE[id]) ? ` · <a href="#" data-visite-lancer="${id}">Visite guidée</a>` : '');
+const lienVisite = id => (Object.prototype.hasOwnProperty.call(VISITE, id) && visiteOuverte(VISITE[id]) ? ` · <a href="#" data-visite-lancer="${esc(id)}">Visite guidée</a>` : '');
 document.addEventListener('click', ev => {
   const b = ev.target.closest && ev.target.closest('[data-visite-lancer]');
   if (b) { ev.preventDefault(); lancerVisite(b.dataset.visiteLancer); return; }
@@ -10439,6 +10608,49 @@ function infosFormulaire(P = S.formulaire) {
 }
 // noms : autorisations renommées ; ignorees : questions écartées de la liste « non utilisées » ; sansProtection : colonnes qu'on ne veut plus protéger
 const profilVide = () => ({ version: 1, liens: {}, valeurs: {}, autres: [], libres: [], protegees: { medicales: [], bancaires: [] }, noms: {}, ignorees: [], sansProtection: { medicales: [], bancaires: [] } });
+// Une correspondance relue de Parametres_generaux (table modifiable hors du widget) ou d'un fichier importé (prévu pour circuler entre
+// établissements) est ramenée à ce que cet écran enregistre lui-même : identifiants des autorisations et des informations ajoutées sans
+// caractère spécial (ils deviennent des noms internes, des attributs HTML, des colonnes de tableaux de travail), liens limités aux
+// informations connues, modes, champs et onglets pris dans leurs listes, noms de colonnes de Grist, textes forcés en chaînes.
+// Fonction pure. Rend null si rien n'est enregistré (null, undefined) ou si ce n'est pas un objet : « aucune correspondance », comme avant.
+const RE_ID_FORM = /^[A-Za-z0-9_-]{1,40}$/, RE_COL_FORM = /^[\p{L}\p{N}_]{1,1000}$/u, LONG_FORM = 2000;
+const MODES_LIEN = new Set(['col', 'premiere', 'assembler', 'rempli', 'contient', 'deposant', 'fixe', 'aucune']), MODES_A_COLS = new Set(['col', 'premiere', 'assembler', 'rempli', 'contient']);
+const CHAMPS_DEPOSANT = new Set(['civilite', 'nom', 'prenom', 'email']), ONGLETS_LIBRES = new Set(['eleve', 'familles', 'scolarite', 'vie', 'sante']);
+function nettoyerCorrespondance(f) {
+  const objet = v => !!v && typeof v === 'object' && !Array.isArray(v);
+  if (!objet(f)) return null;
+  const chaine = v => (typeof v === 'string' ? v : typeof v === 'number' && Number.isFinite(v) ? String(v) : '').slice(0, LONG_FORM);
+  const colonnes = v => (Array.isArray(v) ? v.filter(c => typeof c === 'string' && RE_COL_FORM.test(c)) : []);
+  // un identifiant non conforme (ou en double) écarte l'entrée : le widget ne fabrique que des identifiants de lettres et de chiffres
+  const ajoutees = (L, forme) => { const vus = new Set(); return (Array.isArray(L) ? L : []).filter(a => objet(a) && typeof a.id === 'string' && RE_ID_FORM.test(a.id) && !vus.has(a.id) && vus.add(a.id)).map(forme); };
+  const P = profilVide();
+  if (Number.isFinite(f.version)) P.version = f.version;
+  P.autres = ajoutees(f.autres, a => ({ id: a.id, libelle: chaine(a.libelle), risque: a.risque === 'Oui' ? 'Oui' : 'Non', categorie: a.categorie === 'image' ? 'image' : 'sorties',
+    ...(typeof a.court === 'string' && a.court ? { court: chaine(a.court) } : {}), ...(a.propose === true ? { propose: true } : {}) }));
+  P.libres = ajoutees(f.libres, x => ({ id: x.id, libelle: chaine(x.libelle), groupe: ONGLETS_LIBRES.has(x.groupe) ? x.groupe : 'eleve',
+    ...(typeof x.type === 'string' && Object.prototype.hasOwnProperty.call(TYPES_FORM, x.type) ? { type: x.type } : {}) }));
+  const cles = new Set([...INFOS_BASE.map(i => i.cle), ...P.autres.map(a => `autre_${a.id}`), ...P.libres.map(x => `libre_${x.id}`)]);
+  const liens = objet(f.liens) ? f.liens : {}, valeurs = objet(f.valeurs) ? f.valeurs : {}, noms = objet(f.noms) ? f.noms : {};
+  Object.keys(liens).forEach(cle => { const l = liens[cle];
+    if (!cles.has(cle) || !objet(l) || !MODES_LIEN.has(l.mode)) return;   // lien d'une information inconnue ou mode inconnu : lecture automatique
+    const L = { mode: l.mode };
+    if (Array.isArray(l.cols) || MODES_A_COLS.has(l.mode)) L.cols = colonnes(l.cols);
+    if (CHAMPS_DEPOSANT.has(l.champ)) L.champ = l.champ; else if (l.mode === 'deposant') return;
+    if (typeof l.valeur === 'boolean') L.valeur = l.valeur; else if (typeof l.valeur === 'string' || typeof l.valeur === 'number') L.valeur = chaine(l.valeur);
+    if (typeof l.sep === 'string') L.sep = l.sep.slice(0, 20);
+    if (typeof l.texte === 'string') L.texte = chaine(l.texte);
+    if (l.propose === true) L.propose = true;
+    P.liens[cle] = L; });
+  // traductions des réponses : la réponse lue (clé libre) → Oui / Non (booléen) ou un texte
+  Object.keys(valeurs).forEach(cle => { if (!cles.has(cle) || !objet(valeurs[cle])) return;
+    P.valeurs[cle] = Object.fromEntries(Object.entries(valeurs[cle]).filter(([, v]) => typeof v === 'boolean' || typeof v === 'string' || (typeof v === 'number' && Number.isFinite(v))).map(([k, v]) => [k, typeof v === 'boolean' ? v : chaine(v)])); });
+  Object.keys(noms).forEach(k => { if (renommable(k) && typeof noms[k] === 'string') P.noms[k] = chaine(noms[k]); });
+  ['protegees', 'sansProtection'].forEach(n => ['medicales', 'bancaires'].forEach(k => { P[n][k] = colonnes(objet(f[n]) ? f[n][k] : null); }));
+  P.ignorees = colonnes(f.ignorees);
+  if (typeof f.modifie === 'string' && f.modifie.length <= 40 && !isNaN(new Date(f.modifie))) P.modifie = f.modifie;
+  if ((typeof f.demarche === 'string' || typeof f.demarche === 'number') && /^\d{1,12}$/.test(String(f.demarche))) P.demarche = String(f.demarche);
+  return P;
+}
 
 // ----- Questions du formulaire : libellé, type, ordre, zone (élève, responsable n) et nature des réponses -----
 const normF = s => ` ${norm(s).replace(/[^a-z0-9]+/g, ' ').trim()} `;
@@ -10588,9 +10800,10 @@ const cleValeur = v => (v === true ? 'true' : v === false ? 'false' : v == null 
 const formeHabituelle = R => { const b = R.filter(x => INFOS_BASE.some(i => i.cle === x.cle)); return b.filter(x => x.etat === 'trouvée').length >= b.length / 2; };
 function resoudreFormulaire(P = S.formulaire, dispo = Object.keys((S.source || [])[0] || {})) {
   const D = new Set(dispo), A = ANNEE.attendus || {}, C = ANNEE.colonnes || {}, p = P || {};
+  const nomCol = v => (typeof v === 'string' ? v : '');   // réglage « annee » relu de Parametres_generaux : un nom de colonne est un texte, sinon il est ignoré
   const R = infosFormulaire(p).map(info => {
-    const L = (p.liens || {})[info.cle] || (C[info.cle] ? { mode: 'col', cols: [C[info.cle]] } : null);
-    const attendu = A[info.cle] || info.interne;
+    const L = (p.liens || {})[info.cle] || (nomCol(C[info.cle]) ? { mode: 'col', cols: [C[info.cle]] } : null);
+    const attendu = nomCol(A[info.cle]) || info.interne;
     const base = { ...info, attendu, defaut: info.interne };
     if (L) {
       if (L.mode === 'aucune') return { ...base, lien: null, choix: L, etat: ESSENTIELLES.has(info.cle) ? 'manquante' : 'absente-choisie' };
@@ -10657,6 +10870,8 @@ function valeurForm(r, x, P = S.formulaire) {
 }
 // Appliqué à chaque lecture des dossiers : chaque information est recopiée sous son nom interne
 function appliquerFormulaire() {
+  // quel que soit l'endroit qui a posé S.formulaire (lecture de Parametres_generaux, enregistrement), elle n'est appliquée que nettoyée ; une fois par objet
+  if (S.formulaire !== S._formNettoye) S.formulaire = S._formNettoye = nettoyerCorrespondance(S.formulaire);
   const dispo = Object.keys((S.source || [])[0] || {});
   const R = dispo.length ? resoudreFormulaire(S.formulaire, dispo) : [];
   S.colonnesSource = R.map(x => ({ cle: x.cle, libelle: x.libelle, interne: x.interne, defaut: x.defaut, attendu: x.attendu, reel: x.reel || (x.lien && x.lien.cols ? x.lien.cols[0] : null),
@@ -11022,16 +11237,17 @@ function exporterFormulaire() {
 }
 function importerFormulaire(texte) {
   let o; try { o = JSON.parse(texte); } catch (e) { return erreur('Ce fichier n’est pas une correspondance de formulaire (JSON illisible).'); }
-  if (!o || o.format !== 'ibr-formulaire' || !o.liens) return erreur('Ce fichier n’est pas une correspondance exportée par le widget.');
-  const cols = S.formCols || [], ids = new Set(cols.map(c => c.id)), perdues = [];
+  if (!o || o.format !== 'ibr-formulaire' || !o.liens || typeof o.liens !== 'object') return erreur('Ce fichier n’est pas une correspondance exportée par le widget.');
+  const cols = S.formCols || [], ids = new Set(cols.map(c => c.id)), perdues = [], liste = v => (Array.isArray(v) ? v : []);
   const retrouver = (q, compter = true) => { if (!q) return null; const id = typeof q === 'string' ? q : q.id; if (ids.has(id)) return id;
     if (q.label) { const n = normF(q.label), m = cols.filter(c => c.norm === n); const c = m[(q.occ || 1) - 1] || m[0]; if (c) return c.id; }
     if (compter) perdues.push(typeof q === 'string' ? q : q.label || q.id); return null; };
   const P = { ...profilVide(), valeurs: o.valeurs || {}, autres: o.autres || [], libres: o.libres || [], noms: o.noms || {}, liens: {} };
-  Object.entries(o.liens).forEach(([cle, l]) => { const { questions, ...L } = l; if (L.cols) L.cols = (questions || L.cols).map(q => retrouver(q)).filter(Boolean); if (L.cols && !L.cols.length && L.mode !== 'fixe' && L.mode !== 'deposant' && L.mode !== 'aucune') return; P.liens[cle] = L; });
-  ['medicales', 'bancaires'].forEach(k => { P.protegees[k] = ((o.protegees || {})[k] || []).map(q => retrouver(q)).filter(Boolean); P.sansProtection[k] = ((o.sansProtection || {})[k] || []).map(q => retrouver(q, false)).filter(Boolean); });
-  P.ignorees = (o.ignorees || []).map(q => retrouver(q, false)).filter(Boolean);
-  S.formBrouillon = P; S.formAuto = 0; S.formFiltre = 'tout';
+  Object.entries(o.liens).forEach(([cle, l]) => { if (!l || typeof l !== 'object' || cle === '__proto__') return; const { questions, ...L } = l; if (L.cols) L.cols = (Array.isArray(questions) ? questions : liste(L.cols)).map(q => retrouver(q)).filter(Boolean); if (L.cols && !L.cols.length && L.mode !== 'fixe' && L.mode !== 'deposant' && L.mode !== 'aucune') return; P.liens[cle] = L; });
+  ['medicales', 'bancaires'].forEach(k => { P.protegees[k] = liste((o.protegees || {})[k]).map(q => retrouver(q)).filter(Boolean); P.sansProtection[k] = liste((o.sansProtection || {})[k]).map(q => retrouver(q, false)).filter(Boolean); });
+  P.ignorees = liste(o.ignorees).map(q => retrouver(q, false)).filter(Boolean);
+  // un fichier reçu d'ailleurs n'entre dans le brouillon (puis dans le document) qu'une fois nettoyé : identifiants, modes et listes conformes
+  S.formBrouillon = nettoyerCorrespondance(P); S.formAuto = 0; S.formFiltre = 'tout';
   etat(`Correspondance importée${o.demarche && o.demarche !== NUM_DEMARCHE ? ` (démarche n°${o.demarche})` : ''} : vérifie-la puis enregistre.`);
   if (perdues.length) erreur(`${perdues.length} question${perdues.length > 1 ? 's' : ''} du fichier introuvable${perdues.length > 1 ? 's' : ''} dans ce formulaire : ${perdues.slice(0, 5).join(' ; ')}${perdues.length > 5 ? '…' : ''}`);
   dessinerFormulaire();
