@@ -1,7 +1,7 @@
 // Relevé des tests du banc : lance chaque test l'un après l'autre contre dist/ (sans reconstruire) et écrit un fichier JSON
 // (commande, code de sortie, vérifications réussies et en échec, dernières lignes). Sert de référence avant une correction du widget,
 // puis de comparaison après :
-//   node banc/releve_tests.js avant.json                    tous les tests (t1 à t24, singe court)
+//   node banc/releve_tests.js avant.json                    tous les tests (t1 à t25, singe court)
 //   node banc/releve_tests.js apres.json t9 t17              seulement ceux-là
 //   node banc/releve_tests.js --comparer avant.json apres.json    vérifications qui ont changé de résultat
 // Les sorties complètes sont gardées dans banc/resultats/releve/ (dossier ignoré par git).
@@ -10,7 +10,7 @@ const RACINE = path.join(__dirname, '..'), TRACES = path.join(__dirname, 'result
 const TESTS = [['t1', 'banc/t1_fumee.js'], ['t2', 'banc/t2_singe.js', '1', '300'], ['t3', 'banc/t3_profils.js'], ['t4', 'banc/t4_imports.js'], ['t5', 'banc/t5_ecritures_profils.js'], ['t6', 'banc/t6_pensions.js'],
   ['t7', 'banc/t7_effectifs.js'], ['t8', 'banc/t8_proprietaire.js'], ['t9', 'banc/t9_fonctions_v48.js'], ['t10', 'banc/t10_fonctions_v50.js'], ['t11', 'banc/t11_classes.js'], ['t12', 'banc/t12_neutre.js'],
   ['t14', 'banc/t14_alpha060.js'], ['t15', 'banc/t15_alpha061.js'], ['t16', 'banc/t16_alpha062.js'], ['t17', 'banc/t17_alpha063.js'], ['t18', 'banc/t18_alpha067.js'], ['t19', 'banc/t19_alpha068.js'],
-  ['t20', 'banc/t20_alpha069.js'], ['t21', 'banc/t21_alpha070.js'], ['t22', 'banc/t22_alpha071.js'], ['t23', 'banc/t23_alpha072.js'], ['t24', 'banc/t24_alpha073.js']];
+  ['t20', 'banc/t20_alpha069.js'], ['t21', 'banc/t21_alpha070.js'], ['t22', 'banc/t22_alpha071.js'], ['t23', 'banc/t23_alpha072.js'], ['t24', 'banc/t24_alpha073.js'], ['t25', 'banc/t25_bibliotheques.js']];
 const DELAI = Number(process.env.DELAI || 420) * 1000;   // par test, en secondes (DELAI=600 node banc/releve_tests.js …)
 
 if (process.argv[2] === '--comparer') {

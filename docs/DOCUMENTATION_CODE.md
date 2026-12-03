@@ -37,7 +37,7 @@ API de Grist utilisées par le code (relevé par `grep` dans `src/js/`) :
 | `grist.docApi.listTables` | un seul appel, dans `listerTables` (module 02), dont le résultat est gardé 10 secondes |
 | `grist.docApi.applyUserActions` | quatre appels seulement : deux dans `appliquerActions` (module 02), deux dans `executerSuivi` (module 20). Toute écriture du widget passe donc par `appliquerActions`. |
 
-Bibliothèques chargées à la demande depuis `cdnjs.cloudflare.com` : jsPDF 2.5.1 et jspdf-autotable 3.8.2 (module 14), pdf.js 3.11.174 (module 22, aperçus PDF), SheetJS `xlsx` 0.18.5 (module 08). L'onglet HTML charge les polices Marianne (DSFR 1.12.1) et Albert Sans (@fontsource 5.1.0) depuis `cdn.jsdelivr.net`.
+Bibliothèques hébergées avec le widget dans le dossier `lib/` du dépôt (depuis l'alpha 0.73.5 ; plus aucune requête vers cdnjs ni jsDelivr) et chargées à la demande : jsPDF 4.2.1 et jspdf-autotable 5.0.9 (module 14), pdf.js 6.5.438 (module 22, aperçus PDF), SheetJS `xlsx` 0.18.5 (module 08, écriture seule). Chaque fichier est vérifié par son empreinte sha384 (`EMPREINTES_LIB`, calculée par `construire.js`) ; provenance, licences et choix des versions : `lib/LISEZ-MOI.txt`. Les polices Marianne (DSFR 1.12.1) et Albert Sans (@fontsource 5.1.0) sont dans `lib/polices/`. Seul hôte extérieur restant : `docs.getgrist.com` (API de Grist) ; installé par le Custom Widget Builder, le widget prend `lib/` sur `juliancoline.github.io`.
 
 ### Un seul fichier JavaScript assemblé
 
@@ -73,9 +73,9 @@ D'après `README.md`, `construire.js`, `package.json`, `eslint.config.js`, `LISE
 
 | Commande | Effet |
 |---|---|
-| `npm install` | installe les outils de développement (eslint 9.39.5, globals, jsdom 24.1.3, jspdf, jspdf-autotable, xlsx 0.18.5). Node.js 18 ou plus récent et Python 3 sont demandés. |
+| `npm install` | installe les outils de développement (eslint 9.39.5, globals, jsdom 24.1.3, jspdf 4.2.1, jspdf-autotable 5.0.9, pdfjs-dist 6.5.438, xlsx 0.18.5 : mêmes versions que `lib/`). Node.js 18 ou plus récent et Python 3 sont demandés. |
 | `npm run construire` (ou `node construire.js`) | assemble `dist/`, vérifie la syntaxe et écrit `index.html` (racine) et `dist/index.html`. |
-| `npm run verifier` | `eslint` sur `dist/widget_eleves_JS.js` (règles dans `eslint.config.js` : script de navigateur, `grist` en lecture seule, variables non définies et clés en double refusées). |
+| `npm run verifier` | `eslint` sur `dist/widget_eleves_JS.js` (règles dans `eslint.config.js` : script de navigateur, `grist` en lecture seule, variables non définies et clés en double refusées), puis `banc/verifier_lib.js` : fichiers de `lib/` identiques à ceux des paquets npm de `node_modules`, empreintes de `dist/` à jour. |
 | `npm test` | construit, puis lance les tests rapides `t1`, `t7`, `t6`, `t9`, `t10`, `t11`, `t12`, `t14` à `t24`. |
 | `npm run test:complet` | `npm test`, puis `t3` (profils sous permissions simulées), `t4` (import FREGATA réel), `t5`, `t8`, `t2` (3 000 actions au hasard) et `singe_par_page.sh`. Une vingtaine de minutes selon le README. |
 | `node banc/releve_tests.js avant.json [t1 t9 …]` | lance chaque test (ou ceux nommés) contre `dist/` sans reconstruire et écrit un relevé JSON (commande, code de sortie, vérifications réussies et en échec) ; `DELAI=600` porte la limite par test à 600 secondes (420 par défaut) ; `--comparer avant.json apres.json` montre les vérifications qui ont changé de résultat. Sorties complètes dans `banc/resultats/releve/`. |
@@ -89,7 +89,7 @@ Le banc d'essai (`banc/banc.js`) fait tourner le widget dans un navigateur simul
 
 `decouper.js` fait l'inverse de `construire.js` : il redécoupe un fichier JavaScript complet en modules, d'après les commentaires `// N. Titre` (utile si une version a été modifiée directement dans Grist).
 
-Le banc simule aussi les permissions avancées (`activerACL`, option `acl` de `banc/banc.js`) : `t3`, `t5`, `t8`, `t9`, `t10`, `t17`, `t20`, `t21` et `t22` vérifient ce que des profils reçoivent et écrivent sous les règles de `REGLES`, colonnes protégées comprises. Depuis le lot 4, `t22` vérifie les deux nouvelles familles (l'enseignant ne reçoit ni besoins particuliers ni situation familiale, le secrétariat les deux, l'infirmerie les besoins sans la situation familiale ; PAP et PPS jamais lus « Non » ; installation à compléter signalée) et `t23` les colonnes et champs de courrier marqués de leur famille ; `t17` vérifie les pièces annexes réservées. Les vérifications de `t23` qui supposaient la profession et la résidence ouvertes à tous ont été adaptées.
+Le banc simule aussi les permissions avancées (`activerACL`, option `acl` de `banc/banc.js`) : `t3`, `t5`, `t8`, `t9`, `t10`, `t17`, `t20`, `t21` et `t22` vérifient ce que des profils reçoivent et écrivent sous les règles de `REGLES`, colonnes protégées comprises. Depuis le lot 4, `t22` vérifie les deux nouvelles familles (l'enseignant ne reçoit ni besoins particuliers ni situation familiale, le secrétariat les deux, l'infirmerie les besoins sans la situation familiale ; PAP et PPS jamais lus « Non » ; installation à compléter signalée) et `t23` les colonnes et champs de courrier marqués de leur famille ; `t17` vérifie les pièces annexes réservées. Les vérifications de `t23` qui supposaient la profession et la résidence ouvertes à tous ont été adaptées. Lot 5 (alpha 0.73.5) : `t25` vérifie le chargement des bibliothèques de `lib/` (le banc fournit le fichier de `lib/` quand le widget ajoute sa balise `<script>`, après avoir comparé l'empreinte qu'elle porte), le refus d'un fichier altéré et le filtrage des logos (aucune requête pour une adresse web).
 
 Pour livrer, voir « Procédure de changement de version » ci-dessous : la publication se fait sur la branche `main`, que GitHub Pages sert à l'adresse du widget.
 
@@ -335,7 +335,7 @@ Le chapitre « Les modules » suit l’ordre d’assemblage. Les rappels écrits
 | 11 | `11_section_12_tarifs_remises_de_stage.js` | 12 | Tarifs (remises de stage, tarifs, bilan par classe) |
 | 12 | `12_section_13_pensions_calcul_eleve_par.js` | 13 | Pensions : calcul élève par élève |
 | 13 | `13_section_14_import_du_tableau_de.js` | 14 | Données d'intendance par élève (tiers payeur, échéances, mandat, RIB) — l'import du tableau annexe est retiré en alpha 0.61 : le mode de paiement vient désormais de la démarche (question « mode de paiement »), de FREGATA ou d'une saisie |
-| 14 | `14_section_15_export_pdf_jspdf_charge.js` | 15 | Export PDF (jsPDF chargé à la demande depuis cdnjs) |
+| 14 | `14_section_15_export_pdf_jspdf_charge.js` | 15 | Export PDF (jsPDF chargé à la demande depuis `lib/`) |
 | 15 | `15_section_16_vie_scolaire_recapitulatif_des.js` | 16 | Vie scolaire : récapitulatif des autorisations et cahiers |
 | 16 | `16_section_17_options_meme_principe_que.js` | 17 | Options (même principe que le récapitulatif des autorisations) |
 | 17 | `17_section_18_profils_droits_et_administration.js` | 18 | Profils, droits et administration |
@@ -988,7 +988,7 @@ Champs de `S` :
 **Exports**
 
 - `pdfTableau(t, parPage)` : sections par classe (`sectionsTravail`, module 22), options du modèle `tableau-travail` (une classe par page, lignes et colonnes vides), `exporterPDF`. Ne sort que la classe affichée si un onglet de classe est choisi.
-- `excelTableau(t)` : charge SheetJS depuis cdnjs (`chargerScript`, module 14), un onglet « Toutes les classes » puis un par classe, filtre automatique.
+- `excelTableau(t)` : charge SheetJS depuis `lib/` (`chargerLib`, module 14 ; version 0.18.5, écriture seule : ne jamais y ajouter de lecture de classeur), un onglet « Toutes les classes » puis un par classe, filtre automatique.
 - `exporterCSV(t)` : CSV point-virgule avec BOM, toutes les classes. Depuis l'alpha 0.73.5, passe par `telechargerCSV` (module 10) : cellules neutralisées par `celluleCSV`.
 - `valeurTravail(t, e, c)` : valeur pour l'impression ; une case cochée devient « X ».
 
@@ -1517,7 +1517,7 @@ Il garde la migration « Unifier les données » qui retire les coordonnées du 
 ### Rôle
 
 Le moteur commun de tous les PDF « en tableaux » du widget : listes, effectifs, cahiers, statistiques, pensions, examens…
-Il charge à la demande les bibliothèques jsPDF et jspdf-autotable depuis cdnjs, applique la mise en page du modèle du document (module 22) et télécharge le fichier, ou renvoie son contenu pour l’aperçu.
+Il charge à la demande les bibliothèques jsPDF et jspdf-autotable depuis le dossier `lib/` du widget, vérifiées par empreinte, applique la mise en page du modèle du document (module 22) et télécharge le fichier, ou renvoie son contenu pour l’aperçu.
 Les lettres (conseil de discipline, publipostage, avoirs) n’utilisent pas `exporterPDF` : elles dessinent leurs pages elles-mêmes, mais réutilisent `chargerJsPDF` et `pdfTexte`.
 
 ### Constantes et état
@@ -1535,7 +1535,10 @@ Champs de `S` lus : `S.page` (un export lancé depuis la page `infirmerie` est t
 **Chargement des bibliothèques**
 
 - `chargerScript(src, delai = 20000)` : ajoute une balise `<script>` et renvoie une promesse, rejetée si le chargement échoue ou dépasse le délai.
-- `chargerJsPDF()` : charge `jspdf@2.5.1` puis `jspdf-autotable@3.8.2` (cdnjs) s’ils ne sont pas déjà présents dans `window.jspdf`.
+- `ADRESSE_LIB`, `ADRESSE_PUBLIQUE_LIB`, `EMPREINTES_LIB` (alpha 0.73.5) : adresse du dossier `lib/` (à côté du script quand le widget est servi par `index.html`, sinon `https://juliancoline.github.io/IBR/lib/`) et empreintes sha384 des fichiers, écrites par `construire.js` (jamais à la main).
+- `chargerLib(chemin, { module })` : ajoute une balise `<script>` vers `lib/<chemin>` avec `integrity`, `crossorigin="anonymous"` et `referrerpolicy="no-referrer"` ; une fois par chemin et par session ; rejetée si le fichier est inaccessible, altéré (empreinte différente) ou trop lent.
+- `fichierLibVerifie(chemin)` : télécharge un fichier de `lib/` avec vérification d’empreinte (`fetch` et son option `integrity`) et le renvoie en `Blob` (worker de pdf.js).
+- `chargerJsPDF()` : charge `jspdf@4.2.1` puis `jspdf-autotable@5.0.9` s’ils ne sont pas déjà présents dans `window.jspdf`, puis neutralise `loadFile` : jsPDF ne va plus chercher d’image par une adresse web.
 
 **Texte**
 
@@ -1573,7 +1576,7 @@ Aucune.
 - Le pied de page et les numéros (« Page 2 sur 5 ») sont dessinés à la fin, quand le nombre total de pages est connu.
 - En deux colonnes, les sections vont par paires consécutives et seulement si la paire tient sur une page ; un nombre d’éléments par page impair est arrondi au pair supérieur.
 - `pdfTexte` efface sans prévenir les lettres hors Latin-1 (par exemple ł, ş, ğ, lettres cyrilliques) : un nom qui en contient sort amputé dans tous les PDF.
-- Les bibliothèques viennent de `cdnjs.cloudflare.com` : sans accès à ce site, aucun PDF n’est possible.
+- Les bibliothèques viennent du dossier `lib/`, publié avec le widget : un fichier remplacé sans relancer `construire.js` est refusé par le navigateur (empreinte différente) et plus aucun PDF n’est possible. Installé par le Custom Widget Builder, le widget les prend sur `juliancoline.github.io`.
 
 ---
 
@@ -1949,7 +1952,7 @@ Il fournit aussi des fonctions de mise en forme reprises par les modules 19, 22 
 | `T_DMEM`, `T_DCON`, `T_PSEC` | `'Discipline_membres'`, `'Discipline_conseils'`, `'Parametres_secretariat'`. |
 | `QUALITES` | Les six qualités possibles d’un membre ; la première (« Président(e) ») sert à proposer la présidence d’un conseil. |
 | `CIVILITES` | `['Mme', 'M.']`. |
-| `DATA_IMAGE` | Expression qui n’accepte qu’une image `data:…;base64,…`. |
+| `DATA_IMAGE`, `LOGO_MAX` | Expression qui n’accepte qu’une image `data:image/(png|jpeg|gif|webp);base64,…` (alpha 0.73.5 : ni SVG ni autre type), et longueur maximale (600 000 caractères). |
 | `RECOURS_DEFAUT` | Deux paragraphes de voies de recours (code rural, DRAAF d’Occitanie, Toulouse), utilisés quand les paramètres n’en ont pas. |
 | `EFFACEMENT_DEFAUT` | Mention d’effacement de la sanction du dossier administratif. |
 
@@ -1964,7 +1967,8 @@ Il fournit aussi des fonctions de mise en forme reprises par les modules 19, 22 
 **Chargement et tables**
 
 - `paramDiscDefaut()` : paramètres de départ (ville et nom repris de `ETAB`, signataire « Le chef d’établissement », une salle « Salle du conseil », pied de page fait du nom et de l’adresse de l’établissement).
-- `logosSurs(l)` : ne garde des logos relus dans Grist que les images `data:` valides, avec largeur et hauteur en nombres. Utilisée aussi par `chargerModeles` (module 22).
+- `imageSure(v)` (alpha 0.73.5) : vrai pour une image `data:image/…` valide (`DATA_IMAGE`, `LOGO_MAX`) ; une image déjà vérifiée n’est pas relue. Vérifie aussi le fichier choisi avant d’enregistrer un logo.
+- `logosSurs(l)` : ne garde des logos relus dans Grist que les images `data:` valides (`imageSure`), avec largeur et hauteur en nombres. Utilisée aussi par `chargerModeles` et `logosCourrier` (module 22), et à chaque dessin de logo des convocations et notifications : aucune adresse web n’atteint jsPDF (qui irait la chercher) ni une balise `<img>`.
 - `chargerDiscipline()` : lit `Discipline_membres`, `Discipline_conseils` (colonne `Donnees` en JSON) et la clé `discipline` (via `paramLire`, table `Parametres_secretariat`). Ramène chaque réglage connu à son type (texte ou liste de textes). Toute erreur est ignorée (profil sans droit).
 - `assurerTablesDiscipline()` : si la structure est modifiable, crée les deux tables manquantes et `Parametres_secretariat` (via `assurerTableParam`), puis transforme `Eleve` en colonne de formule (`colonneEleveCalculee`).
 
@@ -2411,7 +2415,7 @@ Variables du module : `_apercuJeton`, `_apercuMinuterie` (un seul aperçu à la 
 - `segmentsGras(t)` : découpe `**gras**`. `paragraphesPDF(doc, texte, x, y, largeur, options)` : une ligne = un paragraphe, ligne vide = espace, « - » = puce ; renvoie l’ordonnée suivante.
 - `texteLettre(modele, cle, vars)` : paragraphe enregistré, sinon celui de `TEXTES_LETTRES`.
 - `couleurModele(M)` : couleur des en-têtes en RVB (document, sinon charte, sinon `#000091`).
-- `logosCourrier(C)`, `piedLignes(C)` : logos et pied des courriers (charte, sinon paramètres du conseil, sinon pied par défaut).
+- `logosCourrier(C)`, `piedLignes(C)` : logos et pied des courriers (charte, sinon paramètres du conseil, sinon pied par défaut) ; les logos repassent par `logosSurs` (alpha 0.73.5).
 - `enteteCourrier(doc, M)`, `piedCourrier(doc, M)` : en-tête et pied des courriers (publipostage, avoirs du module 21).
 - `titreModele(cle, defaut, extra)` : titre des PDF à mise en page propre (modules 06 et 15).
 
@@ -2426,7 +2430,7 @@ Variables du module : `_apercuJeton`, `_apercuMinuterie` (un seul aperçu à la 
 - `lettreExemple(cle, d, telecharger)` : dessine une convocation ou une notification avec un élève fictif (ajouté à `S.eleves` puis retiré dans `finally`) et les réglages non enregistrés. Elle lève une erreur si `S.disc` manque ; en pratique `chargerDiscipline` crée toujours `S.disc` (avant de lire les tables), si bien qu’un profil sans droit sur le conseil voit la lettre avec les paramètres par défaut.
 - `pdfExemple(cle, d, telecharger)` : PDF d’exemple de n’importe quel document (avoir → `pdfAvoirs` du module 21, lettre → `lettreExemple`, sinon `exporterPDF` en aperçu).
 - `apercuPossible()` : faux dans le banc (jsdom) ou si `window.SANS_APERCU_PDF`.
-- `chargerPdfJs()` : charge pdf.js 3.11.174 (cdnjs).
+- `chargerPdfJs()` : charge pdf.js 6.5.438 (version « legacy », module ES, `lib/pdfjs/`) par `chargerLib`, puis télécharge son worker avec vérification d’empreinte et le lance depuis un blob, une seule fois par session (`PDFWorker` partagé, passé à `getDocument`). `pagesPDFDans` donne à pdf.js une copie des octets (il les cède au worker) et libère chaque document après l’aperçu.
 - `pagesPDFDans(zone, buffer, { max, encore, legende })` : dessine les premières pages d’un PDF dans des `<canvas>` ; s’arrête si `encore()` devient faux. Partagée avec le publipostage.
 - `planifierApercu(delai)`, `rendreApercuModele()` : aperçu différé de 450 ms après chaque réglage ; seul le dernier demandé s’affiche.
 
@@ -3218,7 +3222,7 @@ Rappels communs :
 - `#erreur` : bandeau d'erreur, au-dessus de la barre.
 - `#barre` : `#barre-logo`, `#barre-retour` (« ← Retour »), le bouton `[data-aller="menu"]` (« Accueil »), `#barre-services` (rempli par `rendreBarre`), `#annuler-derniere` (« ↶ Annuler », caché au départ), `#etat`, `#barre-version`, `#barre-notes` (« ✉ Notes »), `#barre-aide` (« ? Aide »).
 - `#vue` : conteneur de la page, qui défile ; contient « Chargement des données… » au départ.
-- Les titres utilisent la police Albert Sans, chargée depuis `cdn.jsdelivr.net` (trois graisses) ; les logos sont dessinés en SVG et ne chargent rien.
+- Les titres utilisent la police Albert Sans, hébergée dans `lib/polices/` (trois graisses) ; les logos sont dessinés en SVG et ne chargent rien.
 
 ## Ce que le navigateur garde (hors Grist)
 

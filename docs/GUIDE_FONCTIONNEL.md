@@ -935,7 +935,7 @@ Dans un fichier PDF téléchargé sur votre ordinateur. Rien n’est écrit dans
 - Les lettres qui n’existent pas dans l’alphabet latin courant (par exemple ł, ş, ğ, lettres cyrilliques) disparaissent du PDF. Vérifiez les noms concernés.
 - En cas de problème, le message « Édition du PDF impossible » s’affiche. Le bouton « CSV », quand il existe, donne les mêmes données dans un tableau.
 - Une fois téléchargé, le fichier n’est plus protégé par les droits du widget : rangez-le avec soin.
-- Les PDF sont fabriqués dans votre navigateur, puis téléchargés sur votre ordinateur. Pour cela, le widget télécharge un outil de fabrication de PDF depuis le site cdnjs.cloudflare.com. Sans accès à ce site, aucun PDF n’est possible.
+- Les PDF sont fabriqués dans votre navigateur, puis téléchargés sur votre ordinateur. Pour cela, le widget charge un outil de fabrication de PDF publié avec lui (même site que le widget) et vérifie qu’il n’a pas été modifié.
 
 # 8. Élèves
 
@@ -1586,7 +1586,7 @@ Toute personne qui voit le tableau, en « Lecture » comme en « Modification »
 
 **Où vont les données**
 
-Les fichiers sont téléchargés sur votre poste, sous le nom du tableau. Ils contiennent les informations élève choisies et les valeurs saisies. Pour le fichier Excel, le widget télécharge d’abord un outil depuis un site extérieur (cdnjs), puis fabrique le fichier ; le code du widget n’envoie pas le contenu du tableau à ce site.
+Les fichiers sont téléchargés sur votre poste, sous le nom du tableau. Ils contiennent les informations élève choisies et les valeurs saisies. Pour le fichier Excel, le widget charge d’abord un outil publié avec lui (même site que le widget, contenu vérifié), puis fabrique le fichier sur votre poste ; le contenu du tableau n’est envoyé nulle part.
 
 **Bon à savoir**
 
@@ -4157,7 +4157,7 @@ Les données de santé se trouvent dans les colonnes médicales du formulaire, d
 - **Fichiers téléchargés.** PDF, CSV, Excel, sauvegardes et correspondance du formulaire sont enregistrés sur le poste de la personne. Ils ne sont plus protégés par les droits de Grist.
 - **Courriels.** Le widget prépare les courriels et ouvre la messagerie du poste ou le webmail de l’établissement : le texte et les adresses passent dans le lien qui l’ouvre. Il n’envoie rien lui-même.
 - **Mémoire du navigateur.** Le navigateur garde l’adresse du compte de la personne, ses filtres, tris et onglets, et le dernier mode de recherche. Si la table des notes manque, il garde aussi les visites guidées déjà vues. Aucune donnée d’élève n’y est rangée.
-- **Outils chargés depuis Internet.** Pour fabriquer les PDF, afficher leur aperçu et produire les fichiers Excel, le widget charge des outils depuis le site cdnjs.cloudflare.com. Les polices de caractères viennent de cdn.jsdelivr.net. Si Grist ne la fournit pas, la bibliothèque de liaison avec Grist vient de docs.getgrist.com. Ces chargements ne contiennent aucune donnée d’élève.
+- **Outils chargés depuis Internet.** Pour fabriquer les PDF, afficher leur aperçu et produire les fichiers Excel, le widget charge des outils publiés avec lui, sur le même site que le widget (juliancoline.github.io), et vérifie leur empreinte avant de les utiliser. Les polices de caractères viennent du même endroit. Si Grist ne la fournit pas, la bibliothèque de liaison avec Grist vient de docs.getgrist.com. Ces chargements ne contiennent aucune donnée d’élève.
 - **Liens sortants.** Un numéro de dossier ouvre le dossier sur le site de la démarche. Une pièce ouvre le document sur Fichiers. Un téléphone ou un courriel ouvre l’application correspondante du poste.
 
 ## À fixer par l’établissement

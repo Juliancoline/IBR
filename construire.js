@@ -33,9 +33,10 @@ const verifierFichierLib = (chemin, qui) => {
 const demandes = [...new Set([...js.matchAll(/\b(?:chargerLib|fichierLibVerifie)\(\s*'([^']+)'/g)].map(m => m[1]))].sort();
 if (!demandes.length) echec('aucune bibliothèque demandée par chargerLib / fichierLibVerifie : code inattendu');
 const empreintes = Object.fromEntries(demandes.map(c => [c, 'sha384-' + crypto.createHash('sha384').update(fs.readFileSync(verifierFichierLib(c, 'demandé par le widget'))).digest('base64')]));
-const MARQUE = '{/* EMPREINTES_LIB : rempli par construire.js */}';
-if (js.split(MARQUE).length !== 2) echec(`la marque ${MARQUE} doit figurer une fois et une seule dans les sources (module 14)`);
-js = js.replace(MARQUE, () => `{ // empreintes calculées par construire.js sur les fichiers de lib/\n${Object.entries(empreintes).map(([c, e]) => `  '${c}': '${e}',`).join('\n')}\n}`);
+// marque des sources « {/* EMPREINTES_LIB : rempli par construire.js */} », ou objet déjà rempli (sources redécoupées par decouper.js depuis dist/)
+const MARQUE = /const EMPREINTES_LIB = (?:\{\/\* EMPREINTES_LIB : rempli par construire\.js \*\/\}|\{ \/\/ empreintes calculées par construire\.js[^]*?\n\})/g;
+if ((js.match(MARQUE) || []).length !== 1) echec('la constante EMPREINTES_LIB = {/* EMPREINTES_LIB : rempli par construire.js */} doit figurer une fois et une seule dans les sources (module 14)');
+js = js.replace(MARQUE, () => `const EMPREINTES_LIB = { // empreintes calculées par construire.js sur les fichiers de lib/\n${Object.entries(empreintes).map(([c, e]) => `  '${c}': '${e}',`).join('\n')}\n}`);
 const adressePublique = (/const ADRESSE_PUBLIQUE_LIB = '(https:\/\/[^']+\/lib\/)'/.exec(js) || [])[1];
 if (!adressePublique) echec('constante ADRESSE_PUBLIQUE_LIB introuvable dans les sources (module 14)');
 // Polices citées par la feuille de style
