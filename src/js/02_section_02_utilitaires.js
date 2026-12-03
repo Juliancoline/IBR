@@ -56,7 +56,8 @@ function adrJSON(rue, cp, ville, ancien) {
 const ADRESSE_COLS = new Set([COL.adresse, RESP(1).adresse, RESP(2).adresse, RESP(3).adresse]);
 const adresseEleve = e => { const a = adr(e[COL.adresse]); return a.label ? a : adr(e[RESP(1).adresse]); };
 const etab = e => String(e[COL.etabOrigine] || e[COL.etabOrigine2] || '').replace(/\s*\([0-9A-Z]{7,8}\)\s*$/, '').trim();
-const bep = e => bool(e[COL.pap]) || bool(e[COL.pai]) || bool(e[COL.pps]);
+// alpha 0.73.3 : famille protégée « besoins » (voitBesoins, module 29) : rien pour un profil qui ne la lit pas
+const bep = e => voitBesoins() && (bool(e[COL.pap]) || bool(e[COL.pai]) || bool(e[COL.pps]));   // colonne refusée : absente, donc pas de mention (besoinsLus pour les comptes)
 const nomResp = (e, n) => { const r = RESP(n); return [e[r.prenom], maj(e[r.nom])].filter(x => !vide(x)).join(' '); };
 
 function champ(label, valeur, html = false) {

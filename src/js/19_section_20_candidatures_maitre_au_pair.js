@@ -58,6 +58,9 @@ async function majCandidature(type, e, resp, champs) {
 }
 
 // ----- Candidatures maître au pair (vie scolaire) -----
+// Lettre de motivation : texte saisi, ou pièce jointe (nom de fichier ou adresse de téléchargement) dont le widget ne montre que l'existence (constat 58)
+const lettreMAP = e => { const t = String(e[COL_MAP.lettre] ?? '').trim();
+  return /^https?:\/\//i.test(t) || (EXT_FICHIER.test(t) && !/\n/.test(t) && t.length <= 300) ? 'Pièce déposée (lettre jointe au dossier Démarches Simplifiées)' : t; };
 function vueMap() {
   const L = trierEleves(S.eleves.filter(e => e[P.statut] !== NON_VENU && bool(e[COL_MAP.candidat]) === true));
   const statut = e => (S.cand.get(`MAP|${e[COL.dossier]}|`) || {}).Statut || '';
@@ -70,7 +73,7 @@ function vueMap() {
       `<button data-mapf="${k}" aria-selected="${filtre === k}">${l}</button>`).join('')}</div>
     <div class="actions" style="margin:8px 0"><label class="note" style="margin:0;display:flex;gap:6px;align-items:center">Date d’effet du recrutement <input type="date" id="map-effet" value="${esc(S.mapEffet || isoJ(dmy(DATE_RENTREE)))}"></label>
       <span style="flex:1"></span><button class="bouton second" id="map-pdf">PDF des candidatures</button></div>
-    ${F.map(e => { const st = statut(e), lettre = String(e[COL_MAP.lettre] || '').trim();
+    ${F.map(e => { const st = statut(e), lettre = lettreMAP(e);
       return `<section class="carte-cand ${st === 'Recruté' ? 'ok' : st === 'Sans suite' ? 'non' : ''}">
         <header><div><strong>${esc(maj(e[COL.nom]))} ${esc(e[COL.prenom] || '')}</strong> <span class="note">${esc(courtClasse(e[COL.classe] || ''))} · ${esc(e[COL.regime] || '')} · ${age(e[COL.naissance]) ?? '?'} ans</span></div>
           <div class="actions-anomalie">${st ? `<span class="statut-pastille ${st === 'Recruté' ? 'corrige' : ''}">${esc(st)}</span><button data-map-rouvrir="${idSur(e.id)}">Rouvrir</button>`
@@ -97,7 +100,7 @@ function vueMap() {
     'Candidature rouverte (le régime n’est pas modifié : corrige-le dans la fiche si besoin)')));
   $('#vue').querySelectorAll('[data-fiche-map]').forEach(b => b.addEventListener('click', () => ouvrirFiche(Number(b.dataset.ficheMap))));
   $('#map-pdf').addEventListener('click', () => exporterPDF({ modele: 'candidatures-map', nom: 'Candidatures maitre au pair', titre: 'Candidatures maître au pair', paysage: false, sousTitre: `${F.length} candidature(s)`,
-    sections: [{ entetes: ['Étudiant', 'Classe', 'Régime', 'Statut', 'Lettre de motivation'], lignes: F.map(e => [`${maj(e[COL.nom])} ${e[COL.prenom] || ''}`, courtClasse(e[COL.classe] || ''), e[COL.regime] || '', statut(e) || 'À traiter', String(e[COL_MAP.lettre] || '')]),
+    sections: [{ entetes: ['Étudiant', 'Classe', 'Régime', 'Statut', 'Lettre de motivation'], lignes: F.map(e => [`${maj(e[COL.nom])} ${e[COL.prenom] || ''}`, courtClasse(e[COL.classe] || ''), e[COL.regime] || '', statut(e) || 'À traiter', lettreMAP(e)]),
       largeurs: { 0: 34, 1: 20, 2: 22, 3: 20 } }] }));
 }
 
@@ -149,7 +152,9 @@ const sante = (e, mm) => { const m = e._sansMaj ? {} : (mm || santeMaj(e)), dsT 
   return { antecedents: 'antecedents' in m ? m.antecedents : vraiTexte(e[COL_SANTE.antecedents]) ? String(e[COL_SANTE.antecedents]).trim() : '',
   allergies: 'allergies' in m ? m.allergies : vraiTexte(e[COL_SANTE.allergies]) ? String(e[COL_SANTE.allergies]).trim() : '',
   traitement: 'traitement' in m ? m.traitement : dsT, reperes: reperesSurs(m.reperes),
-  pai: 'pai' in m ? !!m.pai : bool(e[COL.pai]) === true, pps: 'pps' in m ? !!m.pps : bool(e[COL.pps]) === true, pap: 'pap' in m ? !!m.pap : bool(e[COL.pap]) === true, vaccins: vraiTexte(e[COL_SANTE.vaccins]) }; };
+  ...Object.fromEntries(['pai', 'pps', 'pap'].map(k => [k, !voitBesoins() ? null : k in m ? !!m[k] : !infoPresente(k) ? null : bool(e[COL[k]]) === true])), vaccins: vraiTexte(e[COL_SANTE.vaccins]) }; };
+// PAI, PPS, PAP : famille protégée « besoins » (alpha 0.73.3) ; null pour un profil qui ne la lit pas, affiché « non communiqué » et jamais « Non »
+const ouiNonDispositif = v => (v === null ? NON_COMMUNIQUE : v ? 'Oui' : 'Non');
 // alpha 0.73 (lot 3) : la ligne de l'élève est relue juste avant d'écrire et fn s'applique à cette version (fn ne touche que ce qui a changé :
 // fusion rubrique par rubrique, la saisie d'une autre personne sur une autre rubrique est gardée ; une ligne créée entre-temps est reprise au
 // lieu d'être doublée). verifier(donnéesRelues) peut arrêter l'écriture en renvoyant un message. Renvoie vrai si l'écriture a eu lieu.
@@ -233,7 +238,8 @@ function vueInfirmerie() {
       separer: i => (flat[i] || {})[COL.classe] || '' };
   } else if (onglet === 'stats') {
     const ind = [['Antécédents', e => !!sante(e).antecedents, '#6b4c9a'], ['Allergies', e => !!sante(e).allergies, '#b42318'], ['Traitements', e => !!sante(e).traitement, '#1d6fa3'],
-      ['PAI', e => sante(e).pai, '#b7791f'], ['PPS', e => sante(e).pps, '#5b8c2a'], ['Suivi particulier', suiviParticulier, '#c05621']];
+      // PAI, PPS : seulement s'ils sont connus pour au moins un élève (null : profil non autorisé ou colonne refusée, jamais compté 0)
+      ...[['PAI', 'pai', '#b7791f'], ['PPS', 'pps', '#5b8c2a']].filter(([, k]) => base.some(e => sante(e)[k] !== null)).map(([l, k, c]) => [l, e => sante(e)[k], c]), ['Suivi particulier', suiviParticulier, '#c05621']];
     const n = base.length || 1;
     corps = `<div class="chiffres">${ind.map(([l, f]) => `<div class="chiffre"><b>${base.filter(f).length}</b><span>${esc(l.toLowerCase())} (${Math.round(base.filter(f).length / n * 100)} %)</span></div>`).join('')}</div>
       <div class="graphes">${ind.map(([l, f, c]) => barres(`${l} par classe`, compter(base.filter(f), e => e[COL.classe]).sort((a, b) => triClasses(a[0], b[0])).map(([k, v]) => [courtClasse(k), v]), { couleur: c, max: 30 })
@@ -306,13 +312,13 @@ function formulaireSante(e) {
       <div class="fs-origine"><span>Dossier d’inscription : ${o[k] ? esc(o[k]) : '<em>rien de signalé</em>'}</span>${k in m ? `<button type="button" class="lien-bouton" data-sante-orig="${k}">Revenir à la réponse du dossier</button>` : ''}</div></div>`;
   const choix = (k, titre) => `<div class="fs-dispositif"><span>${esc(titre)}</span><div class="bascule">${[['Oui', true], ['Non', false]].map(([l, b]) =>
     `<button type="button" data-sante-bool="${k}" data-val="${b}" aria-pressed="${s[k] === b}">${l}</button>`).join('')}</div>
-    <span class="note" style="margin:0">dossier : ${o[k] ? 'Oui' : 'Non'}</span></div>`;
+    <span class="note" style="margin:0">dossier : ${ouiNonDispositif(o[k])}</span></div>`;
   return `<form class="fs-form" onsubmit="return false">
     <div class="fs-colonnes">
       ${texte('antecedents', 'Antécédents médicaux ou chirurgicaux', 'Laisser vide si rien à signaler')}
       ${texte('allergies', 'Allergies', 'Ex. arachide, pénicilline… Laisser vide si aucune')}
       ${texte('traitement', 'Traitement en cours', 'Médicament, posologie… Laisser vide si aucun')}
-      <div class="fs-champ"><div class="fs-tete"><label>Dispositifs</label></div>${choix('pai', 'PAI (projet d’accueil individualisé)')}${choix('pps', 'PPS (projet personnalisé de scolarisation)')}${choix('pap', 'PAP (plan d’accompagnement personnalisé)')}</div>
+      ${voitBesoins() ? `<div class="fs-champ"><div class="fs-tete"><label>Dispositifs</label></div>${choix('pai', 'PAI (projet d’accueil individualisé)')}${choix('pps', 'PPS (projet personnalisé de scolarisation)')}${choix('pap', 'PAP (plan d’accompagnement personnalisé)')}</div>` : ''}
     </div>
     <div class="actions" style="margin-top:12px"><span class="note" style="margin:0">Les modifications sont réservées à l’infirmerie et ne changent pas le dossier Démarches Simplifiées.</span><span style="flex:1"></span>
       <button class="bouton second" type="button" id="fs-annuler">Annuler</button><button class="bouton" type="button" id="fs-enregistrer">Enregistrer la fiche</button></div>
@@ -339,7 +345,7 @@ function ficheSante() {
       ${ed ? '' : champTexte('allergies', 'Allergies', s.allergies, undefined)}
       ${ed ? '' : champTexte('traitement', 'Traitement', s.traitement, undefined)}
       <section class="graphe"><h2>Repères santé</h2>${reperesHTML(e, peut)}</section>
-      ${ed ? '' : `<section class="graphe"><h2>Dispositifs${['pai', 'pps', 'pap'].some(k => k in m) ? ' <span class="mini">mis à jour</span>' : ''}</h2><p style="margin:0">PAI : <strong>${s.pai ? 'Oui' : 'Non'}</strong> · PPS : <strong>${s.pps ? 'Oui' : 'Non'}</strong> · PAP : <strong>${s.pap ? 'Oui' : 'Non'}</strong><br>
+      ${ed ? '' : `<section class="graphe"><h2>Dispositifs${['pai', 'pps', 'pap'].some(k => k in m) ? ' <span class="mini">mis à jour</span>' : ''}</h2><p style="margin:0">PAI : <strong>${ouiNonDispositif(s.pai)}</strong> · PPS : <strong>${ouiNonDispositif(s.pps)}</strong> · PAP : <strong>${ouiNonDispositif(s.pap)}</strong><br>
         <span class="note">Carnet de vaccination déposé sur Démarches Simplifiées : ${s.vaccins ? 'oui' : 'non'}</span></p></section>`}
       ${sectionEPS(e)}
       <section class="graphe"><h2>Aménagements d’épreuve</h2>${amenagementsDe(e).length ? amenagementsDe(e).map(a => `<p style="margin:0 0 6px">${pastilleStatutAm(a.statut)} <strong>${esc(a.examen || 'Examen non précisé')}</strong>${a.origine ? ` <span class="note" style="margin:0">(${esc(libOrigineAm(a.origine))})</span>` : ''}<br>
@@ -394,7 +400,7 @@ function ficheSante() {
   $('#fs-pdf').addEventListener('click', () => exporterPDF({ modele: 'fiche-sante', nom: `Fiche sante ${maj(e[COL.nom])}`, titre: `Fiche santé : ${maj(e[COL.nom])} ${e[COL.prenom] || ''}`, paysage: false,
     sousTitre: `Document confidentiel · ${courtClasse(e[COL.classe] || '')} · ${e[COL.regime] || ''} · ${age(e[COL.naissance]) ?? '?'} ans`,
     sections: [{ entetes: ['Rubrique', 'Information'], lignes: [['Antécédents', s.antecedents || '-'], ['Allergies', s.allergies || '-'], ['Traitement', s.traitement || '-'], ['Repères santé', (m.reperes || []).join(', ') || '-'],
-      ['PAI / PPS / PAP', `${s.pai ? 'PAI ' : ''}${s.pps ? 'PPS ' : ''}${s.pap ? 'PAP' : ''}` || '-'],
+      ['PAI / PPS / PAP', !voitBesoins() ? NON_COMMUNIQUE : `${s.pai ? 'PAI ' : ''}${s.pps ? 'PPS ' : ''}${s.pap ? 'PAP' : ''}` || '-'],
       ['Dispense d’EPS', dispenseEPS(e) ? libDispense(dispenseEPS(e)) : 'non'],
       ...amenagementsDe(e).map(a => [`Aménagement d’épreuve (${libStatutAm(a.statut).toLowerCase()})`, `${a.examen || 'examen non précisé'} : ${(a.mesures || []).join(', ') || 'mesures à préciser'}${a.notes ? ` · ${a.notes}` : ''}`]), ...piecesService('infirmerie').map(p => { const st = etatPiece(e, p); return [p.nom, libelleEtat(etatEffectif(st))]; })], largeurs: { 0: 45 } },
       { titre: 'Carnet de bord', entetes: ['Date', 'Note', 'Par'], lignes: notes.map(n => [dateHeure(n.Le), `${n.Particulier === 'Oui' ? '[PARTICULIER] ' : ''}${n.Texte}`, n.Auteur || '']), largeurs: { 0: 28, 2: 40 } }] }));

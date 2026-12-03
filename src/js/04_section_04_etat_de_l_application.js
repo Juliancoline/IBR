@@ -47,7 +47,7 @@ const ESPACES_GENERAUX = [
   ['tableaux', 'Tableaux de travail', COULEURS_ESPACE.tableaux, 'Listes d’élèves composées, colonnes à remplir et partage', ['tableaux']],
 ];
 const pageTuile = k => /^inf-/.test(k) ? 'infirmerie' : /^exa-/.test(k) ? 'examens' : k;
-const servicesVisibles = () => SERVICES_DEF.map(([id, titre, c, desc, pages, tuiles]) => ({ id, titre, c, desc, pages: pages.filter(peutVoir), tuiles: (tuiles || pages).filter(k => peutVoir(pageTuile(k))) })).filter(s => s.pages.length);
+const servicesVisibles = () => SERVICES_DEF.map(([id, titre, c, desc, pages, tuiles]) => ({ id, titre, c, desc, pages: pages.filter(peutVoir), tuiles: (tuiles || pages).filter(k => peutVoir(pageTuile(k)) && (k !== 'exa-amenagements' || voitBesoins())) })).filter(s => s.pages.length);
 const espacesVisibles = () => [...ESPACES_GENERAUX.map(([id, titre, c, desc, pages]) => ({ id, titre, c, desc, pages: pages.filter(peutVoir), tuiles: pages.filter(peutVoir), general: true })).filter(s => s.pages.length), ...servicesVisibles()];
 const serviceDePage = p => (SERVICES_DEF.find(s => s[4].includes(p === 'editeur' || p === 'tableau' ? 'tableaux' : p)) || [null])[0];
 // Espace d'une page (alpha 0.66) : espace général, service ou administration ; l'aide, « Mon accès » et la corbeille relèvent de l'accueil

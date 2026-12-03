@@ -128,6 +128,13 @@ const lignes = (db, t) => (db[t] ? db[t].id.map((_, i) => Object.fromEntries(Obj
   const tiroir = () => A.d.querySelector('#dsc-annexes');
   verifier(tiroir() && !tiroir().hidden && /Jugement de garde/.test(A.T('#dsc-annexes')) && A.d.querySelector('#ann-nom').value === '' && !!A.d.querySelector(`.fiche-ligne.annexes-ouvertes[data-dsc-ligne="${e1}"]`),
     'pièces annexes : le panneau reste ouvert après l’ajout, formulaire vidé, ligne de l’élève repérée');
+  // alpha 0.73.3 (relecture du lot 4) : un jugement reste au secrétariat ; un PAP au secrétariat ou à l'infirmerie (docs/DECISIONS.md, 3 décembre 2026)
+  const optsAnn = () => Object.fromEntries([...A.d.querySelectorAll('#ann-service option')].map(o => [o.value, !o.disabled]));
+  await saisir(A, A.d.querySelector('#ann-nom'), 'Jugement de garde'); const optJug = optsAnn(); await saisir(A, A.d.querySelector('#ann-nom'), 'PAP'); const optPap = optsAnn();
+  const nAnn = lignes(A.db, 'Dossier_scolaire').length; A.d.querySelector('#ann-service').value = 'viesco'; await clic(A, '#ann-ajouter', 600);
+  verifier(Object.entries(optJug).every(([k, v]) => v === (k === 'secretariat')) && optPap.infirmerie && optPap.secretariat && !optPap.viesco && !optPap.intendance && !A.d.querySelector('#ann-erreur').hidden && lignes(A.db, 'Dossier_scolaire').length === nAnn,
+    'pièces annexes : un jugement n’est proposé qu’au secrétariat, un PAP au secrétariat et à l’infirmerie ; un PAP pour la vie scolaire est refusé', JSON.stringify([optJug, optPap]));
+  await saisir(A, A.d.querySelector('#ann-nom'), '');
   saisir(A, A.d.querySelector('#ann-nom'), 'Notification MDPH'); A.d.querySelector('#ann-lien').value = 'https://fichiers.numerique.gouv.fr/partage/mdph'; saisir(A, A.d.querySelector('#ann-note'), 'valable 3 ans');
   A.d.querySelector('#ann-note').dispatchEvent(new A.w.KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); await sleep(900);
   const anx = () => lignes(A.db, 'Dossier_scolaire').filter(r => /^annexe:/.test(r.Piece));

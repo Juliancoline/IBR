@@ -168,10 +168,55 @@ const ouvrirFormulaire = async E => { E.S.adminOnglet = 'formulaire'; E.ouvrir('
   verifier(!C.erreurAffichee() && JC('S.eleves.find(e => String(e[COL.dossier]) === "900001")[COL.classe]') === "1ère STAV - Sciences et Technologies de l'Agronomie et du Vivant" && JC('S.deposantsDispo') === true,
     'nouvelle session : la correspondance tient, le déposant est lu au démarrage', C.erreurAffichee());
   A.S.adminOnglet = 'utilisateurs'; A.ouvrir('admin'); await sleep(300);
-  A.d.querySelector('#nv-lot').value = 'prof ; prof@educagri.fr ; Enseignant'; await clic(A, '#nv-lot-ajouter', 600);
+  A.d.querySelector('#nv-lot').value = 'prof ; prof@educagri.fr ; Enseignant\nsec ; sec@educagri.fr ; Secrétariat\ninf ; inf@educagri.fr ; Infirmier'; await clic(A, '#nv-lot-ajouter', 600);
   const PR = creer({ js, html, db: A.db, formules: A.formules, source: SOURCE_B, sortie: OUT, utilisateur: { email: 'prof@educagri.fr', nom: 'prof', acces: 'editors' } }); PR.activerACL(); await PR.demarrer(); await sleep(900);
   PR.w.__W.evalInterne(`ouvrirFiche(S.eleves.find(e => String(e[COL.dossier]) === '900000').id, 'besoins')`); await sleep(600);
   verifier(!/Dr ESSAI/.test(PR.T('#vue')), 'enseignant : l’information de santé ajoutée n’apparaît pas (règle de colonne et profil)');
+  // alpha 0.73.3 : besoins particuliers et situation familiale, règles de colonnes simulées une fois les colonnes du formulaire relié connues
+  const T4 = JSON.parse(A.w.__W.evalInterne('JSON.stringify(colonnesProtegeesToutes())')), recoit = async email => { const E = creer({ js, html, db: A.db, formules: A.formules, source: SOURCE_B, sortie: OUT, utilisateur: { email, nom: 'x', acces: 'editors' } });
+    await E.demarrer(); await sleep(600); E.activerACL(); await E.rafraichir(); await sleep(400); const t = await E.w.grist.docApi.fetchTable(SOURCE_B), k = new Set(Object.keys(t));
+    return { E, n: Object.fromEntries(Object.entries(T4).map(([f, L]) => [f, L.filter(c => k.has(c)).length])), dossiers: await E.w.grist.docApi.fetchTable(`Demarche_${JSON.parse(E.w.__W.evalInterne('JSON.stringify(NUM_DEMARCHE)'))}_dossiers`).then(() => true, () => false) }; };
+  verifier(T4.besoins.length >= 4 && T4.familiales.length >= 10 && [occB('Livret de famille complet'), occB("Photocopie de la Carte Nationale d'Identité (CNI), recto/verso"), occB('Jugement de divorce'), occB("Adresse de l'ASE")].every(c => T4.familiales.includes(c)) && T4.besoins.includes(occB('PAP')),
+    'colonnes protégées : besoins particuliers (PAP, aménagements…) et situation familiale (jugements, livret, pièce d’identité, ASE…)', JSON.stringify(T4));
+  const rP = await recoit('prof@educagri.fr'), rS = await recoit('sec@educagri.fr'), rI = await recoit('inf@educagri.fr');
+  verifier(!rP.n.besoins && !rP.n.familiales && !rP.dossiers && rS.n.besoins === T4.besoins.length && rS.n.familiales === T4.familiales.length && !rS.n.medicales && !rS.dossiers && rI.n.besoins === T4.besoins.length && !rI.n.familiales && rI.n.medicales === T4.medicales.length,
+    'règles simulées : l’enseignant ne reçoit ni besoins particuliers ni situation familiale ; le secrétariat les deux ; l’infirmerie les besoins et la santé, pas la situation familiale ; la liste des dossiers reste à l’administration', JSON.stringify([rP.n, rS.n, rI.n]));
+  const papProf = JSON.parse(rP.E.w.__W.evalInterne('JSON.stringify(S.eleves.map(e => [e[COL.pap], e[COL.pps], SOURCE.pap.get(e)]))'));
+  verifier(papProf.every(([a, b, c]) => a !== false && b !== false && c === 'non communiqué'), 'enseignant : PAP et PPS jamais lus comme « Non » ; colonne de tableau « non communiqué »', JSON.stringify(papProf.slice(0, 4)));
+  // relecture du lot 4 : résidence et profession deviennent colonne et champ de courrier pour les profils qui lisent la situation familiale ; pour l'enseignant,
+  // le champ reste connu (un modèle du secrétariat n'affiche pas le jeton tel quel) mais vide, et la colonne n'est pas proposée
+  const courProf = JSON.parse(rP.E.w.__W.evalInterne('JSON.stringify([!!champDeJeton("Réside principalement chez"), champLisible(champDeJeton("Réside principalement chez") || {}), sourceVue("f_residence"), remplirPubli("[{Réside principalement chez}]", varsPubli({ d: { corps: "{Réside principalement chez}" } }, destinatairesPubli(S.eleves[0], "resp1")[0]))])'));
+  const courSec = JSON.parse(rS.E.w.__W.evalInterne('JSON.stringify([champLisible(champDeJeton("Réside principalement chez")), sourceVue("f_residence"), sourceVue("f_r1_csp")])'));
+  verifier(JSON.stringify(courProf) === '[true,false,false,"[]"]' && JSON.stringify(courSec) === '[true,true,true]', 'situation familiale : colonne et champ de courrier pour le secrétariat ; pour l’enseignant, champ connu mais vide, pas de colonne', JSON.stringify([courProf, courSec]));
+  // relecture du lot 4 : secrétariat autorisé, mais « Compléter l'installation » pas fait (colonne Besoins_particuliers absente de Droits_profils et
+  // Utilisateurs) : la règle de Grist ferme la colonne ; le widget ne lit jamais « Non » ni 0, et l'administration demande de compléter l'installation
+  const sauveB = { u: A.db.Utilisateurs.Besoins_particuliers, f: A.formules.Utilisateurs.Besoins_particuliers, d: A.db.Droits_profils.Besoins_particuliers };
+  delete A.db.Utilisateurs.Besoins_particuliers; delete A.formules.Utilisateurs.Besoins_particuliers; delete A.db.Droits_profils.Besoins_particuliers;
+  const rS2 = await recoit('sec@educagri.fr'), JS2 = x => JSON.parse(rS2.E.w.__W.evalInterne(`JSON.stringify(${x})`));
+  const sec2 = JS2(`({ voit: voitBesoins(), lus: besoinsLus(), absents: S.domainesAbsents, sante: S.eleves.map(e => sante(e)).map(s => [s.pai, s.pps, s.pap]), tab: S.eleves.map(e => SOURCE.pap.get(e)),
+    form: S.eleves.map(e => [e[COL.pap], e[COL.pps]]) })`);
+  rS2.E.ouvrir('stats'); await sleep(500); const stats2 = rS2.E.T('#vue');
+  verifier(sec2.voit && !sec2.lus && !rS2.n.besoins && sec2.absents.includes('Besoins_particuliers') && sec2.sante.every(l => l.every(v => v === null)) && sec2.tab.every(v => v === 'non communiqué')
+    && sec2.form.every(l => l.every(v => v !== false)) && !/avec PAP, PAI ou PPS|Besoins éducatifs particuliers/.test(stats2),
+    'secrétariat autorisé mais colonne refusée (installation pas complétée) : PAI, PPS, PAP inconnus (null, « non communiqué »), ni « Non » ni compteur à 0', JSON.stringify({ ...sec2, sante: sec2.sante.slice(0, 2), tab: sec2.tab.slice(0, 2), form: sec2.form.slice(0, 2) }));
+  await A.w.__W.evalInterne('chargerProfil()'); A.S.adminOnglet = 'regles'; A.ouvrir('admin'); await sleep(900);
+  const regles2 = A.T('#vue'); A.S.adminOnglet = 'profils'; A.ouvrir('admin'); await sleep(400);
+  verifier(/Installation à compléter/.test(regles2) && /à saisir plus tard/.test(regles2) && /Besoins_particuliers/.test(regles2) && A.d.querySelectorAll('select[disabled][aria-label$="à installer"]').length > 0 && !A.d.querySelector('[data-dom="Besoins_particuliers"]'),
+    'administration : « Compléter l’installation » demandé, bloc des besoins particuliers « à saisir plus tard », grille des droits « à installer »', regles2.slice(0, 300));
+  Object.assign(A.db.Utilisateurs, { Besoins_particuliers: sauveB.u }); A.formules.Utilisateurs.Besoins_particuliers = sauveB.f; A.db.Droits_profils.Besoins_particuliers = sauveB.d;
+  await A.w.__W.evalInterne('chargerProfil()');
+  verifier(J('S.domainesAbsents').length === 0, 'colonnes remises : plus rien à compléter');
+  // information ajoutée : elle prend la famille de sa question ; une question refusée n'est jamais traduite (« (vide) » → Non) ; détections ; pièces annexes ; trace
+  const div = J(`[protLibre({ id: 'x', groupe: 'familles' }, { liens: { libre_x: { mode: 'col', cols: [${JSON.stringify(occB("Adresse de l'ASE"))}] } } }), protLibre({ id: 'y', groupe: 'sante' }, { liens: {} }), protLibre({ id: 'z', groupe: 'eleve' }, { liens: {} }) || '',
+    valeurForm({}, { cle: 'pap', type: 'bool', lien: { mode: 'col', cols: ['zz'] } }, { valeurs: { pap: { '': false } } }), valeurForm({ zz: null }, { cle: 'pap', type: 'bool', lien: { mode: 'col', cols: ['zz'] } }, { valeurs: { pap: { '': false } } }),
+    ressembleProt('familiales', normF("L'élève réside principalement chez :")),
+    (() => { const f = S.formCols; S.formCols = null; const r = colonnesSensiblesOubliees('familiales', { ...S.formulaire, protegees: {}, liens: {} }).map(c => c.id); S.formCols = f; return r; })().includes(${JSON.stringify(occB("Photocopie de la Carte Nationale d'Identité (CNI), recto/verso"))}),
+    servicesAnnexe('Jugement de garde'), servicesAnnexe('PAP'), servicesAnnexe('Exeat'), annexePermise('Livret de famille', 'viesco'), annexePermise('PAI', 'infirmerie'), annexePermise('PPS', 'intendance')]`);
+  verifier(JSON.stringify(div) === JSON.stringify(['familiales', 'medicales', '', null, false, true, true, ['secretariat'], ['secretariat', 'infirmerie'], null, false, true, false]),
+    'information ajoutée reliée à « Adresse de l’ASE » : famille situation familiale ; réponse refusée jamais traduite en Non ; « réside principalement chez » reconnu ; CNI signalée sans l’onglet Formulaire ; pièces annexes réservées', JSON.stringify(div));
+  await sleep(1700);
+  const traceForm = lignes(A.db, 'Journal_acces').filter(r => /Formulaire : réponses/.test(r.Contexte || ''));
+  verifier(traceForm.length > 0 && traceForm.every(r => r.Eleve && r.Eleve !== '(liste)' && /\S/.test(r.Eleve)), 'trace « Administration › Formulaire : réponses » : l’élève est nommé (autre formulaire)', JSON.stringify(traceForm.slice(0, 3).map(r => [r.Eleve, r.Donnees])));
 
   titre('Formulaire habituel (Beauregard) : rien ne change');
   const H = creer({ js, html, sortie: OUT }); await H.demarrer(); await sleep(700);

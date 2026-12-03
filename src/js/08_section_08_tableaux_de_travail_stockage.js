@@ -201,12 +201,15 @@ async function vueTableaux() {
 const nouvelId = () => 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 
 // ----- Création / modification d'un tableau -----
+// Alpha 0.73.3 : une information d'une famille protégée (prot : besoins, familiales…) n'est ni proposée, ni affichée, ni exportée pour un profil
+// qui ne la lit pas ; elle reste dans le tableau enregistré (un autre profil la voit), l'enregistrement par ce profil ne la retire pas
+const sourceProposee = s => !s.prot || voitProtege(s.prot), sourceVue = id => !!SOURCE[id] && sourceProposee(SOURCE[id]);
 function vueEditeur() {
   const B = S.brouillon;
   if (!B) return aller('tableaux');
   const classes = [...new Set(S.eleves.map(e => e[COL.classe]).filter(Boolean))].sort(triClasses);
   const regimes = [...new Set(S.eleves.map(e => e[COL.regime]).filter(Boolean))].sort();
-  const groupes = [...new Set(SOURCES.map(s => s.groupe))];
+  const groupes = [...new Set(SOURCES.filter(sourceProposee).map(s => s.groupe))];
   // alpha 0.73 (lot 3) : colonnes enregistrées que le brouillon n'a plus, avec le nombre de valeurs saisies qui partiront à l'enregistrement
   const retirees = colonnesRetirees(B), nbVal = B.id ? [...S.valeurs.entries()].filter(([k, v]) => k.startsWith(`${B.id}|`) && !vide(v.valeur)).length : 0;
   $('#vue').innerHTML = `<div class="page">
@@ -234,7 +237,7 @@ function vueEditeur() {
       <div class="cases">${classes.map(c => `<label><input type="checkbox" data-liste="classes" value="${esc(c)}" ${B.classes.includes(c) ? 'checked' : ''}>${esc(c)}</label>`).join('')}
         <h4>Régime</h4>${regimes.map(r => `<label><input type="checkbox" data-liste="regimes" value="${esc(r)}" ${B.regimes.includes(r) ? 'checked' : ''}>${esc(r)}</label>`).join('')}</div>`}</fieldset>
     <fieldset><legend>Informations élève (lecture seule)</legend>
-      <div class="cases">${groupes.map(g => `<h4>${esc(g)}</h4>` + SOURCES.filter(s => s.groupe === g).map(s =>
+      <div class="cases">${groupes.map(g => `<h4>${esc(g)}</h4>` + SOURCES.filter(s => s.groupe === g && sourceProposee(s)).map(s =>
         `<label><input type="checkbox" data-liste="sources" value="${esc(s.id)}" ${B.sources.includes(s.id) ? 'checked' : ''}>${esc(s.label)}</label>`).join('')).join('')}</div></fieldset>
     <fieldset><legend>Colonnes de travail (modifiables)</legend>
       <p class="aide">Pour une liste de choix, indique les valeurs séparées par des virgules, par exemple : Rendu, Manquant, Relancé.</p>
@@ -385,7 +388,7 @@ function feuillesTableau(t) {
 }
 async function pdfTableau(t, parPage) {
   const O = await optionsDoc('tableau-travail');
-  const sources = t.sources.filter(id => SOURCE[id]), entetes = [...sources.map(id => SOURCE[id].label), ...t.colonnes.map(c => c.nom)];
+  const sources = t.sources.filter(sourceVue), entetes = [...sources.map(id => SOURCE[id].label), ...t.colonnes.map(c => c.nom)];
   const ligne = e => [...sources.map(id => String(SOURCE[id].get(e) ?? '')), ...t.colonnes.map(c => valeurTravail(t, e, c))];
   const feuilles = feuillesTableau(t).filter(([c]) => !S.tabFeuille || c === S.tabFeuille);
   const total = feuilles.reduce((n, [, l]) => n + l.length, 0);
@@ -400,7 +403,7 @@ async function excelTableau(t) {
   try {
     etat('Préparation du classeur…');
     if (!window.XLSX) await chargerScript('https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js');
-    const sources = t.sources.filter(id => SOURCE[id]), entetes = [...sources.map(id => SOURCE[id].label), ...t.colonnes.map(c => c.nom)];
+    const sources = t.sources.filter(sourceVue), entetes = [...sources.map(id => SOURCE[id].label), ...t.colonnes.map(c => c.nom)];
     const ligne = e => [...sources.map(id => SOURCE[id].get(e) ?? ''), ...t.colonnes.map(c => valeurTravail(t, e, c))];
     const wb = window.XLSX.utils.book_new(), noms = new Set();
     const nomFeuille = n => { let b = String(n).replace(/[[\]:*?/\\]/g, ' ').slice(0, 31).trim() || 'Feuille', x = b, k = 2; while (noms.has(x)) x = `${b.slice(0, 28)} ${k++}`; noms.add(x); return x; };
@@ -442,7 +445,7 @@ async function vueTableau() {
     ${S.tabEditable && t.cible === 'eleves' && S.tabElevesOuvert ? `<section class="tab-eleves-panneau" aria-label="Élèves du tableau">${choixElevesHTML('tv', 'tv', t.eleves, { quoi: 'au tableau', titre: 'Élèves du tableau' })}
       <p class="note">Chaque ajout ou retrait est enregistré aussitôt ; les valeurs déjà saisies pour un élève retiré sont gardées s’il revient.</p></section>` : ''}
     <div class="conteneur-table"><table class="travail"><thead><tr>
-      ${t.sources.filter(id => SOURCE[id]).map(id => `<th>${esc(SOURCE[id].label)} <span class="cadenas" title="Donnée Démarches Simplifiées, non modifiable">(lecture seule)</span></th>`).join('')}
+      ${t.sources.filter(sourceVue).map(id => `<th>${esc(SOURCE[id].label)} <span class="cadenas" title="Donnée Démarches Simplifiées, non modifiable">(lecture seule)</span></th>`).join('')}
       ${t.colonnes.map(c => `<th class="t">${esc(c.nom)}</th>`).join('')}
     </tr></thead><tbody id="tab-corps"></tbody></table></div>
     ${feuilles.length > 1 ? `<nav class="onglets-feuilles" aria-label="Classes">${[['', `Toutes (${feuilles.reduce((n, [, l]) => n + l.length, 0)})`], ...feuilles.map(([c, l]) => [c, `${courtClasse(c)} (${l.length})`])].map(([c, l]) =>
@@ -499,7 +502,7 @@ function celluleTravail(t, c, e) {
 
 function remplirCorps(t) {
   const q = norm(S.qTab).trim();
-  const sources = t.sources.filter(id => SOURCE[id]);
+  const sources = t.sources.filter(sourceVue);
   const lignes = lignesTableau(t).filter(e => (!S.tabFeuille || (e[COL.classe] || 'Sans classe') === S.tabFeuille) && (!q || norm(sources.map(id => SOURCE[id].get(e)).join(' ') + ' ' +
     t.colonnes.map(c => (S.valeurs.get(cle(t.id, e[COL.dossier], c.id)) || {}).valeur || '').join(' ')).includes(q)));
   $('#tab-compteur').textContent = `${lignes.length} élève${lignes.length > 1 ? 's' : ''}`;
@@ -508,7 +511,7 @@ function remplirCorps(t) {
 }
 
 function exporterCSV(t) {
-  const sources = t.sources.filter(id => SOURCE[id]);
+  const sources = t.sources.filter(sourceVue);
   const cell = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
   const lignes = [[...sources.map(id => SOURCE[id].label), ...t.colonnes.map(c => c.nom)].map(cell).join(';'),
     ...lignesTableau(t).map(e => [...sources.map(id => SOURCE[id].get(e)), ...t.colonnes.map(c => (S.valeurs.get(cle(t.id, e[COL.dossier], c.id)) || {}).valeur || '')].map(cell).join(';'))];

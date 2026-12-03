@@ -418,7 +418,8 @@ function vueStats() {
     dp: { court: 'demi-pensionnaires', titre: 'Demi-pensionnaires', l: L.filter(e => estCategorie(e, 'demi-pension')), detail: () => '' },
     externes: { court: 'externes', titre: 'Externes', l: L.filter(e => estCategorie(e, 'externe')), detail: () => '' },
     majeurs: { court: 'majeurs', titre: 'Élèves majeurs', l: L.filter(e => (age(e[COL.naissance]) ?? 0) >= 18), detail: e => `${age(e[COL.naissance])} ans` },
-    bep: { court: 'avec PAP, PAI ou PPS', titre: 'Élèves avec PAP, PAI ou PPS', l: L.filter(bep), detail: e => ['pap', 'pai', 'pps'].filter(k => bool(e[COL[k]])).map(k => k.toUpperCase()).join(', ') },
+    // famille protégée « besoins » (alpha 0.73.3) : ni tuile, ni liste, ni export pour un profil qui ne la lit pas
+    ...(besoinsLus() ? { bep: { court: 'avec PAP, PAI ou PPS', titre: 'Élèves avec PAP, PAI ou PPS', l: L.filter(bep), detail: e => ['pap', 'pai', 'pps'].filter(k => bool(e[COL[k]])).map(k => k.toUpperCase()).join(', ') } } : {}),
     nouveaux: { court: 'nouveaux inscrits', titre: 'Nouveaux inscrits', l: L.filter(e => e[COL.inscription] === 'Inscription'), detail: e => etab(e) },
     demissions: { court: 'démissions', titre: 'Démissionnaires (en cours d’année)', l: dem, detail: e => [e[P.sortie] ? `Sorti le ${e[P.sortie]}` : '', e[P.motif]].filter(Boolean).join(', ') },
     cas: { court: 'cas particuliers', titre: 'Cas particuliers (pensions)', l: tous.filter(e => cas(e).length), detail: e => cas(e).join(' ; '),
@@ -446,7 +447,7 @@ function vueStats() {
       ${barres('Démissions par mois', [...compter(dem, e => mois(e[P.sortie]))].sort((a, b) => cleMois(dem.find(e => mois(e[P.sortie]) === a[0])?.[P.sortie]) - cleMois(dem.find(e => mois(e[P.sortie]) === b[0])?.[P.sortie])), { couleur: '#b42318', max: 12, note: dem.length ? '' : 'Aucune démission enregistrée.' })}
       ${barres('Motifs de démission', compter(dem, e => e[P.motif] || 'Motif non précisé'), { couleur: '#b42318', max: 6, note: dem.length ? '' : 'Aucune démission enregistrée.' })}
       ${barres('Cas particuliers (pensions)', compter(tous.filter(e => cas(e).length), e => cas(e).map(c => c.replace(/\s*(:|le |\().*$/, '').trim())), { couleur: '#b7791f', note: 'Un élève peut cumuler plusieurs motifs.' })}
-      ${barres('Besoins éducatifs particuliers', besoins, { total: n, couleur: '#b7791f', note: 'Un élève peut cumuler plusieurs dispositifs.' })}
+      ${besoinsLus() ? barres('Besoins éducatifs particuliers', besoins, { total: n, couleur: '#b7791f', note: 'Un élève peut cumuler plusieurs dispositifs.' }) : ''}
       ${anneau('Inscription ou réinscription', compter(L, e => e[COL.inscription]), { couleurs: ['#1d6fa3', '#5b8c2a', '#a3aea8'] })}
       ${anneau('Civilité', compter(L, e => e[COL.civilite] === 'Mme' ? 'Filles' : e[COL.civilite] === 'M' ? 'Garçons' : ''), { couleurs: ['#a8436b', '#1d6fa3', '#a3aea8'] })}
       ${barres('Région de résidence', compter(L, e => adresseEleve(e).region), { total: n, couleur: '#1d6fa3' })}

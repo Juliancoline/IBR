@@ -1,8 +1,8 @@
 # Documentation du code — widget Gestion des élèves (IBR)
 
-Version décrite : alpha 0.73 · mise à jour du 2 décembre 2026 · à tenir à jour à chaque version
+Version décrite : alpha 0.73.3 (lots de sécurité 1 à 4) · mise à jour du 3 décembre 2026 · à tenir à jour à chaque version
 
-> Au moment de la rédaction, les sources portent encore le nom « alpha 0.72 » (première ligne de `src/js/00_en_tete.js`, `VERSION_WIDGET` du module 01, commentaire de tête de `src/widget.html`, `package.json` en `0.72.0-alpha`) : l'alpha 0.73 est la 0.72 plus les corrections de sécurité en cours. Les chapitres par module décrivent les fichiers tels qu'ils étaient lors de leur lecture (2 et 3 décembre 2026).
+> Les sources portent le numéro de la dernière publication d'essai, « alpha 0.73.2 » (première ligne de `src/js/00_en_tete.js`, `VERSION_WIDGET` du module 01, commentaire de tête de `src/widget.html` ; `package.json` en `0.73.0-alpha`). Les corrections du lot 4 (besoins particuliers, situation familiale et pièces), décrites ici, seront publiées sous le numéro alpha 0.73.3. Les chapitres par module décrivent les fichiers tels qu'ils étaient lors de leur lecture (2 et 3 décembre 2026), complétés des changements des lots 2, 3 et 4 (`git log` et `git diff a4228cd -- src/js`). Les décisions de l'établissement pilote que le code applique sont consignées dans `docs/DECISIONS.md`.
 
 ## À qui s'adresse ce document
 
@@ -10,7 +10,7 @@ Version décrite : alpha 0.73 · mise à jour du 2 décembre 2026 · à tenir à
 - À l'administrateur d'un établissement qui veut comprendre ce que le widget attend du document Grist (tables, règles d'accès avancées, profils) avant de l'installer. À compléter : qui est l'administrateur dans chaque établissement et comment il est désigné ; le code ne connaît que le « propriétaire » du document et le profil « Administrateur ».
 - Au délégué à la protection des données, pour le dictionnaire des tables et le modèle de sécurité.
 
-Ce document ne décrit pas l'utilisation écran par écran (c'est l'objet du guide d'utilisation), ni l'historique des versions, que le `README.md` du dépôt tient à jour version par version (alpha 0.67 à 0.72). Il ne décrit pas non plus les outils extérieurs au dépôt :
+Ce document ne décrit pas l'utilisation écran par écran (c'est l'objet du guide d'utilisation), ni l'historique des versions, que le `README.md` du dépôt tient à jour version par version (alpha 0.67 à 0.72), puis `docs/NOTE_VERSION_0.73.md` pour chaque publication d'essai de l'alpha 0.73 (règles à ressaisir et contrôles). Il ne décrit pas non plus les outils extérieurs au dépôt :
 
 - Démarche Numérique (anciennement Démarches Simplifiées ; le code et les écrans emploient encore l'ancien nom et l'abréviation « DS ») : le formulaire d'inscription. À compléter : organisation de la démarche n°143979 de l'établissement pilote et des démarches des autres établissements.
 - Le widget « OTP » (One Trick Pony), qui recopie les dossiers dans les tables `Demarche_<numéro>_champs`, `_dossiers`, `_demandeurs`, `_instructeurs` et `Sync_metadata`. À compléter : fonctionnement, fréquence et déclenchement de la synchronisation, description complète de ces tables. Le widget IBR ne fait que les lire.
@@ -20,7 +20,7 @@ Ce document ne décrit pas l'utilisation écran par écran (c'est l'objet du gui
 
 ### Un widget personnalisé dans une iframe Grist
 
-Le widget est un « Custom Widget » de Grist construit avec le « Custom Widget Builder », qui a deux onglets : un onglet HTML (`dist/widget_eleves_HTML.html`, copie de `src/widget.html` : structure de la page et styles) et un onglet JavaScript (`dist/widget_eleves_JS.js`, assemblage des 31 modules). Grist l'affiche dans une iframe et lui transmet les lignes de la table choisie comme source dans le panneau de droite : `Demarche_<numéro>_champs`, une ligne par dossier d'inscription.
+Le widget est un « Custom Widget » de Grist installé par une adresse (URL personnalisée) : **https://juliancoline.github.io/IBR/** (décision du 3 décembre 2026, `docs/DECISIONS.md`). GitHub Pages publie la branche `main`, dossier racine : la page servie est `index.html`, produite par `construire.js`, qui reprend `src/widget.html` (structure de la page et styles) et charge `dist/widget_eleves_JS.js` (assemblage des 31 modules). Le fichier `.nojekyll` empêche GitHub Pages de transformer le dépôt. Installation de secours : le « Custom Widget Builder » de Grist, avec ses deux onglets, HTML (`dist/widget_eleves_HTML.html`) et JavaScript (`dist/widget_eleves_JS.js`). Grist affiche le widget dans une iframe et lui transmet les lignes de la table choisie comme source dans le panneau de droite : `Demarche_<numéro>_champs`, une ligne par dossier d'inscription.
 
 Au démarrage (module 30), si l'objet `grist` n'existe pas, le widget charge `https://docs.getgrist.com/grist-plugin-api.js`, puis appelle `grist.ready({ requiredAccess: 'full', allowSelectBy: true })` : il demande l'accès complet au document. Sans données reçues au bout de 6 secondes, il affiche l'écran « Aucun dossier reçu » (`aideSource`).
 
@@ -41,7 +41,7 @@ Bibliothèques chargées à la demande depuis `cdnjs.cloudflare.com` : jsPDF 2.5
 
 ### Un seul fichier JavaScript assemblé
 
-Le Custom Widget Builder n'accepte qu'un seul fichier JavaScript. `construire.js` lit les fichiers de `src/js/` dont le nom commence par deux chiffres, les trie par nom, les met bout à bout sans séparateur, vérifie la syntaxe (`new Function`) et écrit `dist/widget_eleves_JS.js` ; il recopie `src/widget.html` dans `dist/widget_eleves_HTML.html` et affiche le nom de version trouvé dans le texte (« Gestion des élèves alpha x.y »).
+Le widget est livré en un seul fichier JavaScript (le Custom Widget Builder n'en accepte qu'un ; la page `index.html` en charge un seul). `construire.js` lit les fichiers de `src/js/` dont le nom commence par deux chiffres, les trie par nom, les met bout à bout sans séparateur, vérifie la syntaxe (`new Function`) et écrit `dist/widget_eleves_JS.js` ; il recopie `src/widget.html` dans `dist/widget_eleves_HTML.html` ; il écrit enfin la page complète `index.html` à la racine du dépôt (script `dist/widget_eleves_JS.js`) et `dist/index.html` (même page, pour un essai local). Le nom de version trouvé dans le texte (« Gestion des élèves alpha x.y.z ») est affiché, mis dans le titre de la page et ajouté à l'adresse du script (`?v=alpha-0.73.2`) : à chaque version, le navigateur recharge le code au lieu de garder l'ancien en cache.
 
 Il n'y a ni `import` ni `export` : toutes les constantes, variables et fonctions de premier niveau sont globales et partagées entre modules.
 
@@ -74,11 +74,11 @@ D'après `README.md`, `construire.js`, `package.json`, `eslint.config.js`, `LISE
 | Commande | Effet |
 |---|---|
 | `npm install` | installe les outils de développement (eslint 9.39.5, globals, jsdom 24.1.3, jspdf, jspdf-autotable, xlsx 0.18.5). Node.js 18 ou plus récent et Python 3 sont demandés. |
-| `npm run construire` (ou `node construire.js`) | assemble `dist/` et vérifie la syntaxe. |
+| `npm run construire` (ou `node construire.js`) | assemble `dist/`, vérifie la syntaxe et écrit `index.html` (racine) et `dist/index.html`. |
 | `npm run verifier` | `eslint` sur `dist/widget_eleves_JS.js` (règles dans `eslint.config.js` : script de navigateur, `grist` en lecture seule, variables non définies et clés en double refusées). |
 | `npm test` | construit, puis lance les tests rapides `t1`, `t7`, `t6`, `t9`, `t10`, `t11`, `t12`, `t14` à `t23`. |
 | `npm run test:complet` | `npm test`, puis `t3` (profils sous permissions simulées), `t4` (import FREGATA réel), `t5`, `t8`, `t2` (3 000 actions au hasard) et `singe_par_page.sh`. Une vingtaine de minutes selon le README. |
-| `node banc/releve_tests.js avant.json` | lance chaque test contre `dist/` sans reconstruire et écrit un relevé JSON ; `--comparer avant.json apres.json` montre les vérifications qui ont changé de résultat. |
+| `node banc/releve_tests.js avant.json [t1 t9 …]` | lance chaque test (ou ceux nommés) contre `dist/` sans reconstruire et écrit un relevé JSON (commande, code de sortie, vérifications réussies et en échec) ; `DELAI=600` porte la limite par test à 600 secondes (420 par défaut) ; `--comparer avant.json apres.json` montre les vérifications qui ont changé de résultat. Sorties complètes dans `banc/resultats/releve/`. |
 
 Le banc d'essai (`banc/banc.js`) fait tourner le widget dans un navigateur simulé (jsdom) face à un faux Grist qui reproduit les tables, les formules d'auteur et de date (`NOW()`, `user.Email`, `user.Name`) et les permissions avancées. Les données de test viennent de `banc/donnees/` :
 
@@ -89,7 +89,9 @@ Le banc d'essai (`banc/banc.js`) fait tourner le widget dans un navigateur simul
 
 `decouper.js` fait l'inverse de `construire.js` : il redécoupe un fichier JavaScript complet en modules, d'après les commentaires `// N. Titre` (utile si une version a été modifiée directement dans Grist).
 
-Pour livrer, le README demande de coller les deux fichiers de `dist/` dans les deux onglets du Custom Widget Builder, puis « Preview » et « Enregistrer ».
+Le banc simule aussi les permissions avancées (`activerACL`, option `acl` de `banc/banc.js`) : `t3`, `t5`, `t8`, `t9`, `t10`, `t17`, `t20`, `t21` et `t22` vérifient ce que des profils reçoivent et écrivent sous les règles de `REGLES`, colonnes protégées comprises. Depuis le lot 4, `t22` vérifie les deux nouvelles familles (l'enseignant ne reçoit ni besoins particuliers ni situation familiale, le secrétariat les deux, l'infirmerie les besoins sans la situation familiale ; PAP et PPS jamais lus « Non » ; installation à compléter signalée) et `t23` les colonnes et champs de courrier marqués de leur famille ; `t17` vérifie les pièces annexes réservées. Les vérifications de `t23` qui supposaient la profession et la résidence ouvertes à tous ont été adaptées.
+
+Pour livrer, voir « Procédure de changement de version » ci-dessous : la publication se fait sur la branche `main`, que GitHub Pages sert à l'adresse du widget.
 
 ## Conventions du code
 
@@ -124,14 +126,18 @@ La corbeille garde les lignes 30 jours (`JOURS_CORBEILLE`) ; la purge, la restau
 
 ### Procédure de changement de version
 
-D'après le README (« Modifier le widget ») :
+D'après le README (« Modifier le widget ») et les décisions du 3 décembre 2026 (`docs/DECISIONS.md`) :
 
-1. modifier le ou les modules dans `src/js/` (ou `src/widget.html`) ;
-2. changer le numéro de version à trois endroits : la première ligne de `src/js/00_en_tete.js` (c'est elle que `construire.js` affiche), `VERSION_WIDGET` dans le module 01 (nom affiché dans la barre et sur l'accueil) et le commentaire de tête de `src/widget.html` ;
-3. `npm test`, puis `npm run test:complet` avant de livrer ;
-4. coller les deux fichiers de `dist/` dans Grist.
+1. travailler sur une branche de travail, jamais directement sur `main` ;
+2. modifier le ou les modules dans `src/js/` (ou `src/widget.html`) ;
+3. donner à la publication d'essai son numéro (alpha 0.73.1, 0.73.2, 0.73.3…) à trois endroits : la première ligne de `src/js/00_en_tete.js` (c'est elle que `construire.js` lit), `VERSION_WIDGET` dans le module 01 (nom affiché dans la barre et sur l'accueil) et le commentaire de tête de `src/widget.html` ;
+4. `node construire.js` (assemble `dist/` et `index.html`), `npm run verifier` (eslint), puis les tests : `npm test`, et avant de livrer `npm run test:complet` ou `node banc/releve_tests.js apres.json` comparé à la référence de la publication précédente (`--comparer`) ;
+5. compléter `docs/NOTE_VERSION_0.73.md` (ce qui change à l'écran, règles à ressaisir dans Grist, contrôles avec « Voir en tant que ») ;
+6. publier sur `main` seulement avec l'accord de l'auteur. GitHub Pages sert alors la nouvelle `index.html` à l'adresse du widget en quelques minutes ; chaque document Grist la charge au prochain rechargement (Ctrl + F5 si le navigateur garde l'ancienne). Le numéro affiché dans la barre est la seule façon sûre de savoir quelle version tourne.
 
-Constats : chaque version récente a ajouté un test au banc (`t14_alpha060.js` … `t23_alpha072.js`, inscrit dans le script `test` de `package.json` et dans `banc/releve_tests.js`) et une section au README. `package.json` porte aussi un numéro (`0.72.0-alpha`) que le README ne cite pas. À compléter : faut-il le changer à chaque version, et où se trouve le document « Versions et tests » cité par le commentaire de `VERSION_WIDGET` ?
+Installation de secours : coller `dist/widget_eleves_HTML.html` et `dist/widget_eleves_JS.js` dans les deux onglets du Custom Widget Builder, puis « Preview » et « Enregistrer » ; une installation faite ainsi ne suit pas les publications.
+
+Constats : chaque version récente a ajouté un test au banc (`t14_alpha060.js` … `t23_alpha072.js`, inscrit dans le script `test` de `package.json` et dans `banc/releve_tests.js`) ; les publications d'essai de l'alpha 0.73 complètent les tests existants (`t17`, `t21`, `t22`, `t23`, `t4`) plutôt que d'en ajouter. `package.json` porte un numéro à part (`0.73.0-alpha`) que les publications d'essai ne changent pas. À compléter : où se trouve le document « Versions et tests » cité par le commentaire de `VERSION_WIDGET` ?
 
 ## Modèle de sécurité
 
@@ -143,7 +149,7 @@ Le widget demande l'accès complet au document (`requiredAccess: 'full'`) : il l
 
 ### Domaines, profils et propriété d'utilisateur
 
-- 14 **domaines** (`DOMAINES`, module 17), chacun avec un niveau `Aucun`, `Lecture` ou `Modification`. Chaque page est rattachée à un domaine par `DOMAINE_PAGE`.
+- 16 **domaines** (`DOMAINES`, module 17), chacun avec un niveau `Aucun`, `Lecture` ou `Modification`. Chaque page est rattachée à un domaine par `DOMAINE_PAGE`. Quatre domaines n'ouvrent aucune page : ils protègent des colonnes de la table des dossiers (`Donnees_bancaires`, `Donnees_medicales`, et depuis l'alpha 0.73.3 `Besoins_particuliers` et `Donnees_familiales`) ; pour eux, `Lecture` et `Modification` reviennent au même.
 - 8 **profils** de départ (`PROFILS_DEFAUT`), recopiés dans la table `Droits_profils` par l'installation et modifiables ensuite dans Administration › Profils et droits.
 - La table `Utilisateurs` (Email, Nom, Profil) a une colonne calculée par domaine, `Droits_profils.lookupOne(Profil=$Profil).<domaine> or "Aucun"`. L'administrateur crée dans Grist la **propriété d'utilisateur `Acces`** (table `Utilisateurs`, attribut `user.Email`, colonne `Email`) : les règles lisent alors `user.Acces.<domaine>`. Changer un profil ou un droit prend effet sans retoucher les règles.
 - La personne connectée est reconnue par la table `Connexions` : le widget y ajoute une ligne vide, Grist y inscrit l'adresse (`user.Email`) par une formule de déclenchement, le widget la relit (`identifier`, module 17).
@@ -155,6 +161,8 @@ Profils de départ (L = Lecture, M = Modification, — = Aucun), recopiés de `P
 | Élèves (`Eleves`) | M | L | L | L | L | L | M | L |
 | Données bancaires (`Donnees_bancaires`) | M | — | — | — | M | — | — | — |
 | Données médicales (`Donnees_medicales`) | M | L | L | — | — | — | — | — |
+| Besoins particuliers (`Besoins_particuliers`) | L | L | L | L | — | — | L | — |
+| Situation familiale et pièces (`Donnees_familiales`) | L | — | L | L | — | — | L | — |
 | FREGATA (`Fregata`) | M | — | — | L | L | — | M | — |
 | Intendance (`Intendance`) | M | — | — | L | M | — | — | — |
 | Vie scolaire (`Vie_scolaire`) | M | — | M | L | — | M | L | — |
@@ -169,7 +177,7 @@ Profils de départ (L = Lecture, M = Modification, — = Aucun), recopiés de `P
 
 ### Règles d'accès à saisir dans Grist (constante `REGLES`, module 17)
 
-État relu le 3 décembre 2026 : cette liste est en cours de reprise par les corrections de sécurité de l'alpha 0.73 ; la relire dans `REGLES` avant toute installation.
+État recopié de `REGLES` le 3 décembre 2026 (lots 2 et 4 compris : alpha 0.73.3). Les règles de l'alpha 0.73.1 ont été ressaisies et testées sur le document pilote ; celles ajoutées par le lot 4 (tables `_dossiers` et `_instructeurs`, deux règles de colonnes) sont décrites dans `docs/NOTE_VERSION_0.73.md`. En cas de doute, `REGLES` fait foi.
 
 L'onglet Administration › Règles Grist affiche ces blocs, un bouton « Copier » par condition, et vérifie ceux déjà saisis (`verifierRegles`, module 20). Chaque ligne est une règle de **refus** : quand la condition est vraie, les lettres indiquées passent en rouge (R lire, C créer, U modifier, D supprimer). Une seule ligne est une règle d'**autorisation** (lettres en vert, troisième élément `'autoriser'` dans `REGLES`) : la règle de colonnes du journal. Notations : `R_(X)` vaut `user.Acces.X not in ["Lecture", "Modification"]` (pas de lecture sur X) ; `M_(X)` vaut `user.Acces.X != "Modification"` (pas de modification sur X) ; `EDITE_ELEVES` vaut `M_(Eleves) and M_(Vie_scolaire) and M_(Intendance)` ; `SERVICE_DSC(r)` vaut `M_(Dossier_scolaire)` et ni (`r.Service == ""` avec Administration en Modification), ni (`r.Service == "intendance"` avec Intendance en Modification), ni (`"infirmerie"` avec Infirmerie en Modification), ni (`"viesco"` avec Vie_scolaire en Modification).
 
@@ -182,10 +190,14 @@ L'onglet Administration › Règles Grist affiche ces blocs, un bouton « Copier
 | `Connexions` | `rec.Email != user.Email and R_(Administration)` | R |
 | | `user.Access != OWNER` | U |
 | | `rec.Email != user.Email and M_(Administration)` | C D |
-| `Demarche_<n>_champs`, `_dossiers`, `_demandeurs`, `_instructeurs`, `Sync_metadata` | `R_(Eleves)` | R |
+| `Demarche_<n>_champs`, `_demandeurs`, `Sync_metadata` | `R_(Eleves)` | R |
+| | `user.Access != OWNER` | C U D |
+| `Demarche_<n>_dossiers`, `_instructeurs` (alpha 0.73.3) | `R_(Administration)` | R |
 | | `user.Access != OWNER` | C U D |
 | `Demarche_<n>_champs`, colonnes bancaires du formulaire | `R_(Donnees_bancaires)` | R |
 | `Demarche_<n>_champs`, colonnes médicales du formulaire | `R_(Donnees_medicales)` | R |
+| `Demarche_<n>_champs`, colonnes des besoins particuliers (alpha 0.73.3) | `R_(Besoins_particuliers)` | R |
+| `Demarche_<n>_champs`, colonnes de la situation familiale et des pièces (alpha 0.73.3) | `R_(Donnees_familiales)` | R |
 | `Corrections_DM` | `R_(Eleves)` | R |
 | | `EDITE_ELEVES` | C U D |
 | | `M_(Eleves) and rec.Colonne in ["_statut", "_date_sortie", "_motif_sortie", "_date_arrivee"]` | C U D |
@@ -241,25 +253,28 @@ L'onglet Administration › Règles Grist affiche ces blocs, un bouton « Copier
 Compléments lus dans le code :
 
 - Dans `REGLES`, les tables de la démarche sont écrites avec le numéro 143979 ; `appliquerAnnee` (module 20) les renomme d'après le numéro de démarche retenu (réglage « annee », sinon `Sync_metadata.demarche_number`, sinon la valeur par défaut `'143979'`).
-- Les colonnes protégées de `Demarche_<n>_champs` sont recalculées d'après le formulaire relié (module 28) ; un bloc sans colonne n'est pas affiché.
+- Les colonnes protégées de `Demarche_<n>_champs` sont recalculées d'après le formulaire relié (module 28) ; un bloc sans colonne n'est pas affiché. Quatre familles (`FAMILLES_PROT`, module 17) : `medicales`, `bancaires`, `besoins`, `familiales`. Valeurs de départ pour le formulaire pilote : `COLS_MEDICALES`, `COLS_BANCAIRES`, `COLS_BESOINS` (PAP, début du PAP, PAI, PPS, début du PPS, aménagement d'épreuve déjà obtenu), `COLS_FAMILIALES` (situation familiale des responsables 1 à 3). Une colonne n'entre que dans une famille : Grist refuse une colonne citée dans deux règles de colonnes d'une même table (`ACLRuleCollection.ts`) ; l'ordre `PRIORITE_PROT` tranche (bancaires, médicales, familiales, besoins). La profession, l'autorité parentale, la résidence, l'émancipation, les jugements, le livret de famille, la pièce d'identité et le suivi par l'aide sociale à l'enfance vont dans `familiales` quand le formulaire les contient ; la demande de bourse reste lisible par tous les profils qui lisent les élèves.
+- **Colonne absente, pas vide.** Une règle de colonnes avec R refusé retire la colonne des données envoyées au widget (`grist.onRecords`, `fetchTable`) : elle n'existe pas dans la ligne. Le widget ne la lit donc jamais comme « Non » ou « aucun » : il n'affiche rien, ou `NON_COMMUNIQUE` (« non communiqué », module 01). Les fonctions `voitProtege(k)`, `voitBesoins()`, `voitFamille()`, `besoinLu(k)`, `besoinsLus()` (module 28) et `questionsAbsentes` (réponse inconnue quand aucune des questions d'un lien n'est reçue) portent cette règle ; `demarrer` (module 30) recalcule la correspondance quand les colonnes reçues changent en cours de session.
+- **Ordre d'installation.** Une règle qui lit `user.Acces.<domaine>` avant que la colonne du domaine existe dans `Utilisateurs` trouve une valeur vide : `not in ["Lecture", "Modification"]` est vrai, la colonne est fermée à tous, autorisés compris. `chargerProfil` relève les domaines sans colonne (`S.domainesAbsents`) ; l'administration demande alors « Compléter l'installation » (onglets Installation, Profils et droits, Règles Grist, premiers pas) et `verifierRegles` le compte comme écart bloquant.
 - La règle du propriétaire (`user.Access in [OWNER]`, tout permis) n'est pas à saisir : l'écran demande de cocher dans Grist l'option qui l'ajoute en tête de chaque table.
 - Règles par défaut (« Toutes ») : l'écran demande de garder les deux lignes d'origine, `user.Access in [EDITOR, OWNER]` tout permis et `user.Access in [VIEWER]` avec seulement R permis, et liste les tables du document qui n'ont pas de règle propre. L'écran et le commentaire placé au-dessus de `etatRegles` précisent qu'une table sans règle propre est donc lisible et modifiable par tout Éditeur, et qu'il ne faut pas ajouter de refus à ces règles par défaut (Grist s'y reporterait aussi pour les lettres qu'une règle de table laisse neutres).
 - L'écran demande aussi de décocher, dans les règles spéciales, l'option qui autorise les Éditeurs à modifier la structure (sinon, d'après le texte de l'écran, un Éditeur pourrait contourner toutes les règles) ; une fois les profils actifs, seul le propriétaire du document crée des tables et des colonnes (`structureModifiable`, module 17). Il demande enfin de mettre « Hériter des droits d'accès » sur « Aucun » dans « Gérer les utilisateurs », car tout propriétaire du document voit toutes les données, quel que soit son profil dans le widget.
 - Un commentaire du code (au-dessus de `SERVICE_DSC`) rappelle le fonctionnement des règles tel que vérifié par l'auteur dans le code de Grist 1.7.23 : chaque lettre est jugée seule (U ne demande pas R) ; pour C, `rec` et `newRec` désignent la ligne créée ; pour U, `rec` est la ligne avant et `newRec` la ligne après ; une règle de colonnes ne porte que sur R et U ; les colonnes remplies par formule à la création (`Auteur`, `Email`, `Le`…) prennent la valeur envoyée si on en fournit une, seule une règle les protège.
-- Données médicales : `PROFILS_MEDICAUX` (`CPE`, `Infirmier`, `Administrateur`) ; l'onglet Profils et droits signale tout autre profil qui ouvre « Données médicales » (`alertesMedicales`).
+- Décisions de l'établissement (`docs/DECISIONS.md`) reprises dans le code (module 17) : `PROFILS_MEDICAUX` (`CPE`, `Infirmier`, `Administrateur`) pour les données médicales ; `PROFILS_BESOINS` (`Administrateur`, `Direction`, `Secrétariat`, `CPE`, `Infirmier`) pour les besoins particuliers ; `PROFILS_FAMILIAUX` (`Administrateur`, `Direction`, `Secrétariat`, `CPE`) pour la situation familiale et les pièces. L'onglet Profils et droits signale tout autre profil qui ouvre l'un de ces domaines, et l'Administrateur qui garde « Données médicales » (réglage de départ, constat 47) (`alertesMedicales`).
+- Pièces annexes du dossier scolaire (module 24) : d'après leur nom, une pièce de la situation familiale ou d'identité ne peut être rangée qu'au service secrétariat, un PAP, PAI, PPS, aménagement ou une notification MDPH qu'au secrétariat ou à l'infirmerie (`servicesAnnexe`, `annexePermise`). C'est un contrôle du widget : la règle de `Dossier_scolaire` ne lit pas le nom de la pièce.
 
 ## Dictionnaire des tables
 
-Tables lues par le widget. Le widget crée 31 tables. Trente d'entre elles forment `TABLES_WIDGET` (module 20) : la sauvegarde les lit et la restauration les réécrit. `Eleves_hors_demarche` n'en fait pas partie : elle n'est donc ni sauvegardée ni restaurée (constat, voir le module 20). Le module 20 peut en outre réécrire n'importe laquelle par l'annulation et la corbeille, et purger les lignes des élèves partis dans les tables par dossier (`TABLES_PAR_DOSSIER`). Les colonnes `Modifie_le`, `Cree_le`, `Le`… sont des formules de date (`NOW()`) et `Modifie_par`, `Auteur`… des formules d'auteur, recalculées par Grist à la création ou à la modification de la ligne ; `Eleve` est une formule qui retrouve « NOM Prénom » d'après le numéro de dossier.
+Tables lues par le widget. Le widget crée 31 tables. Toutes les 31 forment `TABLES_WIDGET` (module 20) : la sauvegarde les lit et la restauration les réécrit (`Eleves_hors_demarche` y est entrée en alpha 0.73.2, lot 3). Le module 20 peut en outre réécrire n'importe laquelle par l'annulation et la corbeille, et purger les lignes des élèves partis dans les tables par dossier (`TABLES_PAR_DOSSIER`). Les colonnes `Modifie_le`, `Cree_le`, `Le`… sont des formules de date (`NOW()`) et `Modifie_par`, `Auteur`… des formules d'auteur, recalculées par Grist à la création ou à la modification de la ligne ; `Eleve` est une formule qui retrouve « NOM Prénom » d'après le numéro de dossier.
 
 ### Tables de la synchronisation (jamais écrites par le widget)
 
 | Table | Rôle | Colonnes lues par le widget | Écrite par |
 |---|---|---|---|
 | `Demarche_<n>_champs` | Source du widget : une ligne par dossier d'inscription, une colonne par question du formulaire. | `dossier_number` et les colonnes reliées par le module 28 (noms internes `COL`, `RESP(n)`, `AUTORISATIONS`, `COL_SANTE`, `COLS_BANCAIRES`…) | OTP (règle : propriétaire seulement). À compléter : fonctionnement d'OTP. |
-| `Demarche_<n>_dossiers` | Liste des dossiers, lue par l'onglet Synchronisation (module 20) pour contrôler ce que reçoit le widget. | À compléter : colonnes non décrites dans le code. | OTP |
+| `Demarche_<n>_dossiers` | Liste des dossiers (tous états, ceux non retenus compris), lue par l'onglet Synchronisation (module 20) pour contrôler ce que reçoit le widget ; réservée à l'administration depuis l'alpha 0.73.3. | À compléter : colonnes non décrites dans le code. | OTP |
 | `Demarche_<n>_demandeurs` | Déposant de chaque dossier, utilisé quand une information du formulaire est lue « chez le déposant » (module 28). | `dossier_number`, `civilite`, `nom`, `prenom`, `email`, `usager_email` | OTP |
-| `Demarche_<n>_instructeurs` | Citée seulement dans `REGLES` ; non lue. | — | OTP |
+| `Demarche_<n>_instructeurs` | Citée seulement dans `REGLES` (lecture réservée à l'administration depuis l'alpha 0.73.3) ; non lue. | — | OTP |
 | `Sync_metadata` | État de la synchronisation, lu au démarrage (module 30) et par l'onglet Synchronisation (module 20). | `demarche_number`, `last_sync_at` | OTP. À compléter : description complète. |
 
 ### Tables du widget
@@ -267,7 +282,7 @@ Tables lues par le widget. Le widget crée 31 tables. Trente d'entre elles forme
 | Table | Rôle | Colonnes | Créée / écrite par |
 |---|---|---|---|
 | `Utilisateurs` | Personnes déclarées et leur profil ; source de la propriété d'utilisateur `Acces`. | `Email`, `Nom`, `Profil`, une colonne calculée par domaine | 17 (installation, onglet Utilisateurs) |
-| `Droits_profils` | Niveau de chaque profil pour chacun des 14 domaines. | `Profil` et une colonne par domaine | 17 (installation, onglet Profils et droits) |
+| `Droits_profils` | Niveau de chaque profil pour chacun des 16 domaines. | `Profil` et une colonne par domaine | 17 (installation, onglet Profils et droits) |
 | `Connexions` | Reconnaissance de la personne connectée. | `Email` (formule `user.Email`), `Le` | 17 (`identifier`) ; 20 (purge, 183 jours) |
 | `Parametres_generaux` | Réglages rangés par clé (JSON) : `annee`, `etablissement`, `classes`, `regimes`, `options`, `sauvegarde`, `formulaire`, `messagerie`, `effectifs_historiques`, `effectifs_octobre_classes`. | `Cle`, `Valeur`, `Modifie_le`, `Modifie_par` | créée par `assurerTableParam` (17) ; écrite par `paramEcrire` (17) depuis les modules 07, 10, 20, 28 et 29 |
 | `Parametres_vie_scolaire` | Réglages de la vie scolaire : `vie_scolaire`, `plans_internat`, `plans_icones`. | `Cle`, `Valeur`, `Modifie_le`, `Modifie_par` | 17 (création) ; 15 (`paramEcrire`) |
@@ -295,7 +310,7 @@ Tables lues par le widget. Le widget crée 31 tables. Trente d'entre elles forme
 | `Dossier_scolaire` | Pièces numérisées par élève et par service (liens vers Fichiers), pièces d'examen ; lignes réservées `_referentiel` et `_examens`. | `Dossier`, `Piece`, `Libelle`, `Service`, `Statut`, `Lien`, `Validite`, `Note`, `Donnees` (JSON), `Modifie_le`, `Modifie_par`, `Eleve` | 24 (création) ; 24, 25 (fonctions appelées aussi depuis la fiche santé du module 19) |
 | `Modeles_documents` | Modèles des documents PDF et des courriers, plus `_commun` (charte et logos). | `Cle`, `Nom`, `Donnees` (JSON), `Modifie_le`, `Modifie_par` | 22 (`enregistrerModele`, appelée aussi par le publipostage du module 23) |
 | `Notes_services` | Notes entre services ; lignes techniques `_abonnement` et `_visites` par personne. | `Le`, `Auteur`, `Email`, `Service`, `Texte`, `Dossier`, `Lu_par`, `Supprime_le`, `Supprime_par` | 26 (création, notes) ; 27 (ligne `_visites`, par `ecrireNotes` du module 26) |
-| `Journal_acces` | Consultations de données médicales ou bancaires (une ligne par élève, nature et contexte, une fois par session). | `Le`, `Auteur`, `Email`, `Dossier`, `Eleve`, `Donnees`, `Contexte` | 20 (création, `envoyerConsultations`, purge à 365 jours) |
+| `Journal_acces` | Consultations de données médicales, bancaires, de besoins particuliers ou de situation familiale (une ligne par élève, nature et contexte, une fois par session). | `Le`, `Auteur`, `Email`, `Dossier`, `Eleve`, `Donnees`, `Contexte` | 20 (création, `envoyerConsultations`, purge à 365 jours) |
 | `Corbeille` | Copie de chaque ligne supprimée par le widget, regroupée par lot, pour restauration. | `Le`, `Auteur`, `Email`, `Table`, `Domaine`, `Libelle`, `Lot`, `Donnees` (JSON) | 20 (création, `executerSuivi`, restauration, purge à 30 jours) |
 
 Le détail des colonnes, des clés de réglage et des formats JSON se trouve dans le chapitre du module qui crée chaque table.
@@ -378,6 +393,7 @@ Le chapitre « Les modules » suit l’ordre d’assemblage. Les rappels écrits
 | `REF_CLASSES` (`let`) | `null` puis `Map` nom de classe → fiche de la classe (`court`, `couleur`, `postbac`, `examen`, et les autres réglages posés par le module 20). |
 | `PALETTE` | Huit couleurs, utilisées par les modules 07 et 20. |
 | `SANS_OBJET` | Texte « sans objet », utilisé par les modules 09 et 12. |
+| `NON_COMMUNIQUE` | Texte « non communiqué » (alpha 0.73.3) : réponse d'une colonne protégée que le profil ne lit pas, ou qui n'arrive pas. Jamais « Non » ni « aucun » à sa place. Utilisé par les modules 03, 06, 19, 25 et 28. |
 
 ### Fonctions
 
@@ -459,7 +475,7 @@ Aucune table n'est lue ni écrite ici. Le module nomme les colonnes de `Demarche
 - `adrJSON(rue, cp, ville, ancien)` : recompose le JSON au format de la démarche. Renvoie l'ancienne valeur inchangée si rien n'a changé, une chaîne vide si tout est vide. Appelle `lettres` (module 09).
 - `adresseEleve(e)` : adresse de l'élève, sinon celle du responsable 1.
 - `etab(e)` : établissement d'origine sans son code entre parenthèses.
-- `bep(e)` : vrai si PAP, PAI ou PPS.
+- `bep(e)` : vrai si PAP, PAI ou PPS, et seulement pour un profil qui lit les besoins particuliers (`voitBesoins`, module 28 ; alpha 0.73.3). Pastille « BEP » de l'annuaire et tuile des statistiques.
 - `nomResp(e, n)` : « Prénom NOM » du responsable n.
 
 **Petits morceaux de HTML**
@@ -520,7 +536,7 @@ Le champ `saisie: "widget"` distingue une adresse saisie dans le widget d'une ad
 
 ### Constantes
 
-- `SOURCES` : liste d'objets `{ groupe, id, label, get }`, où `get(e)` renvoie la valeur pour l'élève `e`. Groupes et identifiants :
+- `SOURCES` : liste d'objets `{ groupe, id, label, get, prot? }`, où `get(e)` renvoie la valeur pour l'élève `e` et `prot` la famille protégée de l'information (`besoins` pour PAP, PAI, PPS et aménagement d'épreuve depuis l'alpha 0.73.3 ; `familiales` pour les informations du formulaire ajoutées par le module 28). Une source protégée n'est proposée, affichée et exportée qu'aux profils qui lisent sa famille (`sourceProposee`, `sourceVue`, module 08). `besoinOuiNon(e, k)` répond `NON_COMMUNIQUE` quand le profil est autorisé mais que la réponse n'arrive pas (`besoinLu`, module 28). Groupes et identifiants :
   - **Identité** : `nom`, `prenom`, `civilite`, `naissance`, `age`, `majeur`, `nationalite`, `dossier` ;
   - **Scolarité** : `classe`, `regime`, `inscription`, `lv`, `options`, `etab`, `classeOrigine` ;
   - **Contacts** : `telEleve`, `emailEleve`, `commune`, `departement`, `resp1`, `resp1lien`, `resp1tel`, `resp1email`, `resp2`, `resp2tel`, `resp2email` ;
@@ -537,7 +553,8 @@ Aucune. Les identifiants de `SOURCES` sont enregistrés dans la configuration de
 ### Points délicats
 
 - **Ne pas renommer un identifiant** : les tableaux déjà enregistrés le citent.
-- `SOURCES` et `SOURCE` sont complétées pendant l'exécution par `majSourcesForm` (module 28), qui ajoute une entrée `f_<clé>` par information du formulaire reliée (groupe « Formulaire » ou groupe correspondant).
+- `SOURCES` et `SOURCE` sont complétées pendant l'exécution par `majSourcesForm` (module 28), qui ajoute une entrée `f_<clé>` par information du formulaire reliée (groupe « Formulaire » ou groupe correspondant), avec sa famille protégée (`prot`) pour les besoins particuliers et la situation familiale.
+- Un tableau enregistré garde une source protégée : elle disparaît seulement de l'affichage d'un profil qui ne la lit pas, et l'enregistrement par ce profil ne la retire pas.
 - L'entrée `sortie` appelle `concerne` (module 15) et répond « Non concerné » pour les classes qui ne le sont pas.
 - Les entrées de la vie scolaire lisent `AUTORISATIONS` par rang (voir module 01).
 - Aucune entrée ne donne l'adresse complète, le code postal, le responsable 3 ni le lien de parenté du responsable 2.
@@ -594,7 +611,7 @@ De nombreux champs ne sont pas déclarés ici et apparaissent en cours de route.
 
 - `trierEleves(l)` : copie triée par classe, nom puis prénom.
 - `pageTuile(k)` : page ouverte par une tuile (`inf-…` → `infirmerie`, `exa-…` → `examens`).
-- `servicesVisibles()`, `espacesVisibles()` : services et espaces dont au moins une page est ouverte au profil (`peutVoir`, module 17), avec leurs pages et tuiles visibles.
+- `servicesVisibles()`, `espacesVisibles()` : services et espaces dont au moins une page est ouverte au profil (`peutVoir`, module 17), avec leurs pages et tuiles visibles. La tuile `exa-amenagements` demande en plus `voitBesoins()` (alpha 0.73.3).
 - `serviceDePage(p)`, `espaceDePage(p)` : service ou espace d'une page ; l'aide, « Mon accès » et la corbeille relèvent de l'accueil.
 - `espaceActif()` : espace à mettre en avant dans la barre.
 
@@ -681,7 +698,8 @@ Aucune lecture ni écriture directe : l'accueil affiche ce que les autres module
 - Les textes de l'accueil et de l'aide disent « Démarches Simplifiées » ; l'écran des premiers pas (module 29) dit « Démarche Numérique ».
 - `vueMenu` est rappelée après le préchargement des chapitres (`prechargerChapitres`, module 20) pour afficher les chiffres, et à chaque rafraîchissement des données.
 - La recherche de l'aide redessine toute la page à chaque frappe, sans le délai de `rechercheVive`.
-- L'aide est écrite dans le code : toute évolution d'une fonction demande de relire `FAQ`.
+- L'aide est écrite dans le code : toute évolution d'une fonction demande de relire `FAQ`. L'alpha 0.73.3 y a ajouté la question « Je ne vois pas les PAP, PAI, PPS ou la situation familiale d'un élève » et mis à jour celles sur les aménagements d'épreuve, la santé, les informations reliées et les colonnes protégées.
+- La tuile « Statistiques de santé » de l'infirmerie (`inf-stats`) ne compte les PAI et PPS que si `besoinsLus()` (module 28) ; sinon elle affiche « Par classe et par régime » (alpha 0.73.3).
 
 ---
 
@@ -714,7 +732,7 @@ Champs de l'objet global `S` :
 | `S.selection` | lu, écrit | Identifiant de ligne (`id`) de l'élève affiché. |
 | `S.onglet` | lu, écrit | Onglet ouvert de la fiche. Ramené à `'eleve'` si l'onglet `dossier` n'est pas permis. |
 | `S.edition` | lu, écrit | Vrai : la fiche affiche le formulaire de modification (module 09). |
-| `S.confSuppr`, `S.confRetrait` | lus, écrits | Premier clic fait sur « Supprimer (élève non venu) » ou « Retirer cet élève ajouté ». `S.confRetrait` n'est pas déclaré dans l'objet `S` de départ (module 04). |
+| `S.confSuppr`, `S.confRetrait` | lus, écrits | Premier clic fait sur « Marquer non venu » (« Supprimer (élève non venu) » avant l'alpha 0.73.2) ou « Retirer cet élève ajouté ». `S.confRetrait` n'est pas déclaré dans l'objet `S` de départ (module 04). |
 | `S.eleves`, `S.corrections`, `S.dscAnnexes`, `S.page` | lus | Dossiers, corrections (via `correctionDe`, module 12), pièces annexes du dossier scolaire (module 24). |
 
 ### Fonctions principales
@@ -726,19 +744,19 @@ Champs de l'objet global `S` :
 **Annuaire**
 
 - `elevesVisibles()` : renvoie les élèves triés (`trierEleves`, module 04) qui passent le filtre de statut, de classe, de régime et la recherche (nom, prénom, prénoms d'état civil, numéro de dossier, sans accents ni majuscules).
-- `afficherListe()` : redessine `#liste` et `#compteur`. Regroupe par classe ; les démissionnaires et les non venus forment deux groupes à part. Pastilles « Cas part. » (`cas`) et « BEP » (`bep`).
+- `afficherListe()` : redessine `#liste` et `#compteur`. Regroupe par classe ; les démissionnaires et les non venus forment deux groupes à part. Pastilles « Cas part. » (`cas`) et « BEP » (`bep`, vide sans le droit « Besoins particuliers »).
 - `choisir(id, depuisListe)` : change `S.selection`, quitte le mode modification, redessine liste et fiche si la page Élèves est affichée. Si l'appel vient de la liste, déplace le curseur Grist (`grist.setCursorPos`) pour les vues liées. Appelée aussi par le module 30 (`grist.onRecord` : un clic dans une vue Grist liée sélectionne l'élève) ; aucun autre module ne l'appelle.
 
 **Fiche**
 
-- `afficherFiche()` : redessine `#fiche` pour `S.selection`. Construit les badges (statut, cas particulier, régime, inscription, majeur, émancipé, PAP, PAI, PPS, aménagement, « Sans dossier Démarches Simplifiées », données corrigées, étiquettes de la colonne `COL.labels`), les boutons d'action et l'onglet courant (`PANNEAUX[S.onglet]`). En mode modification, affiche `formulaireEdition(e)` et appelle `brancherEdition(e)` (module 09). Effets des boutons :
+- `afficherFiche()` : redessine `#fiche` pour `S.selection`. Construit les badges (statut, cas particulier, régime, inscription, majeur, émancipé, PAP, PAI, PPS, aménagement, « Sans dossier Démarches Simplifiées », données corrigées, étiquettes de la colonne `COL.labels`) ; depuis l'alpha 0.73.3, « Émancipé » demande `voitFamille()` et PAP, PAI, PPS, aménagement `voitBesoins()` (module 28), les boutons d'action et l'onglet courant (`PANNEAUX[S.onglet]`). En mode modification, affiche `formulaireEdition(e)` et appelle `brancherEdition(e)` (module 09). Effets des boutons :
   - « PDF de la fiche » : `pdfFiche(e)` (module 20, qui relit chaque fonction de `PANNEAUX`) ;
   - « Modifier les données » : `S.edition = true` ;
-  - « Supprimer (élève non venu) », en deux clics : `actionsModif` avec `P.statut = NON_VENU`, origine « Suppression : élève non venu » ;
+  - « Marquer non venu » (alpha 0.73.2 ; « Supprimer (élève non venu) » avant), en deux clics (« Confirmer : élève non venu ») : `actionsModif` avec `P.statut = NON_VENU`, origine « Suppression : élève non venu » ;
   - « Réintégrer l'élève » : vide `P.statut`, `P.sortie`, `P.motif` ;
   - « Retirer cet élève ajouté », en deux clics : `retirerHors(e)` (module 09) ;
   - onglet « Vie scolaire » : « Enregistrer la vie scolaire » compose une liste de changements (autorisations, langue vivante, options) et appelle `lancer(actionsModif(e, …, 'Modification manuelle (vie scolaire)'))`.
-- `PANNEAUX.eleve`, `.familles`, `.scolarite`, `.besoins` : lecture seule, à partir de `COL`, `RESP(n)`, `P`. `.familles` signale le tiers payeur (`tiersNumero`, module 13) et ajoute `infosRespHTML` (module 28).
+- `PANNEAUX.eleve`, `.familles`, `.scolarite`, `.besoins` : lecture seule, à partir de `COL`, `RESP(n)`, `P`. `.familles` signale le tiers payeur (`tiersNumero`, module 13) et ajoute `infosRespHTML` (module 28) ; la situation familiale d'un responsable n'y figure qu'avec `voitFamille()`. `.besoins` (alpha 0.73.3) : sans `voitBesoins()`, une seule note « non communiqués avec ton profil » ; sinon PAP et PPS avec leur date de début (`besoinDepuis`), PAI, aménagement, chacun `NON_COMMUNIQUE` si la réponse n'arrive pas (`besoinLu`) : une colonne absente n'est jamais lue « Non ».
 - `PANNEAUX.vie` : listes de saisie (langue vivante, options, autorisations `AUTS` du module 15, avec `concerne` et `repAut`), chambre d'internat (`vsco`, module 15), pièces du dossier scolaire du service « viesco » (`piecesDetaillees`, module 24).
 - `PANNEAUX.dossier` : bilan des pièces (`bilanEleve`), pièces par rubrique, pièces annexes avec lien (`lienSur`, module 12). Les boutons `data-dsc-voir` et `data-dsc-annexes` sont pris en charge par le module 24.
 
@@ -841,7 +859,7 @@ Champs de `S` :
 
 **Vues**
 
-- `vueStats()` : aiguillage vers `vuePluriannuel()` ou `vueOctobre()`, sinon vue d'ensemble. Construit `LISTES` (dix tuiles : élèves, internes, demi-pensionnaires, externes, majeurs, PAP/PAI/PPS, nouveaux inscrits, démissions, cas particuliers, non venus), puis une vingtaine de graphiques, dont `statsFormHTML` (module 28 : origine sociale et professions, si le formulaire les contient). Un clic sur une barre « Effectif par classe » ou sur un régime ouvre l'annuaire filtré (`aller('eleves')`). Exports : `pdfStatistiques`, et pour une liste `telechargerCSV` ou `exporterPDF` (modèle `stats-liste`).
+- `vueStats()` : aiguillage vers `vuePluriannuel()` ou `vueOctobre()`, sinon vue d'ensemble. Construit `LISTES` (dix tuiles : élèves, internes, demi-pensionnaires, externes, majeurs, PAP/PAI/PPS, nouveaux inscrits, démissions, cas particuliers, non venus), puis une vingtaine de graphiques, dont `statsFormHTML` (module 28 : origine sociale et professions, si le formulaire les contient). Depuis l'alpha 0.73.3, la tuile PAP/PAI/PPS (`bep`, liste et exports) et le graphique « Besoins éducatifs particuliers » n'existent que si `besoinsLus()` ; `statsFormHTML` demande `voitFamille()`, tout l'établissement et au moins `SEUIL_STATS_FORM` élèves. Un clic sur une barre « Effectif par classe » ou sur un régime ouvre l'annuaire filtré (`aller('eleves')`). Exports : `pdfStatistiques`, et pour une liste `telechargerCSV` ou `exporterPDF` (modèle `stats-liste`).
 - `effectifsMensuelsEnCours()` : douze valeurs de l'année en cours (`effectifAu`, module 06), `null` pour les mois à venir.
 - `vuePluriannuel()` : tableau année × mois. Les cinq années précédentes sont toujours présentes ; « Ajouter l'année … » en ajoute une plus ancienne. La saisie met à jour courbe, moyenne et maximum sans redessiner la page. « Enregistrer les effectifs » : `paramEcrire('effectifs_historiques', …)` puis `chargerHistorique()`. PDF : modèle `pluriannuel`.
 - `vueOctobre()` : année en cours calculée (`photoAu` au 31 octobre ou à la date du jour si elle est antérieure, comptée par libellé court de classe), années passées saisies. Ajout et retrait d'années et d'anciennes classes (retrait confirmé s'il efface des valeurs). « Enregistrer » écrit `effectifs_octobre_classes`, puis réécrit `effectifs_historiques` tel qu'il est en mémoire. PDF : modèles `octobre` et `octobre-classes`.
@@ -958,6 +976,7 @@ Champs de `S` :
 **Vues**
 
 - `vueTableaux()` : recharge les tables, puis dessine fil d'Ariane, recherche (`rechercheVive`, module 02), tri, cartes de dossier et de tableau, création, renommage, couleur et suppression de dossier, glisser-déposer.
+- `sourceProposee(s)`, `sourceVue(id)` (alpha 0.73.3) : une source sans `prot`, ou dont le profil lit la famille (`voitProtege`, module 28). `vueEditeur` ne propose que celles-là ; `vueTableau`, `remplirCorps`, `exporterCSV`, `pdfTableau` et `excelTableau` n'affichent et n'exportent que `sourceVue`.
 - `vueEditeur()` : formulaire du brouillon (nom, dossier, couleur, partage, élèves, informations élève, colonnes de travail). Le choix d'élèves un par un utilise `choixElevesHTML` et `brancherChoixEleves` (module 02, préfixe `ed`). Passer de « Par classe et régime » à « Élèves choisis un par un » reprend les élèves des classes cochées. « Supprimer ce tableau », en deux clics, retire la ligne et toutes ses valeurs.
 - `vueTableau()` : tableau ouvert. Onglets par classe (`feuillesTableau`), filtre des lignes, panneau « Élèves » (préfixe `tv`), exports. La saisie est enregistrée à l'événement `change` ; Entrée passe à la ligne suivante dans la même colonne.
 - `lignesTableau(t)` : élèves inscrits du tableau (classes et régimes cochés, ou élèves choisis), triés.
@@ -1391,7 +1410,8 @@ Gère les données de paiement (tiers payeur, mode de paiement, date de prélèv
 - `infosPaiement(e, fParDossier)` : renvoie `{ tiers, mode, source, alerte, suivi, echeances, commentaire }`. Mode : saisie du widget (`P.paiement`), sinon question « mode de paiement » de la démarche (`COL.modePaiement`, reconnue par mots-clés), sinon FREGATA (« Banque » = prélevé). Alerte si le responsable 1 de FREGATA diffère du tiers payeur (sauf alerte ignorée). Suivi : pièces de la rubrique intendance du dossier scolaire à vérifier ou non conformes, mandat absent pour un prélevé, date de prélèvement « ? ».
 - `codeMode(pay)` : code `P 5`, `P 10`, `P ?`, `F` ou `''`.
 - `changerMode(e, code)` : écrit le mode dans `Corrections_DM` (colonne `_paiement`, via `actionsModif` du module 09) et la date de prélèvement dans `Intendance_eleves.Echeances` (via `actionsIntendance`), avec journal.
-- `actionsIntendance(e, champs, libelles, origine)` : prépare la création ou la mise à jour de la ligne `Intendance_eleves` de l'élève pour les seuls champs changés, plus une ligne de journal par champ libellé. Crée la table et relit `S.intendance` avant (asynchrone). Renvoie la liste d'actions.
+- `actionsIntendance(e, champs, libelles, origine)` : prépare la création ou la mise à jour de la ligne `Intendance_eleves` de l'élève pour les seuls champs changés, plus une ligne de journal par champ libellé. Crée la table et relit `S.intendance` avant (asynchrone). Renvoie la liste d'actions. Depuis l'alpha 0.73.3 (constat 57), le journal, lu aussi par le secrétariat et la direction, ne recopie plus le commentaire ni le lien de l'intendance (`INT_DISCRETS`) : il écrit `JOURNAL_DISCRET` (« modifié (détail dans Pensions) »).
+- `resumeAjust(d, discret)` : résumé des saisies manuelles (confirmation de « Revenir au calcul automatique », journal). Avec `discret` (journal), la bourse et la remise maladie sont écrites « saisie » sans montant, la note « note saisie » sans son texte. La bourse annuelle est journalisée « montant saisi » / `JOURNAL_DISCRET` / « retirée ».
 - `appliquerEtRecharger(actions, message)` : applique, relit pensions, suivi et intendance, recalcule les élèves (`recalculer`, module 09), redessine la page.
 - `lienSur(u)` (lien http ou https seulement), `pastillesPieces(e)` : gommettes des pièces d'intendance (`bandeDossier`, module 24) et lien « Annexe ↗ ».
 
@@ -1740,15 +1760,20 @@ Principe écrit en tête du module : la sécurité est assurée par les permissi
 |---|---|
 | `T_USR`, `T_DRT`, `T_CNX`, `T_PGEN`, `T_PVS` | `Utilisateurs`, `Droits_profils`, `Connexions`, `Parametres_generaux`, `Parametres_vie_scolaire` |
 | `T_CORB`, `T_JACC` | `Corbeille`, `Journal_acces` (créées et utilisées par le module 20) |
-| `DOMAINES` | 14 triplets `[identifiant, libellé, ce qu'il ouvre]` : `Eleves`, `Donnees_bancaires`, `Donnees_medicales`, `Fregata`, `Intendance`, `Vie_scolaire`, `Statistiques`, `Tableaux`, `Journal`, `Discipline`, `Secretariat`, `Dossier_scolaire`, `Infirmerie`, `Administration` |
+| `DOMAINES` | 16 triplets `[identifiant, libellé, ce qu'il ouvre]` : `Eleves`, `Donnees_bancaires`, `Donnees_medicales`, `Besoins_particuliers` (« Besoins particuliers », alpha 0.73.3), `Donnees_familiales` (« Situation familiale et pièces », alpha 0.73.3), `Fregata`, `Intendance`, `Vie_scolaire`, `Statistiques`, `Tableaux`, `Journal`, `Discipline`, `Secretariat`, `Dossier_scolaire`, `Infirmerie`, `Administration` |
 | `NIVEAUX` | `['Aucun', 'Lecture', 'Modification']` |
 | `tous(n)` | Objet donnant le niveau `n` à tous les domaines |
-| `PROFILS_DEFAUT` | Droits de départ des 8 profils : Administrateur, Infirmier, CPE, Direction, Intendance, Vie scolaire, Secrétariat, Enseignant |
+| `PROFILS_DEFAUT` | Droits de départ des 8 profils : Administrateur, Infirmier, CPE, Direction, Intendance, Vie scolaire, Secrétariat, Enseignant (tableau au chapitre « Modèle de sécurité »). `Besoins_particuliers` et `Donnees_familiales` n'y valent jamais que `Lecture` ou `Aucun` : ces domaines protègent des colonnes en lecture, `Modification` n'y ajoute rien |
 | `DOMAINE_PAGE` | Page du widget → domaine qui l'ouvre (`eleves` → `Eleves`, `pension` et `tarifs` → `Intendance`, `dossier` et `examens` → `Dossier_scolaire`, `admin` → `Administration`…). Une page absente de cette liste (`menu`, `aide`, `acces`, `corbeille`, `premiers`) est ouverte à tous |
 | `TABLE_PARAM` | Clé de réglage → table qui la range (voir plus bas) |
 | `ANCIENNES_CLES_PARAM` | Clés que `paramLire` irait encore chercher dans `Pension_parametres`. Liste vide depuis l'alpha 0.73 (d'après le commentaire : le document pilote n'a plus que `tarifs` dans cette table) |
 | `R_(d)`, `M_(d)` | Fabriquent les deux conditions de règle d'un domaine : « pas au moins Lecture » et « pas Modification » |
-| `COLS_BANCAIRES`, `COLS_MEDICALES` | Colonnes sensibles du formulaire de l'établissement pilote (RIB, IBAN, BIC ; antécédents, allergies, traitement, vaccinations, PPS). Servent de valeur de départ aux règles de colonnes et de colonnes protégées par défaut au module 28 ; seule `COLS_MEDICALES` est relue par le module 20 (`pdfFiche`, `tracerAffichage`) |
+| `COLS_BANCAIRES`, `COLS_MEDICALES` | Colonnes sensibles du formulaire de l'établissement pilote (RIB, IBAN, BIC ; antécédents, allergies, traitement, vaccinations, document du PPS). Servent de valeur de départ aux règles de colonnes et de colonnes protégées par défaut au module 28 ; seule `COLS_MEDICALES` est relue par le module 20 (`pdfFiche`, `tracerAffichage`) |
+| `COLS_BESOINS`, `COLS_FAMILIALES` | Alpha 0.73.3, formulaire pilote : PAP, début du PAP, PAI, PPS, début du PPS, aménagement d'épreuve déjà obtenu ; situation familiale des responsables 1 à 3 |
+| `FAMILLES_PROT` | Les quatre familles de colonnes protégées, `[clé, domaine, titre, « aucune question … », ce qu'elle couvre]` : `medicales` (`Donnees_medicales`), `bancaires` (`Donnees_bancaires`), `besoins` (`Besoins_particuliers`), `familiales` (`Donnees_familiales`). Dérivées : `CLES_PROT`, `DOMAINE_PROT`, `TITRE_PROT`, `COLS_DEFAUT_PROT` |
+| `PRIORITE_PROT` | `['bancaires', 'medicales', 'familiales', 'besoins']` : famille retenue quand une colonne est reconnue dans plusieurs (Grist refuse une colonne dans deux règles de colonnes d'une table) |
+| `PROFILS_MEDICAUX`, `PROFILS_BESOINS`, `PROFILS_FAMILIAUX` | Profils que l'établissement autorise à lire les données médicales, les besoins particuliers, la situation familiale et les pièces (décisions du 2 et du 3 décembre 2026) ; lus par `alertesMedicales` |
+| `MSG_COMPLETER`, `domainesAbsentsBloc(b)`, `libellesDomaines(L)` | Alpha 0.73.3 : message « Compléter l'installation » et domaines sans colonne qu'un bloc de `REGLES` lit |
 | `FORMULE_PROPRIETAIRE` | `user.Access in [OWNER]` : ligne que Grist ajoute lui-même, tolérée par la vérification |
 | `EDITE_ELEVES` | Condition « ni Élèves, ni Vie scolaire, ni Intendance en Modification » |
 | `REGLES` | Liste des blocs de règles attendus (voir plus bas) |
@@ -1764,6 +1789,7 @@ Champs de `S` créés ou tenus à jour par ce module :
 | `S.profilsActifs` | Vrai dès que la table `Utilisateurs` est en service |
 | `S.utilisateurs`, `S.droitsProfils` | Lignes lisibles de `Utilisateurs` et de `Droits_profils` |
 | `S.proprio` | Vrai si le compte lit le contenu des règles (ce que Grist réserve au propriétaire) ; `undefined` tant que ce n'est pas vérifié |
+| `S.domainesAbsents` | Alpha 0.73.3 : domaines de `DOMAINES` sans colonne dans `Droits_profils` ou `Utilisateurs` (calculé par `chargerProfil` d'après les colonnes relues). Non vide après une mise à jour qui ajoute un domaine, tant que « Compléter l'installation » n'est pas fait |
 | `S.installation` | Vrai pendant `preparerDocument` : autorise la création de tables |
 | `S.adminOnglet` | Onglet ouvert de la page Administration |
 
@@ -1779,6 +1805,7 @@ Mémoire du navigateur : clé `gestion-eleves:moi` (adresse exacte du compte), �
 - `peutVoir(page)` : vrai si la page n'a pas de domaine ou si le niveau n'est pas `Aucun`. Utilisée par `aller` (module 04), l'accueil et la barre.
 - `peutModifier(d)` : vrai si le niveau est `Modification`.
 - `erreurSi(domaine, msg)` : affiche l'erreur seulement si le domaine est ouvert au profil (évite de signaler une table que le profil n'a pas à lire).
+- `alertesMedicales(p)` : avertissements de l'onglet Profils et droits pour un profil `p` : « Données médicales » ouvert hors de `PROFILS_MEDICAUX`, et pour l'Administrateur (réglage de départ conservé mais signalé, constat 47) ; depuis l'alpha 0.73.3, « Besoins particuliers » ouvert hors de `PROFILS_BESOINS`, « Situation familiale et pièces » hors de `PROFILS_FAMILIAUX`.
 
 **Réglages rangés par clé**
 
@@ -1796,7 +1823,7 @@ Mémoire du navigateur : clé `gestion-eleves:moi` (adresse exacte du compte), �
   4. ligne trouvée par l'adresse, ou seule ligne visible → droits du profil ;
   5. aucune ligne à son adresse mais règles lisibles (`etatRegles().complet`) → propriétaire, droits du profil Administrateur de départ ;
   6. sinon « compte non déclaré ».
-  Pour chaque domaine, la valeur vient de la ligne `Utilisateurs` (colonne calculée), sinon de `Droits_profils`, sinon de `PROFILS_DEFAUT`, sinon `Aucun`.
+  Pour chaque domaine, la valeur vient de la ligne `Utilisateurs` (colonne calculée), sinon de `Droits_profils`, sinon de `PROFILS_DEFAUT`, sinon `Aucun`. Depuis l'alpha 0.73.3, `chargerProfil` garde la liste des colonnes relues des deux tables et en déduit `S.domainesAbsents` : le widget applique alors `PROFILS_DEFAUT`, alors que la règle de Grist trouve `user.Acces.<domaine>` vide et ferme ses colonnes.
   Depuis l'alpha 0.73, le module 30 remplace `chargerProfil` par une enveloppe qui ferme les cas restés ouverts (voir le module 30) : la description ci-dessus est celle de la fonction d'origine.
 
 **Installation**
@@ -1818,21 +1845,24 @@ Mémoire du navigateur : clé `gestion-eleves:moi` (adresse exacte du compte), �
 
 **Pages**
 
-- `vueAdmin()` : dessine la page Administration. Lit la liste des tables et `etatRegles()` à chaque affichage. Dessine elle-même les onglets `installation`, `utilisateurs`, `profils` et `regles` ; délègue les autres à `ongletDemarrage`, `ongletAnnee`, `ongletClasses`, `ongletRegimes`, `ongletSynchro`, `ongletDonnees` (module 20) et `ongletFormulaire` (module 28), puis appelle leurs fonctions `brancher…`. Onglet de départ : `demarrage` tant que `ETAB.termine` est faux, sinon `utilisateurs` (profils actifs) ou `installation`. Écritures : `Utilisateurs` (ajout, ajout en série, modification d'un champ, retrait, correction d'adresse), `Droits_profils` (niveau, ajout, suppression d'un profil sans utilisateur). Après chaque écriture : `chargerProfil()` puis nouvel affichage. Le profil Administrateur ne peut pas perdre `Administration = Modification`. L'onglet `regles` appelle `verifierRegles` et `rapportRegles` (module 20) et affiche chaque bloc de `REGLES` avec un bouton « Copier » (presse-papiers).
-- `vueAcces()` : page « Mon accès ». Recharge le profil, puis tente de lire chaque table de la liste `aTester` et compare le résultat (lisible, refusée, masquée, absente) à ce que le profil devrait obtenir. Signale les écarts avec une explication. Ne modifie rien.
+- `vueAdmin()` : dessine la page Administration. Lit la liste des tables et `etatRegles()` à chaque affichage. Dessine elle-même les onglets `installation`, `utilisateurs`, `profils` et `regles` ; délègue les autres à `ongletDemarrage`, `ongletAnnee`, `ongletClasses`, `ongletRegimes`, `ongletSynchro`, `ongletDonnees` (module 20) et `ongletFormulaire` (module 28), puis appelle leurs fonctions `brancher…`. Onglet de départ : `demarrage` tant que `ETAB.termine` est faux, sinon `utilisateurs` (profils actifs) ou `installation`. Écritures : `Utilisateurs` (ajout, ajout en série, modification d'un champ, retrait, correction d'adresse), `Droits_profils` (niveau, ajout, suppression d'un profil sans utilisateur). Après chaque écriture : `chargerProfil()` puis nouvel affichage. Le profil Administrateur ne peut pas perdre `Administration = Modification`. L'onglet `regles` appelle `verifierRegles` et `rapportRegles` (module 20) et affiche chaque bloc de `REGLES` avec un bouton « Copier » (presse-papiers). Depuis l'alpha 0.73.3, quand `S.domainesAbsents` n'est pas vide : cadre rouge « Installation à compléter » en tête des onglets Installation, Profils et droits et Règles Grist ; `Droits_profils` et `Utilisateurs` « présente, colonnes de droits à ajouter » ; cases « à installer » grisées dans la grille des droits ; bloc de règles qui lit un domaine absent remplacé par « à saisir plus tard » (`domainesAbsentsBloc`). La note sous la grille nomme les quatre domaines qui protègent des colonnes.
+- `vueAcces()` : page « Mon accès ». Recharge le profil, puis tente de lire chaque table de la liste `aTester` (depuis l'alpha 0.73.3, `Demarche_<n>_dossiers` y est attendue avec le domaine Administration) et compare le résultat (lisible, refusée, masquée, absente) à ce que le profil devrait obtenir. Signale les écarts avec une explication. Ne modifie rien.
 
 ### La liste `REGLES`
 
-Chaque bloc : `{ tables, colonnes?, protege?, regles, note?, vide? }`. `regles` est une liste de `[condition, lettres]` : les lettres (R lire, C créer, U modifier, D supprimer) sont à passer en rouge quand la condition est vraie. Un troisième élément `'autoriser'` met les lettres en vert ; l'affichage (`vueAdmin`) et la vérification (`droitsAttendus`, module 20) le comprennent, et un seul bloc l'emploie : la règle de colonnes `Archive_le`, `Signale_le`, `Signale_a` du journal. `protege` (`bancaires` ou `medicales`) marque les deux blocs de colonnes que le module 28 recalcule d'après le formulaire relié (`colonnes`, et `vide` quand la liste est vide : le bloc est alors ni affiché ni vérifié). Le détail des conditions est dans le tableau du chapitre « Modèle de sécurité » ; en résumé (état du 3 décembre 2026) :
+Chaque bloc : `{ tables, colonnes?, protege?, regles, note?, vide? }`. `regles` est une liste de `[condition, lettres]` : les lettres (R lire, C créer, U modifier, D supprimer) sont à passer en rouge quand la condition est vraie. Un troisième élément `'autoriser'` met les lettres en vert ; l'affichage (`vueAdmin`) et la vérification (`droitsAttendus`, module 20) le comprennent, et un seul bloc l'emploie : la règle de colonnes `Archive_le`, `Signale_le`, `Signale_a` du journal. `protege` (`bancaires`, `medicales`, et depuis l'alpha 0.73.3 `besoins`, `familiales`) marque les quatre blocs de colonnes que le module 28 recalcule d'après le formulaire relié (`colonnes`, et `vide` quand la liste est vide : le bloc est alors ni affiché ni vérifié). Le détail des conditions est dans le tableau du chapitre « Modèle de sécurité » ; en résumé (état du 3 décembre 2026) :
 
 | Tables | Ce qui est refusé (ou permis, en vert) |
 |---|---|
 | `Utilisateurs` | R sur la ligne d'un autre sans Administration ≥ Lecture ; C U D sans Administration = Modification |
 | `Droits_profils` | R sans Administration ≥ Lecture ; C U D sans Administration = Modification |
 | `Connexions` | R sur la ligne d'un autre sans Administration ≥ Lecture ; U à qui n'est pas propriétaire ; C D sur la ligne d'un autre sans Administration = Modification |
-| `Demarche_<n>_champs`, `_dossiers`, `_demandeurs`, `_instructeurs`, `Sync_metadata` | R sans Élèves ≥ Lecture ; C U D à qui n'est pas propriétaire |
+| `Demarche_<n>_champs`, `_demandeurs`, `Sync_metadata` | R sans Élèves ≥ Lecture ; C U D à qui n'est pas propriétaire |
+| `Demarche_<n>_dossiers`, `_instructeurs` | R sans Administration ≥ Lecture (alpha 0.73.3) ; C U D à qui n'est pas propriétaire |
 | `Demarche_<n>_champs`, colonnes bancaires | R sans Données bancaires ≥ Lecture |
 | `Demarche_<n>_champs`, colonnes médicales | R sans Données médicales ≥ Lecture |
+| `Demarche_<n>_champs`, colonnes des besoins particuliers | R sans Besoins particuliers ≥ Lecture (alpha 0.73.3) |
+| `Demarche_<n>_champs`, colonnes de la situation familiale et des pièces | R sans Situation familiale et pièces ≥ Lecture (alpha 0.73.3) |
 | `Corrections_DM` | R sans Élèves ≥ Lecture ; C U D si ni Élèves, ni Vie scolaire, ni Intendance n'est en Modification ; C U D des colonnes `_statut`, `_date_sortie`, `_motif_sortie`, `_date_arrivee` sans Élèves = Modification ; C U d'une correction qui vise `id` ou `dossier_number` ou qui change de colonne |
 | `Eleves_hors_demarche` | R sans Élèves ≥ Lecture ; C U D sans Élèves = Modification |
 | `Journal_modifications` | R sans Journal ni Administration ≥ Lecture ; C selon `EDITE_ELEVES` ; U à qui n'est pas propriétaire ; D sans Administration = Modification |
@@ -1884,7 +1914,7 @@ Ce module ne range lui-même aucun JSON : il transporte le texte que lui donnent
 ### Points délicats
 
 - **Ordre des modules.** `REGLES` est évaluée au chargement. Elle utilise les constantes de tables des modules 01, 09, 11, 12, 13 et 15, et écrit en toutes lettres les noms des tables dont la constante est définie plus loin (`Candidatures`, `Infirmerie_carnet`, `Infirmerie_sante`, `Discipline_membres`, `Discipline_conseils`, `Parametres_secretariat`). Renommer une de ces tables oblige à corriger les deux endroits.
-- **`REGLES` change après le chargement.** `appliquerAnnee` (module 20) remplace le numéro de démarche dans les noms `Demarche_<n>_…` ; le module 28 recalcule les colonnes des deux blocs `protege`. Le numéro 143979 écrit ici n'est qu'une valeur de départ.
+- **`REGLES` change après le chargement.** `appliquerAnnee` (module 20) remplace le numéro de démarche dans les noms `Demarche_<n>_…` ; le module 28 recalcule les colonnes des quatre blocs `protege`. Le numéro 143979 écrit ici n'est qu'une valeur de départ.
 - **Valeur par défaut de `niveau`.** Sans `S.droits`, tout vaut `Modification`. C'est voulu pour un document sans profils, mais une erreur qui laisserait `S.droits` à `null` ouvrirait tout l'affichage (Grist continue de refuser ce que les règles interdisent).
 - **Adresse exacte.** Les règles comparent `rec.Email` et `user.Email` au caractère près. Le widget compare en minuscules pour retrouver la ligne, puis signale la différence de majuscules (bandeau « Attention » de l'Administration, bouton « Corriger », tableau « Dernières connexions », page « Mon accès »).
 - **Identification une seule fois par session.** `identifier` ne refait rien une fois `S.moiExact` connu. La reconnaissance sans écriture suppose qu'un compte ordinaire ne voit que ses propres lignes de `Connexions` et de `Utilisateurs` ; un administrateur voit tout et écrit donc une ligne à chaque session.
@@ -1895,7 +1925,8 @@ Ce module ne range lui-même aucun JSON : il transporte le texte que lui donnent
 - **Anciennes versions.** Depuis l'alpha 0.73, `paramLire` ne relit plus rien dans `Pension_parametres` (`ANCIENNES_CLES_PARAM` vide). Un document dont des réglages y sont encore rangés (année, classes, messagerie, plans…) les voit ignorés. `preparerDocument` ne les déplace que vers une table de réglages que la même installation vient de créer : si `Parametres_generaux` (ou `Parametres_vie_scolaire`, `Parametres_secretariat`) existe déjà, ils restent dans `Pension_parametres` sans être lus. Le titre de section au-dessus de `TABLE_PARAM` (« les anciennes valeurs de Pension_parametres restent lues en secours ») n'est plus exact. Un domaine ajouté après l'installation (colonne absente) prend la valeur de `PROFILS_DEFAUT`.
 - **`vueAdmin` est enveloppée par `avecProfil` (module 19)**, qui rappelle `appliquerProfil` après chaque affichage ; `rendre` (module 04) le fait aussi. Les fonctions `incoherences` (avertissements de l'onglet Profils) et `confirmerAuto` (double clic pour se retirer soi-même) sont définies au module 19.
 - **Onglets désactivés.** Tant que `Utilisateurs`, `Droits_profils` et `Connexions` n'existent pas toutes les trois, seuls « Premiers pas » et « Installation » sont cliquables.
-- **Listes de tables à tenir à jour ensemble.** `attendues` (onglet Installation), `aTester` (`vueAcces`) et `REGLES` sont trois listes distinctes. `Eleves_hors_demarche` et `Fregata_import` figurent dans `REGLES` et dans `attendues` ; `Eleves_hors_demarche` manque dans `aTester` (et dans `TABLES_WIDGET`, module 20).
+- **Listes de tables à tenir à jour ensemble.** `attendues` (onglet Installation), `aTester` (`vueAcces`) et `REGLES` sont trois listes distinctes. `Eleves_hors_demarche` et `Fregata_import` figurent dans `REGLES` et dans `attendues` ; `Eleves_hors_demarche` manque dans `aTester` (elle est dans `TABLES_WIDGET`, module 20, depuis l'alpha 0.73.2).
+- **Nouveau domaine.** Ajouter un domaine demande : une entrée de `DOMAINES` et de `PROFILS_DEFAUT` ; « Compléter l'installation » sur chaque document (colonnes de `Droits_profils` et `Utilisateurs`) **avant** la saisie de sa règle ; pour une famille de colonnes protégées, une entrée de `FAMILLES_PROT` et de `PRIORITE_PROT`, un bloc `protege` dans `REGLES`, l'expression de détection `RE_PROT` et les `prot` d'`INFOS_BASE` (module 28).
 
 ---
 
@@ -2019,7 +2050,7 @@ En fin de fichier, il contient aussi trois éléments sans rapport avec ces page
 
 **Maître au pair**
 
-- `vueMap()` : élèves non « Non venu » ayant répondu Oui à la candidature ; filtres « Toutes », « À traiter », « Recrutés », « Classées sans suite » ; date d’effet (par défaut la rentrée) ; une carte par candidat avec la lettre de motivation. « Recruté » : statut `Recruté` dans `Candidatures` et, si l’élève n’est pas déjà en régime maître au pair, correction du régime vers `regimeMAP()` à la date d’effet (`actionsModif`, module 09 : `Corrections_DM` et `Journal_modifications`, origine « Vie scolaire : recrutement maître au pair »). « Classé sans suite » : statut `Sans suite`. « Rouvrir » : statut vide, sans toucher au régime. PDF modèle `candidatures-map`.
+- `vueMap()` : élèves non « Non venu » ayant répondu Oui à la candidature ; filtres « Toutes », « À traiter », « Recrutés », « Classées sans suite » ; date d’effet (par défaut la rentrée) ; une carte par candidat avec la lettre de motivation (`lettreMAP`, alpha 0.73.3, constat 58 : une adresse ou un nom de fichier s'affiche « Pièce déposée (lettre jointe au dossier Démarches Simplifiées) », aussi dans le PDF). « Recruté » : statut `Recruté` dans `Candidatures` et, si l’élève n’est pas déjà en régime maître au pair, correction du régime vers `regimeMAP()` à la date d’effet (`actionsModif`, module 09 : `Corrections_DM` et `Journal_modifications`, origine « Vie scolaire : recrutement maître au pair »). « Classé sans suite » : statut `Sans suite`. « Rouvrir » : statut vide, sans toucher au régime. PDF modèle `candidatures-map`.
 
 **Candidatures des parents aux instances**
 
@@ -2029,7 +2060,7 @@ En fin de fichier, il contient aussi trois éléments sans rapport avec ces page
 **Santé : données et mises à jour**
 
 - `vraiTexte(v)` : faux pour une réponse vide ou du type « non », « aucun », « néant », « RAS », « -», « / », « 0 », « sans »…
-- `sante(e)` : fiche fusionnée `{ antecedents, allergies, traitement, reperes, pai, pps, pap, vaccins }` : une clé présente dans `santeMaj(e)` l’emporte sur le dossier ; `e._sansMaj` force la réponse du dossier seul.
+- `sante(e)` : fiche fusionnée `{ antecedents, allergies, traitement, reperes, pai, pps, pap, vaccins }` : une clé présente dans `santeMaj(e)` l’emporte sur le dossier ; `e._sansMaj` force la réponse du dossier seul. Depuis l’alpha 0.73.3, `pai`, `pps` et `pap` valent `null` (inconnu) sans `voitBesoins()` ou quand la question n’arrive pas (`infoPresente`) ; `ouiNonDispositif(v)` l’affiche `NON_COMMUNIQUE`. Les statistiques de l’infirmerie ne montrent PAI et PPS que s’ils sont connus pour au moins un élève, et `formulaireSante` ne montre le bloc « Dispositifs » qu’avec `voitBesoins()` ; le PDF de la fiche écrit « non communiqué ».
 - `majSante(e, fn, verifier)` : relit la ligne de l’élève (`relireSante`), applique `fn` à cette version (fusion : `fn` ne touche que ce qui change), crée ou met à jour la ligne de `Infirmerie_sante`, recharge ; `verifier(données relues)` peut arrêter l’écriture par un message. Renvoie vrai si l’écriture a eu lieu (alpha 0.73, lot 3). Le formulaire de la fiche n’écrit que les rubriques changées et s’arrête (second clic pour remplacer) si une autre personne a changé la même rubrique entre-temps ; un repère se retire par son texte.
 - `reperesHTML(e, peut)`, `brancherReperes(scope, apres)` : pastilles de repères santé (texte libre), ajout et retrait. Le paramètre `scope` n’est pas utilisé.
 - `notesDe(e)` : notes du carnet de l’élève ; `suiviParticulier(e)` : au moins une note marquée « particulier ».
@@ -2139,7 +2170,7 @@ Mémoire du navigateur : clé `gestion-eleves:filtres:<adresse ou « anonyme »>
 - Alternance : `joursEntreprise(c)` (jours ouvrés en entreprise), `periodesDeJours(J)` (regroupe des jours en périodes), `semainesAlternance(c, T)` (état de chaque semaine : `lycee`, `entreprise`, `vacances`, `mixte`, `hors`), `editeurAlternance(c, i, T)` (frise cliquable et saisie au jour près). S'appuient sur les trimestres et vacances des tarifs.
 - `anneeScolaire()` : texte « 2026-2027 » tiré de la date de rentrée.
 - `ongletAnnee()` / `brancherAnnee()` : date de rentrée, numéro de démarche, délai d'alerte ; liste « À vérifier » (trimestres et vacances hors de l'année, semaines facturées, classes nouvelles, filtres de synchronisation, numéro de démarche). Enregistre la clé `annee`.
-- `etapesDemarrage()` : calcule les onze étapes de l'onglet Premiers pas de l'Administration et leur état (dont `verifierRegles`).
+- `etapesDemarrage()` : calcule les onze étapes de l'onglet Premiers pas de l'Administration et leur état (dont `verifierRegles`). L'étape « Créer les tables du widget » reste à faire tant que `S.domainesAbsents` n'est pas vide (alpha 0.73.3).
 - `ongletDemarrage()` / `brancherDemarrage()` : liste des étapes, fiche de l'établissement, boutons pour masquer ou réafficher le rappel de l'accueil.
 - `enregistrerEtab(maj, msg)` : fusionne `maj` dans `ETAB`, écrit la clé `etablissement`, relit les tarifs et redessine.
 
@@ -2147,7 +2178,7 @@ Mémoire du navigateur : clé `gestion-eleves:filtres:<adresse ou « anonyme »>
 
 - `etatSynchro()` : résume `S.syncMeta` : date, ancienneté en jours, statut, échec, trop ancienne (au-delà de `ANNEE.alerteJours`, 7 par défaut), durée, filtres. Renvoie `null` sans `Sync_metadata`.
 - `alerteSynchro()` : bandeau de l'accueil en cas d'échec ou de synchronisation trop ancienne, pour les profils qui voient les élèves.
-- `ongletSynchro()` : lit `Demarche_<n>_dossiers` et compare aux dossiers reçus : dossiers retenus sans réponses, dossiers modifiés depuis la dernière synchronisation (50 au plus), dossiers d'un autre état. Lecture seule.
+- `ongletSynchro()` : lit `Demarche_<n>_dossiers` et compare aux dossiers reçus : dossiers retenus sans réponses, dossiers modifiés depuis la dernière synchronisation (50 au plus), dossiers d'un autre état. Lecture seule. Depuis l'alpha 0.73.3, la règle de cette table la réserve au domaine Administration : un profil sans lui ne voit pas ce détail.
 
 **21.4 Recherche de l'accueil**
 
@@ -2158,7 +2189,7 @@ Mémoire du navigateur : clé `gestion-eleves:filtres:<adresse ou « anonyme »>
 
 **21.5 Fiche en PDF**
 
-- `pdfFiche(e)` : reconstruit les panneaux de la fiche (`PANNEAUX`, module 06) hors écran, en extrait des couples libellé / valeur et appelle `exporterPDF` (module 14, modèle `fiche-eleve`). Note une consultation de données médicales si une colonne médicale est présente dans la ligne.
+- `pdfFiche(e)` : reconstruit les panneaux de la fiche (`PANNEAUX`, module 06) hors écran, en extrait des couples libellé / valeur et appelle `exporterPDF` (module 14, modèle `fiche-eleve`). Note une consultation de données médicales si une colonne médicale est présente dans la ligne, et depuis l'alpha 0.73.3 une consultation « besoins particuliers » ou « familiales » si l'élève a une réponse dans une de ces familles que le profil lit (`protegeRenseigne`).
 
 **21.6 Consultation seule**
 
@@ -2188,7 +2219,7 @@ Mémoire du navigateur : clé `gestion-eleves:filtres:<adresse ou « anonyme »>
 
 - `droitsTexte(t)`, `formuleNorm(f)`, `estRegleProprietaire(r)`, `droitsAttendus(regle)`, `decrireDroits(o)` : lecture et comparaison des règles (les guillemets simples et les espaces ne comptent pas ; la ligne du propriétaire est ignorée).
 - `lireRegles()` (alpha 0.73) : lit `_grist_ACLResources` et `_grist_ACLRules` ; `lisible` est vrai dès qu'une règle ou une ressource a un contenu. D'après le commentaire du code, Grist n'envoie ce contenu qu'au propriétaire (ou à tous si « Permission de voir les règles d'accès » est cochée), et un document neuf a toujours une première ligne de règle : le propriétaire d'un document sans règle est donc reconnu. Utilisée aussi par le module 30.
-- `verifierRegles()` : compare les règles installées à `REGLES`, ligne par ligne et dans l'ordre, après avoir recalculé les colonnes protégées d'après la structure de la table source (`chargerStructureSource`, `majProtectionsForm`, module 28). Contrôle aussi, hors des blocs (`speciaux`) : la structure ouverte aux Éditeurs, les cases « Permission d'accéder à l'entièreté du document pour tous » (bloquante) et « Permission de voir les règles d'accès », les lignes ajoutées aux règles par défaut, les règles de colonnes non prévues (écart seulement si elles autorisent des lettres). Un bloc de colonnes protégées vide reste un écart, sauf si l'administration a confirmé dans Administration › Formulaire que le formulaire n'a aucune question de ce type. Renvoie `{ lisible: false }` si le contenu n'est pas lisible, sinon `{ lisible, blocs, attribut, attributOk, speciaux, structureFermee, fregataAbsente, aucune, ecarts }`, et pose `S.alerteProtection` (`{ proprio: true, v }` s'il reste des écarts, sinon `null`) ; chaque bloc : `{ bloc, table, colonnes, etat, ecarts, remarques }` avec `etat` = `conforme`, `absente` ou `différente`. Une règle de colonnes dont la liste diffère est retrouvée par ses colonnes communes : colonne oubliée = écart, colonne en plus = simple remarque.
+- `verifierRegles()` : compare les règles installées à `REGLES`, ligne par ligne et dans l'ordre, après avoir recalculé les colonnes protégées d'après la structure de la table source (`chargerStructureSource`, `majProtectionsForm`, module 28). Contrôle aussi, hors des blocs (`speciaux`) : la structure ouverte aux Éditeurs, les cases « Permission d'accéder à l'entièreté du document pour tous » (bloquante) et « Permission de voir les règles d'accès », les lignes ajoutées aux règles par défaut, les règles de colonnes non prévues (écart seulement si elles autorisent des lettres). Un bloc de colonnes protégées vide reste un écart, sauf si l'administration a confirmé dans Administration › Formulaire que le formulaire n'a aucune question de ce type (`LIB_PROT` nomme les quatre familles). Depuis l'alpha 0.73.3, un domaine sans colonne dans `Droits_profils` ou `Utilisateurs` (`S.domainesAbsents`) est un écart bloquant : sa règle fermerait les colonnes à tous. Renvoie `{ lisible: false }` si le contenu n'est pas lisible, sinon `{ lisible, blocs, attribut, attributOk, speciaux, structureFermee, fregataAbsente, aucune, ecarts }`, et pose `S.alerteProtection` (`{ proprio: true, v }` s'il reste des écarts, sinon `null`) ; chaque bloc : `{ bloc, table, colonnes, etat, ecarts, remarques }` avec `etat` = `conforme`, `absente` ou `différente`. Une règle de colonnes dont la liste diffère est retrouvée par ses colonnes communes : colonne oubliée = écart, colonne en plus = simple remarque.
 - `rapportRegles(v)` : HTML du compte rendu.
 - `RE_REFUS_STRUCTURE`, `EXPLICATION_STRUCTURE` (alpha 0.73) : reconnaissance d'un refus de Grist sur la structure et explication ajoutée au message d'erreur par le module 30.
 
@@ -2201,7 +2232,8 @@ Mémoire du navigateur : clé `gestion-eleves:filtres:<adresse ou « anonyme »>
 
 - `tracerConsultation(e, donnees, contexte)` : met en file une consultation, une fois par session pour le même élève, la même nature de données et le même contexte ; envoi groupé 1,5 seconde plus tard.
 - `envoyerConsultations()` : ajoute les lignes à `Journal_acces`, sans annulation ni corbeille. Sans la table, les lignes sont abandonnées ; une erreur est écrite dans la console.
-- `tracerAffichage()` : après chaque affichage, note l'ouverture d'une fiche santé, de l'onglet « besoins » d'une fiche qui contient une réponse médicale, ou du détail d'une pension dont l'IBAN est renseigné.
+- `tracerAffichage()` : après chaque affichage, note l'ouverture d'une fiche santé, de l'onglet « besoins » d'une fiche qui contient une réponse médicale, ou du détail d'une pension dont l'IBAN est renseigné. Depuis l'alpha 0.73.3 : aussi l'onglet « besoins » d'un élève qui a un besoin particulier, l'onglet « familles » d'un élève qui a une réponse de situation familiale (profil qui la lit), et tout onglet qui affiche une information protégée reliée ou ajoutée (`famillesOnglet`, module 28). `protegeRenseigne(e, k)` : vrai si le profil lit la famille `k` et que l'élève y a une réponse.
+- `ongletDonnees` : le filtre du journal des consultations propose « médicales », « bancaires », « besoins particuliers » et « familiales ».
 - `ongletDonnees()` / `brancherDonnees()` : onglet Données et RGPD. Calcule `S._purges` (lignes à purger par catégorie), affiche le journal (200 lignes, filtre, export CSV par `telechargerCSV`), lance la sauvegarde et la lecture d'un fichier de restauration.
 
 **21.11 Sauvegarde et restauration**
@@ -2259,7 +2291,7 @@ Mémoire du navigateur : clé `gestion-eleves:filtres:<adresse ou « anonyme »>
 - **Colonnes calculées et restauration depuis la corbeille.** `colonnesRestituables` ne connaît que `FORMULES_CONNUES` (trois tables). Or la colonne `Eleve` est aussi transformée en formule par `colonneEleveCalculee` (module 13) dans `Vie_scolaire_eleves`, `Weekends_BTS`, `Discipline_conseils`, `Candidatures`, `Infirmerie_sante`, `Infirmerie_carnet` et `Dossier_scolaire`. La restauration d'une sauvegarde, elle, lit les vraies colonnes calculées dans les tables système. À compléter : ce que fait Grist quand on lui envoie une valeur pour une colonne calculée (le banc d'essai recalcule sans refuser).
 - **Formules de déclenchement.** `Le`, `Auteur`, `Email`, `Modifie_le`, `Modifie_par` ne sont pas des colonnes calculées : la restauration renvoie leurs anciennes valeurs. À compléter : Grist les conserve-t-il ou les recalcule-t-il ? La réponse décide de qui « possède » une ligne de corbeille restaurée.
 - **Purge des élèves partis.** Depuis l'alpha 0.73 (lot 3), `calculerPurges` relit la table source entière, la vue reçue et `Eleves_hors_demarche` (`dossiersVivants`) et ne propose que des numéros de dossier faits de chiffres. Refus sans bouton si la table source n'est pas lue ou est vide (`refus`) ; au-delà de `max(PLANCHER_PURGE_PARTIS, SEUIL_PURGE_PARTIS × lignes)` (10 lignes, 30 %), `alerte` en rouge et la confirmation exige de taper le nombre de lignes (`data-purge-nombre`). Une sauvegarde « Avant purge » est téléchargée avant toute suppression.
-- **Sauvegarde.** `TABLES_WIDGET` ne contient pas `Eleves_hors_demarche`. Seules les tables lisibles par le compte sont sauvegardées (`illisibles` les nomme). À la lecture d'un fichier, `brancherDonnees` contrôle `format` et la présence de `tables`, puis `verifierSauvegarde` la forme de chaque table ; les champs `le`, `par`, `version`, `annee` ne sont pas contrôlés (ils sont seulement affichés, échappés).
+- **Sauvegarde.** `TABLES_WIDGET` contient `Eleves_hors_demarche` depuis l'alpha 0.73.2 (lot 3). Seules les tables lisibles par le compte sont sauvegardées (`illisibles` les nomme). À la lecture d'un fichier, `brancherDonnees` contrôle `format` et la présence de `tables`, puis `verifierSauvegarde` la forme de chaque table ; les champs `le`, `par`, `version`, `annee` ne sont pas contrôlés (ils sont seulement affichés, échappés).
 - **Trace des consultations différée.** L'envoi part 1,5 seconde après la consultation ; fermer la page avant perd la trace. La trace est faite par le widget lui-même, une fois par session.
 - **Consultation seule par le libellé.** `BOUTON_ECRITURE` reconnaît un bouton à son premier mot. Un nouveau bouton d'écriture dont le libellé commence autrement reste cliquable en lecture (Grist refusera l'écriture) ; il faut alors compléter l'expression ou lui donner la classe `retirer` ou un des attributs prévus.
 - **Tris mémorisés par rang.** La clé est « page : rang du tableau dans la page ». Deux onglets d'une même page partagent donc la clé ; seul le nombre de colonnes (`nb`) évite d'appliquer un tri au mauvais tableau.
@@ -2457,9 +2489,9 @@ Variables du module : `_indexChamps` (index des champs et sa signature), `_ppJet
 
 - `pensionPubli(x)`, `sommePubli`, `trimPubli`, `respPubli`, `civiliteDest` : valeurs calculées pour un contexte `x = { e, dst, c, f, V0 }` (élève, destinataire, courrier, féminin, valeurs du document) ; la pension (`calculPension`, module 12) est gardée dans `x._pension`.
 - `valeurPubliTab(t, c, e)` : cellule d’un tableau de travail pour l’élève.
-- `champsDynamiques()` : un champ par module de facturation (`module:<id>`), par information du formulaire (`champsFormCourrier`, `libresForm`, module 28 ; ni santé ni banque) et par colonne de tableau de travail visible (`tab:<tableau>:<colonne>`).
+- `champsDynamiques()` : un champ par module de facturation (`module:<id>`), par information du formulaire (`champsFormCourrier`, `libresForm`, module 28 ; ni santé ni banque ; besoins particuliers et situation familiale avec leur famille `prot`, d'après `protLibre` pour une information ajoutée) et par colonne de tableau de travail visible (`tab:<tableau>:<colonne>`). Dans `CHAMPS_COURRIER`, `{Aménagements accordés}` porte `prot: 'besoins'` (alpha 0.73.3).
 - `indexChamps()` : index par clé et par libellé normalisé ; refait quand la signature change (modules, tableaux, droits, formulaire).
-- `champDeJeton(j)`, `groupeDe`, `champLisible(ch)` (faux si le domaine du groupe est à Aucun), `jetonsDuTexte`, `champsDuTexte`, `textesCourrier(d)`.
+- `champDeJeton(j)`, `groupeDe`, `champLisible(ch)` (faux si le domaine du groupe est à Aucun, ou depuis l'alpha 0.73.3 si le profil ne lit pas la famille `prot` du champ), `domaineChamp(ch)` (domaine qui manque, nommé dans la bulle de la puce et sous le texte), `jetonsDuTexte`, `champsDuTexte`, `textesCourrier(d)`. Un champ non lisible reste vide dans le courrier.
 - `remplirPubli(t, V)` : remplace les champs ; un nom inconnu reste tel quel. `textesEnClair(t)` : remplace les anciens noms techniques par les libellés.
 - `varsPubli(c, dst, champs)` : valeurs des seuls champs présents dans les textes, plus `ville`, `date_longue`, `signataire_nom`, `signataire_fonction`.
 
@@ -2533,6 +2565,7 @@ Il fournit aussi à la page Examens (module 25) les fonctions de pièce et la fe
 | `COLS_DSC` | Colonnes de données de la table. |
 | `PIECES_EXAMEN`, `RUBRIQUES_EXAMEN` | Pièces `examen:fiche` et `examen:eps` et leurs rubriques (secrétariat, infirmerie). |
 | `SUGGESTIONS_ANNEXES` | Noms proposés pour une pièce annexe. |
+| `servicesAnnexe(nom)`, `annexePermise(nom, svc)`, `MSG_ANNEXE(nom)` | Alpha 0.73.3 (décisions du 3 décembre 2026) : d'après le nom normalisé (`normF`, `ressembleProt`, `RE_BESOINS`, module 28), une pièce de la situation familiale ou d'identité n'est permise qu'au secrétariat, un PAP, PAI, PPS, aménagement ou une notification MDPH qu'au secrétariat ou à l'infirmerie ; `null` : tous les services. |
 
 ### Champs de `S`
 
@@ -2573,7 +2606,7 @@ Il fournit aussi à la page Examens (module 25) les fonctions de pièce et la fe
 
 **Pièces annexes**
 
-- `visibiliteAnnexe`, `annexesEleve`, `ouvrirAnnexes`, `fermerAnnexes`, `annexesFermables`, `dessinerAnnexes`, `focusAnnexe`, `enregistrerAnnexe`, `apresAnnexe` : panneau à droite ; une annexe est une ligne `annexe:<base36>` avec `Statut` « recu ». Le nom du fichier du lien collé sert de proposition de nom.
+- `visibiliteAnnexe`, `annexesEleve`, `ouvrirAnnexes`, `fermerAnnexes`, `annexesFermables`, `dessinerAnnexes`, `focusAnnexe`, `enregistrerAnnexe`, `apresAnnexe` : panneau à droite ; une annexe est une ligne `annexe:<base36>` avec `Statut` « recu ». Le nom du fichier du lien collé sert de proposition de nom. Depuis l'alpha 0.73.3, `dessinerAnnexes` grise les services non permis pour le nom saisi (`restreindre`, note `#ann-reserve`) et marque « à restreindre » une annexe déjà rangée ailleurs ; `enregistrerAnnexe` refuse un service non permis.
 
 **Navigation et écouteurs**
 
@@ -2602,6 +2635,7 @@ Natures de lignes : pièce (`Dossier` = numéro, `Piece` = identifiant de la pi�
 ### Points délicats
 
 - Un service modifié dans une rubrique change la colonne `Service` des lignes existantes : c’est ce qui change leur visibilité sous les règles Grist.
+- La restriction des pièces annexes par leur nom est un contrôle du widget : une ligne écrite hors du widget, ou dont le nom ne ressemble à rien de connu, suit seulement la règle de `Dossier_scolaire` (colonne `Service`).
 - La ligne `_referentiel` est lisible par tous et peut être réécrite dans Grist : d’où `nettoyerRefDossier` à chaque lecture.
 - Après chaque pièce enregistrée, `chargerDossierScolaire` relit toute la table et `rendre()` redessine toute la page.
 - `vueDossier` appelle `etatPiece` plusieurs fois par élève et par pièce (bilan de la classe, compteur de chaque intercalaire sur tous les élèves, en-têtes de colonnes, cases).
@@ -2646,7 +2680,8 @@ Il fournit `dispenseEPS`, `libDispense`, `amenagementsDe`, `libStatutAm`, `tousA
 - `dispenseEPS(e)` (objet ou `null`), `libDispense(d)`, `majDispense(e, v)`.
 - `reglagesExamens()`, `dateLimiteExamen(c)`, `enregistrerDateLimite(c, fr)` : ligne `_examens`.
 - `joursAvant(s)`, `badgeLimite(s)` : « dépassée depuis n j », « aujourd’hui », « dans n j » (classe « proche » à 7 jours ou moins).
-- `classesExamen()` (classes avec un examen et au moins un inscrit), `candidatsExamen(c)`, `trouverPiece`, `piecesExamen()` (pièce d’identité et JDC retrouvées par identifiant, sinon par mots du nom), `bilanExamen(e, PX)`, `nomCourtPiece`, `pluriel`, `optionsEleve(e)`.
+- `classesExamen()` (classes avec un examen et au moins un inscrit), `candidatsExamen(c)`, `trouverPiece`, `piecesExamen()` (pièce d’identité et JDC retrouvées par identifiant, sinon par mots du nom), `bilanExamen(e, PX)` (`am` vaut `null` sans `voitBesoins()` depuis l'alpha 0.73.3 : colonne et CSV « non communiqué », chiffre des aménagements retiré), `nomCourtPiece`, `pluriel`, `optionsEleve(e)`.
+- `ongletsExamens()` (alpha 0.73.3) : l'onglet « Aménagement d'épreuve » seulement avec `voitBesoins()` ; `vueExamens` retombe sur « Inscription aux examens » sinon.
 - `ajouterPieceDossier(cle)` : ajoute la pièce d’identité ou la JDC à la liste du dossier scolaire (rubrique du secrétariat, créée si besoin).
 
 **Pages**
@@ -2654,7 +2689,7 @@ Il fournit `dispenseEPS`, `libDispense`, `amenagementsDe`, `libStatutAm`, `tousA
 - `vueExamens()` : choisit l’onglet. `ongletsExamensHTML`, `brancherOngletsExamens`.
 - `vueInscriptionsExamens()` : récapitulatif (chiffres, tableau par classe, date limite saisissable) ou classe (gommettes identité, JDC, certificat EPS, fiche signée ; case « dispensé(e) ») ; CSV et PDF (`examens-recapitulatif` ou `examens-classe`).
 - `vueAmenagementsExamens()` : chiffres cliquables (filtre par statut), formulaire, liste « à examiner » (élèves avec PAP, PPS, PAI ou demande à l’inscription et sans aménagement), tableau, CSV, PDF (`amenagements-epreuves`).
-- Libellés : `libStatutAm`, `libOrigineAm`, `pastilleStatutAm`, `mesuresConnues()` (mesures proposées plus celles déjà saisies), `dispositifsDe(e)` (fiche santé via `sante`, module 19, et réponse « aménagement » du dossier d’inscription).
+- Libellés : `libStatutAm`, `libOrigineAm`, `pastilleStatutAm`, `mesuresConnues()` (mesures proposées plus celles déjà saisies), `dispositifsDe(e)` (fiche santé via `sante`, module 19, et réponse « aménagement » du dossier d’inscription ; liste vide sans `voitBesoins()` depuis l’alpha 0.73.3). Sans `besoinsLus()`, la page dit que la liste « à examiner » n’est pas établie.
 
 **Reprise**
 
@@ -2801,7 +2836,7 @@ Les notes sont relues toutes les 90 secondes quand la page est visible.
 - `placerVisite()` : éclaire la cible et place la bulle dessous, sinon dessus, sinon au mieux.
 - `fermerVisite(terminee)` : retire le cadre, marque « faite » si la visite est allée au bout, nettoie le brouillon de démonstration, rend le focus.
 - `brouillonVisite()` : pose dans `S.brouillon` un tableau de travail de démonstration (marqué `visite: true`), pour montrer l'écran de composition sans rien enregistrer.
-- `premierInscrit()` : identifiant du premier élève inscrit, pour ouvrir une fiche d'exemple.
+- `premierInscrit()` : identifiant du premier élève inscrit, pour ouvrir une fiche d'exemple. Depuis l'alpha 0.73.3 (constat 119), l'étape « Chercher et filtrer » de la visite Élèves garde l'élève déjà sélectionné (`S.selection`) et ne prend le premier inscrit qu'à défaut.
 
 **Accès**
 
@@ -2836,7 +2871,7 @@ Colonne `Texte` de la ligne « _visites », et valeur de la clé `ibr-visites:<a
 
 ### Rôle
 
-Ce module relie chaque information lue par le widget à une ou plusieurs questions du formulaire de la démarche, quel que soit le formulaire. Il calcule la correspondance à chaque lecture des dossiers, dessine l’écran Administration › Formulaire (repris par l’étape « formulaire » des premiers pas, module 29) et enregistre le tout dans `Parametres_generaux`, clé `formulaire`. Depuis l’alpha 0.72, il distribue aussi les informations reliées vers la fiche, l’infirmerie, les statistiques, les tableaux de travail, les courriers et l’intendance.
+Ce module relie chaque information lue par le widget à une ou plusieurs questions du formulaire de la démarche, quel que soit le formulaire. Il calcule la correspondance à chaque lecture des dossiers, dessine l’écran Administration › Formulaire (repris par l’étape « formulaire » des premiers pas, module 29) et enregistre le tout dans `Parametres_generaux`, clé `formulaire`. Depuis l’alpha 0.72, il distribue aussi les informations reliées vers la fiche, l’infirmerie, les statistiques, les tableaux de travail, les courriers et l’intendance. Depuis l’alpha 0.73.3, il porte les quatre familles de colonnes protégées (santé, banque, besoins particuliers, situation familiale et pièces) et les fonctions qui disent si le profil les lit.
 
 ### Constantes
 
@@ -2846,7 +2881,11 @@ Ce module relie chaque information lue par le widget à une ou plusieurs questio
 | `GROUPES_FORM` | Les dix groupes de l’écran (identifiant, titre, couleur) : Élève, Scolarité, Responsable 1 à 3, Besoins particuliers et santé, Intendance, Vie scolaire et autorisations, Secrétariat, Autres informations à afficher. |
 | `TYPES_FORM` | Types d’information : `texte`, `date`, `bool`, `civilite`, `inscription`, `adresse`, `fichier`. |
 | `ESSENTIELLES` | `nom`, `prenom`, `classe`, `dossier` : sans elles, l’enregistrement est refusé. |
-| `F(...)`, `RESP_FORM`, `INFOS_BASE` | Catalogue des informations. Chaque entrée : `cle`, `groupe`, `libelle`, `interne` (nom lu par le reste du widget), `type`, `m` (règle de mots), et des options : `z` (zone : `eleve`, `resp`), `n` (numéro du responsable), `b` (bonus `mot:poids`), `mult`, `repli`, `compl`, `apres`, `val`, `parLien`, `dep`, `prot` (`medicales` ou `bancaires`), `aff` (onglet d’affichage), `court`, `siOui`, `fichier`. |
+| `F(...)`, `RESP_FORM`, `INFOS_BASE` | Catalogue des informations. Chaque entrée : `cle`, `groupe`, `libelle`, `interne` (nom lu par le reste du widget), `type`, `m` (règle de mots), et des options : `z` (zone : `eleve`, `resp`), `n` (numéro du responsable), `b` (bonus `mot:poids`), `mult`, `repli`, `compl`, `apres`, `val`, `parLien`, `dep`, `prot` (`medicales`, `bancaires`, et depuis l’alpha 0.73.3 `besoins` ou `familiales`), `aff` (onglet d’affichage), `court`, `siOui`, `fichier`. Alpha 0.73.3 : PAP, début du PAP, PAI, PPS, début du PPS, aménagement d’épreuve, et les nouvelles pièces « Document du PAP » (`_f_pap_doc`), « Document de l’aménagement d’épreuve » (`_f_amenagement_doc`) portent `besoins` ; situation familiale, profession et autorité parentale des responsables (`RESP_FORM`), émancipé, réside chez, et les nouvelles informations jugement (`_f_jugement`), livret de famille, pièce d’identité, aide sociale à l’enfance (`_f_ase`) portent `familiales` (reliées pour être protégées : aucun écran ne les affiche, sauf « Pièce déposée »). |
+| `RE_MEDICALE`, `RE_BANCAIRE`, `RE_BESOINS`, `RE_FAMILIALE`, `RE_PIECE_FAMILIALE`, `RE_PROT` | Mots qui font reconnaître une question sensible à son libellé normalisé. `RE_PIECE_FAMILIALE` (identité, CNI, passeport, titre de séjour, livret, état civil, acte de naissance) ne vaut que pour une question de nature `fichier` : « prénoms tels qu’indiqués sur la carte d’identité » reste lisible. |
+| `PROT_PARTAGEABLES`, `partageable(i)` | `besoins` et `familiales` : familles protégées qui peuvent devenir colonne de tableau ou champ de courrier, marquées de leur famille ; la santé et la banque jamais. |
+| `LIB_TRACE_PROT`, `NON_COMMUNIQUE_HTML` | Nature notée au journal des consultations pour chaque famille ; « non communiqué » de l’écran Formulaire. |
+| `SEUIL_STATS_FORM`, `SEUIL_MODALITE` | 10 et 5 : effectif minimal des graphiques d’origine sociale, et nombre de citations en dessous duquel une profession rejoint « Autres professions » (constat 79). |
 | `FACULTATIVES_FORM` | `modePaiement` : son absence n’est jamais une alerte. |
 | `internAut(id)`, `internInfo(id)` | Noms internes `_aut_<id>` (autorisation ajoutée) et `_info_<id>` (information ajoutée). |
 | `RE_ID_FORM`, `RE_COL_FORM`, `LONG_FORM`, `MODES_LIEN`, `MODES_A_COLS`, `CHAMPS_DEPOSANT`, `ONGLETS_LIBRES` | Limites appliquées par `nettoyerCorrespondance`. |
@@ -2873,7 +2912,8 @@ Règle de mots (`m`) : « a|b + c - x|y » veut dire (a ou b) et c, sans x ni y.
 
 - `infosFormulaire(P)` : catalogue complet pour une correspondance : `INFOS_BASE` (avec les noms changés), plus les autorisations ajoutées (clé `autre_<id>`) et les informations ajoutées (clé `libre_<id>`).
 - `renommable(cle)` : vrai pour les autorisations de départ (`aut0`…) et `vehicule`.
-- `profilVide()` : correspondance vide, avec toutes ses rubriques.
+- `profilVide()` : correspondance vide, avec toutes ses rubriques ; `protegees` et `sansProtection` ont une liste par famille (`parFamille()`, quatre depuis l’alpha 0.73.3).
+- `protLibre(x, P)` (alpha 0.73.3) : famille protégée d’une information ajoutée : celle de sa question dans les colonnes protégées (`S._famCols`), à défaut `medicales` pour le groupe santé.
 - `nettoyerCorrespondance(f)` : fonction pure. Ramène un objet relu (cellule Grist ou fichier importé) à ce que l’écran enregistre : identifiants conformes et uniques, liens limités aux informations connues et aux modes connus, noms de colonnes valides, textes limités à 2 000 caractères. Renvoie `null` si l’entrée n’est pas un objet.
 
 **Questions du formulaire**
@@ -2890,14 +2930,16 @@ Règle de mots (`m`) : « a|b + c - x|y » veut dire (a ou b) et c, sans x ni y.
 - `valeursProposees(info, lien, cols)` : traduction proposée pour « inscription ou réinscription » lue dans une case.
 - `proposerFormulaire(P, cols)` : complète `P` pour tout ce qui n’est pas relié (liens marqués `propose: true`), ajoute les autorisations repérées et les colonnes à protéger. Renvoie le nombre de propositions. Modifie `P` sur place.
 - `libelleCourtAut(l)` : nom court d’une autorisation tiré du texte de la question.
-- `detecterProtegees(P, cols)` (alpha 0.73) : ajoute à `P.protegees` les questions reconnues comme médicales ou bancaires à leur texte (`RE_MEDICALE`, `RE_BANCAIRE`), sauf celles de `sansProtection` ; appelée en fin de `proposerFormulaire`, dont elle augmente le nombre renvoyé.
-- `colonnesSensiblesOubliees(k, P)` (alpha 0.73) : questions de la table source (structure comprise) qui ressemblent à des données de santé ou bancaires et ne sont ni protégées ni laissées lisibles à dessein ; lue par la vérification des règles (module 20).
+- `ressembleProt(k, n, nature)` (alpha 0.73.3) : la question (libellé normalisé, nature) ressemble-t-elle à la famille `k` ?
+- `detecterProtegees(P, cols)` (alpha 0.73, quatre familles en 0.73.3) : ajoute à `P.protegees` les questions reconnues à leur texte (`ressembleProt`), dans l’ordre `PRIORITE_PROT`, sans mettre une colonne dans deux familles, sauf celles de `sansProtection` ; appelée en fin de `proposerFormulaire` (dont elle augmente le nombre renvoyé) et après un import.
+- `colonnesSensiblesOubliees(k, P)` (alpha 0.73) : questions de la table source (structure comprise) qui ressemblent à la famille `k` et ne sont protégées dans aucune famille ni laissées lisibles à dessein ; une question qui ressemble à une famille passée avant n’est signalée que là. La nature vient de l’onglet Formulaire, sinon de la structure (pièces jointes) et des 400 premiers dossiers. Lue par la vérification des règles (module 20).
 
 **Lecture d’une valeur**
 
 - `resoudreFormulaire(P, dispo)` : pour chaque information, renvoie son lien effectif et son état : `trouvée` (colonne au nom attendu), `détectée` (colonne renommée d’une année sur l’autre, par `motifColonne`), `choisie`, `proposée`, `introuvable` (question enregistrée disparue), `manquante`, `ambiguë`, `absente`, `absente-choisie`. Lit aussi les anciens réglages `ANNEE.colonnes` et `ANNEE.attendus`.
-- `brutForm(r, L)` : réponse brute d’un dossier selon le mode du lien (`col`, `premiere`, `assembler`, `rempli`, `contient`, `deposant`, `fixe`).
-- `valeurForm(r, x, P)` : réponse brute, puis traduction (`valeurs`), puis `normaliserForm`.
+- `questionsAbsentes(r, L)` (alpha 0.73.3) : vrai quand aucune des questions d’un lien n’est dans la ligne reçue (colonnes refusées par une règle de Grist).
+- `brutForm(r, L)` : réponse brute d’un dossier selon le mode du lien (`col`, `premiere`, `assembler`, `rempli`, `contient`, `deposant`, `fixe`) ; `null` si `questionsAbsentes`.
+- `valeurForm(r, x, P)` : réponse brute, puis traduction (`valeurs`), puis `normaliserForm` ; `null` sans traduction si `questionsAbsentes` (une traduction « (vide) » → Non ne s’applique jamais à une question refusée).
 - `normaliserForm(type, v)` : comprend les cases, oui / non, les réponses rédigées (« Je ne souhaite pas… », « J’adhère… »), le sexe et le lien de parenté (→ M / Mme), inscription ou réinscription.
 - `texteForm(v)`, `cleValeur(v)` : mise en texte d’une réponse et clé de traduction.
 - `appliquerFormulaire()` : appelée par `appliquerAnnee` (module 20) à chaque lecture. Nettoie `S.formulaire` une fois par objet, calcule `S.colonnesSource`, `S.liensActifs`, `S.liensVides`, `S._presentes`, puis appelle `majAutorisationsForm`, `majProtectionsForm`, `majSourcesForm`. Les informations lues telles quelles dans leur colonne d’origine ne sont pas recopiées.
@@ -2905,29 +2947,30 @@ Règle de mots (`m`) : « a|b + c - x|y » veut dire (a ou b) et c, sans x ni y.
 **Effets sur les autres modules**
 
 - `majAutorisationsForm()` : réécrit sur place `AUTS`, `AUTS_RECAP`, `AUTS_IMAGE`, `CIBLE_AUT` (module 15) et ajoute à `BOOL_COLS` les autorisations ajoutées. Garde l’original de `CIBLE_AUT` dans `CIBLE_ORIGINE`.
-- `colonnesProtegees(k, P, dispo)` : colonnes de santé ou bancaires à protéger (informations `prot` reliées, plus les colonnes ajoutées, moins celles de `sansProtection`). Sans dossier lu : `COLS_MEDICALES` ou `COLS_BANCAIRES`.
-- `majProtectionsForm(dispo)` : met à jour `colonnes` et `vide` des entrées de `REGLES` marquées `protege` (module 17).
+- `colonnesProtegeesToutes(P, dispo)` (alpha 0.73.3) : colonnes à protéger de chaque famille, calculées dans l’ordre `PRIORITE_PROT` (informations `prot` reliées, plus les colonnes ajoutées, plus la liste gardée `protegeesCalc` quand la structure n’est pas entière pour ce compte, moins `sansProtection` et moins les colonnes déjà prises par une famille précédente). Sans dossier lu : `COLS_DEFAUT_PROT`. `colonnesProtegees(k, P, dispo)` en rend une famille.
+- `majProtectionsForm(dispo)` : met à jour `colonnes` et `vide` des entrées de `REGLES` marquées `protege` (module 17), et `S._famCols` (colonne → famille, lu par `protLibre`).
 - `chargerDeposants()`, `utiliseDeposant(P)` : lecture de `Demarche_<n>_demandeurs`.
-- `majSourcesForm()` : ajoute à `SOURCES` et `SOURCE` (colonnes disponibles pour les tableaux de travail, module 03) une colonne `f_<clé>` par information présente et non protégée, et `libre_<id>` par information ajoutée hors santé.
-- `champsFormCourrier()`, `sigForm()` : champs de courrier `form:<clé>` et signature de cache pour le publipostage (module 23).
+- `majSourcesForm()` : ajoute à `SOURCES` et `SOURCE` (colonnes disponibles pour les tableaux de travail, module 03) une colonne `f_<clé>` par information présente et `partageable`, et `libre_<id>` par information ajoutée `partageable` ; celles des besoins particuliers et de la situation familiale portent leur famille (`prot`).
+- `champsFormCourrier()`, `sigForm()` : champs de courrier `form:<clé>` (sauf pièces jointes, santé et banque ; besoins et situation familiale marqués `prot`) et signature de cache pour le publipostage (module 23). Pour un profil qui ne lit pas la famille, la question est absente des dossiers : le champ reste connu (et vide) si le formulaire la contient, pour qu’un modèle écrit par le secrétariat n’affiche pas le jeton tel quel.
 - `infoPresente(cle)`, `infosAffichees(e, aff, n)`, `texteInfo(i, v)`, `libInfo(i)`, `champsInfosHTML`, `infosRespHTML`, `autresReponsesHTML(e, onglet)`, `enteteFamillesHTML(e)` : affichage sur la fiche. **Au chargement du module**, les fonctions `PANNEAUX.eleve`, `familles`, `scolarite`, `vie` et `besoins` (module 06) sont remplacées par une version qui ajoute ces blocs.
 - `santeFormHTML(e)` : bloc « Autres informations du formulaire » de la fiche santé (module 19), réservé aux profils qui lisent les données médicales.
-- `voitSante()`, `voitBanque()`, `voitProtege(k)` : droits de lecture des informations protégées.
+- `voitSante()`, `voitBanque()`, `voitProtege(k)` : droits de lecture des informations protégées (vrai pour tout tant que les profils ne sont pas actifs). Alpha 0.73.3 : `voitBesoins()`, `voitFamille()` ; `besoinLu(k)` (profil autorisé **et** question reçue : `infoPresente`) et `besoinsLus()` (au moins un de PAP, PAI, PPS) pour les comptes, qui ne valent jamais 0 ni « Non » quand la réponse n’arrive pas (règle saisie avant « Compléter l’installation »).
+- `infosAffichees(e, aff, n)` ne garde une information protégée que si `voitProtege(i.prot)` ; `libresOnglet(e, onglet)` fait de même pour les informations ajoutées ; `famillesOnglet(e, onglet)` donne les familles protégées qu’un onglet montre, pour le journal des consultations (`tracerAffichage`, module 20). `texteInfo` affiche une pièce jointe « Pièce déposée ».
 - `paysResp(e, n)`, `adresseResp(e, n)`, `sansFrance(v)` : adresse d’un responsable avec le pays en dernière ligne.
 - `payeurForm(e)` : destinataire des factures lu dans le formulaire (`'eleve'`, `'1'`, `'2'`, `'3'` ou `null`). Utilisé par l’intendance (module 13).
 - `ribForm(e, k)` : titulaire, IBAN, BIC ou banque du formulaire. Utilisé par le module 13.
-- `groupePCS(v)`, `statsFormHTML(L, n)` : origine sociale d’après la profession du responsable 1 (codes à deux chiffres ou mots), et graphiques des statistiques (module 07).
+- `groupePCS(v)`, `statsFormHTML(L, n)` : origine sociale d’après la profession du responsable 1 (codes à deux chiffres ou mots), et graphiques des statistiques (module 07). Depuis l’alpha 0.73.3 (constat 79) : seulement avec `voitFamille()`, jamais pour une classe choisie (`S.statClasse`), à partir de `SEUIL_STATS_FORM` élèves ; une profession citée moins de `SEUIL_MODALITE` fois rejoint « Autres professions ».
 
 **Écran**
 
 - `ongletFormulaire()` : prépare les déposants et les questions ; au premier passage sur un formulaire non relié, fait les propositions d’office ; renvoie le HTML dans `#form-zone`.
 - `brouillonForm()` : copie de travail de la correspondance, créée à la demande.
-- `formulaireHTML()` : tout l’écran (trois étapes, filtres, groupes, questions non utilisées, colonnes protégées, export et import, pied).
+- `formulaireHTML()` : tout l’écran (trois étapes, filtres, groupes, questions non utilisées, colonnes protégées, export et import, pied). Depuis l’alpha 0.73.3 (constat 80) : la famille protégée d’une information (la sienne ou celle d’une de ses questions : `famillesColForm`, `familleInfoForm`) cache sa réponse lue, ses réponses et leur liste à un profil qui ne la lit pas (`NON_COMMUNIQUE_HTML`) ; chaque famille dont une réponse s’affiche est notée au journal des consultations (`tracerConsultation`, contexte « Administration › Formulaire : réponses »), pour l’élève lu avec la correspondance affichée. `pickerListeHTML` remplace l’exemple d’une question protégée par « réponses protégées ». `protegeesHTML` dessine un bloc par famille de `FAMILLES_PROT` ; la liste « + protéger une autre question… » n’offre que des colonnes protégées nulle part.
 - `reponsesFormHTML`, `autresAutHTML`, `libresHTML`, `protegeesHTML`, `pickerFormHTML`, `pickerListeHTML`, `exempleForm`, `apercuForm`, `libelleColForm`, `plF`, `pbForm`, `okForm` : morceaux de l’écran.
 - `dessinerFormulaire(focus)` : redessine `#form-zone` en gardant la position de défilement.
 - `brancherFormulaire()` : pose une fois les gestionnaires `change`, `input`, `keydown`, `toggle` et `click` sur `#form-zone` ; chaque action modifie le brouillon puis redessine.
 - `majPiedForm()` : réactive « Enregistrer » et « Annuler » pendant une frappe.
-- `enregistrerFormulaire()` : retire les marques `propose`, supprime les autorisations et informations ajoutées sans question, complète les libellés vides, refuse s’il manque une information essentielle, écrit par `paramEcrire('formulaire', …)`, puis `appliquerAnnee()` et `recalculer()`. Dans les premiers pas, passe la main à `apresFormulairePremiersPas` (module 29).
+- `enregistrerFormulaire()` : retire les marques `propose`, supprime les autorisations et informations ajoutées sans question, complète les libellés vides, refuse s’il manque une information essentielle, écrit par `paramEcrire('formulaire', …)`, puis `appliquerAnnee()` et `recalculer()`. Garde `protegeesCalc` pour les quatre familles ; une colonne qui passe d’une famille à une autre reste protégée, seule une colonne qui ne figure plus dans aucune famille demande la confirmation (`S.formProtRetirees`). Dans les premiers pas, passe la main à `apresFormulairePremiersPas` (module 29).
 - `exporterFormulaire()` : fait télécharger `formulaire_demarche_<n>.json` par `telechargerTexte`.
 - `importerFormulaire(texte)` : relit un tel fichier, retrouve chaque question par son identifiant, sinon par son libellé et son rang, nettoie, place le tout dans le brouillon. Rien n’est écrit avant « Enregistrer ».
 
@@ -2977,7 +3020,9 @@ Une information sans entrée dans `liens` est lue « automatiquement » dans la 
 - **Détection des modifications.** `formulaireHTML` compare deux `JSON.stringify` : le résultat dépend de l’ordre des rubriques, qui doit rester celui de `profilVide`.
 - **Limites d’écran.** Le bloc « Réponses » ne montre que les 14 réponses les plus fréquentes ; la fenêtre de choix, 160 questions ; la nature d’une question se déduit des 400 premiers dossiers.
 - **Identifiants ajoutés.** Ils viennent de l’heure (`a` ou `i` suivi de `Date.now()` en base 36) ; `nettoyerCorrespondance` écarte un doublon.
-- **Coût.** `resoudreFormulaire` est rappelée plusieurs fois par affichage (`formulaireHTML`, puis `colonnesProtegees` quatre fois dans `protegeesHTML`) et construit une expression `motifColonne` par colonne testée.
+- **Coût.** `resoudreFormulaire` est rappelée plusieurs fois par affichage (`formulaireHTML`, `famillesColForm`, `colonnesProtegeesToutes` dans `protegeesHTML`) et construit une expression `motifColonne` par colonne testée.
+- **Correspondance enregistrée avant l’alpha 0.73.3.** Elle n’a pas de `protegeesCalc` pour `besoins` et `familiales` : `nettoyerCorrespondance` ne garde que les familles présentes, et la liste s’écrit au prochain enregistrement. Pour le compte propriétaire (structure entière), les listes se recalculent d’après la structure à chaque ouverture ; la liste gardée ne sert qu’aux comptes qui ne voient pas toutes les colonnes. Le bouton « Enregistrer la correspondance » ne s’active que si le brouillon diffère de la correspondance enregistrée (comparaison de `JSON.stringify`) : ouvrir l’écran après la mise à jour ne suffit pas toujours à l’activer.
+- **Colonnes refusées en cours de session.** `infoPresente` dépend des colonnes reçues au dernier `appliquerFormulaire` ; le module 30 le rappelle quand la liste des colonnes reçues change.
 - **Consultation seule.** Le verrou posé par `appliquerProfil` (module 04) à l’ouverture de la page n’est pas reposé par `dessinerFormulaire`.
 - **Enregistrement silencieux.** `enregistrerFormulaire` retire sans message les autorisations et informations ajoutées qui n’ont pas de question.
 - **Protections.** Changer la liste des colonnes protégées ne modifie que la liste proposée par le widget (`REGLES`) ; les règles de Grist restent à mettre à jour à la main (texte de l’écran : « Administration › Règles Grist, à mettre à jour après un changement »).
@@ -3056,7 +3101,7 @@ Une information sans entrée dans `liens` est lue « automatiquement » dans la 
 - `demarrer()` :
   1. `grist.ready({ requiredAccess: 'full', allowSelectBy: true })` ;
   2. si rien n'est reçu après 6 secondes, affiche `aideSource` ;
-  3. `grist.onRecords` : à chaque envoi de Grist, range les lignes dans `S.source`, recalcule (`brutComplet`, `recalculer`, module 09) ;
+  3. `grist.onRecords` : à chaque envoi de Grist, range les lignes dans `S.source`, recalcule (`brutComplet`, `recalculer`, module 09) ; depuis l'alpha 0.73.3, si la liste des colonnes reçues a changé en cours de session (`S._sigCols` : règle de colonnes enregistrée dans Grist, question ajoutée), `appliquerFormulaire` est rappelée d'abord, pour qu'une question devenue refusée ne reste pas « présente » et lue « Non » ;
   4. **au premier envoi** : lit `Sync_metadata` (première ligne → `S.syncMeta`, `last_sync_at` → `S.sync`) ; puis en parallèle `chargerProfil` (module 17) et `chargerAnnee` (module 20) ; `appliquerAnnee`, `restaurerFiltres` ; `chargerDeposants` si le formulaire lit une information chez le déposant (module 28) ; `chargerSuivi` (corrections, module 09) ; `recalculer` ; `S.pret = true` ; `S.premiersPas = !elevesReconnus()` ; `aller('menu')` ; message d'erreur éventuel ; `prechargerChapitres` (module 20) et `demarrerNotes` (module 26) ;
   5. **aux envois suivants** (après une synchronisation) : redessine la page, sauf si une saisie est en cours (focus dans un champ de `#vue`, tableau de travail en cours de saisie, saisie FREGATA) ou si la page est l'éditeur de tableau ;
   6. `grist.onRecord` : quand le curseur de Grist change de ligne, sélectionne l'élève (`choisir`, module 06).
@@ -3095,7 +3140,7 @@ Vocabulaire utilisé ci-dessous :
 
 ### Modules 06, 07 et 08 (Élèves, Statistiques, Tableaux de travail)
 
-État décrit : sources lues le 2 décembre 2026, version alpha 0.72 en cours de passage à 0.73 (corrections de sécurité : validation de ce qui est relu depuis Grist). Les fonctions sont nommées, jamais les numéros de ligne.
+État décrit : sources lues le 2 décembre 2026 (alpha 0.72 et lot 1 de l'alpha 0.73 : validation de ce qui est relu depuis Grist), complétées des changements des lots 3 et 4 (alpha 0.73.2 et 0.73.3). Les fonctions sont nommées, jamais les numéros de ligne.
 
 Rappel commun aux trois modules : tous les modules sont mis bout à bout par `construire.js` et partagent les mêmes variables globales. Une fonction déclarée par `function` peut être appelée avant le module qui la contient ; une constante (`const`) ne peut être lue qu'après le chargement de son module. Les trois modules ci-dessous lisent des constantes définies plus loin (modules 07, 09, 11, 12, 15…) : cela fonctionne parce que ces lectures ont lieu dans des fonctions appelées après le chargement complet, jamais au chargement.
 

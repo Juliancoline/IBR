@@ -1,6 +1,6 @@
 # Guide du widget Gestion des élèves (Interface Beau Regard)
 
-Version décrite : alpha 0.73 · mise à jour du 2 décembre 2026 · à tenir à jour à chaque version
+Version décrite : alpha 0.73 (publications d’essai 0.73.1 à 0.73.3) · mise à jour du 3 décembre 2026 · à tenir à jour à chaque version
 
 ## Table des matières
 
@@ -34,7 +34,7 @@ Version décrite : alpha 0.73 · mise à jour du 2 décembre 2026 · à tenir à
 - [6. Profils et droits](#6-profils-et-droits)
   - [Le principe : profil, domaine, niveau](#le-principe--profil-domaine-niveau)
   - [Deux niveaux de protection](#deux-niveaux-de-protection)
-  - [Les quatorze domaines](#les-quatorze-domaines)
+  - [Les seize domaines](#les-seize-domaines)
   - [Les profils livrés](#les-profils-livrés)
   - [Cas particuliers](#cas-particuliers)
 - [7. Accueil, navigation et outils communs](#7-accueil-navigation-et-outils-communs)
@@ -298,9 +298,9 @@ OTP range chaque démarche dans des tables dont le nom porte le numéro de la d�
 | Table | Ce que le widget y lit | Quand |
 |---|---|---|
 | « Demarche_<numéro>_champs » | Une ligne par dossier, une colonne par question du formulaire. C’est la source du widget : tous les élèves, toutes leurs réponses. Le widget lit aussi le libellé de chaque colonne, qu’il présente comme le texte de la question dans l’écran « Formulaire ». | En permanence. La vue du widget doit être branchée sur cette table, avec l’accès complet au document. |
-| « Demarche_<numéro>_dossiers » | Pour chaque dossier : le numéro, l’état, la date de dépôt et les dates de dernière modification. | Seulement dans Administration › Synchronisation, pour repérer les dossiers dont les réponses ne sont pas arrivées et ceux modifiés depuis la dernière synchronisation. |
+| « Demarche_<numéro>_dossiers » | Pour chaque dossier : le numéro, l’état, la date de dépôt et les dates de dernière modification. | Seulement dans Administration › Synchronisation, pour repérer les dossiers dont les réponses ne sont pas arrivées et ceux modifiés depuis la dernière synchronisation. Depuis l’alpha 0.73.3, les règles proposées la réservent au domaine « Administration » : elle liste aussi les dossiers non retenus. |
 | « Demarche_<numéro>_demandeurs » | La civilité, le nom, le prénom et le courriel de la personne qui a déposé le dossier. | À l’ouverture de l’onglet « Formulaire » de l’administration, pour proposer cette source ; au démarrage, si une information est reliée au « déposant du dossier ». |
-| « Demarche_<numéro>_instructeurs » | Rien. | Le widget ne lit pas cette table. Il la cite seulement dans les règles d’accès qu’il propose. |
+| « Demarche_<numéro>_instructeurs » | Rien. | Le widget ne lit pas cette table. Les règles d’accès qu’il propose la réservent, depuis l’alpha 0.73.3, au domaine « Administration ». |
 | « Sync_metadata » | Le numéro de la démarche, la date, le statut et la durée de la dernière synchronisation, les états de dossier retenus et la période de dépôt retenue, et l’indication « synchronisation complète forcée ». | Au démarrage du widget. |
 
 ## Ce que le widget en fait
@@ -319,7 +319,7 @@ Le code du widget ne contient aucune écriture vers les tables de la démarche n
 - un élève présent dans FREGATA sans dossier est rangé dans « Eleves_hors_demarche » ;
 - les autres saisies vont dans les tables de chaque service (chapitre 19).
 
-Les corrections sont donc rangées à part des réponses recopiées : une synchronisation qui ne réécrit que les tables de la démarche et « Sync_metadata » ne les touche pas. À compléter : confirmer qu’OTP n’écrit dans aucune autre table du document. Les règles d’accès proposées par le widget vont dans le même sens : lecture des tables de la démarche pour les profils qui ont le domaine « Élèves », écriture réservée au propriétaire du document. La note de l’onglet « Règles Grist » précise : « Seule la synchronisation Démarches Simplifiées (compte propriétaire) écrit dans ces tables. »
+Les corrections sont donc rangées à part des réponses recopiées : une synchronisation qui ne réécrit que les tables de la démarche et « Sync_metadata » ne les touche pas. À compléter : confirmer qu’OTP n’écrit dans aucune autre table du document. Les règles d’accès proposées par le widget vont dans le même sens : lecture des tables de la démarche pour les profils qui ont le domaine « Élèves » (« _dossiers » et « _instructeurs » : domaine « Administration » seulement), écriture réservée au propriétaire du document. Dans « Demarche_<numéro>_champs », quatre groupes de colonnes sont en plus réservés à leur propre domaine : santé, banque, besoins particuliers, situation familiale et pièces (chapitre 6). La note de l’onglet « Règles Grist » précise : « Seule la synchronisation Démarches Simplifiées (compte propriétaire) écrit dans ces tables. »
 
 ## Le fonctionnement d’OTP
 
@@ -379,19 +379,19 @@ Le détail de ces écrans est au chapitre 12.
 - Être **propriétaire** du document Grist : la création des tables et la saisie des règles d’accès lui sont réservées.
 - Avoir la table des dossiers remplie par la synchronisation : « Demarche_<numéro>_champs ».
 - Connaître le nom et l’adresse de l’établissement.
-- Disposer des deux fichiers du dossier « dist » : « widget_eleves_HTML.html » et « widget_eleves_JS.js ».
+- Connaître l’adresse du widget : **https://juliancoline.github.io/IBR/**. Il n’y a aucun fichier à copier.
 
 ## Les étapes
 
-1. **Ajouter le widget.** Dans une page du document Grist, ajoutez un widget personnalisé. Ouvrez le « Custom Widget Builder ». Collez le contenu de « widget_eleves_HTML.html » dans l’onglet HTML et celui de « widget_eleves_JS.js » dans l’onglet JavaScript. Cliquez sur « Preview », puis enregistrez.
+1. **Ajouter le widget.** Dans une page du document Grist, ajoutez un widget personnalisé. Dans son panneau de droite, choisissez l’URL personnalisée et saisissez l’adresse https://juliancoline.github.io/IBR/. Le widget se charge : la barre du haut affiche le numéro de la publication (par exemple « alpha 0.73.3 »).
 2. **Brancher le widget sur les dossiers.** Dans le panneau de droite du widget, choisissez comme données source la table « Demarche_<numéro>_champs ». Réglez le niveau d’accès sur « Accès complet au document ».
 3. **Suivre les premiers pas.** Le widget s’ouvre sur un écran de mise en place, une étape à la fois : dossiers reçus, création des tables, établissement, année scolaire, formulaire. Comptez une dizaine de minutes. Le détail est plus bas.
 4. **Terminer les réglages.** Le menu apparaît. Un rappel « Premiers pas » reste sur l’accueil. Administration › Premiers pas liste les étapes restantes : classes, régimes, calendrier et tarifs, utilisateurs, règles Grist, et deux étapes facultatives (documents, services utilisés). Voir le chapitre 17.
 5. **Déclarer les utilisateurs.** Invitez chaque personne sur le document Grist avec le rôle Éditeur. Puis déclarez-la dans Administration › Utilisateurs, avec l’adresse exacte de son compte Grist et son profil.
-6. **Saisir les règles d’accès.** Administration › Règles Grist donne, bloc par bloc, les règles à recopier dans les permissions avancées de Grist. Le propriétaire les saisit une seule fois. Tant qu’elles ne sont pas en place, seul le widget masque les pages : les données ne sont pas protégées dans Grist.
-7. **Vérifier.** Chaque personne ouvre « Mon accès », en bas de l’accueil, pour contrôler ce que son profil lui permet de voir.
+6. **Saisir les règles d’accès.** Administration › Règles Grist donne, bloc par bloc, les règles à recopier dans les permissions avancées de Grist. Le propriétaire les saisit une seule fois. Tant qu’elles ne sont pas en place, seul le widget masque les pages : les données ne sont pas protégées dans Grist, et un bandeau rouge le rappelle sur l’accueil. Le cadre « Vérification automatique des règles installées » de cet onglet doit finir au vert.
+7. **Vérifier.** Dans Grist, « Voir en tant que » (permissions avancées) montre le document avec les droits d’une personne. Chaque personne peut aussi ouvrir « Mon accès », en bas de l’accueil, pour contrôler ce que son profil lui permet de voir.
 
-> **Règles d’accès en cours de révision.** Les règles d’accès proposées par le widget sont en cours de révision pour la version suivante (corrections de sécurité). Après la mise à jour, le propriétaire devra comparer les règles installées avec celles de l’onglet « Règles Grist » et appliquer les écarts signalés.
+**Installation de secours, sans adresse.** Si l’adresse ne peut pas être utilisée, le « Custom Widget Builder » de Grist accepte encore les deux fichiers du dossier « dist » du dépôt : « widget_eleves_HTML.html » dans l’onglet HTML, « widget_eleves_JS.js » dans l’onglet JavaScript, puis « Preview » et enregistrer. Le widget installé ainsi ne suit pas les mises à jour : il faut recoller les deux fichiers à chaque version.
 
 ## Le détail des premiers pas guidés
 
@@ -466,9 +466,11 @@ Rien n’est enregistré.
 
 ## Mettre à jour le widget
 
-1. Remplacez le contenu des deux onglets du Custom Widget Builder par les nouveaux fichiers. Cliquez sur « Preview », puis enregistrez.
-2. Le nom de la mise à jour s’affiche dans la barre du haut et en bas de l’accueil.
-3. Si la mise à jour ajoute une table, le propriétaire clique sur « Compléter l’installation » (Administration › Installation), puis ajoute les règles correspondantes (Administration › Règles Grist).
+1. Une nouvelle version est mise en ligne à la même adresse quand elle est publiée sur la branche principale du dépôt (comptez quelques minutes). Il n’y a rien à copier dans Grist.
+2. Rechargez la page du document Grist (touche F5). Si l’ancienne version s’affiche encore, rechargez en vidant le cache (Ctrl + F5).
+3. Vérifiez le numéro de la publication dans la barre du haut et en bas de l’accueil (« alpha 0.73.3 »…) : c’est la seule façon sûre de savoir quelle version vous utilisez.
+4. Si la mise à jour ajoute une table ou un droit, le propriétaire clique d’abord sur « Compléter l’installation » (Administration › Installation), puis saisit les règles correspondantes (Administration › Règles Grist). La note de version (dossier « docs » du dépôt) donne les règles à ressaisir et les contrôles à faire.
+5. Avec l’installation de secours, remplacez le contenu des deux onglets du Custom Widget Builder par les nouveaux fichiers, puis « Preview » et enregistrer.
 
 ## Qui fait quoi à l’installation
 
@@ -492,13 +494,15 @@ Changer le niveau d’un profil vaut aussitôt pour toutes les personnes de ce p
 1. **Le widget** cache les pages et les boutons que le profil n’ouvre pas. C’est un confort d’affichage.
 2. **Les règles d’accès de Grist**, saisies une fois par le propriétaire, protègent réellement les données. Elles lisent les droits de chaque personne dans la table « Utilisateurs ». Même en dehors du widget, une personne ne lit pas ce que ces règles lui refusent.
 
-## Les quatorze domaines
+## Les seize domaines
 
 | Domaine | Ce qu’il ouvre |
 |---|---|
 | Élèves | L’espace « Élèves » : effectifs, listes, fiches, modification des données d’inscription. Il est aussi demandé pour la recherche et les notes entre services. |
 | Données bancaires | Les colonnes bancaires du formulaire (IBAN, BIC, RIB) et les coordonnées bancaires saisies par l’intendance. N’ouvre aucune page. |
 | Données médicales | Les colonnes médicales du formulaire (antécédents, allergies, traitements…). N’ouvre aucune page. |
+| Besoins particuliers | Les colonnes du formulaire sur les PAI, PAP et PPS, leurs dates de début et l’aménagement d’épreuve déjà obtenu (avec le document du PAP, s’il est relié). N’ouvre aucune page. Sans ce domaine, ni les pastilles PAP, PAI, PPS, ni l’onglet « Aménagement d’épreuve » du secrétariat, ni les chiffres des besoins particuliers ne s’affichent. |
+| Situation familiale et pièces | Les colonnes du formulaire sur la situation familiale des responsables, l’autorité parentale, leur profession, la résidence de l’élève, l’émancipation, les jugements, le suivi par l’aide sociale à l’enfance, le livret de famille et les pièces d’identité. N’ouvre aucune page. Donne aussi l’origine sociale dans les statistiques. |
 | FREGATA | La page « Synchronisation FREGATA » : import et écarts. |
 | Intendance | Les pages « Tarifs » et « Pensions ». |
 | Vie scolaire | « Récapitulatif des autorisations », « Cahiers de vie scolaire », « Plans d’internat », « Candidatures maître au pair », « Options ». |
@@ -519,7 +523,9 @@ Huit profils sont créés à l’installation. Le tableau donne leurs droits de 
 |---|---|---|---|---|---|---|---|---|
 | Élèves | Modification | Lecture | Lecture | Lecture | Lecture | Lecture | Modification | Lecture |
 | Données bancaires | Modification | — | — | — | Modification | — | — | — |
-| Données médicales | Modification | Lecture | Lecture | — | — | Lecture | — | — |
+| Données médicales | Modification | Lecture | Lecture | — | — | — | — | — |
+| Besoins particuliers | Lecture | Lecture | Lecture | Lecture | — | — | Lecture | — |
+| Situation familiale et pièces | Lecture | — | Lecture | Lecture | — | — | Lecture | — |
 | FREGATA | Modification | — | — | Lecture | Lecture | — | Modification | — |
 | Intendance | Modification | — | — | Lecture | Modification | — | — | — |
 | Vie scolaire | Modification | — | Modification | Lecture | — | Modification | Lecture | — |
@@ -534,8 +540,12 @@ Huit profils sont créés à l’installation. Le tableau donne leurs droits de 
 
 À noter :
 
-- Le profil « Administrateur » n’a pas accès à l’infirmerie. Il garde toujours « Administration » en « Modification », pour éviter de se bloquer.
+- Le profil « Administrateur » n’a pas accès à l’infirmerie. Il garde toujours « Administration » en « Modification », pour éviter de se bloquer. Il lit les données médicales (réglage de départ) : Profils et droits le signale, à fermer si l’administration du widget n’en a pas besoin.
 - Le profil « Direction » n’a ni les données bancaires, ni les données médicales, ni l’infirmerie, ni l’administration.
+- Le profil « Vie scolaire » ne lit pas les données médicales (décision de l’établissement, depuis l’alpha 0.73.1) : seuls le CPE, l’infirmerie et l’administration les lisent.
+- Besoins particuliers (PAI, PAP, PPS, leurs dates, aménagement d’épreuve) : Administrateur, Direction, Secrétariat, CPE et Infirmier. Fermés à Enseignant, Vie scolaire et Intendance (décision de l’établissement du 3 décembre 2026).
+- Situation familiale et pièces (situation familiale, jugements, aide sociale à l’enfance, réside chez, autorité parentale, pièces d’identité) : Administrateur, Direction, Secrétariat et CPE. Fermés aux autres profils, infirmerie comprise (même décision).
+- Ces deux domaines ne protègent que des réponses en lecture : « Lecture » et « Modification » y reviennent au même.
 - Chaque établissement peut changer ces droits, créer d’autres profils ou supprimer un profil sans utilisateur.
 
 ## Cas particuliers
@@ -543,6 +553,7 @@ Huit profils sont créés à l’installation. Le tableau donne leurs droits de 
 - **Avant l’installation des profils**, tout le monde voit tout. L’accueil l’indique.
 - **Un compte non déclaré** n’a accès à aucune page. L’accueil lui affiche son adresse exacte, à transmettre à l’administrateur.
 - **Le propriétaire du document** n’est jamais bloqué. S’il a oublié de se déclarer, le widget lui donne les droits du profil « Administrateur ». Grist lui laisse de toute façon tout lire.
+- **Une réponse protégée n’arrive pas au widget.** Pour un profil qui n’a pas le domaine (données médicales, bancaires, besoins particuliers, situation familiale), Grist n’envoie pas du tout la colonne. Le widget n’affiche alors rien, ou « non communiqué » : jamais « Non » ni « aucun ».
 - **L’adresse doit être exacte**, majuscules comprises. Avec une autre casse, Grist applique bien les droits du profil, mais la règle « chacun voit sa propre ligne » compare l’adresse lettre à lettre : la personne ne voit pas sa ligne dans « Utilisateurs » et le widget ne lui ouvre aucune page.
 
 # 7. Accueil, navigation et outils communs
@@ -687,6 +698,8 @@ L’accueil signale ce qui demande une action : une mise en place à terminer, u
 
 | Encadré | Qui le voit |
 |---|---|
+| « Les données des élèves ne sont pas encore protégées : … » (rouge) et le bouton « Voir les règles Grist » | Le propriétaire du document, tant que la vérification des règles Grist trouve un écart (aucune règle, règle différente, case « structure » cochée, propriété « Acces » absente…) |
+| « Document non protégé : ton compte peut lire la table … » (rouge) | Un compte qui lit une table que son profil n’ouvre pas : les règles de Grist ne sont pas, ou plus, en place |
 | « Premiers pas : paramètre le widget pour … » et le bouton « Paramétrer le widget » | Domaine « Administration » en Modification, ou tout le monde tant que les profils ne sont pas activés |
 | « Une classe nouvelle dans la démarche » et le lien « Voir les classes » | Domaine « Administration » en Modification |
 | « La dernière synchronisation avec Démarches Simplifiées a échoué » ou « Pas de synchronisation depuis N jours » | Tout profil qui voit les élèves ; le lien « Voir le détail » demande l’administration |
@@ -710,6 +723,7 @@ Rien n’est enregistré par les encadrés eux-mêmes.
 - Une classe nouvelle ne bloque rien : le widget lui donne un libellé et une couleur par défaut, à vérifier.
 - Si la table des corrections est illisible pour votre profil, les chiffres affichés sont ceux des dossiers d’origine, sans les démissions ni les corrections saisies depuis.
 - L’alerte de synchronisation ancienne se déclenche après sept jours par défaut.
+- Les deux encadrés rouges de protection n’ont pas de bouton pour les masquer : ils disparaissent quand les règles de Grist sont en place et vérifiées (Administration › Règles Grist). Tant qu’ils s’affichent, n’invitez personne d’autre sur le document.
 
 ## Le pied de l’accueil : « Mon accès », « Corbeille », filtres mémorisés
 
@@ -1070,7 +1084,7 @@ Rien n’est enregistré dans Grist. Le CSV est téléchargé sur votre poste : 
 
 - Le compteur indique combien d’élèves correspondent, sur le total des dossiers.
 - Les démissionnaires et les non venus sont regroupés à part, en dehors de leur classe.
-- La pastille « Cas part. » signale un cas particulier pour les pensions ; « BEP » signale un PAP, un PAI ou un PPS.
+- La pastille « Cas part. » signale un cas particulier pour les pensions ; « BEP » signale un PAP, un PAI ou un PPS (seulement pour un profil qui a le domaine « Besoins particuliers »).
 - Si le widget est relié à une autre vue du document Grist, choisir un élève dans l’une le sélectionne dans l’autre.
 
 ## La fiche d’un élève
@@ -1081,28 +1095,29 @@ La fiche rassemble ce que l’établissement sait d’un élève, en onglets : �
 
 **Qui y a accès**
 
-Le domaine « Élèves ». L’onglet « Dossier scolaire » n’apparaît que si votre profil a le domaine « Dossier scolaire » en « Lecture » ou en « Modification ». En « Lecture » sur « Élèves », les boutons « Modifier les données », « Supprimer (élève non venu) » et « Réintégrer l’élève » ne sont pas affichés.
+Le domaine « Élèves ». L’onglet « Dossier scolaire » n’apparaît que si votre profil a le domaine « Dossier scolaire » en « Lecture » ou en « Modification ». En « Lecture » sur « Élèves », les boutons « Modifier les données », « Marquer non venu » et « Réintégrer l’élève » ne sont pas affichés. Le contenu de l’onglet « Besoins particuliers » demande le domaine « Besoins particuliers » ; la situation familiale des responsables et l’étiquette « Émancipé » demandent le domaine « Situation familiale et pièces ».
 
 **Pas à pas**
 
 1. Ouvrez la fiche depuis l’annuaire, ou en cliquant sur un nom dans une liste du widget.
-2. Lisez l’en-tête : nom, classe, âge, numéro de dossier, puis les étiquettes (régime, « Majeur », « PAP », « PAI », « PPS », « Cas particulier », « Démissionnaire »…).
+2. Lisez l’en-tête : nom, classe, âge, numéro de dossier, puis les étiquettes (régime, « Majeur », « Émancipé », « PAP », « PAI », « PPS », « Cas particulier », « Démissionnaire »…). « PAP », « PAI », « PPS » et « Aménagement d’épreuve » ne s’affichent qu’avec le domaine « Besoins particuliers », « Émancipé » qu’avec « Situation familiale et pièces ».
 3. Onglet « Élève » : état civil, téléphone, courriel, adresse.
-4. Onglet « Familles » : jusqu’à trois responsables, avec leurs coordonnées. L’étiquette « Tiers payeur (pensions) » désigne celui qui reçoit les factures.
+4. Onglet « Familles » : jusqu’à trois responsables, avec leurs coordonnées. L’étiquette « Tiers payeur (pensions) » désigne celui qui reçoit les factures. La situation familiale, l’autorité parentale, la profession et « Réside principalement chez » ne s’affichent qu’avec le domaine « Situation familiale et pièces ».
 5. Onglet « Scolarité » : classe et régime de l’année, parcours antérieur, suivi de l’année (statut, dates d’arrivée et de sortie, motif, boursier).
-6. Onglet « Besoins particuliers » : PAP, PAI, PPS, aménagement d’épreuve déjà obtenu.
+6. Onglet « Besoins particuliers » : PAP, PAI, PPS (avec leur date de début), aménagement d’épreuve déjà obtenu. Sans le domaine « Besoins particuliers », l’onglet indique seulement « PAP, PAI, PPS et aménagements d’épreuve : non communiqués avec ton profil ».
 7. Cliquez sur « PDF de la fiche » pour la télécharger.
 
 **Où vont les données**
 
-Consulter une fiche ne modifie aucune donnée de l’élève. Une exception à connaître : ouvrir l’onglet « Besoins particuliers » d’un élève dont le dossier contient des données médicales lisibles par votre profil ajoute une ligne au journal des consultations (table « Journal_acces » : dossier, élève, nature des données, contexte), une fois par session et par élève. Le PDF est téléchargé sur votre poste ; son nom contient le nom de l’élève. Un clic sur un téléphone ou un courriel ouvre le téléphone ou la messagerie de votre poste.
+Consulter une fiche ne modifie aucune donnée de l’élève. Une exception à connaître : ouvrir l’onglet « Besoins particuliers » d’un élève dont le dossier contient des données médicales ou des besoins particuliers lisibles par votre profil, ou un onglet qui montre sa situation familiale (« Familles », l’étiquette « Émancipé »…), ajoute une ligne au journal des consultations (table « Journal_acces » : dossier, élève, nature des données, contexte), une fois par session et par élève. Le PDF de la fiche est noté de la même façon. Le PDF est téléchargé sur votre poste ; son nom contient le nom de l’élève. Un clic sur un téléphone ou un courriel ouvre le téléphone ou la messagerie de votre poste.
 
 **Bon à savoir**
 
 - L’étiquette « Sans dossier Démarches Simplifiées » désigne un élève ajouté dans le widget sans dossier de la démarche : toutes ses données ont été saisies dans le widget.
 - L’étiquette « n données corrigées » indique que des réponses de la famille ont été corrigées ; le détail est dans la page « Modifications ».
 - L’onglet « Besoins particuliers » n’affiche pas le détail médical (antécédents, traitements, allergies).
-- Le PDF ne reprend que les onglets que votre profil peut voir.
+- Une réponse que votre profil ne lit pas n’est jamais affichée « Non » : elle est absente, ou notée « non communiqué ».
+- Le PDF ne reprend que les onglets et les réponses que votre profil peut voir.
 - À compléter : la règle de l’établissement sur la conservation et la diffusion des fiches imprimées ou téléchargées.
 
 ## La fiche : l’onglet « Vie scolaire »
@@ -1197,7 +1212,7 @@ Le domaine « Élèves » en « Modification » (par défaut : Administrateur et
 **Pas à pas**
 
 1. Pour corriger : cliquez sur « Modifier les données ». Changez les champs voulus, indiquez si besoin la « Date d’effet d’un changement de classe ou de régime », puis cliquez sur « Enregistrer les modifications ». « Annuler » ferme sans rien garder.
-2. Pour un élève qui n’est jamais venu : cliquez sur « Supprimer (élève non venu) », puis sur « Confirmer : élève non venu ».
+2. Pour un élève qui n’est jamais venu : cliquez sur « Marquer non venu », puis sur « Confirmer : élève non venu ».
 3. Pour faire revenir un élève marqué non venu : cliquez sur « Réintégrer l’élève ».
 4. Pour un élève ajouté par erreur sans dossier de la démarche : cliquez sur « Retirer cet élève ajouté », puis sur « Confirmer le retrait ».
 
@@ -1207,7 +1222,7 @@ Les corrections vont dans la table « Corrections_DM », et chaque changement es
 
 **Bon à savoir**
 
-- « Supprimer (élève non venu) » ne supprime rien : l’élève passe au statut « Non venu », son dossier reste consultable avec le filtre « Non venus ».
+- « Marquer non venu » (appelé « Supprimer (élève non venu) » avant l’alpha 0.73.2) ne supprime rien : l’élève passe au statut « Non venu », son dossier reste consultable avec le filtre « Non venus ».
 - Saisir une date de sortie suffit à faire passer un élève en « Démissionnaire ». Pour un démissionnaire, la date de sortie est obligatoire.
 - Les dates s’écrivent sous la forme jj/mm/aaaa.
 - Chaque correction se retrouve, et peut être annulée, dans la page « Modifications ».
@@ -1279,7 +1294,8 @@ Rien n’est enregistré dans Grist. Les fichiers PDF et CSV sont téléchargés
 
 - Les graphiques portent sur les élèves inscrits. Les démissions et les non venus sont comptés à part.
 - Avec une classe choisie, les graphiques « Effectif par classe » et « Démissions par classe » disparaissent.
-- « Origine sociale » et « Professions des responsables » n’apparaissent que si le formulaire de la démarche demande la profession des responsables.
+- « Origine sociale » et « Professions des responsables » n’apparaissent que si le formulaire de la démarche demande la profession des responsables, pour un profil qui a le domaine « Situation familiale et pièces », pour tout l’établissement (jamais pour une classe choisie) et à partir de 10 élèves. Une profession citée moins de 5 fois est comptée dans « Autres professions ».
+- La tuile « avec PAP, PAI ou PPS », sa liste et le graphique « Besoins éducatifs particuliers » ne s’affichent qu’avec le domaine « Besoins particuliers ».
 - Les graphiques imprimés et leur présentation se règlent dans « Modèles de documents », modèle « Statistiques (page complète) ».
 - Le graphique « Civilité » compte les filles et les garçons ; « Responsable n°1 » compte le lien de parenté du premier responsable.
 - À compléter : les règles de l’établissement pour la diffusion de listes nominatives téléchargées (majeurs, besoins particuliers, démissionnaires).
@@ -1420,7 +1436,7 @@ La composition du tableau (nom, élèves, informations, colonnes, dossier, créa
 - Seuls les élèves inscrits figurent dans un tableau : un démissionnaire ou un non venu n’y apparaît plus.
 - Retirer une colonne de travail efface, à l’enregistrement, tout ce qui y avait été saisi. Aucun message ne le rappelle.
 - « Supprimer ce tableau », puis « Confirmer la suppression définitive », retire le tableau et toutes ses valeurs. La suppression passe par la Corbeille (lien en bas de l’accueil) et peut être annulée avec « ↶ Annuler ».
-- Parmi les informations élève, le groupe « Besoins particuliers » propose PAP, PAI, PPS et aménagement d’épreuve (oui ou non). Les réponses du formulaire classées comme protégées (santé, banque) ne sont pas proposées.
+- Parmi les informations élève, le groupe « Besoins particuliers » propose PAP, PAI, PPS et aménagement d’épreuve (oui ou non), aux seuls profils qui ont le domaine « Besoins particuliers ». Les réponses de santé et bancaires ne sont jamais proposées ; celles de la situation familiale ne le sont qu’avec le domaine « Situation familiale et pièces ».
 - Une colonne sans nom n’est pas enregistrée.
 
 ## Le choix d’élèves un par un
@@ -1488,7 +1504,8 @@ Seul le choix des informations est enregistré avec le tableau. Les valeurs sont
 - Elles tiennent compte des corrections saisies dans le widget.
 - « Sortie sans cours autorisée » indique « Non concerné » pour les classes auxquelles cette autorisation ne s’applique pas.
 - D’autres informations du formulaire peuvent s’ajouter à cette liste quand l’administrateur les relie (Administration › Formulaire).
-- Les informations du groupe « Besoins particuliers » (PAP, PAI, PPS, aménagement d’épreuve) sont proposées à toute personne qui compose un tableau. Ne les ajoutez que si le tableau en a besoin, et vérifiez avec qui il est partagé.
+- Les informations du groupe « Besoins particuliers » (PAP, PAI, PPS, aménagement d’épreuve) ne sont proposées, affichées et exportées qu’aux profils qui ont le domaine « Besoins particuliers ». Il en va de même pour les informations reliées de la situation familiale (situation familiale, autorité parentale, profession, résidence…), avec le domaine « Situation familiale et pièces ». Un tableau qui contient une telle colonne la garde : une personne sans le domaine ne la voit simplement pas, et l’enregistrement du tableau par elle ne la retire pas.
+- Si la réponse n’arrive pas alors que votre profil a le domaine (règle saisie dans Grist avant « Compléter l’installation »), la cellule affiche « non communiqué », jamais « Non ».
 
 ## Partager un tableau
 
@@ -1604,7 +1621,7 @@ Le domaine « FREGATA » ouvre la page. En « Lecture », l’import est désact
 1. Ouvrez l’espace « Secrétariat », puis « Synchronisation FREGATA ».
 2. Cliquez sur « Importer un export FREGATA (.csv) ».
 3. Choisissez le fichier exporté de FREGATA sur votre ordinateur.
-4. Attendez le message d’état « … apprenants importés ».
+4. Attendez le message d’état « … apprenants importés ». Si le fichier contient moins de la moitié des apprenants de l’import en place (qui en compte au moins 20), rien n’est importé : un cadre rouge l’indique, avec « Remplacer quand même l’import en place » et « Abandonner cet import ».
 5. Lisez la ligne placée à côté du bouton : « Dernier import : », suivi du nom du fichier, du nombre d’apprenants et de la date.
 6. Regardez les quatre chiffres : « élèves rapprochés », « seulement dans DS », « seulement dans FREGATA », « anomalies à traiter ».
 
@@ -1614,10 +1631,10 @@ Le contenu du fichier est rangé dans la table Grist « Fregata_import », avec 
 
 **Bon à savoir**
 
-- Chaque import remplace entièrement le précédent, sans demander de confirmation. En général, l’ancien contenu est copié dans la « Corbeille » et le bouton « ↶ Annuler » de la barre permet de revenir en arrière. Ce n’est pas le cas quand le nouvel export apporte des colonnes que l’ancien n’avait pas.
+- Chaque import remplace entièrement le précédent. Seul un fichier beaucoup plus court que le précédent demande une confirmation. L’ancien contenu est copié dans la « Corbeille » et le bouton « ↶ Annuler » de la barre permet de revenir en arrière. Les colonnes nouvelles qu’apporte un export sont ajoutées à part, par le propriétaire du document (chapitre 17).
 - Les colonnes dont le titre contient « IBAN », « BIC », « Banque » ou « Bureau » ne sont pas importées. La page le rappelle : « Les coordonnées bancaires ne sont pas importées. »
 - Le fichier doit contenir les colonnes « Nom » et « Date naiss. ». Sinon le widget répond : « Import impossible : ce fichier ne ressemble pas à un export « Apprenants » de FREGATA ».
-- Juste après l’import, les sorties et les arrivées saisies dans FREGATA sont reportées d’office (voir plus bas).
+- Depuis l’alpha 0.73.2, les sorties et les arrivées saisies dans FREGATA ne sont plus reportées d’office : elles attendent dans une liste, à appliquer en deux clics (voir plus bas).
 - Les décisions déjà prises sur les écarts sont conservées d’un import à l’autre.
 
 ## Synchronisation FREGATA : traiter les écarts
@@ -1646,7 +1663,7 @@ Certaines lignes proposent un bouton particulier :
 
 - « Ajouter dans DM (responsable 1, 2 ou 3) » : un responsable connu de FREGATA manque dans le dossier.
 - « Réintégrer l’élève » : l’élève est noté « non venu » alors qu’il figure dans FREGATA.
-- « Supprimer (élève non venu) » : l’élève a un dossier accepté mais ne figure pas dans FREGATA.
+- « Marquer non venu » : l’élève a un dossier accepté mais ne figure pas dans FREGATA.
 - « Intégrer l’élève » : l’apprenant figure dans FREGATA mais n’a pas de dossier (voir plus bas).
 
 **Où vont les données**
@@ -1662,7 +1679,7 @@ Certaines lignes proposent un bouton particulier :
 - Pour le code postal et l’état d’immatriculation, le widget ne propose pas de correction : seulement « Laisser tel quel » ou « À corriger dans FREGATA ».
 - Une date se saisit au format jj/mm/aaaa.
 - Une décision vaut pour les deux valeurs affichées. Si l’une des deux change ensuite, l’écart revient dans « À traiter ».
-- Ici, « Supprimer (élève non venu) » agit dès le premier clic. L’élève n’est pas effacé : il passe au statut « Non venu », et « Réintégrer l’élève » le remet.
+- « Marquer non venu » et « Marquer démissionnaire » demandent un second clic (« Confirmer : non venu », « Confirmer : démissionnaire »). L’élève n’est pas effacé : il passe au statut « Non venu », et « Réintégrer l’élève » le remet.
 - Toute correction se retrouve dans la page « Modifications », où elle peut être annulée.
 
 ## Synchronisation FREGATA : sorties et arrivées
@@ -1677,11 +1694,12 @@ Le domaine « FREGATA » en « Modification ». Les règles Grist proposées par
 
 **Pas à pas**
 
-1. Importez l’export FREGATA : les sorties et arrivées sont reportées aussitôt.
-2. Lisez le message d’état : « … sortie(s) ou arrivée(s) FREGATA appliquée(s) ».
-3. Si un bandeau jaune annonce « … sortie(s) ou arrivée(s) saisie(s) dans FREGATA ne sont pas encore reportées », cliquez sur « Les appliquer maintenant ».
-4. Pour refuser un mouvement, cliquez sur « Laisser tel quel » sur sa ligne : il ne sera plus reporté d’office.
-5. Sinon, sur la ligne, utilisez « Marquer démissionnaire » ou « Enregistrer l’arrivée ».
+1. Importez l’export FREGATA. Un bandeau jaune annonce « … sortie(s) ou arrivée(s) saisie(s) dans FREGATA ne sont pas encore reportées » et en donne la liste : élève, classe, mouvement, valeur FREGATA, remarque.
+2. Relisez la liste. Les mouvements marqués « à traiter un par un » (élève rapproché par ressemblance du nom, date de sortie mal écrite) ne seront pas appliqués d’un bloc.
+3. Cliquez sur « Appliquer ces n mouvement(s) », puis de nouveau sur « Confirmer : appliquer n mouvement(s) ».
+4. Lisez le message d’état : « … sortie(s) ou arrivée(s) FREGATA appliquée(s) ». « ↶ Annuler » permet de revenir en arrière.
+5. Pour refuser un mouvement, cliquez sur « Laisser tel quel » sur sa ligne : il quitte la liste.
+6. Pour les autres, sur la ligne, utilisez « Marquer démissionnaire » (second clic de confirmation) ou « Enregistrer l’arrivée ».
 
 **Où vont les données**
 
@@ -1689,7 +1707,8 @@ Dans « Corrections_DM » (statut, date et motif de sortie, date d’arrivée) e
 
 **Bon à savoir**
 
-- Le report se fait sans liste de contrôle préalable. Pour voir quels élèves ont été touchés, ouvrez la page « Modifications ».
+- Rien n’est reporté sans votre clic. Si les sorties dépassent 15 % des élèves inscrits (au moins 10), le bandeau l’annonce en rouge : vérifiez que le fichier est bien l’export de cette année. Le bouton devient « Appliquer quand même ces n mouvement(s) », toujours avec un second clic.
+- Les élèves touchés se retrouvent ensuite dans la page « Modifications ».
 - La date de rentrée qui sert de repère se règle dans Administration › Année scolaire.
 - Une démission ou une arrivée enregistrée de cette façon figure ensuite parmi les changements importants de l’accueil et des statistiques, avec la date de saisie et son auteur.
 
@@ -1778,6 +1797,7 @@ La consultation n’enregistre rien. « Télécharger (CSV) » crée le fichier 
 
 - La date et l’auteur sont posés par Grist, pas par la personne. La page l’indique : « La date et l’auteur sont enregistrés automatiquement par Grist. »
 - La colonne « Origine » dit d’où vient le changement : fiche de l’élève, écart FREGATA, annulation…
+- Depuis l’alpha 0.73.3, le journal ne recopie plus le montant de la bourse, la remise maladie, les notes de pension ni les commentaires de l’intendance : il note « modifié (détail dans Pensions) », « bourse saisie », « note saisie ». Le détail reste dans Pensions, réservé au domaine « Intendance ».
 - Le fichier téléchargé contient des données personnelles.
 
 ## Modifications : annuler une correction
@@ -1956,6 +1976,7 @@ Dans la table Grist « Dossier_scolaire », une ligne par annexe : nom, lien, se
 **Bon à savoir**
 
 - Un lien collé sans nom propose le nom du fichier.
+- Depuis l’alpha 0.73.3, le nom du document limite « Qui peut la voir ? », selon les décisions de l’établissement : une pièce de la situation familiale ou d’identité (jugement, livret de famille, carte d’identité, passeport, titre de séjour, acte de naissance…) reste au secrétariat seul ; un PAP, PAI, PPS, un aménagement ou une notification MDPH reste au secrétariat ou à l’infirmerie, jamais à la vie scolaire ni à l’intendance. Les autres choix sont grisés et l’enregistrement est refusé. Une annexe déjà rangée ailleurs porte la mention « à restreindre : modifie « Qui peut la voir ? » ».
 - Retirer une annexe retire seulement le lien : le fichier reste sur Fichiers. L’annexe passe dans la Corbeille. L’écran annonce une garde de 30 jours ; en pratique, elle y reste jusqu’à une purge par l’administrateur (chapitre 7, « La page « Corbeille » »).
 - Le panneau ne se ferme pas d’un clic à côté tant qu’une saisie est en cours.
 
@@ -2047,6 +2068,7 @@ Dans la table Grist « Dossier_scolaire » : fiche signée, dispense d’EPS, da
 - Un dossier est complet quand la pièce d’identité, l’attestation JDC, la fiche signée (et le certificat en cas de dispense d’EPS) sont reçus, ou « non concerné ».
 - La dispense d’EPS se précise (totale ou partielle, dates) dans la fiche santé. Elle est rangée dans le dossier scolaire et visible du secrétariat et de l’infirmerie.
 - Les dates limites sont visibles de tous les profils.
+- Le chiffre « élèves avec aménagement » et la colonne des aménagements demandent le domaine « Besoins particuliers » : sans lui, le chiffre disparaît et la colonne indique « non communiqué » (aussi dans le CSV et le PDF).
 
 ## Aménagement d’épreuve
 
@@ -2056,7 +2078,7 @@ Cette page suit les aménagements d’épreuve des élèves : tiers temps, secr�
 
 **Qui y a accès**
 
-Le domaine « Dossier scolaire » ouvre la page. En Lecture, vous consultez la liste. En Modification, vous ajoutez, modifiez et retirez des aménagements.
+Le domaine « Dossier scolaire » ouvre la page, avec le domaine « Besoins particuliers » : sans lui, ni la tuile ni l’onglet « Aménagement d’épreuve » n’apparaissent. En Lecture, vous consultez la liste. En Modification, vous ajoutez, modifiez et retirez des aménagements.
 
 Par défaut : Administrateur et Secrétariat en Modification ; Direction en Lecture.
 
@@ -2082,7 +2104,8 @@ Dans la table Grist « Dossier_scolaire », avec le dossier de l’élève. Chaq
 - Indiquez au moins l’examen ou une mesure, sinon l’enregistrement est refusé.
 - Les mesures déjà saisies pour d’autres élèves sont proposées dans la liste.
 - Les aménagements saisis à l’infirmerie en alpha 0.67 se transfèrent au secrétariat par le bouton « Les transférer au secrétariat » de l’infirmerie. Le transfert les retire de la fiche santé.
-- Si deux personnes modifient en même temps les aménagements d’un même élève, l’une peut écraser le travail de l’autre : évitez de travailler à deux sur le même élève.
+- Depuis l’alpha 0.73.2, le widget relit les aménagements de l’élève juste avant d’enregistrer : un aménagement ajouté par une autre personne entre-temps est gardé ; un aménagement qu’elle a retiré ou modifié entre-temps n’est pas touché, et un message le signale.
+- Si le widget ne reçoit pas les réponses PAP, PAI et PPS du dossier d’inscription (formulaire sans ces questions, ou droit pas encore installé dans Grist), la page l’indique : la liste « à examiner » n’est alors pas établie.
 
 ## Conseil de discipline : liste des conseils
 
@@ -2341,6 +2364,7 @@ Par défaut : Administrateur, Direction et Secrétariat en Modification.
 - « Dupliquer » et « + Nouveau courrier » créent tout de suite un courrier enregistré.
 - « Rétablir le texte d’origine » et « Supprimer ce courrier » demandent une confirmation. Un courrier supprimé va dans la Corbeille.
 - Les informations s’écrivent en clair, par exemple {Prénom de l’élève}. Un nom mal écrit reste tel quel dans le courrier.
+- Une information d’un groupe protégé ({Aménagements accordés}, la situation familiale ou la profession d’un responsable…) reste vide pour un profil qui n’a pas le domaine correspondant (« Besoins particuliers », « Situation familiale et pièces ») ; sa puce est grisée et la vérification sous le texte le signale.
 - {e} accorde au féminin : « inscrit{e} » donne « inscrite » pour une élève.
 - Chaque courrier tient sur une page : le texte se réduit s’il est long.
 - Le compteur sous les destinataires signale ceux qui n’ont pas d’adresse électronique ou postale.
@@ -2840,7 +2864,7 @@ Le recrutement modifie aussi le régime de l’élève : d’après la règle Gr
 - Si l’élève est déjà en régime maître au pair, « Recruté » ne change que la décision.
 - Le dossier d’inscription n’est jamais modifié : le changement de régime est une correction rangée à part.
 - En « Lecture », le bouton « Classé sans suite » reste cliquable par erreur ; le clic se termine par un message « Action impossible (droits insuffisants ?) » et rien n’est enregistré.
-- La lettre de motivation est affichée telle qu’elle figure dans le dossier. À compléter : si la démarche la reçoit en pièce jointe plutôt qu’en texte, ce qui s’affiche alors.
+- La lettre de motivation est affichée telle qu’elle figure dans le dossier quand elle est saisie en texte. Déposée en pièce jointe, elle s’affiche « Pièce déposée (lettre jointe au dossier Démarches Simplifiées) » : le widget n’en montre ni le nom ni l’adresse.
 
 # 14. Intendance
 
@@ -3272,25 +3296,29 @@ Les anciennes versions du widget recopiaient les coordonnées du tiers payeur da
 
 **Qui y a accès**
 
-Domaine « Intendance » avec Modification. Le retrait des anciennes colonnes modifie la structure du document Grist. À compléter : qui, dans l’établissement, a le droit Grist de modifier cette structure (et peut donc mener l’opération jusqu’au bout).
+Domaine « Intendance » avec Modification pour voir le récapitulatif. Le retrait des anciennes colonnes modifie la structure du document Grist : depuis l’alpha 0.73.2, seul le **propriétaire** du document peut confirmer l’unification. Pour un autre compte, le récapitulatif s’affiche avec l’explication, sans bouton de confirmation.
 
 **Pas à pas**
 
 1. Le cadre « Les coordonnées des tiers payeurs sont encore copiées dans la table d’intendance (ancienne version) » s’affiche en haut de la page Pensions.
-2. Cliquez sur « Unifier les données ».
-3. Attendez le message « Données unifiées : les tiers payeurs pointent désormais vers les responsables de la base élèves ».
+2. Cliquez sur « Unifier les données ». Rien n’est encore modifié : un cadre « Avant d’unifier » indique le nombre de lignes concernées, les tiers payeurs repris tels quels dans la base élèves, ceux qui ne le seront pas (avec la raison) et les cas particuliers, dates ou régimes saisis par l’intendance.
+3. Si besoin, cliquez sur « Télécharger les anciennes colonnes (CSV) » pour les garder.
+4. Cliquez sur « Confirmer : unifier les données » (compte propriétaire), ou sur « Ne pas unifier ».
+5. Attendez le message « Données unifiées : les tiers payeurs pointent désormais vers les responsables de la base élèves ».
 
 **Où vont les données**
 
 - Les coordonnées manquantes sont ajoutées aux fiches des élèves (table « Corrections_DM », avec trace au journal).
 - Le tiers payeur désigné est enregistré dans « Intendance_eleves ».
-- Les anciennes colonnes sont retirées de « Intendance_eleves ».
+- Ce qui n’entre pas dans la base élèves (tiers payeur aux coordonnées différentes, élève introuvable, aucun emplacement libre, cas particulier, dates d’entrée et de sortie, régime) est recopié dans le commentaire de l’intendance, daté.
+- Un fichier CSV des anciennes colonnes est téléchargé juste avant leur retrait ; si le téléchargement échoue, rien n’est modifié.
+- Les anciennes colonnes sont ensuite retirées de « Intendance_eleves ».
 
 **Bon à savoir**
 
-- Le retrait des anciennes colonnes est définitif : le bouton « ↶ Annuler » ne le défait pas. Faites une sauvegarde avant (Administration › Données et RGPD).
-- Les coordonnées différentes de celles de la fiche ne sont pas remplacées.
-- Si aucun emplacement de responsable n’est libre, le tiers n’est pas rattaché.
+- Le retrait des anciennes colonnes ne passe ni par la corbeille ni par « ↶ Annuler » : gardez le fichier CSV, et faites une sauvegarde avant (Administration › Données et RGPD).
+- Les coordonnées différentes de celles de la fiche ne sont pas remplacées : elles vont dans le commentaire de l’intendance, à vérifier ensuite.
+- Si aucun emplacement de responsable n’est libre, le tiers n’est pas rattaché ; ses coordonnées vont aussi dans le commentaire.
 
 # 15. Infirmerie
 
@@ -3385,6 +3413,8 @@ Nulle part. Cette page n’a pas de bouton d’export.
 
 Les pourcentages portent sur les élèves inscrits affichés après filtre.
 
+PAI et PPS ne sont comptés que si votre profil a le domaine « Besoins particuliers » et que le widget reçoit ces réponses ; sinon ces chiffres n’apparaissent pas (jamais 0 par défaut), et la tuile de l’accueil indique « Par classe et par régime ».
+
 ## Carnet de bord
 
 **À quoi ça sert**
@@ -3427,7 +3457,7 @@ Pour mettre à jour la fiche :
 1. Ouvrez la fiche depuis une liste de l’infirmerie (clic sur le nom).
 2. Cliquez sur « Mettre à jour la fiche ».
 3. Corrigez les textes « Antécédents médicaux ou chirurgicaux », « Allergies », « Traitement en cours ». Sous chaque champ, la réponse du dossier d’inscription reste affichée.
-4. Réglez « Oui » ou « Non » pour PAI, PPS et PAP.
+4. Réglez « Oui » ou « Non » pour PAI, PPS et PAP (bloc « Dispositifs », affiché seulement avec le domaine « Besoins particuliers »).
 5. « Revenir à la réponse du dossier » remet le texte d’origine dans le champ.
 6. Cliquez sur « Enregistrer la fiche », ou sur « Annuler ».
 
@@ -3463,6 +3493,8 @@ Pour finir :
 - L’ouverture de la fiche santé d’un élève est inscrite dans le journal des consultations (une fois par élève tant que la page du widget n’est pas rechargée).
 - Une note supprimée du carnet est copiée dans la « Corbeille » du widget. D’après la règle Grist proposée, elle n’y est visible que de la personne qui l’a supprimée et de l’administration, et seulement si elles ont aussi le droit Infirmerie.
 - Les aménagements d’épreuve sont suivis par le secrétariat ; la fiche santé les affiche seulement.
+- Sans le domaine « Besoins particuliers », PAI, PPS et PAP s’affichent « non communiqué », sur la fiche comme dans le PDF.
+- Depuis l’alpha 0.73.2, la fiche est relue juste avant l’enregistrement : seules les rubriques que vous avez changées sont écrites. Si une autre personne a changé la même rubrique entre-temps, un message le signale et un second clic remplace sa version.
 - Le PDF contient tout le carnet de bord de l’élève. Ne le laissez pas en libre accès.
 
 # 16. Notes entre services
@@ -3597,7 +3629,7 @@ La page « Administration » sert à installer et régler le widget. Elle dépen
 **Pas à pas.**
 
 1. Ouvrez « Administration », onglet « Installation ».
-2. Regardez le tableau : chaque table est « ✓ présente », « à créer » ou « non visible avec ton profil ».
+2. Regardez le tableau : chaque table est « ✓ présente », « à créer » ou « non visible avec ton profil ». Après une mise à jour qui ajoute des droits (alpha 0.73.3 : « Besoins particuliers », « Situation familiale et pièces »), « Droits_profils » et « Utilisateurs » sont « présente, colonnes de droits à ajouter » et un cadre rouge « Installation à compléter » nomme les droits sans colonne.
 3. Vérifiez le champ « Ton adresse (compte Grist), qui sera administrateur ».
 4. Cliquez sur « Installer les profils ». Si l’installation a déjà été faite, le bouton s’appelle « Compléter l’installation ».
 5. Attendez le message « Installation terminée ». Le widget ouvre alors l’onglet « Utilisateurs ».
@@ -3606,7 +3638,8 @@ La page « Administration » sert à installer et régler le widget. Elle dépen
 
 **Bon à savoir.**
 
-- Vous pouvez cliquer sur « Compléter l’installation » autant de fois que nécessaire : ce qui existe déjà n’est pas recréé.
+- Vous pouvez cliquer sur « Compléter l’installation » autant de fois que nécessaire : ce qui existe déjà n’est pas recréé. Un droit nouveau reçoit une colonne dans « Droits_profils », remplie avec les valeurs de départ de chaque profil, et une colonne calculée dans « Utilisateurs ».
+- Faites « Compléter l’installation » **avant** de saisir dans Grist une règle qui lit un droit nouveau : tant que sa colonne manque, la règle ferme les colonnes protégées à tous les profils, autorisés compris (seul le propriétaire les voit encore). Les onglets « Profils et droits » et « Règles Grist » affichent le même avertissement, et le bloc de règle concerné est marqué « à saisir plus tard ».
 - Quand un message parle d’une table du widget qui manque, c’est ce bouton qu’il faut faire cliquer au propriétaire.
 - Les profils de départ sont : Administrateur, Infirmier, CPE, Direction, Intendance, Vie scolaire, Secrétariat, Enseignant.
 - L’installation ne pose pas les règles d’accès de Grist. Elles se saisissent à la main, une fois (voir « Règles Grist »).
@@ -3674,13 +3707,14 @@ La page « Administration » sert à installer et régler le widget. Elle dépen
 
 **Bon à savoir.**
 
-- Les quatorze domaines sont : Élèves, Données bancaires, Données médicales, FREGATA, Intendance, Vie scolaire, Statistiques, Tableaux de travail, Journal des modifications, Conseil de discipline, Secrétariat, Dossier scolaire, Infirmerie, Administration.
-- « Données bancaires » et « Données médicales » protègent des colonnes ; ils n’ouvrent pas de page.
-- Un cadre « Réglages incohérents » prévient si un profil a un service ouvert sans le domaine « Élèves » (ses pages s’afficheraient vides), ou « Infirmerie » sans « Données médicales ».
+- Les seize domaines sont : Élèves, Données bancaires, Données médicales, Besoins particuliers, Situation familiale et pièces, FREGATA, Intendance, Vie scolaire, Statistiques, Tableaux de travail, Journal des modifications, Conseil de discipline, Secrétariat, Dossier scolaire, Infirmerie, Administration.
+- « Données bancaires », « Données médicales », « Besoins particuliers » et « Situation familiale et pièces » protègent des colonnes ; ils n’ouvrent pas de page, et « Lecture » et « Modification » y reviennent au même.
+- Un cadre « Réglages incohérents » prévient si un profil a un service ouvert sans le domaine « Élèves » (ses pages s’afficheraient vides), ou « Infirmerie » sans « Données médicales ». Il signale aussi, d’après les décisions de l’établissement : « Données médicales » ouvert à un autre profil que CPE, Infirmier et Administrateur, et ouvert à l’Administrateur (réglage de départ, à fermer si l’administration du widget n’en a pas besoin) ; « Besoins particuliers » ouvert à un autre profil qu’Administrateur, Direction, Secrétariat, CPE et Infirmier ; « Situation familiale et pièces » ouvert à un autre profil qu’Administrateur, Direction, Secrétariat et CPE.
+- Un droit dont la colonne manque encore (installation à compléter) s’affiche « à installer », grisé, dans chaque profil.
 - Le profil « Administrateur » garde toujours « Administration » en « Modification », pour éviter de se bloquer.
 - Chaque changement est immédiat. Il se rattrape avec « ↶ Annuler ».
 - Un profil ne peut pas être renommé : il faut en créer un autre.
-- Au départ, le profil « Administrateur » n’a pas accès à l’infirmerie, et « Direction » n’a ni les données bancaires, ni les données médicales, ni l’infirmerie.
+- Au départ, le profil « Administrateur » n’a pas accès à l’infirmerie, et « Direction » n’a ni les données bancaires, ni les données médicales, ni l’infirmerie. Les droits de départ sont détaillés au chapitre 6.
 
 ## Onglet « Règles Grist »
 
@@ -3706,7 +3740,9 @@ La page « Administration » sert à installer et régler le widget. Elle dépen
 - Pour les règles par défaut (« Toutes »), n’ajoutez aucune ligne : gardez les deux lignes d’origine de Grist.
 - Le cadre « Tables sans règle propre » liste les tables qui suivent les règles par défaut. Si l’une contient des données sensibles, donnez-lui les deux lignes d’un domaine.
 - Gardez décochée dans Grist l’option qui autorise les Éditeurs à modifier la structure.
-- Les colonnes bancaires et médicales à protéger dépendent du formulaire de l’établissement : elles se règlent dans l’onglet « Formulaire ».
+- Les colonnes à protéger (santé, banque, besoins particuliers, situation familiale et pièces) dépendent du formulaire de l’établissement : elles se règlent dans l’onglet « Formulaire ». Après un changement, enregistrez la correspondance, puis recopiez la liste à jour dans la règle de colonnes du groupe.
+- Un bloc qui lit un droit pas encore installé est marqué « à saisir plus tard » : faites d’abord « Compléter l’installation ». La vérification automatique signale aussi ce cas comme bloquant.
+- Tant qu’une règle manque ou diffère, un bandeau rouge reste sur l’accueil. Une fois tout au vert, il disparaît.
 - Si vous n’êtes pas propriétaire, l’onglet ne peut pas lire les règles. Ne vous fiez alors ni aux marques devant les tables ni à la ligne sur la propriété « Acces » : demandez au propriétaire d’ouvrir l’onglet.
 - À compléter : le chemin exact du menu des permissions avancées dans la version de Grist utilisée.
 
@@ -3807,7 +3843,7 @@ La page « Administration » sert à installer et régler le widget. Elle dépen
 
 **À quoi ça sert.** L’onglet montre l’état de la dernière synchronisation des dossiers et repère ceux qui posent problème. Sur l’accueil, un bandeau prévient si la dernière synchronisation a échoué ou date de trop longtemps.
 
-**Qui y a accès.** L’onglet : le domaine « Administration ». Le détail des dossiers n’apparaît que si votre profil lit la liste des dossiers (domaine « Élèves »). Le bandeau de l’accueil s’affiche pour tout profil qui voit les élèves ; son lien « Voir le détail » n’apparaît qu’avec l’accès à l’administration.
+**Qui y a accès.** L’onglet : le domaine « Administration ». Le détail des dossiers n’apparaît que si votre profil lit la liste des dossiers (« Demarche_<numéro>_dossiers », réservée depuis l’alpha 0.73.3 au domaine « Administration »). Le bandeau de l’accueil s’affiche pour tout profil qui voit les élèves ; son lien « Voir le détail » n’apparaît qu’avec l’accès à l’administration.
 
 **Pas à pas.**
 
@@ -3866,6 +3902,7 @@ Dans la table « Parametres_generaux » du document (ligne « formulaire »). Se
 - « Tout recommencer » efface toute la correspondance et refait les propositions. Il faut cliquer deux fois : « Confirmer : tout recommencer ».
 - Si le message « Les libellés des questions ne sont pas lisibles » s’affiche, les questions apparaissent sous leur nom technique.
 - Au changement d’année, vérifiez cet écran : l’onglet « Formulaire » porte un point d’exclamation quand une information manque.
+- La « Réponse lue » d’une information protégée (santé, banque, besoins particuliers, situation familiale) ne s’affiche qu’à un profil qui a le domaine correspondant ; sinon elle indique « non communiqué », et la liste des questions dit « réponses protégées » au lieu d’un exemple. Chaque réponse protégée affichée est notée dans le journal des consultations.
 
 ## Choisir la question d’une information
 
@@ -4000,7 +4037,7 @@ Dans « Parametres_generaux ». Les réponses elles-mêmes restent dans les doss
 
 **À quoi ça sert**
 
-Certaines réponses sont sensibles : santé, coordonnées bancaires. Cette liste désigne les colonnes que seuls certains profils peuvent lire. Elle sert à écrire les règles d’accès de Grist.
+Certaines réponses sont sensibles : santé, coordonnées bancaires, besoins particuliers, situation familiale et pièces. Cette liste désigne, groupe par groupe, les colonnes que seuls certains profils peuvent lire. Elle sert à écrire les règles de colonnes de Grist.
 
 **Qui y a accès**
 
@@ -4009,7 +4046,7 @@ Le domaine « Administration ».
 **Pas à pas**
 
 1. Passez sur « Toutes les informations » et ouvrez « Colonnes protégées ».
-2. Vérifiez les deux listes : « Données médicales » et « Données bancaires ».
+2. Vérifiez les quatre listes : « Données médicales », « Données bancaires », « Besoins particuliers » (PAI, PAP, PPS, leurs dates, aménagement d’épreuve, document du PAP…) et « Situation familiale et pièces » (situation familiale, jugements, aide sociale à l’enfance, autorité parentale, profession des responsables, résidence, émancipation, pièces d’identité, livret de famille…).
 3. Pour protéger une question de plus, choisissez-la dans « + protéger une autre question… ».
 4. Pour retirer une protection, cliquez sur le ✕ de la colonne. Elle passe dans la ligne « Lisibles par tous les profils, à ta demande ».
 5. Pour revenir en arrière, cliquez sur « protéger de nouveau ».
@@ -4024,8 +4061,11 @@ Dans « Parametres_generaux ». Les règles d’accès, elles, sont dans Grist e
 
 - Cet écran ne protège rien à lui seul. La protection n’existe qu’une fois les règles de Grist mises à jour.
 - ✕ rend une colonne lisible par tous les profils qui voient les élèves. À n’utiliser qu’en connaissance de cause.
-- Les colonnes marquées « (information reliée) » viennent des informations de santé ou bancaires reliées plus haut.
-- « Proposer automatiquement » ajoute à ces listes les questions dont le texte évoque la santé ou la banque.
+- Les colonnes marquées « (information reliée) » viennent des informations protégées reliées plus haut. Une information ajoutée prend le groupe de sa question.
+- Une colonne ne figure que dans un groupe (Grist n’accepte qu’une règle de colonnes par colonne). Une question qui ressemble à plusieurs groupes va dans le premier de cet ordre : banque, santé, situation familiale, besoins particuliers.
+- « Proposer automatiquement » ajoute à ces listes les questions dont le texte évoque la santé, la banque, les besoins particuliers (PAP, PAI, PPS, aménagement, AESH, ULIS…) ou la situation familiale (jugement, divorce, émancipation, livret de famille, autorité parentale, aide sociale à l’enfance, tutelle, profession, résidence…). Une pièce jointe d’identité ou d’état civil est protégée en entier : le widget n’affiche que « Pièce déposée ».
+- Après une mise à jour qui ajoute un groupe, rouvrez cet écran et cliquez sur « Enregistrer la correspondance » : la liste calculée du nouveau groupe est alors gardée pour tous les comptes.
+- Si votre formulaire n’a vraiment aucune question d’un groupe, cochez « Ce formulaire ne contient aucune question … » sous ce groupe, puis enregistrez.
 
 ## « Sauvegarder ou partager la correspondance »
 
@@ -4065,14 +4105,14 @@ Une information reliée dans l’onglet « Formulaire » est utilisée ailleurs 
 
 **Qui y a accès**
 
-Chaque endroit garde ses propres droits. Les informations de santé ne sont montrées qu’aux profils qui lisent les « Données médicales ». Les informations bancaires ne sont montrées qu’à ceux qui lisent les « Données bancaires ».
+Chaque endroit garde ses propres droits. Les informations de santé ne sont montrées qu’aux profils qui lisent les « Données médicales », les informations bancaires qu’à ceux qui lisent les « Données bancaires ». De même, les besoins particuliers demandent le domaine « Besoins particuliers », et la situation familiale, l’autorité parentale, la profession, la résidence, l’émancipation, les jugements, l’aide sociale à l’enfance et les pièces d’identité le domaine « Situation familiale et pièces ».
 
 **Pas à pas**
 
 1. Fiche de l’élève : ouvrez un onglet (« Élève », « Familles », « Scolarité », « Vie scolaire », « Besoins particuliers ») et lisez le bloc « Autres réponses du formulaire ».
 2. Fiche de l’élève, onglet « Familles » : la résidence principale et le destinataire des factures sont en tête ; la profession, le pays et l’autorité parentale sont avec chaque responsable.
 3. Infirmerie, fiche santé : lisez le bloc « Autres informations du formulaire » (médecin traitant, inaptitude à l’EPS, fiche d’urgence).
-4. Statistiques : lisez les graphiques « Origine sociale » et « Professions des responsables ».
+4. Statistiques : lisez les graphiques « Origine sociale » et « Professions des responsables » (domaine « Situation familiale et pièces », tout l’établissement, à partir de 10 élèves).
 5. Tableaux de travail : les informations reliées sont proposées comme colonnes.
 6. Courriers : les mêmes informations sont proposées comme champs à insérer.
 
@@ -4083,7 +4123,8 @@ Nulle part de plus : ces écrans lisent les dossiers au moment de l’affichage.
 **Bon à savoir**
 
 - Une information n’est proposée que si votre formulaire la contient.
-- Les informations de santé et bancaires ne deviennent ni colonne de tableau ni champ de courrier.
+- Les informations de santé et bancaires ne deviennent ni colonne de tableau ni champ de courrier. Celles des besoins particuliers et de la situation familiale le peuvent, mais seulement pour les profils qui ont le domaine : pour les autres, la colonne n’est pas proposée et le champ reste vide.
+- Les pièces jointes (jugement, livret de famille, pièce d’identité, document du PAP…) ne s’affichent que « Pièce déposée ».
 - « Origine sociale » se calcule d’après la profession du premier responsable, avec quatre groupes : très favorisée, favorisée, moyenne, défavorisée.
 - Le destinataire des factures du formulaire désigne le tiers payeur tant que l’intendance n’en a pas choisi un. Le RIB du formulaire sert tant que l’intendance n’a pas saisi le sien.
 - Dans les courriers, le pays d’un responsable s’ajoute en dernière ligne de son adresse quand il n’habite pas en France.
@@ -4152,7 +4193,7 @@ Les données de santé se trouvent dans les colonnes médicales du formulaire, d
 
 - Le fichier contient des données personnelles en clair : utilisateurs, coordonnées bancaires, santé, discipline, selon ce que votre profil lit. Ne l’envoyez pas par courriel et ne le laissez pas sur un poste partagé.
 - La sauvegarde ne contient pas les dossiers de la démarche (tables recopiées par OTP). L’écran indique que la synchronisation sait les retrouver. À compléter : la manière de recopier de nouveau tous les dossiers avec OTP après une perte.
-- La table des élèves sans dossier (« Eleves_hors_demarche ») ne fait pas partie de la sauvegarde.
+- Depuis l’alpha 0.73.2, la sauvegarde comprend aussi la table des élèves sans dossier (« Eleves_hors_demarche »).
 - La restauration remplace tout le contenu des tables cochées. Elle ne passe ni par la corbeille ni par « Annuler ». Le seul retour en arrière est le fichier « Avant restauration ».
 - Une table marquée « table absente » ne peut pas être cochée.
 - Un fichier qui n’est pas une sauvegarde du widget, ou dont une table est abîmée, est refusé avec le message « Fichier illisible : … ». Rien n’est modifié.
@@ -4185,14 +4226,14 @@ Les données de santé se trouvent dans les colonnes médicales du formulaire, d
 
 ## Le journal des consultations
 
-**À quoi ça sert.** Le widget note qui a ouvert des données de santé ou des coordonnées bancaires, pour quel élève et quand. Ce journal permet de répondre à une question sur l’accès aux données sensibles.
+**À quoi ça sert.** Le widget note qui a ouvert des données de santé, des coordonnées bancaires, des besoins particuliers ou la situation familiale d’un élève, pour quel élève et quand. Ce journal permet de répondre à une question sur l’accès aux données sensibles.
 
 **Qui y a accès.** Le domaine « Administration » lit tout le journal. Une personne sans ce droit ne lit que ses propres lignes (règle Grist). La purge demande « Modification ».
 
 **Pas à pas.**
 
 1. Ouvrez « Administration », onglet « Données et RGPD », et descendez jusqu’à « Journal des consultations ».
-2. Filtrez avec la liste « Toutes les données », « médicales » ou « bancaires ».
+2. Filtrez avec la liste « Toutes les données », « médicales », « bancaires », « besoins particuliers » ou « familiales ».
 3. Lisez le tableau : date, auteur, élève, nature des données, contexte.
 4. Cliquez sur « CSV » pour télécharger tout le journal (le tableau n’affiche que les 200 dernières lignes).
 
@@ -4200,7 +4241,7 @@ Les données de santé se trouvent dans les colonnes médicales du formulaire, d
 
 **Bon à savoir.**
 
-- Sont notées : l’ouverture d’une fiche santé à l’infirmerie, l’ouverture de l’onglet des besoins particuliers d’une fiche qui contient une réponse médicale, le détail bancaire d’un tiers payeur dans les pensions, le PDF d’une fiche élève quand votre profil lit les colonnes médicales du formulaire (même vides pour cet élève), et les PDF produits depuis la page de l’infirmerie.
+- Sont notées : l’ouverture d’une fiche santé à l’infirmerie, l’ouverture de l’onglet des besoins particuliers d’une fiche qui contient une réponse médicale ou un besoin particulier, l’ouverture d’un onglet de la fiche qui montre la situation familiale de l’élève, le détail bancaire d’un tiers payeur dans les pensions, le PDF d’une fiche élève quand votre profil lit les colonnes médicales du formulaire (même vides pour cet élève) ou quand il contient un besoin particulier ou la situation familiale, les PDF produits depuis la page de l’infirmerie, et les réponses protégées affichées dans Administration › Formulaire.
 - Chaque consultation est notée une seule fois par session et par élève.
 - La note est écrite une à deux secondes après l’ouverture. Elle est faite par le widget : une lecture des tables directement dans Grist n’y figure pas.
 - Si le journal affiche « Journal non installé ou non lisible », le propriétaire doit cliquer sur « Compléter l’installation ».
@@ -4282,7 +4323,8 @@ Chaque personne voit les visites des espaces ouverts à son profil. Les étapes 
 - « Plus tard » vaut jusqu’à la fermeture du widget : la visite sera proposée de nouveau à la prochaine ouverture.
 - Une visite lancée, même quittée tout de suite, n’est plus proposée d’elle-même. Elle reste dans l’aide.
 - Dans l’aide, une visite terminée porte la mention « ✓ faite ».
-- La visite « Tableaux de travail » montre un tableau de démonstration : il n’est pas enregistré et disparaît à la fin.
+- La visite « Tableaux de travail » montre un tableau de démonstration : il n’est pas enregistré et disparaît à la fin. Un tableau que vous étiez en train de composer est rendu tel quel à la fin de la visite.
+- La visite « Élèves » garde la fiche de l’élève déjà ouvert ; à défaut, elle ouvre la fiche du premier inscrit.
 - Si un élément à montrer n’existe pas sur votre écran (droits, données absentes), la visite attend quelques secondes puis passe à l’étape suivante.
 - La visite de l’interface s’appelle « Premiers pas », comme l’écran de mise en place et comme l’onglet de l’administration : ce sont trois choses différentes.
 - Aucune visite n’est proposée pendant la mise en place.
@@ -4297,12 +4339,12 @@ Chaque personne voit les visites des espaces ouverts à son profil. Les étapes 
 | Consultation seule | Ce que voit un profil réglé sur « Lecture » : la page s’affiche, les boutons d’enregistrement sont grisés. |
 | Corbeille | Page et table du widget qui gardent une copie de ce qui est supprimé, pour pouvoir le restaurer. |
 | Correction | Changement apporté dans le widget à une réponse de la famille. La réponse d’origine n’est pas modifiée : la correction est rangée à part. |
-| Custom Widget Builder | Outil de Grist où l’on colle les deux fichiers du widget (HTML et JavaScript). |
+| Custom Widget Builder | Outil de Grist où l’on colle les deux fichiers du widget (HTML et JavaScript). Ce n’est plus que l’installation de secours : le widget s’installe par son adresse (chapitre 5). |
 | Démarche Numérique | Service en ligne où les familles remplissent le formulaire d’inscription. Ancien nom : Démarches Simplifiées (« DS », parfois « DM » à l’écran). |
 | Démarche | Le formulaire d’inscription d’un établissement sur Démarche Numérique, désigné par un numéro (143979 pour l’établissement pilote). |
 | Déposant | Personne qui a déposé le dossier sur Démarche Numérique. |
 | Document Grist | Le classeur Grist de l’établissement, qui contient toutes les tables. |
-| Domaine | Famille de droits (Élèves, Intendance, Vie scolaire, Administration…). Il y en a quatorze. |
+| Domaine | Famille de droits (Élèves, Intendance, Vie scolaire, Besoins particuliers, Administration…). Il y en a seize. |
 | Dossier | Les réponses d’une famille pour un élève, avec un numéro de dossier. |
 | Éditeur | Rôle Grist à donner à chaque agent invité sur le document. |
 | Fichiers | Service où sont rangées les pièces numérisées du dossier d’inscription. Le widget n’en garde que les liens de partage. |
@@ -4401,12 +4443,10 @@ Cette liste reprend toutes les mentions « À compléter » du guide, chapitre p
 - L’organisation de l’internat du pôle BTS (bâtiments, surveillance des week-ends).
 - La procédure suivie par l’établissement pilote. À propos de : Plusieurs salles ne s’obtiennent qu’en modifiant le réglage directement dans Grist. *(section : Étude du soir)*
 - Qui coche les présences le week-end, et à quel moment. *(section : Présences du week-end (étudiants de BTS))*
-- Si la démarche la reçoit en pièce jointe plutôt qu’en texte, ce qui s’affiche alors. À propos de : La lettre de motivation est affichée telle qu’elle figure dans le dossier. *(section : Candidatures maître au pair)*
 
 **14. Intendance**
 
 - Lieu de rangement prévu par l’établissement. À propos de : Rangez ces fichiers dans un espace protégé et supprimez-les quand ils ne servent plus. *(section : Pensions › « Télécharger ce lot (CSV) » et « Éditer la vue en PDF »)*
-- Qui, dans l’établissement, a le droit Grist de modifier cette structure (et peut donc mener l’opération jusqu’au bout). À propos de : Le retrait des anciennes colonnes modifie la structure du document Grist. *(section : Pensions › « Unifier les données » (documents issus d’une ancienne version))*
 
 **15. Infirmerie**
 

@@ -58,6 +58,9 @@ function demarrer() {
   setTimeout(() => { if (premier) { const v = document.getElementById('vue'); if (v) v.innerHTML = aideSource('Grist n’a transmis aucune donnée au widget : la table source n’est sans doute pas choisie, ou l’accès au document n’est pas accordé.'); } }, 6000);
   grist.onRecords(async records => {
     S.source = records || [];
+    // colonnes reçues changées en cours de session (règle de colonnes enregistrée dans Grist, question ajoutée) : la correspondance se recalcule,
+    // sinon une question devenue refusée resterait « présente » (infoPresente) et serait lue « Non »
+    const sigCols = Object.keys(S.source[0] || {}).join('|'); if (S.pret && sigCols !== S._sigCols) appliquerFormulaire(); S._sigCols = sigCols;
     S.brut = brutComplet();
     recalculer();
     if (premier) {

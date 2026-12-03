@@ -1,6 +1,8 @@
 // =====================================================================
 // 3. Champs disponibles pour les tableaux de travail (lecture seule)
 // =====================================================================
+// colonne refusée par Grist alors que le profil est autorisé (installation pas complétée) : « non communiqué » aussi, jamais vide ni « Non »
+const besoinOuiNon = (e, k) => (besoinLu(k) ? ouiNon(e[COL[k]]) : NON_COMMUNIQUE);
 const SOURCES = [
   ['Identité', 'nom', 'Nom', e => maj(e[COL.nom])],
   ['Identité', 'prenom', 'Prénom', e => e[COL.prenom]],
@@ -28,10 +30,11 @@ const SOURCES = [
   ['Contacts', 'resp2', 'Responsable 2', e => nomResp(e, 2)],
   ['Contacts', 'resp2tel', 'Téléphone responsable 2', e => e[RESP(2).tel]],
   ['Contacts', 'resp2email', 'Email responsable 2', e => e[RESP(2).email]],
-  ['Besoins particuliers', 'pap', 'PAP', e => ouiNon(e[COL.pap])],
-  ['Besoins particuliers', 'pai', 'PAI', e => ouiNon(e[COL.pai])],
-  ['Besoins particuliers', 'pps', 'PPS', e => ouiNon(e[COL.pps])],
-  ['Besoins particuliers', 'amenagement', 'Aménagement d’épreuve', e => ouiNon(e[COL.amenagement])],
+  // famille protégée « besoins » (alpha 0.73.3) : « non communiqué » pour un profil sans « Besoins particuliers » (et '' si la colonne manque : jamais « Non »)
+  ['Besoins particuliers', 'pap', 'PAP', e => besoinOuiNon(e, 'pap'), 'besoins'],
+  ['Besoins particuliers', 'pai', 'PAI', e => besoinOuiNon(e, 'pai'), 'besoins'],
+  ['Besoins particuliers', 'pps', 'PPS', e => besoinOuiNon(e, 'pps'), 'besoins'],
+  ['Besoins particuliers', 'amenagement', 'Aménagement d’épreuve', e => besoinOuiNon(e, 'amenagement'), 'besoins'],
   ['Vie scolaire', 'sortie', 'Sortie sans cours autorisée', e => concerne(e, AUTORISATIONS[2][1]) ? ouiNon(e[AUTORISATIONS[2][1]]) : 'Non concerné'],
   ['Vie scolaire', 'mercredi', 'Sortie mercredi après-midi', e => ouiNon(e[AUTORISATIONS[4][1]])],
   ['Vie scolaire', 'photo', 'Photos scolaires', e => ouiNon(e[AUTORISATIONS[8][1]])],
@@ -46,7 +49,7 @@ const SOURCES = [
   ['Suivi et pensions', 'boursier', 'Boursier', e => e[P.boursier] || ''],
   ['Suivi et pensions', 'paiement', 'Mode de paiement (saisi)', e => e[P.paiement] || ''],
   ['Suivi et pensions', 'sexe', 'Fille / garçon', e => ({ F: 'Fille', G: 'Garçon' })[sexe(e)] || ''],
-].map(([groupe, id, label, get]) => ({ groupe, id, label, get }));
+].map(([groupe, id, label, get, prot]) => ({ groupe, id, label, get, ...(prot ? { prot } : {}) }));   // prot : famille protégée (voitProtege, module 29)
 const SOURCE = Object.fromEntries(SOURCES.map(s => [s.id, s]));
 const TYPES = { texte: 'Texte', case: 'Case à cocher', nombre: 'Nombre', choix: 'Liste de choix', date: 'Date' };
 

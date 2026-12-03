@@ -12,6 +12,7 @@
 // Visite des tableaux : seul un tableau ouvert dans l'éditeur au lancement de la visite est mis de côté (S.brouillonAvantVisite) puis rendu tel quel
 const brouillonVisite = () => { S.brouillon = { id: null, nom: '', classes: [], regimes: [], cible: 'classes', eleves: [], sources: ['nom', 'prenom', 'classe'], colonnes: [{ id: nouvelId(), nom: '', type: 'texte', choix: '' }],
   dossier: '', proprietaire: { email: S.moi || '', profil: S.profil || '' }, partage: { mode: 'tous', lecture: [], modification: [] }, couleur: '', visite: true }; };
+// constat 119 (alpha 0.73.3) : la visite garde l'élève déjà ouvert ; le premier inscrit seulement à défaut (pas toujours la même fiche réelle)
 const premierInscrit = () => (trierEleves(S.eleves.filter(estInscrit))[0] || S.eleves[0] || {}).id;
 const VISITES = [
   { id: 'accueil', titre: 'Premiers pas', dans: 'dans l’interface', etapes: [
@@ -29,7 +30,7 @@ const VISITES = [
     { p: 'eleves', prep: () => { S.modeEleves = 'effectifs'; }, sel: '#vue table.eff', t: 'L’effectif', x: 'L’effectif de l’année par classe et par régime, à jour des dossiers d’inscription et des corrections. Un clic sur un nombre ouvre la liste des élèves.' },
     { p: 'eleves', sel: '.eff-mois', t: 'Mois par mois', x: 'L’effectif à la fin de chaque mois, avec les arrivées et les départs.' },
     { p: 'eleves', sel: '#vers-fiches', t: 'Les fiches', x: '« Fiches des élèves » ouvre l’annuaire ; « Listes par classe » prépare des listes à imprimer.' },
-    { p: 'eleves', prep: () => { S.selection = premierInscrit(); S.edition = false; S.modeEleves = 'fiches'; S.q = ''; S.onglet = 'eleve'; }, sel: '#recherche', t: 'Chercher et filtrer', x: 'Cherche un élève par son nom, ou filtre par classe, régime et statut. Le compteur indique combien d’élèves correspondent.' },
+    { p: 'eleves', prep: () => { S.selection = S.eleves.some(x => x.id === S.selection) ? S.selection : premierInscrit(); S.edition = false; S.modeEleves = 'fiches'; S.q = ''; S.onglet = 'eleve'; }, sel: '#recherche', t: 'Chercher et filtrer', x: 'Cherche un élève par son nom, ou filtre par classe, régime et statut. Le compteur indique combien d’élèves correspondent.' },
     { p: 'eleves', sel: '#fiche [role=tablist]', t: 'La fiche de l’élève', x: 'Ses informations rangées en onglets : élève, familles, scolarité, vie scolaire, besoins particuliers, dossier scolaire. Tu ne vois que ce que ton profil permet.' },
     { p: 'eleves', sel: '#fi-modifier', t: 'Corriger une information', x: 'Les données viennent du dossier d’inscription. Une correction garde l’original, prend une date d’effet et entre dans le journal des modifications.' },
     { p: 'eleves', sel: '#fi-pdf', t: 'La fiche en PDF', x: 'Une fiche à imprimer ou à envoyer, sans les données que ton profil ne lit pas.' },

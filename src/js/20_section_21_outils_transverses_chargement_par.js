@@ -409,8 +409,8 @@ async function etapesDemarrage() {
       detail: bonnesCols ? `${recu} dossiers reçus de la table ${tableDS()}.` : recu ? `Le widget reçoit ${recu} lignes qui ne ressemblent pas aux réponses d’une démarche : sa table source n’est pas la bonne.`
         : 'Le widget ne reçoit aucun dossier.',
       aide: `Clique sur le widget, ouvre le panneau de droite, onglet « Données source » (ou « Données de la vue ») : choisis la table <strong>${esc(tableDS())}</strong>. Règle aussi « Niveau d’accès » sur « Accès complet au document ».` },
-    { cle: 'installation', titre: 'Créer les tables du widget', ok: tables.includes(T_USR) && tables.includes(T_DRT) && tables.includes(T_CNX),
-      detail: 'Tables des utilisateurs, profils, paramètres, corrections… (compte propriétaire du document).', aller: ['admin', 'installation'] },
+    { cle: 'installation', titre: 'Créer les tables du widget', ok: tables.includes(T_USR) && tables.includes(T_DRT) && tables.includes(T_CNX) && !(S.domainesAbsents || []).length,
+      detail: (S.domainesAbsents || []).length ? `Droits nouveaux sans colonne (${libellesDomaines(S.domainesAbsents)}) : « Compléter l’installation » avant de saisir les règles.` : 'Tables des utilisateurs, profils, paramètres, corrections… (compte propriétaire du document).', aller: ['admin', 'installation'] },
     { cle: 'etablissement', titre: 'Renseigner l’établissement', ok: !!ETAB.nom,
       detail: ETAB.nom ? `${ETAB.nom}${ETAB.ville ? `, ${ETAB.ville}` : ''}.` : 'Nom, ville et adresse : ils figurent sur l’accueil, les PDF et les courriers.', formulaire: true },
     { cle: 'annee', titre: 'Régler l’année scolaire et relier le formulaire de la démarche', ok: !!S.anneeLigne && !manquantes.length,
@@ -611,6 +611,7 @@ function pdfFiche(e) {
     if (lignes.length) sections.push({ titre, entetes: ['Information', 'Valeur'], lignes, largeurs: { 0: 62 } });
   });
   if (COLS_MEDICALES.some(c => c in e)) tracerConsultation(e, 'médicales', 'Fiche élève en PDF');
+  ['besoins', 'familiales'].forEach(k => { if (protegeRenseigne(e, k)) tracerConsultation(e, LIB_TRACE_PROT[k], 'Fiche élève en PDF'); });
   exporterPDF({ modele: 'fiche-eleve', nom: `Fiche ${maj(e[COL.nom])} ${e[COL.prenom] || ''}`.trim(), titre: `${maj(e[COL.nom])} ${e[COL.prenom] || ''}`.trim(), paysage: false, compact: true,
     sousTitre: `${e[COL.classe] || 'Classe non renseignée'} · ${e[COL.regime] || ''} · dossier n°${e[COL.dossier]} · ${statutEleve(e)} · informations visibles avec le profil « ${S.profil || 'tous droits'} »`, sections });
 }
@@ -932,7 +933,7 @@ async function verifierRegles() {
     });
     return meilleure;
   };
-  const LIB_PROT = { medicales: 'médicale', bancaires: 'bancaire' }, tables = await listerTables().catch(() => null);
+  const LIB_PROT = { medicales: 'médicale', bancaires: 'bancaire', besoins: 'sur les besoins particuliers', familiales: 'sur la situation familiale' }, tables = await listerTables().catch(() => null);
   REGLES.forEach((b, i) => b.tables.forEach(t => {
     // bloc de colonnes protégées vide : il reste dans la vérification, en écart, sauf si l'administration a confirmé que le formulaire n'a aucune question de ce type
     if (b.vide) { const conf = !!(((S.formulaire || {}).sansQuestions || {})[b.protege]), lib = LIB_PROT[b.protege] || `« ${b.protege} »`;
@@ -981,6 +982,8 @@ async function verifierRegles() {
     const l = reglesDe([r.id]).filter(x => !estRegleProprietaire(x)), ouvre = l.some(accorde);
     ajout(`${r.tableId} : règle de colonnes non prévue (${cols(r.colIds)}), qui passe avant la règle de la table${ouvre ? ' et autorise des lettres en vert : retire-la ou rends-la conforme' : ' (elle ne fait que refuser : acceptée)'}.`, ouvre);
   });
+  // alpha 0.73.3 : la propriété « Acces » lit les colonnes de Utilisateurs ; un droit sans colonne (installation pas complétée) ferme à tous ce que sa règle protège
+  if ((S.domainesAbsents || []).length) ajout(`Droits_profils ou Utilisateurs : ${plF(S.domainesAbsents.length, 'colonne absente', 'colonnes absentes')} (${S.domainesAbsents.join(', ')}). Fais « Compléter l’installation » (onglet Installation) : sans elle, user.Acces.${S.domainesAbsents[0]} est vide et sa règle ferme ces colonnes à tous les profils, autorisés compris.`, true, true);
   const attr = regles.map(r => { try { return JSON.parse(r.userAttributes || 'null'); } catch (e) { return null; } }).find(a => a && a.name === 'Acces');
   const attributOk = !!attr && attr.tableId === T_USR && /Email/.test(attr.charId || '') && attr.lookupColId === 'Email';
   const v = { lisible: true, blocs, attribut: !!attr, attributOk, speciaux, structureFermee: !structureOuverte, fregataAbsente: !(tables || []).includes(T_FREG),
@@ -1043,11 +1046,18 @@ async function envoyerConsultations() {
     await appliquerActions([['BulkAddRecord', T_JACC, l.map(() => null), Object.fromEntries(['Dossier', 'Eleve', 'Donnees', 'Contexte'].map(k => [k, l.map(x => x[k])]))]], { sansAnnulation: true, sansCorbeille: true });
   } catch (e) { console.warn('Journal des consultations non écrit', e); }
 }
-// Après chaque affichage : consultation de données de santé ou bancaires complètes
+// Alpha 0.73.3 : l'élève a-t-il une réponse dans une famille protégée que le profil lit (besoins particuliers, situation familiale) ?
+const protegeRenseigne = (e, k) => voitProtege(k) && infosFormulaire().some(i => i.prot === k && !vide(e[i.interne]) && e[i.interne] !== false);
+// Après chaque affichage : consultation de données de santé ou bancaires complètes, des besoins particuliers ou de la situation familiale
 function tracerAffichage() {
   try {
     if (S.page === 'infirmerie' && S.infFiche) { const e = S.eleves.find(x => x.id === S.infFiche); if (e) tracerConsultation(e, 'médicales', 'Infirmerie : fiche santé'); }
-    if (S.page === 'eleves' && S.modeEleves === 'fiches' && S.onglet === 'besoins') { const e = S.eleves.find(x => x.id === S.selection); if (e && COLS_MEDICALES.some(c => c in e && !vide(e[c]))) tracerConsultation(e, 'médicales', 'Fiche élève : besoins particuliers'); }
+    if (S.page === 'eleves' && S.modeEleves === 'fiches' && S.onglet === 'besoins') { const e = S.eleves.find(x => x.id === S.selection); if (e && COLS_MEDICALES.some(c => c in e && !vide(e[c]))) tracerConsultation(e, 'médicales', 'Fiche élève : besoins particuliers');
+      if (e && protegeRenseigne(e, 'besoins')) tracerConsultation(e, 'besoins particuliers', 'Fiche élève : besoins particuliers'); }
+    if (S.page === 'eleves' && S.modeEleves === 'fiches' && S.onglet === 'familles' && voitFamille()) { const e = S.eleves.find(x => x.id === S.selection); if (e && protegeRenseigne(e, 'familiales')) tracerConsultation(e, 'familiales', 'Fiche élève : familles'); }
+    // informations reliées ou ajoutées d'une famille protégée, affichées dans l'onglet ouvert (émancipé dans Élève, information ajoutée « Adresse de l'ASE »…)
+    if (S.page === 'eleves' && S.modeEleves === 'fiches' && S.onglet) { const e = S.eleves.find(x => x.id === S.selection);
+      if (e) famillesOnglet(e, S.onglet).forEach(k => tracerConsultation(e, LIB_TRACE_PROT[k] || k, ({ besoins: 'Fiche élève : besoins particuliers', familles: 'Fiche élève : familles' })[S.onglet] || `Fiche élève : ${S.onglet}`)); }
     if (S.page === 'pension' && S.pOuvert) { const e = S.eleves.find(x => x.id === S.pOuvert), I = e && S.intendance.get(String(e[COL.dossier])); if (I && I.IBAN) tracerConsultation(e, 'bancaires', 'Pensions : détail du tiers payeur'); }
   } catch (e) { /* trace facultative */ }
 }
@@ -1129,8 +1139,8 @@ async function ongletDonnees() {
     <p class="note">Une purge retire les lignes des tables du widget, sans corbeille ni « Annuler ». Elle n’efface pas tout : Grist garde une trace des données supprimées dans l’historique du document et dans ses versions enregistrées (instantanés), que le propriétaire peut encore consulter. Pour un effacement complet (données de santé notamment), le propriétaire supprime aussi les anciennes versions du document dans Grist ; les durées sont à valider avec le délégué à la protection des données. Pour les élèves qui ne sont plus dans Démarches Simplifiées, la liste des élèves s’affiche avant la confirmation et une sauvegarde est téléchargée juste avant la purge.</p>
     <h2 class="section">Journal des consultations (${(consult || []).length})</h2>
     ${consult === null ? '<p class="note">Journal non installé ou non lisible : le propriétaire doit cliquer sur « Compléter l’installation ».</p>' : `
-      <p class="note">Chaque ouverture d’une fiche santé, d’une fiche avec antécédents médicaux, du détail bancaire d’un tiers payeur ou d’un export de l’infirmerie est notée une fois par session.</p>
-      <div class="actions"><select id="jc-filtre"><option value="">Toutes les données</option><option ${fC === 'médicales' ? 'selected' : ''}>médicales</option><option ${fC === 'bancaires' ? 'selected' : ''}>bancaires</option></select>
+      <p class="note">Chaque ouverture d’une fiche santé, d’une fiche avec antécédents médicaux, besoins particuliers ou situation familiale, du détail bancaire d’un tiers payeur, d’un export de l’infirmerie ou des réponses protégées dans Administration › Formulaire est notée une fois par session.</p>
+      <div class="actions"><select id="jc-filtre"><option value="">Toutes les données</option>${['médicales', 'bancaires', 'besoins particuliers', 'familiales'].map(x => `<option ${fC === x ? 'selected' : ''}>${x}</option>`).join('')}</select>
         <button class="bouton second petit" id="jc-csv">CSV</button></div>
       <div class="conteneur-table plein"><table class="travail"><thead><tr><th>Date</th><th class="t">Par</th><th class="t">Élève</th><th>Données</th><th class="t">Contexte</th></tr></thead><tbody>${vus.slice(0, 200).map(r => `<tr><td class="s">${esc(dateHeure(r.Le))}</td><td class="s">${esc(r.Auteur || '')}</td><td class="s">${esc(r.Eleve || '')}</td><td class="s">${esc(r.Donnees || '')}</td><td class="s">${esc(r.Contexte || '')}</td></tr>`).join('') || '<tr><td colspan="5" class="vide">Aucune consultation notée.</td></tr>'}</tbody></table></div>
       ${vus.length > 200 ? `<p class="note">200 dernières lignes affichées sur ${vus.length} ; le CSV contient tout.</p>` : ''}`}`;

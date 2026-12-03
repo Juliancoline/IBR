@@ -1,4 +1,4 @@
-// Onglet JavaScript du widget : Gestion des élèves alpha 0.73.2 (Interface Beau Regard : sécurité renforcée, installation par URL)
+// Onglet JavaScript du widget : Gestion des élèves alpha 0.73.3 (Interface Beau Regard : sécurité renforcée, installation par URL)
 // Source du widget : table Demarche_143979_champs (synchronisée depuis Démarches Simplifiées, jamais modifiée ici)
 // Niveau d'accès requis : « Accès complet » (pour créer et remplir les tableaux de travail)
 
@@ -48,10 +48,12 @@ let NUM_DEMARCHE = '143979';        // lu dans Sync_metadata ou réglé dans Adm
 let ETAB = { nom: '', ville: '', adresse: '', titre: '', termine: false };
 const nomEtab = () => ETAB.nom || '';
 const titreEtab = () => (ETAB.titre || ETAB.nom || 'Gestion des élèves').toUpperCase();
-const VERSION_WIDGET = 'alpha 0.73.2';   // nom de la mise à jour, affiché dans la barre et sur l'accueil (historique : document « Versions et tests »)
+const VERSION_WIDGET = 'alpha 0.73.3';   // nom de la mise à jour, affiché dans la barre et sur l'accueil (historique : document « Versions et tests »)
 // Identité « Interface Beau Regard » (alpha 0.65, espaces complétés en alpha 0.66) : une couleur de pastille par espace, le monogramme reste en bleu France
 const COULEURS_ESPACE = { accueil: '#6A6AF4', eleves: '#CF96A5', stats: '#868696', tableaux: '#A3876A', intendance: '#B5830A', viesco: '#00877A', secretariat: '#6B3D96', infirmerie: '#A3305A', admin: '#6A6AF4' };
 const SANS_OBJET = 'sans objet';
+// Réponse d'une colonne protégée que le profil ne lit pas (règle de colonnes de Grist : la colonne est absente des données reçues) : jamais « Non » ni « aucun »
+const NON_COMMUNIQUE = 'non communiqué';
 const T_HORS = 'Eleves_hors_demarche';   // alpha 0.60 : élèves sans dossier Démarches Simplifiées (intégrés depuis FREGATA)
 const T_AVO = 'Pension_avoirs', T_MOD = 'Modeles_documents';   // tables ajoutées en v50 (avoirs de pension, modèles de documents)
 const T_NOTES = 'Notes_services';   // alpha 0.69 : notes entre services (panneau de l'accueil)
@@ -184,7 +186,8 @@ function adrJSON(rue, cp, ville, ancien) {
 const ADRESSE_COLS = new Set([COL.adresse, RESP(1).adresse, RESP(2).adresse, RESP(3).adresse]);
 const adresseEleve = e => { const a = adr(e[COL.adresse]); return a.label ? a : adr(e[RESP(1).adresse]); };
 const etab = e => String(e[COL.etabOrigine] || e[COL.etabOrigine2] || '').replace(/\s*\([0-9A-Z]{7,8}\)\s*$/, '').trim();
-const bep = e => bool(e[COL.pap]) || bool(e[COL.pai]) || bool(e[COL.pps]);
+// alpha 0.73.3 : famille protégée « besoins » (voitBesoins, module 29) : rien pour un profil qui ne la lit pas
+const bep = e => voitBesoins() && (bool(e[COL.pap]) || bool(e[COL.pai]) || bool(e[COL.pps]));   // colonne refusée : absente, donc pas de mention (besoinsLus pour les comptes)
 const nomResp = (e, n) => { const r = RESP(n); return [e[r.prenom], maj(e[r.nom])].filter(x => !vide(x)).join(' '); };
 
 function champ(label, valeur, html = false) {
@@ -261,6 +264,8 @@ function brancherChoixEleves(racine, p, lire, ecrire) {
 // =====================================================================
 // 3. Champs disponibles pour les tableaux de travail (lecture seule)
 // =====================================================================
+// colonne refusée par Grist alors que le profil est autorisé (installation pas complétée) : « non communiqué » aussi, jamais vide ni « Non »
+const besoinOuiNon = (e, k) => (besoinLu(k) ? ouiNon(e[COL[k]]) : NON_COMMUNIQUE);
 const SOURCES = [
   ['Identité', 'nom', 'Nom', e => maj(e[COL.nom])],
   ['Identité', 'prenom', 'Prénom', e => e[COL.prenom]],
@@ -288,10 +293,11 @@ const SOURCES = [
   ['Contacts', 'resp2', 'Responsable 2', e => nomResp(e, 2)],
   ['Contacts', 'resp2tel', 'Téléphone responsable 2', e => e[RESP(2).tel]],
   ['Contacts', 'resp2email', 'Email responsable 2', e => e[RESP(2).email]],
-  ['Besoins particuliers', 'pap', 'PAP', e => ouiNon(e[COL.pap])],
-  ['Besoins particuliers', 'pai', 'PAI', e => ouiNon(e[COL.pai])],
-  ['Besoins particuliers', 'pps', 'PPS', e => ouiNon(e[COL.pps])],
-  ['Besoins particuliers', 'amenagement', 'Aménagement d’épreuve', e => ouiNon(e[COL.amenagement])],
+  // famille protégée « besoins » (alpha 0.73.3) : « non communiqué » pour un profil sans « Besoins particuliers » (et '' si la colonne manque : jamais « Non »)
+  ['Besoins particuliers', 'pap', 'PAP', e => besoinOuiNon(e, 'pap'), 'besoins'],
+  ['Besoins particuliers', 'pai', 'PAI', e => besoinOuiNon(e, 'pai'), 'besoins'],
+  ['Besoins particuliers', 'pps', 'PPS', e => besoinOuiNon(e, 'pps'), 'besoins'],
+  ['Besoins particuliers', 'amenagement', 'Aménagement d’épreuve', e => besoinOuiNon(e, 'amenagement'), 'besoins'],
   ['Vie scolaire', 'sortie', 'Sortie sans cours autorisée', e => concerne(e, AUTORISATIONS[2][1]) ? ouiNon(e[AUTORISATIONS[2][1]]) : 'Non concerné'],
   ['Vie scolaire', 'mercredi', 'Sortie mercredi après-midi', e => ouiNon(e[AUTORISATIONS[4][1]])],
   ['Vie scolaire', 'photo', 'Photos scolaires', e => ouiNon(e[AUTORISATIONS[8][1]])],
@@ -306,7 +312,7 @@ const SOURCES = [
   ['Suivi et pensions', 'boursier', 'Boursier', e => e[P.boursier] || ''],
   ['Suivi et pensions', 'paiement', 'Mode de paiement (saisi)', e => e[P.paiement] || ''],
   ['Suivi et pensions', 'sexe', 'Fille / garçon', e => ({ F: 'Fille', G: 'Garçon' })[sexe(e)] || ''],
-].map(([groupe, id, label, get]) => ({ groupe, id, label, get }));
+].map(([groupe, id, label, get, prot]) => ({ groupe, id, label, get, ...(prot ? { prot } : {}) }));   // prot : famille protégée (voitProtege, module 29)
 const SOURCE = Object.fromEntries(SOURCES.map(s => [s.id, s]));
 const TYPES = { texte: 'Texte', case: 'Case à cocher', nombre: 'Nombre', choix: 'Liste de choix', date: 'Date' };
 
@@ -359,7 +365,7 @@ const ESPACES_GENERAUX = [
   ['tableaux', 'Tableaux de travail', COULEURS_ESPACE.tableaux, 'Listes d’élèves composées, colonnes à remplir et partage', ['tableaux']],
 ];
 const pageTuile = k => /^inf-/.test(k) ? 'infirmerie' : /^exa-/.test(k) ? 'examens' : k;
-const servicesVisibles = () => SERVICES_DEF.map(([id, titre, c, desc, pages, tuiles]) => ({ id, titre, c, desc, pages: pages.filter(peutVoir), tuiles: (tuiles || pages).filter(k => peutVoir(pageTuile(k))) })).filter(s => s.pages.length);
+const servicesVisibles = () => SERVICES_DEF.map(([id, titre, c, desc, pages, tuiles]) => ({ id, titre, c, desc, pages: pages.filter(peutVoir), tuiles: (tuiles || pages).filter(k => peutVoir(pageTuile(k)) && (k !== 'exa-amenagements' || voitBesoins())) })).filter(s => s.pages.length);
 const espacesVisibles = () => [...ESPACES_GENERAUX.map(([id, titre, c, desc, pages]) => ({ id, titre, c, desc, pages: pages.filter(peutVoir), tuiles: pages.filter(peutVoir), general: true })).filter(s => s.pages.length), ...servicesVisibles()];
 const serviceDePage = p => (SERVICES_DEF.find(s => s[4].includes(p === 'editeur' || p === 'tableau' ? 'tableaux' : p)) || [null])[0];
 // Espace d'une page (alpha 0.66) : espace général, service ou administration ; l'aide, « Mon accès » et la corbeille relèvent de l'accueil
@@ -553,7 +559,7 @@ function vueMenu() {
     // Sous-espaces de l'infirmerie (alpha 0.66) : chacun ouvre la page de l'infirmerie sur son onglet
     'inf-sante': [COULEURS_ESPACE.infirmerie, 'Santé des élèves', 'Antécédents, allergies, traitements et suivis particuliers ; un clic sur un élève ouvre sa fiche santé.', () => `${S.eleves.filter(e => estInscrit(e) && sante(e).allergies).length} élèves allergiques, ${S.eleves.filter(e => estInscrit(e) && sante(e).traitement).length} sous traitement`, 'antecedents'],
     'inf-listes': [COULEURS_ESPACE.infirmerie, 'Listes par classe', 'Repères santé, documents du dossier scolaire et notes rapides, classe par classe.', () => { const PI = piecesService('infirmerie'); const n = S.eleves.filter(estInscrit).filter(e => PI.some(p => { const st = etatPiece(e, p); return st.statut !== 'nc' && !pieceRecue(st); })).length; return `${n} dossier${n > 1 ? 's' : ''} de santé incomplet${n > 1 ? 's' : ''}`; }, 'listes'],
-    'inf-stats': [COULEURS_ESPACE.infirmerie, 'Statistiques de santé', 'Antécédents, allergies, traitements, PAI, PPS et suivis, par classe et par régime.', () => `${S.eleves.filter(e => estInscrit(e) && sante(e).pai).length} PAI, ${S.eleves.filter(e => estInscrit(e) && sante(e).pps).length} PPS`, 'stats'],
+    'inf-stats': [COULEURS_ESPACE.infirmerie, 'Statistiques de santé', 'Antécédents, allergies, traitements, PAI, PPS et suivis, par classe et par régime.', () => (besoinsLus() ? `${S.eleves.filter(e => estInscrit(e) && sante(e).pai).length} PAI, ${S.eleves.filter(e => estInscrit(e) && sante(e).pps).length} PPS` : 'Par classe et par régime'), 'stats'],
     'inf-carnet': [COULEURS_ESPACE.infirmerie, 'Carnet de bord', 'Passages à l’infirmerie, datés et rattachés à l’élève, et suivis particuliers.', () => `${(S.carnet || []).length} note${(S.carnet || []).length > 1 ? 's' : ''} au carnet`, 'carnet'],
     infirmerie: [COULEURS_ESPACE.infirmerie, 'Infirmerie', 'Antécédents, allergies, traitements, fiches santé, statistiques et carnet de bord. Accès réservé.', () => `${S.eleves.filter(e => estInscrit(e) && sante(e).allergies).length} élèves allergiques`],
     admin: [COULEURS_ESPACE.admin, 'Administration', 'Utilisateurs, profils et droits d’accès par profil.', () => `${S.utilisateurs.length} utilisateur${S.utilisateurs.length > 1 ? 's' : ''}, ${S.droitsProfils.length} profils`],
@@ -677,6 +683,7 @@ const FAQ = {
     ['Comment ranger les tableaux de travail ?', 'Tableaux de travail : les dossiers s’affichent sous « Créer un tableau ici », au-dessus des tableaux. « Nouveau dossier » crée un dossier dans le dossier ouvert (sous-dossiers possibles) ; on y range un tableau en glissant sa carte sur le dossier, ou par « Modifier colonnes, élèves et partage › Dossier ». Supprimer un dossier fait remonter son contenu d’un niveau.'],
     ['Comment donner une couleur à un dossier ou à un tableau ?', 'Dossier : ouvre-le, puis choisis une pastille de couleur dans sa barre (à côté de « Renommer »). Tableau : « Modifier colonnes, élèves et partage › Rangement et couleur ». La recherche, en haut à droite, retrouve un tableau dans tous les dossiers.'],
     ['Comment choisir qui voit mon tableau de travail ?', 'Dans le tableau, « Modifier colonnes, élèves et partage » › Partage : « Seulement les profils cochés », puis « Voir » ou « Modifier » par profil. Le créateur et l’administration gardent toujours l’accès ; la pastille de couleur indique le profil du créateur.'],
+    ['Je ne vois pas les PAP, PAI, PPS ou la situation familiale d’un élève.', 'Ces réponses sont protégées par des droits à part : « Besoins particuliers » (PAI, PAP, PPS, leurs dates, aménagements d’épreuve : administration, direction, secrétariat, CPE et infirmerie) et « Situation familiale et pièces » (situation familiale, autorité parentale, profession des responsables, résidence, émancipation, jugements, aide sociale à l’enfance, pièces d’identité : administration, direction, secrétariat et CPE). Sans ce droit, Grist n’envoie pas la réponse : le widget n’affiche rien, ou « non communiqué », jamais « Non ».'],
     ['Comment ajouter une année ou une ancienne classe aux effectifs d’octobre ?', 'Statistiques › Effectifs d’octobre : « Ajouter l’année » ou « Ajouter la classe » sous le tableau, puis Enregistrer. Le ✕ retire une année ou une ancienne classe.'],
   ]],
   intendance: ['Intendance', COULEURS_ESPACE.intendance, [
@@ -710,7 +717,7 @@ const FAQ = {
     ['Comment mettre une colonne d’un tableau de travail dans un courrier ?', 'Publipostage › « Insérer une information » › « Tableaux de travail » : chaque colonne de chaque tableau a sa puce, sous le nom du tableau (par exemple {Sortie ski › Acompte versé}). Chaque courrier reçoit la valeur de son élève ; une case cochée donne « oui ». Les modules de facturation sont dans « Intendance ».'],
     ['Comment mettre l’estimation annuelle (ou une autre information) dans un courrier ?', 'Publipostage › Lettre (PDF) › « Insérer une information » : choisis le service (Élève, Famille, Scolarité, Intendance, Vie scolaire, Dossier scolaire et examens, Établissement), ou cherche (« pension », « responsable »…), puis clique sur l’information : elle s’insère à l’endroit du curseur. Au survol, sa valeur pour le destinataire de l’aperçu. Un champ mal écrit est signalé sous le texte, avec « Corriger ».'],
     ['Comment inscrire les élèves aux examens ?', 'Indique d’abord l’examen de chaque classe concernée (Administration › Classes, colonne « Examen »). Puis Secrétariat › Inscription aux examens : la date limite par classe, et pour chaque élève la pièce d’identité et l’attestation JDC du dossier scolaire, la langue vivante, les options, la dispense d’EPS, les aménagements et le scan de la fiche d’inscription signée (un clic sur la pastille). Récapitulatif, PDF et CSV.'],
-    ['Comment suivre les aménagements d’épreuve ?', 'Secrétariat › Aménagement d’épreuve : « + Nouvel aménagement », choisis l’élève (l’examen de sa classe est proposé), le dispositif (PAP, PPS, PAI, avis médical), les mesures et le statut. Les élèves avec un dispositif sans aménagement sont signalés « à examiner ». L’infirmerie les voit dans la fiche santé.'],
+    ['Comment suivre les aménagements d’épreuve ?', 'Secrétariat › Aménagement d’épreuve : « + Nouvel aménagement », choisis l’élève (l’examen de sa classe est proposé), le dispositif (PAP, PPS, PAI, avis médical), les mesures et le statut. Les élèves avec un dispositif sans aménagement sont signalés « à examiner ». L’infirmerie les voit dans la fiche santé. Réservé aux profils qui ont le droit « Besoins particuliers ».'],
     ['Comment personnaliser les courriers et PDF ?', 'Secrétariat › Modèles de documents : choisis le document dans la liste de gauche, puis règle sa mise en page (orientation, éléments par page, deux colonnes, marges, taille du texte, hauteur des lignes, style des tableaux), son contenu et ses textes. L’aperçu, à droite, se met à jour à chaque réglage ; « Enregistrer le modèle » l’applique à toutes les impressions. Logos, adresse et pied de page : onglet « Réglages communs ».'],
     ['Comment mettre plusieurs graphiques par page dans le PDF des statistiques ?', 'Modèles de documents › Statistiques (page complète) : « Éléments par page » (1, 2, 3, 4 ou à la suite) et « Disposition » (deux colonnes, côte à côte). Dans « Contenu », décoche les graphiques à ne pas imprimer. Enregistre le modèle.'],
     ['Comment fonctionne le dossier scolaire ?', 'Secrétariat › Dossier scolaire : une gommette par pièce et par élève, classe par classe. Le dossier papier est numérisé sur Fichiers ; on ne garde ici que le lien de partage. Un clic sur une gommette ouvre le document. En mode « Compléter le dossier », un clic ouvre la saisie : colle le lien, choisis l’état (reçue, à vérifier, non conforme, manquante, non concerné) ; Entrée enregistre et passe à l’élève suivant.'],
@@ -720,7 +727,7 @@ const FAQ = {
     ['Comment préparer un conseil de discipline ?', 'Conseil de discipline : composition, puis nouveau conseil (élève, motifs), convocations, décision et notification.'],
   ]],
   infirmerie: ['Infirmerie', COULEURS_ESPACE.infirmerie, [
-    ['Qui voit les informations de santé ?', 'Seuls les profils qui ont le droit « Infirmerie ». Chaque consultation de données de santé est tracée.'],
+    ['Qui voit les informations de santé ?', 'La page Infirmerie et ses fiches santé : les profils qui ont le droit « Infirmerie » (par défaut le CPE et l’infirmerie). Les réponses de santé du formulaire (antécédents, allergies, traitements) : le droit « Données médicales ». PAI, PAP, PPS et aménagements d’épreuve : le droit « Besoins particuliers » (administration, direction, secrétariat, CPE et infirmerie). Chaque consultation de ces données est tracée.'],
     ['Comment indiquer qu’un élève est dispensé d’EPS ?', 'Fiche santé › Éducation physique et sportive : coche « Dispensé d’EPS », précise totale ou partielle et la période, puis colle le lien du certificat dans la pastille. Le secrétariat le voit dans l’inscription aux examens.'],
     ['Où sont passés les aménagements d’épreuve ?', 'Depuis l’alpha 0.68, ils sont suivis par le secrétariat (Secrétariat › Aménagement d’épreuve) et restent visibles dans la fiche santé. Ceux saisis ici en alpha 0.67 se transfèrent d’un clic depuis la page de l’infirmerie.'],
     ['Comment tenir le carnet de bord ?', 'Infirmerie › Carnet de bord : chaque passage est daté et rattaché à l’élève.'],
@@ -734,9 +741,9 @@ const FAQ = {
     ['Une information est répartie sur plusieurs questions du formulaire.', 'Administration › Formulaire, « autre façon… » sous la question : « La première réponse donnée parmi plusieurs questions » pour des questions conditionnelles (une filière par niveau, un régime pour les BTS…), « Plusieurs questions mises bout à bout » (rue, code postal, commune), « Oui si une de ces questions est remplie » (une pièce jointe déposée), « Oui si la réponse contient un mot » (une case dans une question à choix multiples), « Le déposant du dossier », ou « La même valeur pour tous les dossiers ».'],
     ['Les réponses du formulaire ne sont pas écrites comme le widget les attend.', 'Administration › Formulaire › « Réponses » sous l’information : chaque réponse trouvée dans les dossiers, ce que le widget en comprend, et la traduction à choisir (par exemple « déjà inscrit : oui » → Réinscription, « Masculin » → M). Les cases à cocher, oui/non, sexe et liens de parenté (Mère → Mme) sont compris d’office.'],
     ['Une question utile du formulaire n’apparaît nulle part.', 'Administration › Formulaire › « Toutes les informations » › « Questions que le widget n’utilise pas » : « + sur la fiche de l’élève » l’ajoute à la fiche (onglet au choix), aux tableaux de travail et aux courriers ; « + autorisation » en fait une autorisation suivie par la vie scolaire ; « Ignorer » la retire de la liste. Une information de santé n’est montrée qu’aux profils qui lisent les données médicales.'],
-    ['À quoi sert chaque information reliée ?', 'Toute information reliée se lit sur la fiche de l’élève et peut devenir une colonne d’un tableau de travail ou un champ de courrier (sauf santé et banque). Certaines servent aussi ailleurs : la profession des responsables donne l’origine sociale dans les Statistiques, le destinataire des factures choisit le tiers payeur tant que l’intendance n’en a pas désigné, le RIB du formulaire s’affiche pour le prélèvement, le pays du responsable s’ajoute à l’adresse des courriers, le médecin traitant et la fiche d’urgence s’affichent à l’infirmerie.'],
+    ['À quoi sert chaque information reliée ?', 'Toute information reliée se lit sur la fiche de l’élève et peut devenir une colonne d’un tableau de travail ou un champ de courrier. Les groupes protégés ne s’affichent qu’aux profils qui ont le droit du même nom : la santé et la banque restent sur la fiche (et à l’infirmerie, à l’intendance) ; les besoins particuliers et la situation familiale et pièces peuvent aussi devenir une colonne ou un champ de courrier, vides ou « non communiqué » pour les autres profils. Certaines servent aussi ailleurs : la profession des responsables donne l’origine sociale dans les Statistiques (profils qui ont le droit « Situation familiale et pièces », tout l’établissement, à partir de 10 élèves), le destinataire des factures choisit le tiers payeur tant que l’intendance n’en a pas désigné, le RIB du formulaire s’affiche pour le prélèvement, le pays du responsable s’ajoute à l’adresse des courriers, le médecin traitant et la fiche d’urgence s’affichent à l’infirmerie.'],
     ['Comment retirer ou renommer quelque chose dans Formulaire ?', '✕ au bout d’une ligne : l’information n’est plus lue (« pas dans ce formulaire ») ; une autorisation ou une information ajoutée est supprimée. ✕ sur une question la retire de l’information. « renommer » change le nom d’une autorisation de départ dans tout le widget. « Effacer les traductions » remet les réponses telles quelles. ✕ dans « Colonnes protégées » rend une colonne lisible par tous. « Tout recommencer » efface la correspondance et refait les propositions ; rien n’est enregistré avant « Enregistrer ».'],
-    ['Quelles colonnes sont protégées par les règles de Grist ?', 'Celles des informations de santé et bancaires reliées, plus celles ajoutées dans Administration › Formulaire › « Colonnes protégées » (médecin, urgence, IBAN du second responsable…). L’onglet Règles Grist donne la liste à jour : après un changement, recopie-la dans la règle de colonnes.'],
+    ['Quelles colonnes sont protégées par les règles de Grist ?', 'Celles des quatre groupes protégés : santé, banque, besoins particuliers (PAI, PAP, PPS, aménagement d’épreuve) et situation familiale et pièces (situation familiale, jugements, aide sociale à l’enfance, autorité parentale, profession, pièces d’identité). Ce sont les questions reliées à ces informations, plus celles ajoutées dans Administration › Formulaire › « Colonnes protégées » (médecin, urgence, IBAN du second responsable…) ; une information ajoutée prend le groupe de sa question. L’onglet Règles Grist donne la liste à jour : après un changement, recopie-la dans la règle de colonnes du groupe.'],
     ['Comment vérifier les règles d’accès de Grist ?', 'Administration › Règles Grist : la vérification compare les règles installées aux règles attendues et explique chaque écart.'],
     ['Le widget n’affiche aucun élève.', 'Vérifie que la vue du widget est branchée sur la table « Demarche_<numéro>_champs » (panneau de droite › Données source), puis Administration › Synchronisation.'],
     ['Comment sauvegarder les données ?', 'Administration › Données et RGPD › Sauvegarde : un fichier .json de toutes les tables du widget, restaurable table par table.'],
@@ -832,11 +839,13 @@ function afficherFiche() {
   if (e[COL.regime]) badges.push(`<span class="badge">${esc(e[COL.regime])}</span>`);
   if (e[COL.inscription]) badges.push(`<span class="badge neutre">${esc(e[COL.inscription])}</span>`);
   if (a !== null && a >= 18) badges.push('<span class="badge neutre">Majeur</span>');
-  if (bool(e[COL_F('emancipe')])) badges.push('<span class="badge info" title="Réponse du formulaire de la démarche">Émancipé</span>');
-  if (bool(e[COL.pap])) badges.push('<span class="badge info">PAP</span>');
-  if (bool(e[COL.pai])) badges.push('<span class="badge alerte">PAI</span>');
-  if (bool(e[COL.pps])) badges.push('<span class="badge info">PPS</span>');
-  if (bool(e[COL.amenagement])) badges.push('<span class="badge info">Aménagement d’épreuve</span>');
+  // familles protégées (alpha 0.73.3) : pastille seulement pour un profil qui lit la famille (sinon la colonne est absente : aucune pastille)
+  if (voitFamille() && bool(e[COL_F('emancipe')])) badges.push('<span class="badge info" title="Réponse du formulaire de la démarche">Émancipé</span>');
+  if (voitBesoins()) {
+    if (bool(e[COL.pap])) badges.push('<span class="badge info">PAP</span>');
+    if (bool(e[COL.pai])) badges.push('<span class="badge alerte">PAI</span>');
+    if (bool(e[COL.pps])) badges.push('<span class="badge info">PPS</span>');
+    if (bool(e[COL.amenagement])) badges.push('<span class="badge info">Aménagement d’épreuve</span>'); }
   if (estHors(e)) badges.push('<span class="badge alerte" title="Élève intégré depuis FREGATA : toutes ses données sont des saisies du widget">Sans dossier Démarches Simplifiées</span>');
   if (e._corriges && e._corriges.length && !estHors(e)) badges.push(`<span class="badge info" title="Voir la page Modifications">${e._corriges.length} donnée${e._corriges.length > 1 ? 's' : ''} corrigée${e._corriges.length > 1 ? 's' : ''}</span>`);
   String(e[COL.labels] || '').split(',').map(s => s.trim()).filter(Boolean).forEach(l => badges.push(`<span class="badge neutre">${esc(l)}</span>`));
@@ -888,6 +897,7 @@ function afficherFiche() {
   });
 }
 
+const besoinDepuis = (e, c, d) => (bool(e[c]) ? `Oui${e[d] ? `, depuis le ${date(e[d])}` : ''}` : ouiNon(e[c]));   // « Oui, depuis le … », « Non », ou rien
 const PANNEAUX = {
   eleve: e => `<div class="grille">
     ${champ('Civilité', e[COL.civilite])}${champ('Prénoms (état civil)', e[COL.prenomsCI])}
@@ -901,7 +911,7 @@ const PANNEAUX = {
       <span class="lien">${esc(e[r.lien] || `Responsable n°${n}`)}</span>${tiersNumero(e) === String(n) ? '<span class="badge info">Tiers payeur (pensions)</span>' : ''}</h3><div class="grille">
       ${champ('Téléphone', lienTel(e[r.tel]), true)}${champ('Téléphone professionnel', lienTel(e[r.telPro]), true)}
       ${champ('Email', lienMail(e[r.email]), true)}${champ('Adresse', adr(e[r.adresse]).label)}
-      ${champ('Situation familiale', e[r.situationFam])}${infosRespHTML(e, n)}</div></div>`;
+      ${voitFamille() ? champ('Situation familiale', e[r.situationFam]) : ''}${infosRespHTML(e, n)}</div></div>`;
   }).join('') || '<div class="vide">Aucun responsable renseigné (élève majeur en charge de sa pension ?).</div>',
   scolarite: e => `<h2 class="section">Cette année</h2><div class="grille">
     ${champ('Classe', e[COL.classe])}${champ('Régime', e[COL.regime])}</div>
@@ -933,11 +943,13 @@ const PANNEAUX = {
       <h2 class="section">Pièces annexes</h2>${A.length ? `<ul class="annexes-liste">${A.map(r => `<li><span class="annexe-ico" aria-hidden="true"></span><span class="annexe-infos">${lienSur(r.Lien) ? `<a class="annexe-nom" href="${esc(lienSur(r.Lien))}" target="_blank" rel="noopener">${esc(r.Libelle || 'Document')} ↗</a>` : `<span class="annexe-nom">${esc(r.Libelle || 'Document')}</span>`}
         <span class="annexe-meta">Visible par : ${esc(visibiliteAnnexe(r.Service))}${r.Note ? ` · « ${esc(r.Note)} »` : ''}</span></span></li>`).join('')}</ul>` : '<p class="note">Aucune pièce annexe.</p>'}
       ${peutCompleterDossier() ? `<button class="bouton second petit" data-dsc-annexes="${idSur(e.id)}">${A.length ? 'Gérer les pièces annexes' : '＋ Ajouter une pièce annexe'}</button>` : ''}`; },
-  besoins: e => `<div class="grille">
-    ${champ('PAP', bool(e[COL.pap]) ? `Oui${e[COL.papDebut] ? `, depuis le ${date(e[COL.papDebut])}` : ''}` : 'Non')}
-    ${champ('PAI', ouiNon(e[COL.pai]) || 'Non')}
-    ${champ('PPS', bool(e[COL.pps]) ? `Oui${e[COL.ppsDebut] ? `, depuis le ${date(e[COL.ppsDebut])}` : ''}` : 'Non')}
-    ${champ('Aménagement d’épreuve déjà obtenu', ouiNon(e[COL.amenagement]) || 'Non')}</div>
+  // alpha 0.73.3 : famille protégée « besoins » ; une colonne absente (refusée par Grist ou question manquante) n'est jamais lue « Non »
+  besoins: e => (voitBesoins() ? `<div class="grille">
+    ${champ('PAP', besoinLu('pap') ? besoinDepuis(e, COL.pap, COL.papDebut) : NON_COMMUNIQUE)}
+    ${champ('PAI', besoinLu('pai') ? ouiNon(e[COL.pai]) : NON_COMMUNIQUE)}
+    ${champ('PPS', besoinLu('pps') ? besoinDepuis(e, COL.pps, COL.ppsDebut) : NON_COMMUNIQUE)}
+    ${champ('Aménagement d’épreuve déjà obtenu', besoinLu('amenagement') ? ouiNon(e[COL.amenagement]) : NON_COMMUNIQUE)}</div>`
+    : '<p class="note">PAP, PAI, PPS et aménagements d’épreuve : non communiqués avec ton profil (droit « Besoins particuliers »).</p>') + `
     <p class="note">Le détail médical (antécédents, traitements, allergies) n’est pas affiché ici : seuls les profils qui ont le droit « Données médicales » (par défaut le CPE, l’infirmerie et l’administration) le consultent, à l’infirmerie ou dans les données source.</p>`,
 };
 
@@ -1587,7 +1599,8 @@ function vueStats() {
     dp: { court: 'demi-pensionnaires', titre: 'Demi-pensionnaires', l: L.filter(e => estCategorie(e, 'demi-pension')), detail: () => '' },
     externes: { court: 'externes', titre: 'Externes', l: L.filter(e => estCategorie(e, 'externe')), detail: () => '' },
     majeurs: { court: 'majeurs', titre: 'Élèves majeurs', l: L.filter(e => (age(e[COL.naissance]) ?? 0) >= 18), detail: e => `${age(e[COL.naissance])} ans` },
-    bep: { court: 'avec PAP, PAI ou PPS', titre: 'Élèves avec PAP, PAI ou PPS', l: L.filter(bep), detail: e => ['pap', 'pai', 'pps'].filter(k => bool(e[COL[k]])).map(k => k.toUpperCase()).join(', ') },
+    // famille protégée « besoins » (alpha 0.73.3) : ni tuile, ni liste, ni export pour un profil qui ne la lit pas
+    ...(besoinsLus() ? { bep: { court: 'avec PAP, PAI ou PPS', titre: 'Élèves avec PAP, PAI ou PPS', l: L.filter(bep), detail: e => ['pap', 'pai', 'pps'].filter(k => bool(e[COL[k]])).map(k => k.toUpperCase()).join(', ') } } : {}),
     nouveaux: { court: 'nouveaux inscrits', titre: 'Nouveaux inscrits', l: L.filter(e => e[COL.inscription] === 'Inscription'), detail: e => etab(e) },
     demissions: { court: 'démissions', titre: 'Démissionnaires (en cours d’année)', l: dem, detail: e => [e[P.sortie] ? `Sorti le ${e[P.sortie]}` : '', e[P.motif]].filter(Boolean).join(', ') },
     cas: { court: 'cas particuliers', titre: 'Cas particuliers (pensions)', l: tous.filter(e => cas(e).length), detail: e => cas(e).join(' ; '),
@@ -1615,7 +1628,7 @@ function vueStats() {
       ${barres('Démissions par mois', [...compter(dem, e => mois(e[P.sortie]))].sort((a, b) => cleMois(dem.find(e => mois(e[P.sortie]) === a[0])?.[P.sortie]) - cleMois(dem.find(e => mois(e[P.sortie]) === b[0])?.[P.sortie])), { couleur: '#b42318', max: 12, note: dem.length ? '' : 'Aucune démission enregistrée.' })}
       ${barres('Motifs de démission', compter(dem, e => e[P.motif] || 'Motif non précisé'), { couleur: '#b42318', max: 6, note: dem.length ? '' : 'Aucune démission enregistrée.' })}
       ${barres('Cas particuliers (pensions)', compter(tous.filter(e => cas(e).length), e => cas(e).map(c => c.replace(/\s*(:|le |\().*$/, '').trim())), { couleur: '#b7791f', note: 'Un élève peut cumuler plusieurs motifs.' })}
-      ${barres('Besoins éducatifs particuliers', besoins, { total: n, couleur: '#b7791f', note: 'Un élève peut cumuler plusieurs dispositifs.' })}
+      ${besoinsLus() ? barres('Besoins éducatifs particuliers', besoins, { total: n, couleur: '#b7791f', note: 'Un élève peut cumuler plusieurs dispositifs.' }) : ''}
       ${anneau('Inscription ou réinscription', compter(L, e => e[COL.inscription]), { couleurs: ['#1d6fa3', '#5b8c2a', '#a3aea8'] })}
       ${anneau('Civilité', compter(L, e => e[COL.civilite] === 'Mme' ? 'Filles' : e[COL.civilite] === 'M' ? 'Garçons' : ''), { couleurs: ['#a8436b', '#1d6fa3', '#a3aea8'] })}
       ${barres('Région de résidence', compter(L, e => adresseEleve(e).region), { total: n, couleur: '#1d6fa3' })}
@@ -1861,12 +1874,15 @@ async function vueTableaux() {
 const nouvelId = () => 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 
 // ----- Création / modification d'un tableau -----
+// Alpha 0.73.3 : une information d'une famille protégée (prot : besoins, familiales…) n'est ni proposée, ni affichée, ni exportée pour un profil
+// qui ne la lit pas ; elle reste dans le tableau enregistré (un autre profil la voit), l'enregistrement par ce profil ne la retire pas
+const sourceProposee = s => !s.prot || voitProtege(s.prot), sourceVue = id => !!SOURCE[id] && sourceProposee(SOURCE[id]);
 function vueEditeur() {
   const B = S.brouillon;
   if (!B) return aller('tableaux');
   const classes = [...new Set(S.eleves.map(e => e[COL.classe]).filter(Boolean))].sort(triClasses);
   const regimes = [...new Set(S.eleves.map(e => e[COL.regime]).filter(Boolean))].sort();
-  const groupes = [...new Set(SOURCES.map(s => s.groupe))];
+  const groupes = [...new Set(SOURCES.filter(sourceProposee).map(s => s.groupe))];
   // alpha 0.73 (lot 3) : colonnes enregistrées que le brouillon n'a plus, avec le nombre de valeurs saisies qui partiront à l'enregistrement
   const retirees = colonnesRetirees(B), nbVal = B.id ? [...S.valeurs.entries()].filter(([k, v]) => k.startsWith(`${B.id}|`) && !vide(v.valeur)).length : 0;
   $('#vue').innerHTML = `<div class="page">
@@ -1894,7 +1910,7 @@ function vueEditeur() {
       <div class="cases">${classes.map(c => `<label><input type="checkbox" data-liste="classes" value="${esc(c)}" ${B.classes.includes(c) ? 'checked' : ''}>${esc(c)}</label>`).join('')}
         <h4>Régime</h4>${regimes.map(r => `<label><input type="checkbox" data-liste="regimes" value="${esc(r)}" ${B.regimes.includes(r) ? 'checked' : ''}>${esc(r)}</label>`).join('')}</div>`}</fieldset>
     <fieldset><legend>Informations élève (lecture seule)</legend>
-      <div class="cases">${groupes.map(g => `<h4>${esc(g)}</h4>` + SOURCES.filter(s => s.groupe === g).map(s =>
+      <div class="cases">${groupes.map(g => `<h4>${esc(g)}</h4>` + SOURCES.filter(s => s.groupe === g && sourceProposee(s)).map(s =>
         `<label><input type="checkbox" data-liste="sources" value="${esc(s.id)}" ${B.sources.includes(s.id) ? 'checked' : ''}>${esc(s.label)}</label>`).join('')).join('')}</div></fieldset>
     <fieldset><legend>Colonnes de travail (modifiables)</legend>
       <p class="aide">Pour une liste de choix, indique les valeurs séparées par des virgules, par exemple : Rendu, Manquant, Relancé.</p>
@@ -2045,7 +2061,7 @@ function feuillesTableau(t) {
 }
 async function pdfTableau(t, parPage) {
   const O = await optionsDoc('tableau-travail');
-  const sources = t.sources.filter(id => SOURCE[id]), entetes = [...sources.map(id => SOURCE[id].label), ...t.colonnes.map(c => c.nom)];
+  const sources = t.sources.filter(sourceVue), entetes = [...sources.map(id => SOURCE[id].label), ...t.colonnes.map(c => c.nom)];
   const ligne = e => [...sources.map(id => String(SOURCE[id].get(e) ?? '')), ...t.colonnes.map(c => valeurTravail(t, e, c))];
   const feuilles = feuillesTableau(t).filter(([c]) => !S.tabFeuille || c === S.tabFeuille);
   const total = feuilles.reduce((n, [, l]) => n + l.length, 0);
@@ -2060,7 +2076,7 @@ async function excelTableau(t) {
   try {
     etat('Préparation du classeur…');
     if (!window.XLSX) await chargerScript('https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js');
-    const sources = t.sources.filter(id => SOURCE[id]), entetes = [...sources.map(id => SOURCE[id].label), ...t.colonnes.map(c => c.nom)];
+    const sources = t.sources.filter(sourceVue), entetes = [...sources.map(id => SOURCE[id].label), ...t.colonnes.map(c => c.nom)];
     const ligne = e => [...sources.map(id => SOURCE[id].get(e) ?? ''), ...t.colonnes.map(c => valeurTravail(t, e, c))];
     const wb = window.XLSX.utils.book_new(), noms = new Set();
     const nomFeuille = n => { let b = String(n).replace(/[[\]:*?/\\]/g, ' ').slice(0, 31).trim() || 'Feuille', x = b, k = 2; while (noms.has(x)) x = `${b.slice(0, 28)} ${k++}`; noms.add(x); return x; };
@@ -2102,7 +2118,7 @@ async function vueTableau() {
     ${S.tabEditable && t.cible === 'eleves' && S.tabElevesOuvert ? `<section class="tab-eleves-panneau" aria-label="Élèves du tableau">${choixElevesHTML('tv', 'tv', t.eleves, { quoi: 'au tableau', titre: 'Élèves du tableau' })}
       <p class="note">Chaque ajout ou retrait est enregistré aussitôt ; les valeurs déjà saisies pour un élève retiré sont gardées s’il revient.</p></section>` : ''}
     <div class="conteneur-table"><table class="travail"><thead><tr>
-      ${t.sources.filter(id => SOURCE[id]).map(id => `<th>${esc(SOURCE[id].label)} <span class="cadenas" title="Donnée Démarches Simplifiées, non modifiable">(lecture seule)</span></th>`).join('')}
+      ${t.sources.filter(sourceVue).map(id => `<th>${esc(SOURCE[id].label)} <span class="cadenas" title="Donnée Démarches Simplifiées, non modifiable">(lecture seule)</span></th>`).join('')}
       ${t.colonnes.map(c => `<th class="t">${esc(c.nom)}</th>`).join('')}
     </tr></thead><tbody id="tab-corps"></tbody></table></div>
     ${feuilles.length > 1 ? `<nav class="onglets-feuilles" aria-label="Classes">${[['', `Toutes (${feuilles.reduce((n, [, l]) => n + l.length, 0)})`], ...feuilles.map(([c, l]) => [c, `${courtClasse(c)} (${l.length})`])].map(([c, l]) =>
@@ -2159,7 +2175,7 @@ function celluleTravail(t, c, e) {
 
 function remplirCorps(t) {
   const q = norm(S.qTab).trim();
-  const sources = t.sources.filter(id => SOURCE[id]);
+  const sources = t.sources.filter(sourceVue);
   const lignes = lignesTableau(t).filter(e => (!S.tabFeuille || (e[COL.classe] || 'Sans classe') === S.tabFeuille) && (!q || norm(sources.map(id => SOURCE[id].get(e)).join(' ') + ' ' +
     t.colonnes.map(c => (S.valeurs.get(cle(t.id, e[COL.dossier], c.id)) || {}).valeur || '').join(' ')).includes(q)));
   $('#tab-compteur').textContent = `${lignes.length} élève${lignes.length > 1 ? 's' : ''}`;
@@ -2168,7 +2184,7 @@ function remplirCorps(t) {
 }
 
 function exporterCSV(t) {
-  const sources = t.sources.filter(id => SOURCE[id]);
+  const sources = t.sources.filter(sourceVue);
   const cell = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
   const lignes = [[...sources.map(id => SOURCE[id].label), ...t.colonnes.map(c => c.nom)].map(cell).join(';'),
     ...lignesTableau(t).map(e => [...sources.map(id => SOURCE[id].get(e)), ...t.colonnes.map(c => (S.valeurs.get(cle(t.id, e[COL.dossier], c.id)) || {}).valeur || '')].map(cell).join(';'))];
@@ -4105,7 +4121,7 @@ function vuePension() {
       if (v === '') delete data._annuel; else data._annuel = { bourse: r2(nombre(v)) };
       await appliquerActions([ex ? ['UpdateRecord', T_AJU, ex.id, { Donnees: JSON.stringify(data) }] : ['AddRecord', T_AJU, null, { Dossier: d, Donnees: JSON.stringify(data) }],
         ['AddRecord', T_JOU, null, { Dossier: d, Eleve: `${maj(e[COL.nom])} ${e[COL.prenom] || ''}`.trim(), Classe: e[COL.classe] || '', Champ: 'Pension : bourse annuelle', Colonne: '_pension',
-          Ancienne_valeur: avant !== null ? eur(avant) : '', Nouvelle_valeur: v === '' ? '' : eur(nombre(v)), Origine: 'Pension : estimation annuelle', Date_effet: '', Saisi_le: new Date().toISOString() }]]);
+          Ancienne_valeur: avant !== null ? 'montant saisi' : '', Nouvelle_valeur: v === '' ? 'retirée' : JOURNAL_DISCRET, Origine: 'Pension : estimation annuelle', Date_effet: '', Saisi_le: new Date().toISOString() }]]);
       await Promise.all([chargerPension(), chargerSuivi()]); etat('Bourse annuelle enregistrée'); vuePension();
     } catch (err) { erreur('Enregistrement impossible (droits insuffisants ?) : ' + err.message); }
   }));
@@ -4218,14 +4234,19 @@ async function enregistrerDateEffet(e, c, valeur) {
 }
 
 // ----- Intendance : mise à jour d'une fiche (création si besoin) avec trace au journal -----
+// Alpha 0.73.3 (constat 57) : le journal des modifications est lu par d'autres services que l'intendance ; bourse, remise maladie, notes et
+// commentaires n'y sont plus recopiés (seulement le fait qu'ils ont changé) : le détail reste dans Pensions, réservé au droit Intendance
+const JOURNAL_DISCRET = 'modifié (détail dans Pensions)', INT_DISCRETS = new Set(['Commentaire', 'Lien_commentaire']);
 async function actionsIntendance(e, champs, libelles, origine) {
   await assurerTablesSuivi(); await assurerTableIntendance(); await chargerIntendance();
   const dossier = String(e[COL.dossier]), I = S.intendance.get(dossier) || {}, actions = [];
   const modifs = Object.entries(champs).filter(([k, v]) => String(I[k] ?? '') !== String(v ?? ''));
   if (!modifs.length) return actions;
   actions.push(I.id ? ['UpdateRecord', T_INT, I.id, Object.fromEntries(modifs)] : ['AddRecord', T_INT, null, { Dossier: dossier, ...Object.fromEntries(modifs) }]);
+  // commentaire et lien de l'intendance : le journal (lu aussi par le secrétariat) note le changement, pas le texte (constat 57)
+  const lu = (k, v) => (INT_DISCRETS.has(k) ? (vide(v) ? '' : JOURNAL_DISCRET) : String(v ?? ''));
   modifs.filter(([k]) => libelles[k]).forEach(([k, v]) => actions.push(['AddRecord', T_JOU, null, { Dossier: dossier, Eleve: `${maj(e[COL.nom])} ${e[COL.prenom] || ''}`.trim(),
-    Classe: e[COL.classe] || '', Champ: libelles[k], Colonne: `_int_${k}`, Ancienne_valeur: String(I[k] ?? ''), Nouvelle_valeur: String(v ?? ''), Origine: origine, Date_effet: '', Saisi_le: new Date().toISOString() }]));
+    Classe: e[COL.classe] || '', Champ: libelles[k], Colonne: `_int_${k}`, Ancienne_valeur: lu(k, I[k]), Nouvelle_valeur: lu(k, v), Origine: origine, Date_effet: '', Saisi_le: new Date().toISOString() }]));
   return actions;
 }
 async function appliquerEtRecharger(actions, message) {
@@ -4267,9 +4288,10 @@ function recapUnification({ plan: P, proprio }) {
 }
 const CHAMPS_AJ = { semainesDues: 'sem. dues', semainesStage: 'sem. stage', montant: 'pension', supplement: 'prolongation', photocopie: 'photocopie', maladie: 'remise maladie', remise: 'remise de stage', bourse: 'bourse', ajustement: 'ajustement' };
 // Résumé lisible des saisies manuelles (journal, confirmation de « Revenir au calcul automatique ») ; les nuitées de week-end et la bourse annuelle n'en sont pas
-const resumeAjust = d => Object.entries(d).filter(([t]) => t !== '_annuel').map(([t, o]) => [t, [...Object.entries(CHAMPS_AJ).filter(([k]) => o[k] !== undefined && o[k] !== '')
-  .map(([k, l]) => /semaines/.test(k) ? `${o[k]} ${l}` : `${l} ${String(o[k]).replace('.', ',')} €`),
-  ...Object.keys(o).filter(k => /^m:/.test(k) && o[k] !== '').map(k => `${nomModule(deSegK(k.slice(2)))} ${String(o[k]).replace('.', ',')} €`), o.note ? `« ${o.note} »` : ''].filter(Boolean).join(', ')])
+// discret (journal) : bourse et remise maladie sans leur montant, note sans son texte
+const resumeAjust = (d, discret) => Object.entries(d).filter(([t]) => t !== '_annuel').map(([t, o]) => [t, [...Object.entries(CHAMPS_AJ).filter(([k]) => o[k] !== undefined && o[k] !== '')
+  .map(([k, l]) => /semaines/.test(k) ? `${o[k]} ${l}` : discret && (k === 'maladie' || k === 'bourse') ? `${l} saisie` : `${l} ${String(o[k]).replace('.', ',')} €`),
+  ...Object.keys(o).filter(k => /^m:/.test(k) && o[k] !== '').map(k => `${nomModule(deSegK(k.slice(2)))} ${String(o[k]).replace('.', ',')} €`), o.note ? (discret ? 'note saisie' : `« ${o.note} »`) : ''].filter(Boolean).join(', ')])
   .filter(([, x]) => x).map(([t, x]) => `${t} : ${x}`).join(' ; ') || 'calcul automatique';
 // Saisies manuelles seules (sans nuitées intégrées ni bourse annuelle) : sert à voir si un collègue a changé la pension depuis l'affichage
 const saisiesManuelles = d => JSON.stringify(Object.entries(d || {}).filter(([t]) => t !== '_annuel').map(([t, o]) => [t, Object.entries(o || {}).filter(([k]) => k !== 'weekend' && k !== 'weekendNuits').sort()]).filter(([, l]) => l.length).sort());
@@ -4360,7 +4382,7 @@ function brancherDetail(x) {
       const actions = [];
       if (avant !== resume(d)) actions.push(ex ? ['UpdateRecord', T_AJU, ex.id, { Donnees: JSON.stringify(d) }] : ['AddRecord', T_AJU, null, { Dossier: dossier, Donnees: JSON.stringify(d) }],
         ['AddRecord', T_JOU, null, { Dossier: dossier, Eleve: eleve, Classe: e[COL.classe] || '', Champ: 'Pension : détail du calcul', Colonne: '_pension',
-          Ancienne_valeur: avant, Nouvelle_valeur: resume(d), Origine: 'Pension : modification manuelle', Date_effet: '', Saisi_le: new Date().toISOString() }]);
+          Ancienne_valeur: resumeAjust(ex ? ex.d : {}, true), Nouvelle_valeur: resumeAjust(d, true), Origine: 'Pension : modification manuelle', Date_effet: '', Saisi_le: new Date().toISOString() }]);
       for (const el of $('#vue').querySelectorAll('[data-effet-detail]')) {
         const c = S.corrections.find(y => y.id === Number(el.dataset.effetDetail)), v = el.value.trim();
         if (c && v && v !== c.Date_effet) { if (!dmy(v)) throw new Error('date d’effet invalide (format jj/mm/aaaa)'); actions.push(...actionsDateEffet(e, c, v)); }
@@ -5701,6 +5723,9 @@ const DOMAINES = [
   ['Eleves', 'Élèves', 'fiches, effectifs, modification des données d’inscription'],
   ['Donnees_bancaires', 'Données bancaires', 'IBAN, BIC, RIB des familles'],
   ['Donnees_medicales', 'Données médicales', 'antécédents, allergies, traitements'],
+  // alpha 0.73.3 (décisions de l'établissement, docs/DECISIONS.md) : deux familles de colonnes protégées de plus dans la table des dossiers
+  ['Besoins_particuliers', 'Besoins particuliers', 'PAI, PAP, PPS, aménagements d’épreuve'],
+  ['Donnees_familiales', 'Situation familiale et pièces', 'situation familiale, jugements, aide sociale à l’enfance, pièces d’identité'],
   ['Fregata', 'FREGATA', 'import et anomalies'],
   ['Intendance', 'Intendance', 'tarifs et pensions'],
   ['Vie_scolaire', 'Vie scolaire', 'autorisations, cahiers, plans, week-ends, options'],
@@ -5716,14 +5741,15 @@ const DOMAINES = [
 const NIVEAUX = ['Aucun', 'Lecture', 'Modification'];
 const tous = n => Object.fromEntries(DOMAINES.map(([d]) => [d, n]));
 const PROFILS_DEFAUT = {
-  'Administrateur': { ...tous('Modification'), Infirmerie: 'Aucun' },   // l'infirmerie reste réservée au profil CPE
-  'Infirmier': { ...tous('Aucun'), Eleves: 'Lecture', Donnees_medicales: 'Lecture', Statistiques: 'Lecture', Infirmerie: 'Modification' },
-  'CPE': { ...tous('Aucun'), Eleves: 'Lecture', Donnees_medicales: 'Lecture', Vie_scolaire: 'Modification', Statistiques: 'Lecture', Tableaux: 'Modification', Infirmerie: 'Modification' },
+  // Besoins particuliers et situation familiale : des colonnes en lecture seule (règle de colonnes R), « Modification » n'y ajoute rien : Lecture pour tous
+  'Administrateur': { ...tous('Modification'), Besoins_particuliers: 'Lecture', Donnees_familiales: 'Lecture', Infirmerie: 'Aucun' },   // l'infirmerie reste réservée au profil CPE
+  'Infirmier': { ...tous('Aucun'), Eleves: 'Lecture', Donnees_medicales: 'Lecture', Besoins_particuliers: 'Lecture', Statistiques: 'Lecture', Infirmerie: 'Modification' },
+  'CPE': { ...tous('Aucun'), Eleves: 'Lecture', Donnees_medicales: 'Lecture', Besoins_particuliers: 'Lecture', Donnees_familiales: 'Lecture', Vie_scolaire: 'Modification', Statistiques: 'Lecture', Tableaux: 'Modification', Infirmerie: 'Modification' },
   'Direction': { ...tous('Lecture'), Donnees_bancaires: 'Aucun', Donnees_medicales: 'Aucun', Tableaux: 'Modification', Discipline: 'Modification', Secretariat: 'Modification', Infirmerie: 'Aucun', Administration: 'Aucun' },
   'Intendance': { ...tous('Aucun'), Eleves: 'Lecture', Donnees_bancaires: 'Modification', Fregata: 'Lecture', Intendance: 'Modification', Statistiques: 'Lecture', Tableaux: 'Modification', Journal: 'Lecture' },
   // Données médicales fermées à la vie scolaire (décision de l'établissement) : seuls le CPE et l'infirmerie lisent antécédents, allergies et traitements
   'Vie scolaire': { ...tous('Aucun'), Eleves: 'Lecture', Vie_scolaire: 'Modification', Statistiques: 'Lecture', Tableaux: 'Modification' },
-  'Secrétariat': { ...tous('Aucun'), Eleves: 'Modification', Fregata: 'Modification', Vie_scolaire: 'Lecture', Statistiques: 'Lecture', Tableaux: 'Modification', Journal: 'Lecture' , Discipline: 'Modification' , Secretariat: 'Modification', Dossier_scolaire: 'Modification' },
+  'Secrétariat': { ...tous('Aucun'), Eleves: 'Modification', Besoins_particuliers: 'Lecture', Donnees_familiales: 'Lecture', Fregata: 'Modification', Vie_scolaire: 'Lecture', Statistiques: 'Lecture', Tableaux: 'Modification', Journal: 'Lecture' , Discipline: 'Modification' , Secretariat: 'Modification', Dossier_scolaire: 'Modification' },
   'Enseignant': { ...tous('Aucun'), Eleves: 'Lecture', Statistiques: 'Lecture', Tableaux: 'Modification' },
 };
 // Page du widget → domaine de droits
@@ -5793,14 +5819,17 @@ async function identifier() {
   } catch (e) { /* lecteur seul, ou table absente */ }
 }
 async function chargerProfil() {
-  S.droits = null; S.profil = null; S.profilsActifs = false; S.utilisateurs = []; S.droitsProfils = [];
+  S.droits = null; S.profil = null; S.profilsActifs = false; S.utilisateurs = []; S.droitsProfils = []; S.domainesAbsents = [];
   let tables = [];
   try { tables = await listerTables(); } catch (e) { return; }
-  let drtLisible = false;
-  try { if (tables.includes(T_DRT)) { S.droitsProfils = enLignes(await grist.docApi.fetchTable(T_DRT)); drtLisible = true; } } catch (e) { /* non autorisé */ }
+  let drtLisible = false, colsDrt = null, colsUsr = null;
+  try { if (tables.includes(T_DRT)) { const t = await grist.docApi.fetchTable(T_DRT); colsDrt = Object.keys(t); S.droitsProfils = enLignes(t); drtLisible = true; } } catch (e) { /* non autorisé */ }
   if (!tables.includes(T_USR)) { S.profil = 'profils non installés'; return; }
   await identifier();
-  try { S.utilisateurs = enLignes(await grist.docApi.fetchTable(T_USR)); } catch (e) { S.utilisateurs = []; }
+  try { const t = await grist.docApi.fetchTable(T_USR); colsUsr = Object.keys(t); S.utilisateurs = enLignes(t); } catch (e) { S.utilisateurs = []; }
+  // alpha 0.73.3 : domaine d'une version récente sans sa colonne (« Compléter l'installation » pas encore fait). Une règle qui lit user.Acces.<domaine>
+  // le trouve vide et ferme ses colonnes à tous sauf au propriétaire, alors que le widget applique PROFILS_DEFAUT : l'administration le signale
+  S.domainesAbsents = DOMAINES.map(([d]) => d).filter(d => (colsDrt && !colsDrt.includes(d)) || (colsUsr && !colsUsr.includes(d)));
   if (!S.utilisateurs.length) {
     // Aucune ligne visible. Si « Droits_profils » reste lisible, les règles ne sont pas posées et personne n'est déclaré : installation en cours, tout reste ouvert.
     // Sinon les règles sont actives et ce compte n'est pas déclaré : aucun chapitre (Grist ne lui montrerait de toute façon aucune donnée).
@@ -5885,6 +5914,20 @@ const COLS_BANCAIRES = ['piece_a_joindre_rib_du_garant_financier_titulaire', 'pi
   'piece_a_joindre_rib_du_garant_financier_nom_de_la_banque', 'piece_a_joindre_rib_du_garant_financier'];
 const COLS_MEDICALES = ['antecedents_medicaux_ou_chirurgicaux_de_l_eleve', 'allergie_s_de_l_eleve', 'votre_enfant_prend_t_il_un_traitement', 'indiquez_le_traitement_de_votre_enfant',
   'copie_du_carnet_de_vaccinations_avec_le_nom_de_l_apprenant', 'projet_personnalise_de_scolarisation_pps_de_votre_enfant'];
+// Alpha 0.73.3 : besoins particuliers (PAP, PAI, PPS, leurs dates, aménagement d'épreuve) et situation familiale des responsables, pour le formulaire pilote
+const COLS_BESOINS = ['votre_enfant_possede_t_il_un_plan_d_accompagnement_personnalise_pap', 'le_pap_de_votre_enfant_a_debute_le', 'votre_enfant_possede_t_il_un_plan_d_accompagnement_individualise_pai',
+  'votre_enfant_possede_t_il_un_projet_personnalise_de_scolarisation_pps', 'le_pps_a_debute_le', 'votre_enfant_a_t_il_deja_beneficie_d_un_amenagement_d_epreuve'];
+const COLS_FAMILIALES = [1, 2, 3].map(n => `quelle_est_la_situation_familiale_du_responsable_ou_referent_n_${n}`);
+// Familles de colonnes protégées : [clé (protege, prot), domaine, titre, « aucune question … », ce qu'elle couvre]. Une colonne ne peut figurer que dans une
+// règle de colonnes par table (Grist refuse le doublon : ACLRuleCollection.ts) : une colonne reconnue dans plusieurs familles va dans la première de PRIORITE_PROT.
+const FAMILLES_PROT = [
+  ['medicales', 'Donnees_medicales', 'Données médicales', 'de santé', 'Santé, traitements, allergies, médecin, urgence, document du PPS…'],
+  ['bancaires', 'Donnees_bancaires', 'Données bancaires', 'bancaire', 'IBAN, BIC, RIB, mandat de prélèvement…'],
+  ['besoins', 'Besoins_particuliers', 'Besoins particuliers', 'sur les besoins particuliers', 'PAI, PAP, PPS, leurs dates, aménagement d’épreuve, document du PAP…'],
+  ['familiales', 'Donnees_familiales', 'Situation familiale et pièces', 'sur la situation familiale', 'Situation familiale, jugements, aide sociale à l’enfance, autorité parentale, profession des responsables, pièces d’identité, livret de famille…']];
+const CLES_PROT = FAMILLES_PROT.map(f => f[0]), PRIORITE_PROT = ['bancaires', 'medicales', 'familiales', 'besoins'];
+const DOMAINE_PROT = Object.fromEntries(FAMILLES_PROT.map(f => [f[0], f[1]])), TITRE_PROT = Object.fromEntries(FAMILLES_PROT.map(f => [f[0], f[2]]));
+const COLS_DEFAUT_PROT = { medicales: COLS_MEDICALES, bancaires: COLS_BANCAIRES, besoins: COLS_BESOINS, familiales: COLS_FAMILIALES };
 // La règle du propriétaire (user.Access in [OWNER], tout en vert) n'est plus à saisir : Grist l'ajoute lui-même en tête de chaque table
 // quand la case « règles par défaut pour le groupe OWNER » est cochée. La vérification automatique la tolère.
 const FORMULE_PROPRIETAIRE = 'user.Access in [OWNER]';
@@ -5900,11 +5943,19 @@ const REGLES = [
   { tables: [T_DRT], regles: [[R_('Administration'), 'R'], [M_('Administration'), 'C U D']] },
   { tables: [T_CNX], regles: [[`rec.Email != user.Email and ${R_('Administration')}`, 'R'], ['user.Access != OWNER', 'U'], [`rec.Email != user.Email and ${M_('Administration')}`, 'C D']],
     note: 'Sert à reconnaître la personne connectée : chacun ne crée que sa propre ligne (adresse remplie par Grist), personne ne la modifie ; l’administration voit les adresses exactes pour les déclarer sans erreur.' },
-  { tables: ['Demarche_143979_champs', 'Demarche_143979_dossiers', 'Demarche_143979_demandeurs', 'Demarche_143979_instructeurs', 'Sync_metadata'],
+  // _demandeurs reste lu avec les élèves : une information peut être reliée au déposant du dossier (civilité, nom, prénom, courriel du responsable 1, alpha 0.71)
+  { tables: ['Demarche_143979_champs', 'Demarche_143979_demandeurs', 'Sync_metadata'],
     regles: [[R_('Eleves'), 'R'], ['user.Access != OWNER', 'C U D']], note: 'Seule la synchronisation Démarches Simplifiées (compte propriétaire) écrit dans ces tables.' },
+  // alpha 0.73.3 : la liste des dossiers (tous états) ne sert qu'à Administration › Synchronisation ; celle des instructeurs à aucun écran
+  { tables: ['Demarche_143979_dossiers', 'Demarche_143979_instructeurs'],
+    regles: [[R_('Administration'), 'R'], ['user.Access != OWNER', 'C U D']], note: 'Liste des dossiers (avec ceux non retenus) et des agents instructeurs : lue seulement par l’administration.' },
   // colonnes protégées : celles du formulaire relié (Administration › Formulaire), recalculées à chaque lecture de la correspondance (alpha 0.71)
   { tables: ['Demarche_143979_champs'], colonnes: [...COLS_BANCAIRES], protege: 'bancaires', regles: [[R_('Donnees_bancaires'), 'R']], note: 'Règle de colonnes : ajoute ces colonnes une par une dans la règle.' },
   { tables: ['Demarche_143979_champs'], colonnes: [...COLS_MEDICALES], protege: 'medicales', regles: [[R_('Donnees_medicales'), 'R']], note: 'Règle de colonnes.' },
+  { tables: ['Demarche_143979_champs'], colonnes: [...COLS_BESOINS], protege: 'besoins', regles: [[R_('Besoins_particuliers'), 'R']],
+    note: 'Règle de colonnes : PAI, PAP, PPS, leurs dates, aménagement d’épreuve (fermés à l’enseignement, à la vie scolaire et à l’intendance).' },
+  { tables: ['Demarche_143979_champs'], colonnes: [...COLS_FAMILIALES], protege: 'familiales', regles: [[R_('Donnees_familiales'), 'R']],
+    note: 'Règle de colonnes : situation familiale, jugements, aide sociale à l’enfance, pièces d’identité (fermés à tous sauf administration, direction, secrétariat et CPE).' },
   { tables: [T_COR], regles: [[R_('Eleves'), 'R'], [EDITE_ELEVES, 'C U D'], [`${M_('Eleves')} and rec.Colonne in ["_statut", "_date_sortie", "_motif_sortie", "_date_arrivee"]`, 'C U D'],
     ['newRec.Colonne in ["id", "dossier_number"] or newRec.Colonne != rec.Colonne', 'C U']],
     note: 'Corrections des fiches, lues partout : le statut, la sortie et l’arrivée (effectifs, pensions) ne changent qu’avec le droit Élèves en modification ; une correction ne vise jamais l’identifiant ni le numéro de dossier et ne change pas de colonne.' },
@@ -5963,9 +6014,20 @@ async function structureModifiable() {
 }
 
 // Données médicales : seuls le CPE, l'infirmerie et l'administration les lisent (décision de l'établissement) ; tout autre profil qui les ouvre est signalé
+// Domaines absents (S.domainesAbsents) qu'un bloc de règles lit : bloc à saisir seulement après « Compléter l'installation »
+const domainesAbsentsBloc = b => (S.domainesAbsents || []).filter(d => b.regles.some(([c]) => new RegExp(`user\\.Acces\\.${d}\\b`).test(c)));
+const libellesDomaines = L => L.map(d => `« ${(DOMAINES.find(x => x[0] === d) || [d, d])[1]} »`).join(', ');
+const MSG_COMPLETER = 'Clique sur « Compléter l’installation » (onglet Installation, compte propriétaire) avant de saisir les nouvelles règles : tant que ces colonnes manquent dans Droits_profils et Utilisateurs, une règle qui les lit ferme ses colonnes à tous les profils, autorisés compris (seul le propriétaire les voit encore).';
 const PROFILS_MEDICAUX = ['CPE', 'Infirmier', 'Administrateur'];
-const alertesMedicales = p => ((p.Donnees_medicales || 'Aucun') !== 'Aucun' && !PROFILS_MEDICAUX.includes(p.Profil)
-  ? ['« Données médicales » est ouvert : ce profil lit les antécédents, allergies et traitements de tous les élèves. Seuls le CPE, l’infirmerie et l’administration devraient les lire ; mets « Données médicales » à Aucun si ce n’est pas voulu.'] : []);
+// Décisions du 3 décembre 2026 (docs/DECISIONS.md) : qui lit les besoins particuliers, qui lit la situation familiale et les pièces
+const PROFILS_BESOINS = ['Administrateur', 'Direction', 'Secrétariat', 'CPE', 'Infirmier'], PROFILS_FAMILIAUX = ['Administrateur', 'Direction', 'Secrétariat', 'CPE'];
+const ouvre = (p, d) => (p[d] || 'Aucun') !== 'Aucun';
+const alertesMedicales = p => [
+  ...(ouvre(p, 'Donnees_medicales') && !PROFILS_MEDICAUX.includes(p.Profil) ? ['« Données médicales » est ouvert : ce profil lit les antécédents, allergies et traitements de tous les élèves. Seuls le CPE, l’infirmerie et l’administration devraient les lire ; mets « Données médicales » à Aucun si ce n’est pas voulu.'] : []),
+  // réglage de départ conservé, mais signalé : l'administration technique n'a pas besoin des dossiers de santé (constat 47)
+  ...(ouvre(p, 'Donnees_medicales') && p.Profil === 'Administrateur' ? ['« Données médicales » est ouvert (réglage de départ) : l’administrateur lit les antécédents, allergies et traitements de tous les élèves. Mets-le à Aucun si l’administration du widget n’en a pas besoin.'] : []),
+  ...(ouvre(p, 'Besoins_particuliers') && !PROFILS_BESOINS.includes(p.Profil) ? ['« Besoins particuliers » est ouvert : ce profil lit les PAI, PAP, PPS et aménagements d’épreuve de tous les élèves. L’établissement les réserve à l’administration, la direction, le secrétariat, le CPE et l’infirmerie ; mets-le à Aucun si ce n’est pas voulu.'] : []),
+  ...(ouvre(p, 'Donnees_familiales') && !PROFILS_FAMILIAUX.includes(p.Profil) ? ['« Situation familiale et pièces » est ouvert : ce profil lit la situation familiale, les jugements, le suivi par l’aide sociale à l’enfance et les pièces d’identité. L’établissement les réserve à l’administration, la direction, le secrétariat et le CPE ; mets-le à Aucun si ce n’est pas voulu.'] : [])];
 
 async function vueAdmin() {
   const onglet = S.adminOnglet || (ETAB.termine ? (S.profilsActifs ? 'utilisateurs' : 'installation') : 'demarrage');
@@ -5976,11 +6038,13 @@ async function vueAdmin() {
   const nbUtil = p => S.utilisateurs.filter(u => u.Profil === p).length;
   const sel = (v, opts, attr) => `<select ${attr}>${opts.map(o => `<option ${o === v ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>`;
   const couleurNiv = n => ({ Aucun: 'non', Lecture: 'lecture', Modification: 'oui' })[n] || 'non';
+  const absents = S.domainesAbsents || [], alerteAbsents = absents.length && installe ? `<div class="import-zone" style="border-style:solid;background:#fdecea;display:block"><strong>Installation à compléter :</strong> ${plF(absents.length, 'droit nouveau', 'droits nouveaux')} sans colonne dans Droits_profils ou Utilisateurs (${esc(libellesDomaines(absents))}). ${esc(MSG_COMPLETER)}</div>` : '';
   let corps = '';
   if (onglet === 'installation') {
     const attendues = [T_USR, T_DRT, T_CNX, T_PGEN, T_PVS, T_CAND, T_INF, T_SANTE, T_DMEM, T_DCON, T_PSEC, T_COR, T_HORS, T_JOU, T_DEC, T_FREG, 'Pension_parametres', T_AJU, T_VER, T_AVO, T_INT, T_VSC, T_PTMP, T_WE, T_TAB, T_VAL, T_CORB, T_JACC, T_MOD, T_DSC, T_NOTES];
     corps = `<p class="intro">L’installation crée les tables des profils et toutes les tables du widget (pour pouvoir poser les règles dès maintenant), déplace les réglages de la vie scolaire et les réglages généraux hors de « Pension_parametres », et t’enregistre comme administrateur. Elle doit être faite par le <strong>propriétaire</strong> du document.</p>
-      <div class="conteneur-table"><table class="travail"><thead><tr><th>Table</th><th>État</th></tr></thead><tbody>${attendues.map(t => `<tr><td class="s">${esc(t)}</td><td class="s">${tables.includes(t) ? '✓ présente' : !S.profilsActifs || etatR.complet ? '<span style="color:var(--rouge)">à créer</span>' : '<span class="note" style="margin:0">non visible avec ton profil</span>'}</td></tr>`).join('')}</tbody></table></div>
+      ${alerteAbsents}
+      <div class="conteneur-table"><table class="travail"><thead><tr><th>Table</th><th>État</th></tr></thead><tbody>${attendues.map(t => `<tr><td class="s">${esc(t)}</td><td class="s">${tables.includes(t) ? ([T_DRT, T_USR].includes(t) && absents.length ? '<span style="color:var(--rouge)">présente, colonnes de droits à ajouter</span>' : '✓ présente') : !S.profilsActifs || etatR.complet ? '<span style="color:var(--rouge)">à créer</span>' : '<span class="note" style="margin:0">non visible avec ton profil</span>'}</td></tr>`).join('')}</tbody></table></div>
       <fieldset style="margin-top:14px"><legend>Installer</legend>
         <label class="champ"><div class="lbl">Ton adresse (compte Grist), qui sera administrateur</div><input type="text" id="adm-email" value="${esc(S.moi || '')}" placeholder="prenom.nom@educagri.fr" style="width:320px"></label>
         <div class="actions" style="margin-top:10px"><button class="bouton" id="adm-installer">${installe ? 'Compléter l’installation' : 'Installer les profils'}</button></div></fieldset>`;
@@ -6009,14 +6073,15 @@ async function vueAdmin() {
         <textarea id="nv-lot" rows="4" style="width:100%;font:inherit;padding:6px;border:1px solid var(--trait);border-radius:6px" placeholder="Dupont Marie ; marie.dupont@educagri.fr ; Vie scolaire"></textarea>
         <div class="actions" style="margin-top:6px"><button class="bouton second" id="nv-lot-ajouter">Ajouter la liste</button></div></fieldset>`;
   } else if (onglet === 'profils') {
-    corps = `<p class="intro">Une ligne par domaine (avec ce qu’il ouvre), une colonne par profil : choisis le niveau d’accès de chaque profil, <strong>Aucun</strong> (invisible), <strong>Lecture</strong> ou <strong>Modification</strong>. Le changement s’applique à tous les utilisateurs du profil.</p>
+    corps = `${alerteAbsents}<p class="intro">Une ligne par domaine (avec ce qu’il ouvre), une colonne par profil : choisis le niveau d’accès de chaque profil, <strong>Aucun</strong> (invisible), <strong>Lecture</strong> ou <strong>Modification</strong>. Le changement s’applique à tous les utilisateurs du profil.</p>
       <div class="conteneur-table plein"><table class="travail droits sans-tri"><thead><tr><th class="dom-tete">Domaine</th>${S.droitsProfils.map(p => { const n = nbUtil(p.Profil);
         return `<th class="prof-tete"><span class="prof-nom">${esc(p.Profil)}${n ? '' : ` <button class="retirer" data-drt-suppr="${p.id}" title="Supprimer ce profil (aucun utilisateur)">✕</button>`}</span><small>${n ? `${n} utilisateur${n > 1 ? 's' : ''}` : 'aucun utilisateur'}</small></th>`; }).join('')}</tr></thead>
-      <tbody>${DOMAINES.map(([d, l, x]) => `<tr><td class="s dom"><strong>${esc(l)}</strong><small>${esc(x)}</small></td>${S.droitsProfils.map(p => `<td class="t niv-${couleurNiv(p[d])}">${sel(p[d] || 'Aucun', NIVEAUX, `data-drt="${p.id}" data-dom="${d}" aria-label="${esc(p.Profil)} · ${esc(l)}"`)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
+      <tbody>${DOMAINES.map(([d, l, x]) => `<tr><td class="s dom"><strong>${esc(l)}</strong><small>${esc(x)}</small></td>${S.droitsProfils.map(p => absents.includes(d) ? `<td class="t niv-non"><select disabled title="Colonne absente : onglet Installation, « Compléter l’installation »" aria-label="${esc(p.Profil)} · ${esc(l)} : à installer"><option>à installer</option></select></td>`
+        : `<td class="t niv-${couleurNiv(p[d])}">${sel(p[d] || 'Aucun', NIVEAUX, `data-drt="${p.id}" data-dom="${d}" aria-label="${esc(p.Profil)} · ${esc(l)}"`)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
       ${(() => { const pb = S.droitsProfils.map(p => [p.Profil, [...incoherences(p), ...alertesMedicales(p)]]).filter(([, l]) => l.length);
         return pb.length ? `<div class="import-zone" style="border-style:solid;background:#fdecea;margin-top:12px;display:block"><strong>Réglages incohérents :</strong><ul style="margin:6px 0 0 18px;padding:0">${pb.map(([n, l]) => l.map(x => `<li><strong>${esc(n)}</strong> : ${esc(x)}</li>`).join('')).join('')}</ul></div>` : ''; })()}
       <div class="actions" style="margin-top:12px"><input type="text" id="nv-prof" placeholder="Nom du nouveau profil (ex. Infirmerie)"><button class="bouton second" id="nv-prof-ajouter">Ajouter un profil</button></div>
-      <p class="note">Rappel : « Données bancaires » et « Données médicales » protègent des colonnes dans les tables ; ils n’ouvrent pas de page.</p>`;
+      <p class="note">Rappel : « Données bancaires », « Données médicales », « Besoins particuliers » et « Situation familiale et pièces » protègent des colonnes dans les tables ; ils n’ouvrent pas de page (Lecture et Modification y reviennent au même).</p>`;
   } else if (onglet === 'demarrage') corps = await ongletDemarrage();
   else if (onglet === 'annee') corps = await ongletAnnee();
   else if (onglet === 'formulaire') corps = await ongletFormulaire();
@@ -6027,7 +6092,7 @@ async function vueAdmin() {
   else {
     const verif = await verifierRegles(), etatBloc = (i, t) => verif.lisible ? (verif.blocs.find(x => x.bloc === i && x.table === t) || {}).etat : null;
     const ok = t => etatR.tables.has(t);
-    corps = `<p class="intro">Ces règles sont à saisir <strong>une seule fois</strong> dans Grist (menu Permissions avancées). Ensuite, tout se règle depuis les onglets Utilisateurs et Profils.</p>
+    corps = `${alerteAbsents}<p class="intro">Ces règles sont à saisir <strong>une seule fois</strong> dans Grist (menu Permissions avancées). Ensuite, tout se règle depuis les onglets Utilisateurs et Profils.</p>
       ${etatR.lisible ? `<p class="${etatR.attribut ? 'note' : 'motifs-cas'}">${etatR.attribut ? '✓ La propriété d’utilisateur « Acces » est installée.' : '✗ La propriété d’utilisateur « Acces » n’est pas encore créée (étape 4).'}</p>` : '<p class="note">État des règles non vérifiable depuis le widget.</p>'}
       <ol class="etapes">
         <li>Dans Permissions avancées, rubrique <strong>Règles spéciales</strong>, ouvre « Droits d’édition de la structure » et <strong>décoche la case qui autorise les Éditeurs à modifier la structure</strong>. Si elle est cochée, un Éditeur peut écrire des formules qui lisent toutes les tables, et modifier le widget et la structure du document : toutes les règles ci-dessous seraient contournables. Ensuite, seul un propriétaire crée des tables ou des colonnes (installation, premier import FREGATA).</li>
@@ -6039,7 +6104,8 @@ async function vueAdmin() {
         <li>Clique sur <strong>Enregistrer</strong>, puis teste avec <strong>Voir en tant que</strong>.</li>
       </ol>
       ${rapportRegles(verif)}
-      ${REGLES.map((b, i) => b.vide ? '' : `<section class="graphe regle"><h2>${b.tables.map(t => `${etatBloc(i, t) ? ({ conforme: '✓ ', absente: '○ ', différente: '✗ ' })[etatBloc(i, t)] : etatR.lisible ? (ok(t) ? '✓ ' : '○ ') : ''}${esc(t)}`).join(', ')}${b.colonnes ? ' · colonnes' : ''}</h2>
+      ${REGLES.map((b, i) => b.vide ? '' : domainesAbsentsBloc(b).length ? `<section class="graphe regle" style="border-color:var(--rouge)"><h2>${b.tables.map(esc).join(', ')}${b.colonnes ? ' · colonnes' : ''} : à saisir plus tard</h2>
+        <p class="motifs-cas" style="margin-top:0">Cette règle lit ${esc(libellesDomaines(domainesAbsentsBloc(b)))}, qui n’existe pas encore dans Droits_profils ou Utilisateurs. ${esc(MSG_COMPLETER)}</p></section>` : `<section class="graphe regle"><h2>${b.tables.map(t => `${etatBloc(i, t) ? ({ conforme: '✓ ', absente: '○ ', différente: '✗ ' })[etatBloc(i, t)] : etatR.lisible ? (ok(t) ? '✓ ' : '○ ') : ''}${esc(t)}`).join(', ')}${b.colonnes ? ' · colonnes' : ''}</h2>
         ${b.colonnes ? `<p class="note" style="margin-top:0">Colonnes : ${b.colonnes.map(c => `<code>${esc(c)}</code>`).join(' ')}</p>` : ''}
         <table class="travail"><thead><tr><th>Condition</th><th>Lettres à cliquer</th><th></th></tr></thead><tbody>${b.regles.map(([c, p, t]) => `<tr><td class="s" style="white-space:normal"><code>${esc(c)}</code></td>
           <td class="s">${t === 'autoriser' ? `<strong style="color:var(--vert)">${esc(p)} en vert</strong>` : `<strong style="color:var(--rouge)">${esc(p)} en rouge</strong>`}</td><td><button class="bouton second petit" data-copier-regle="${esc(c)}">Copier</button></td></tr>`).join('')}</tbody></table>
@@ -6122,7 +6188,7 @@ async function vueAcces() {
   await chargerProfil();
   let tables = []; try { tables = await listerTables(); } catch (e) { /* ignoré */ }
   // [table, domaine(s) qui ouvrent la lecture] ; « soi » = chacun lit au moins sa propre ligne ; '' = lisible par tous
-  const aTester = [[tableDS(), 'Eleves'], [T_COR, 'Eleves'], [T_JOU, 'Journal|Administration'], ['Fregata_import', 'Fregata'], [T_DEC, 'Fregata'], ['Pension_parametres', 'Intendance'], [T_AJU, 'Intendance'],
+  const aTester = [[tableDS(), 'Eleves'], [tableDS('dossiers'), 'Administration'], [T_COR, 'Eleves'], [T_JOU, 'Journal|Administration'], ['Fregata_import', 'Fregata'], [T_DEC, 'Fregata'], ['Pension_parametres', 'Intendance'], [T_AJU, 'Intendance'],
     [T_INT, 'Intendance'], [T_VER, 'Intendance'], [T_AVO, 'Intendance'], [T_VSC, 'Vie_scolaire'], [T_PVS, 'Vie_scolaire'], [T_PTMP, 'Vie_scolaire'], [T_WE, 'Vie_scolaire|Intendance'], [T_CAND, 'Vie_scolaire|Secretariat'], [T_TAB, 'Tableaux'], [T_VAL, 'Tableaux'],
     [T_DMEM, 'Discipline'], [T_DCON, 'Discipline'], [T_PSEC, 'Discipline'], [T_INF, 'Infirmerie'], [T_SANTE, 'Infirmerie'], [T_PGEN, ''], [T_MOD, ''], [T_DSC, ''], [T_USR, 'soi'], [T_DRT, 'Administration'], [T_CNX, 'soi'], [T_CORB, 'soi'], [T_JACC, 'soi'], [T_NOTES, '']];
   // Sous permissions avancées, Grist ne liste pas une table refusée : elle apparaît « masquée » (équivalent de « refusée »)
@@ -6710,6 +6776,9 @@ async function majCandidature(type, e, resp, champs) {
 }
 
 // ----- Candidatures maître au pair (vie scolaire) -----
+// Lettre de motivation : texte saisi, ou pièce jointe (nom de fichier ou adresse de téléchargement) dont le widget ne montre que l'existence (constat 58)
+const lettreMAP = e => { const t = String(e[COL_MAP.lettre] ?? '').trim();
+  return /^https?:\/\//i.test(t) || (EXT_FICHIER.test(t) && !/\n/.test(t) && t.length <= 300) ? 'Pièce déposée (lettre jointe au dossier Démarches Simplifiées)' : t; };
 function vueMap() {
   const L = trierEleves(S.eleves.filter(e => e[P.statut] !== NON_VENU && bool(e[COL_MAP.candidat]) === true));
   const statut = e => (S.cand.get(`MAP|${e[COL.dossier]}|`) || {}).Statut || '';
@@ -6722,7 +6791,7 @@ function vueMap() {
       `<button data-mapf="${k}" aria-selected="${filtre === k}">${l}</button>`).join('')}</div>
     <div class="actions" style="margin:8px 0"><label class="note" style="margin:0;display:flex;gap:6px;align-items:center">Date d’effet du recrutement <input type="date" id="map-effet" value="${esc(S.mapEffet || isoJ(dmy(DATE_RENTREE)))}"></label>
       <span style="flex:1"></span><button class="bouton second" id="map-pdf">PDF des candidatures</button></div>
-    ${F.map(e => { const st = statut(e), lettre = String(e[COL_MAP.lettre] || '').trim();
+    ${F.map(e => { const st = statut(e), lettre = lettreMAP(e);
       return `<section class="carte-cand ${st === 'Recruté' ? 'ok' : st === 'Sans suite' ? 'non' : ''}">
         <header><div><strong>${esc(maj(e[COL.nom]))} ${esc(e[COL.prenom] || '')}</strong> <span class="note">${esc(courtClasse(e[COL.classe] || ''))} · ${esc(e[COL.regime] || '')} · ${age(e[COL.naissance]) ?? '?'} ans</span></div>
           <div class="actions-anomalie">${st ? `<span class="statut-pastille ${st === 'Recruté' ? 'corrige' : ''}">${esc(st)}</span><button data-map-rouvrir="${idSur(e.id)}">Rouvrir</button>`
@@ -6749,7 +6818,7 @@ function vueMap() {
     'Candidature rouverte (le régime n’est pas modifié : corrige-le dans la fiche si besoin)')));
   $('#vue').querySelectorAll('[data-fiche-map]').forEach(b => b.addEventListener('click', () => ouvrirFiche(Number(b.dataset.ficheMap))));
   $('#map-pdf').addEventListener('click', () => exporterPDF({ modele: 'candidatures-map', nom: 'Candidatures maitre au pair', titre: 'Candidatures maître au pair', paysage: false, sousTitre: `${F.length} candidature(s)`,
-    sections: [{ entetes: ['Étudiant', 'Classe', 'Régime', 'Statut', 'Lettre de motivation'], lignes: F.map(e => [`${maj(e[COL.nom])} ${e[COL.prenom] || ''}`, courtClasse(e[COL.classe] || ''), e[COL.regime] || '', statut(e) || 'À traiter', String(e[COL_MAP.lettre] || '')]),
+    sections: [{ entetes: ['Étudiant', 'Classe', 'Régime', 'Statut', 'Lettre de motivation'], lignes: F.map(e => [`${maj(e[COL.nom])} ${e[COL.prenom] || ''}`, courtClasse(e[COL.classe] || ''), e[COL.regime] || '', statut(e) || 'À traiter', lettreMAP(e)]),
       largeurs: { 0: 34, 1: 20, 2: 22, 3: 20 } }] }));
 }
 
@@ -6801,7 +6870,9 @@ const sante = (e, mm) => { const m = e._sansMaj ? {} : (mm || santeMaj(e)), dsT 
   return { antecedents: 'antecedents' in m ? m.antecedents : vraiTexte(e[COL_SANTE.antecedents]) ? String(e[COL_SANTE.antecedents]).trim() : '',
   allergies: 'allergies' in m ? m.allergies : vraiTexte(e[COL_SANTE.allergies]) ? String(e[COL_SANTE.allergies]).trim() : '',
   traitement: 'traitement' in m ? m.traitement : dsT, reperes: reperesSurs(m.reperes),
-  pai: 'pai' in m ? !!m.pai : bool(e[COL.pai]) === true, pps: 'pps' in m ? !!m.pps : bool(e[COL.pps]) === true, pap: 'pap' in m ? !!m.pap : bool(e[COL.pap]) === true, vaccins: vraiTexte(e[COL_SANTE.vaccins]) }; };
+  ...Object.fromEntries(['pai', 'pps', 'pap'].map(k => [k, !voitBesoins() ? null : k in m ? !!m[k] : !infoPresente(k) ? null : bool(e[COL[k]]) === true])), vaccins: vraiTexte(e[COL_SANTE.vaccins]) }; };
+// PAI, PPS, PAP : famille protégée « besoins » (alpha 0.73.3) ; null pour un profil qui ne la lit pas, affiché « non communiqué » et jamais « Non »
+const ouiNonDispositif = v => (v === null ? NON_COMMUNIQUE : v ? 'Oui' : 'Non');
 // alpha 0.73 (lot 3) : la ligne de l'élève est relue juste avant d'écrire et fn s'applique à cette version (fn ne touche que ce qui a changé :
 // fusion rubrique par rubrique, la saisie d'une autre personne sur une autre rubrique est gardée ; une ligne créée entre-temps est reprise au
 // lieu d'être doublée). verifier(donnéesRelues) peut arrêter l'écriture en renvoyant un message. Renvoie vrai si l'écriture a eu lieu.
@@ -6885,7 +6956,8 @@ function vueInfirmerie() {
       separer: i => (flat[i] || {})[COL.classe] || '' };
   } else if (onglet === 'stats') {
     const ind = [['Antécédents', e => !!sante(e).antecedents, '#6b4c9a'], ['Allergies', e => !!sante(e).allergies, '#b42318'], ['Traitements', e => !!sante(e).traitement, '#1d6fa3'],
-      ['PAI', e => sante(e).pai, '#b7791f'], ['PPS', e => sante(e).pps, '#5b8c2a'], ['Suivi particulier', suiviParticulier, '#c05621']];
+      // PAI, PPS : seulement s'ils sont connus pour au moins un élève (null : profil non autorisé ou colonne refusée, jamais compté 0)
+      ...[['PAI', 'pai', '#b7791f'], ['PPS', 'pps', '#5b8c2a']].filter(([, k]) => base.some(e => sante(e)[k] !== null)).map(([l, k, c]) => [l, e => sante(e)[k], c]), ['Suivi particulier', suiviParticulier, '#c05621']];
     const n = base.length || 1;
     corps = `<div class="chiffres">${ind.map(([l, f]) => `<div class="chiffre"><b>${base.filter(f).length}</b><span>${esc(l.toLowerCase())} (${Math.round(base.filter(f).length / n * 100)} %)</span></div>`).join('')}</div>
       <div class="graphes">${ind.map(([l, f, c]) => barres(`${l} par classe`, compter(base.filter(f), e => e[COL.classe]).sort((a, b) => triClasses(a[0], b[0])).map(([k, v]) => [courtClasse(k), v]), { couleur: c, max: 30 })
@@ -6958,13 +7030,13 @@ function formulaireSante(e) {
       <div class="fs-origine"><span>Dossier d’inscription : ${o[k] ? esc(o[k]) : '<em>rien de signalé</em>'}</span>${k in m ? `<button type="button" class="lien-bouton" data-sante-orig="${k}">Revenir à la réponse du dossier</button>` : ''}</div></div>`;
   const choix = (k, titre) => `<div class="fs-dispositif"><span>${esc(titre)}</span><div class="bascule">${[['Oui', true], ['Non', false]].map(([l, b]) =>
     `<button type="button" data-sante-bool="${k}" data-val="${b}" aria-pressed="${s[k] === b}">${l}</button>`).join('')}</div>
-    <span class="note" style="margin:0">dossier : ${o[k] ? 'Oui' : 'Non'}</span></div>`;
+    <span class="note" style="margin:0">dossier : ${ouiNonDispositif(o[k])}</span></div>`;
   return `<form class="fs-form" onsubmit="return false">
     <div class="fs-colonnes">
       ${texte('antecedents', 'Antécédents médicaux ou chirurgicaux', 'Laisser vide si rien à signaler')}
       ${texte('allergies', 'Allergies', 'Ex. arachide, pénicilline… Laisser vide si aucune')}
       ${texte('traitement', 'Traitement en cours', 'Médicament, posologie… Laisser vide si aucun')}
-      <div class="fs-champ"><div class="fs-tete"><label>Dispositifs</label></div>${choix('pai', 'PAI (projet d’accueil individualisé)')}${choix('pps', 'PPS (projet personnalisé de scolarisation)')}${choix('pap', 'PAP (plan d’accompagnement personnalisé)')}</div>
+      ${voitBesoins() ? `<div class="fs-champ"><div class="fs-tete"><label>Dispositifs</label></div>${choix('pai', 'PAI (projet d’accueil individualisé)')}${choix('pps', 'PPS (projet personnalisé de scolarisation)')}${choix('pap', 'PAP (plan d’accompagnement personnalisé)')}</div>` : ''}
     </div>
     <div class="actions" style="margin-top:12px"><span class="note" style="margin:0">Les modifications sont réservées à l’infirmerie et ne changent pas le dossier Démarches Simplifiées.</span><span style="flex:1"></span>
       <button class="bouton second" type="button" id="fs-annuler">Annuler</button><button class="bouton" type="button" id="fs-enregistrer">Enregistrer la fiche</button></div>
@@ -6991,7 +7063,7 @@ function ficheSante() {
       ${ed ? '' : champTexte('allergies', 'Allergies', s.allergies, undefined)}
       ${ed ? '' : champTexte('traitement', 'Traitement', s.traitement, undefined)}
       <section class="graphe"><h2>Repères santé</h2>${reperesHTML(e, peut)}</section>
-      ${ed ? '' : `<section class="graphe"><h2>Dispositifs${['pai', 'pps', 'pap'].some(k => k in m) ? ' <span class="mini">mis à jour</span>' : ''}</h2><p style="margin:0">PAI : <strong>${s.pai ? 'Oui' : 'Non'}</strong> · PPS : <strong>${s.pps ? 'Oui' : 'Non'}</strong> · PAP : <strong>${s.pap ? 'Oui' : 'Non'}</strong><br>
+      ${ed ? '' : `<section class="graphe"><h2>Dispositifs${['pai', 'pps', 'pap'].some(k => k in m) ? ' <span class="mini">mis à jour</span>' : ''}</h2><p style="margin:0">PAI : <strong>${ouiNonDispositif(s.pai)}</strong> · PPS : <strong>${ouiNonDispositif(s.pps)}</strong> · PAP : <strong>${ouiNonDispositif(s.pap)}</strong><br>
         <span class="note">Carnet de vaccination déposé sur Démarches Simplifiées : ${s.vaccins ? 'oui' : 'non'}</span></p></section>`}
       ${sectionEPS(e)}
       <section class="graphe"><h2>Aménagements d’épreuve</h2>${amenagementsDe(e).length ? amenagementsDe(e).map(a => `<p style="margin:0 0 6px">${pastilleStatutAm(a.statut)} <strong>${esc(a.examen || 'Examen non précisé')}</strong>${a.origine ? ` <span class="note" style="margin:0">(${esc(libOrigineAm(a.origine))})</span>` : ''}<br>
@@ -7046,7 +7118,7 @@ function ficheSante() {
   $('#fs-pdf').addEventListener('click', () => exporterPDF({ modele: 'fiche-sante', nom: `Fiche sante ${maj(e[COL.nom])}`, titre: `Fiche santé : ${maj(e[COL.nom])} ${e[COL.prenom] || ''}`, paysage: false,
     sousTitre: `Document confidentiel · ${courtClasse(e[COL.classe] || '')} · ${e[COL.regime] || ''} · ${age(e[COL.naissance]) ?? '?'} ans`,
     sections: [{ entetes: ['Rubrique', 'Information'], lignes: [['Antécédents', s.antecedents || '-'], ['Allergies', s.allergies || '-'], ['Traitement', s.traitement || '-'], ['Repères santé', (m.reperes || []).join(', ') || '-'],
-      ['PAI / PPS / PAP', `${s.pai ? 'PAI ' : ''}${s.pps ? 'PPS ' : ''}${s.pap ? 'PAP' : ''}` || '-'],
+      ['PAI / PPS / PAP', !voitBesoins() ? NON_COMMUNIQUE : `${s.pai ? 'PAI ' : ''}${s.pps ? 'PPS ' : ''}${s.pap ? 'PAP' : ''}` || '-'],
       ['Dispense d’EPS', dispenseEPS(e) ? libDispense(dispenseEPS(e)) : 'non'],
       ...amenagementsDe(e).map(a => [`Aménagement d’épreuve (${libStatutAm(a.statut).toLowerCase()})`, `${a.examen || 'examen non précisé'} : ${(a.mesures || []).join(', ') || 'mesures à préciser'}${a.notes ? ` · ${a.notes}` : ''}`]), ...piecesService('infirmerie').map(p => { const st = etatPiece(e, p); return [p.nom, libelleEtat(etatEffectif(st))]; })], largeurs: { 0: 45 } },
       { titre: 'Carnet de bord', entetes: ['Date', 'Note', 'Par'], lignes: notes.map(n => [dateHeure(n.Le), `${n.Particulier === 'Oui' ? '[PARTICULIER] ' : ''}${n.Texte}`, n.Auteur || '']), largeurs: { 0: 28, 2: 40 } }] }));
@@ -7482,8 +7554,8 @@ async function etapesDemarrage() {
       detail: bonnesCols ? `${recu} dossiers reçus de la table ${tableDS()}.` : recu ? `Le widget reçoit ${recu} lignes qui ne ressemblent pas aux réponses d’une démarche : sa table source n’est pas la bonne.`
         : 'Le widget ne reçoit aucun dossier.',
       aide: `Clique sur le widget, ouvre le panneau de droite, onglet « Données source » (ou « Données de la vue ») : choisis la table <strong>${esc(tableDS())}</strong>. Règle aussi « Niveau d’accès » sur « Accès complet au document ».` },
-    { cle: 'installation', titre: 'Créer les tables du widget', ok: tables.includes(T_USR) && tables.includes(T_DRT) && tables.includes(T_CNX),
-      detail: 'Tables des utilisateurs, profils, paramètres, corrections… (compte propriétaire du document).', aller: ['admin', 'installation'] },
+    { cle: 'installation', titre: 'Créer les tables du widget', ok: tables.includes(T_USR) && tables.includes(T_DRT) && tables.includes(T_CNX) && !(S.domainesAbsents || []).length,
+      detail: (S.domainesAbsents || []).length ? `Droits nouveaux sans colonne (${libellesDomaines(S.domainesAbsents)}) : « Compléter l’installation » avant de saisir les règles.` : 'Tables des utilisateurs, profils, paramètres, corrections… (compte propriétaire du document).', aller: ['admin', 'installation'] },
     { cle: 'etablissement', titre: 'Renseigner l’établissement', ok: !!ETAB.nom,
       detail: ETAB.nom ? `${ETAB.nom}${ETAB.ville ? `, ${ETAB.ville}` : ''}.` : 'Nom, ville et adresse : ils figurent sur l’accueil, les PDF et les courriers.', formulaire: true },
     { cle: 'annee', titre: 'Régler l’année scolaire et relier le formulaire de la démarche', ok: !!S.anneeLigne && !manquantes.length,
@@ -7684,6 +7756,7 @@ function pdfFiche(e) {
     if (lignes.length) sections.push({ titre, entetes: ['Information', 'Valeur'], lignes, largeurs: { 0: 62 } });
   });
   if (COLS_MEDICALES.some(c => c in e)) tracerConsultation(e, 'médicales', 'Fiche élève en PDF');
+  ['besoins', 'familiales'].forEach(k => { if (protegeRenseigne(e, k)) tracerConsultation(e, LIB_TRACE_PROT[k], 'Fiche élève en PDF'); });
   exporterPDF({ modele: 'fiche-eleve', nom: `Fiche ${maj(e[COL.nom])} ${e[COL.prenom] || ''}`.trim(), titre: `${maj(e[COL.nom])} ${e[COL.prenom] || ''}`.trim(), paysage: false, compact: true,
     sousTitre: `${e[COL.classe] || 'Classe non renseignée'} · ${e[COL.regime] || ''} · dossier n°${e[COL.dossier]} · ${statutEleve(e)} · informations visibles avec le profil « ${S.profil || 'tous droits'} »`, sections });
 }
@@ -8005,7 +8078,7 @@ async function verifierRegles() {
     });
     return meilleure;
   };
-  const LIB_PROT = { medicales: 'médicale', bancaires: 'bancaire' }, tables = await listerTables().catch(() => null);
+  const LIB_PROT = { medicales: 'médicale', bancaires: 'bancaire', besoins: 'sur les besoins particuliers', familiales: 'sur la situation familiale' }, tables = await listerTables().catch(() => null);
   REGLES.forEach((b, i) => b.tables.forEach(t => {
     // bloc de colonnes protégées vide : il reste dans la vérification, en écart, sauf si l'administration a confirmé que le formulaire n'a aucune question de ce type
     if (b.vide) { const conf = !!(((S.formulaire || {}).sansQuestions || {})[b.protege]), lib = LIB_PROT[b.protege] || `« ${b.protege} »`;
@@ -8054,6 +8127,8 @@ async function verifierRegles() {
     const l = reglesDe([r.id]).filter(x => !estRegleProprietaire(x)), ouvre = l.some(accorde);
     ajout(`${r.tableId} : règle de colonnes non prévue (${cols(r.colIds)}), qui passe avant la règle de la table${ouvre ? ' et autorise des lettres en vert : retire-la ou rends-la conforme' : ' (elle ne fait que refuser : acceptée)'}.`, ouvre);
   });
+  // alpha 0.73.3 : la propriété « Acces » lit les colonnes de Utilisateurs ; un droit sans colonne (installation pas complétée) ferme à tous ce que sa règle protège
+  if ((S.domainesAbsents || []).length) ajout(`Droits_profils ou Utilisateurs : ${plF(S.domainesAbsents.length, 'colonne absente', 'colonnes absentes')} (${S.domainesAbsents.join(', ')}). Fais « Compléter l’installation » (onglet Installation) : sans elle, user.Acces.${S.domainesAbsents[0]} est vide et sa règle ferme ces colonnes à tous les profils, autorisés compris.`, true, true);
   const attr = regles.map(r => { try { return JSON.parse(r.userAttributes || 'null'); } catch (e) { return null; } }).find(a => a && a.name === 'Acces');
   const attributOk = !!attr && attr.tableId === T_USR && /Email/.test(attr.charId || '') && attr.lookupColId === 'Email';
   const v = { lisible: true, blocs, attribut: !!attr, attributOk, speciaux, structureFermee: !structureOuverte, fregataAbsente: !(tables || []).includes(T_FREG),
@@ -8116,11 +8191,18 @@ async function envoyerConsultations() {
     await appliquerActions([['BulkAddRecord', T_JACC, l.map(() => null), Object.fromEntries(['Dossier', 'Eleve', 'Donnees', 'Contexte'].map(k => [k, l.map(x => x[k])]))]], { sansAnnulation: true, sansCorbeille: true });
   } catch (e) { console.warn('Journal des consultations non écrit', e); }
 }
-// Après chaque affichage : consultation de données de santé ou bancaires complètes
+// Alpha 0.73.3 : l'élève a-t-il une réponse dans une famille protégée que le profil lit (besoins particuliers, situation familiale) ?
+const protegeRenseigne = (e, k) => voitProtege(k) && infosFormulaire().some(i => i.prot === k && !vide(e[i.interne]) && e[i.interne] !== false);
+// Après chaque affichage : consultation de données de santé ou bancaires complètes, des besoins particuliers ou de la situation familiale
 function tracerAffichage() {
   try {
     if (S.page === 'infirmerie' && S.infFiche) { const e = S.eleves.find(x => x.id === S.infFiche); if (e) tracerConsultation(e, 'médicales', 'Infirmerie : fiche santé'); }
-    if (S.page === 'eleves' && S.modeEleves === 'fiches' && S.onglet === 'besoins') { const e = S.eleves.find(x => x.id === S.selection); if (e && COLS_MEDICALES.some(c => c in e && !vide(e[c]))) tracerConsultation(e, 'médicales', 'Fiche élève : besoins particuliers'); }
+    if (S.page === 'eleves' && S.modeEleves === 'fiches' && S.onglet === 'besoins') { const e = S.eleves.find(x => x.id === S.selection); if (e && COLS_MEDICALES.some(c => c in e && !vide(e[c]))) tracerConsultation(e, 'médicales', 'Fiche élève : besoins particuliers');
+      if (e && protegeRenseigne(e, 'besoins')) tracerConsultation(e, 'besoins particuliers', 'Fiche élève : besoins particuliers'); }
+    if (S.page === 'eleves' && S.modeEleves === 'fiches' && S.onglet === 'familles' && voitFamille()) { const e = S.eleves.find(x => x.id === S.selection); if (e && protegeRenseigne(e, 'familiales')) tracerConsultation(e, 'familiales', 'Fiche élève : familles'); }
+    // informations reliées ou ajoutées d'une famille protégée, affichées dans l'onglet ouvert (émancipé dans Élève, information ajoutée « Adresse de l'ASE »…)
+    if (S.page === 'eleves' && S.modeEleves === 'fiches' && S.onglet) { const e = S.eleves.find(x => x.id === S.selection);
+      if (e) famillesOnglet(e, S.onglet).forEach(k => tracerConsultation(e, LIB_TRACE_PROT[k] || k, ({ besoins: 'Fiche élève : besoins particuliers', familles: 'Fiche élève : familles' })[S.onglet] || `Fiche élève : ${S.onglet}`)); }
     if (S.page === 'pension' && S.pOuvert) { const e = S.eleves.find(x => x.id === S.pOuvert), I = e && S.intendance.get(String(e[COL.dossier])); if (I && I.IBAN) tracerConsultation(e, 'bancaires', 'Pensions : détail du tiers payeur'); }
   } catch (e) { /* trace facultative */ }
 }
@@ -8202,8 +8284,8 @@ async function ongletDonnees() {
     <p class="note">Une purge retire les lignes des tables du widget, sans corbeille ni « Annuler ». Elle n’efface pas tout : Grist garde une trace des données supprimées dans l’historique du document et dans ses versions enregistrées (instantanés), que le propriétaire peut encore consulter. Pour un effacement complet (données de santé notamment), le propriétaire supprime aussi les anciennes versions du document dans Grist ; les durées sont à valider avec le délégué à la protection des données. Pour les élèves qui ne sont plus dans Démarches Simplifiées, la liste des élèves s’affiche avant la confirmation et une sauvegarde est téléchargée juste avant la purge.</p>
     <h2 class="section">Journal des consultations (${(consult || []).length})</h2>
     ${consult === null ? '<p class="note">Journal non installé ou non lisible : le propriétaire doit cliquer sur « Compléter l’installation ».</p>' : `
-      <p class="note">Chaque ouverture d’une fiche santé, d’une fiche avec antécédents médicaux, du détail bancaire d’un tiers payeur ou d’un export de l’infirmerie est notée une fois par session.</p>
-      <div class="actions"><select id="jc-filtre"><option value="">Toutes les données</option><option ${fC === 'médicales' ? 'selected' : ''}>médicales</option><option ${fC === 'bancaires' ? 'selected' : ''}>bancaires</option></select>
+      <p class="note">Chaque ouverture d’une fiche santé, d’une fiche avec antécédents médicaux, besoins particuliers ou situation familiale, du détail bancaire d’un tiers payeur, d’un export de l’infirmerie ou des réponses protégées dans Administration › Formulaire est notée une fois par session.</p>
+      <div class="actions"><select id="jc-filtre"><option value="">Toutes les données</option>${['médicales', 'bancaires', 'besoins particuliers', 'familiales'].map(x => `<option ${fC === x ? 'selected' : ''}>${x}</option>`).join('')}</select>
         <button class="bouton second petit" id="jc-csv">CSV</button></div>
       <div class="conteneur-table plein"><table class="travail"><thead><tr><th>Date</th><th class="t">Par</th><th class="t">Élève</th><th>Données</th><th class="t">Contexte</th></tr></thead><tbody>${vus.slice(0, 200).map(r => `<tr><td class="s">${esc(dateHeure(r.Le))}</td><td class="s">${esc(r.Auteur || '')}</td><td class="s">${esc(r.Eleve || '')}</td><td class="s">${esc(r.Donnees || '')}</td><td class="s">${esc(r.Contexte || '')}</td></tr>`).join('') || '<tr><td colspan="5" class="vide">Aucune consultation notée.</td></tr>'}</tbody></table></div>
       ${vus.length > 200 ? `<p class="note">200 dernières lignes affichées sur ${vus.length} ; le CSV contient tout.</p>` : ''}`}`;
@@ -9254,12 +9336,12 @@ const CHAMPS_COURRIER = [
   ['examens', 'examen', 'Examen', x => examenDeClasse(x.e[COL.classe]), 'examen préparé par la classe'], ['examens', 'date_limite_examen', 'Date limite d’inscription à l’examen', x => dateLimiteExamen(x.e[COL.classe])],
   ['examens', 'pieces_examen_manquantes', 'Pièces manquantes pour l’examen', x => bilanExamen(x.e).manque.map(p => p.nom).join(', ')],
   ['examens', 'dispense_eps', 'Dispense d’EPS', x => libDispense(dispenseEPS(x.e)) || 'non'],
-  ['examens', 'amenagements', 'Aménagements accordés', x => [...new Set(amenagementsDe(x.e).filter(a => a.statut === 'accorde').flatMap(a => a.mesures || []))].join(', '), 'aménagements d’épreuve accordés'],
+  ['examens', 'amenagements', 'Aménagements accordés', x => [...new Set(amenagementsDe(x.e).filter(a => a.statut === 'accorde').flatMap(a => a.mesures || []))].join(', '), 'aménagements d’épreuve accordés', 'besoins'],
   ['document', 'etablissement', 'Établissement', x => x.V0.etablissement], ['document', 'ville', 'Ville', x => x.V0.ville], ['document', 'annee_scolaire', 'Année scolaire', x => x.V0.annee_scolaire],
   ['document', 'date', 'Date du jour', x => x.V0.date], ['document', 'date_longue', 'Date en toutes lettres', x => x.V0.date_longue], ['document', 'signataire_nom', 'Nom du signataire', x => x.c.d.signataireNom || ''],
   ['document', 'signataire_fonction', 'Fonction du signataire', x => x.c.d.signataireFonction || ''], ['document', 'signature', 'Signature des courriels', x => (S.messagerie || {}).signature || x.c.d.signataireFonction || ''],
   ['document', 'utilisateur', 'Ton nom', x => x.V0.utilisateur, 'la personne connectée'],
-].map(([g, k, l, v, aide]) => ({ g, k, l, v, aide: aide || '' }));
+].map(([g, k, l, v, aide, prot]) => ({ g, k, l, v, aide: aide || '', ...(prot ? { prot } : {}) }));   // prot : famille protégée (alpha 0.73.3)
 // Anciens noms, toujours compris : {salutation} = {appel} = {Civilité du destinataire}
 const ALIAS_CHAMPS = { salutation: 'appel' };
 // Champs qui suivent le document : un par module de facturation (montant de l'année pour l'élève) et un par colonne de tableau de travail (la cellule de l'élève)
@@ -9270,9 +9352,10 @@ function champsDynamiques() {
   ((S.tarifs && S.tarifs.modules) || []).filter(m => (m.nom || '').trim()).forEach(m => { const id = m.id || m.nom;
     L.push({ g: 'intendance', k: `module:${id}`, l: `Module : ${m.nom.trim()}`, aide: estAide(m) ? 'aide de l’année pour l’élève (montant déduit)' : 'montant de l’année pour l’élève',
       v: x => { const t = pensionPubli(x).lignes.reduce((a, l) => a + ((l.modules || {})[id] || 0), 0); return t ? eur(Math.abs(t)) : ''; } }); });
-  // informations lues dans le formulaire (alpha 0.72) et informations ajoutées (alpha 0.71), sauf celles de santé et de banque
+  // informations lues dans le formulaire (alpha 0.72) et informations ajoutées (alpha 0.71), sauf santé et banque ; besoins particuliers et situation
+  // familiale avec leur famille (prot) : vides pour un profil qui ne la lit pas (champsFormCourrier, protLibre)
   L.push(...champsFormCourrier());
-  libresForm().filter(x => x.groupe !== 'sante' && (x.libelle || '').trim()).forEach(x => L.push({ g: ({ familles: 'famille', scolarite: 'scolarite', vie: 'viesco' })[x.groupe] || 'eleve', k: `info:${x.id}`, l: x.libelle.trim(),
+  libresForm().map(x => ({ ...x, prot: protLibre(x) })).filter(x => partageable(x) && (x.libelle || '').trim()).forEach(x => L.push({ g: ({ familles: 'famille', scolarite: 'scolarite', vie: 'viesco' })[x.groupe] || 'eleve', k: `info:${x.id}`, l: x.libelle.trim(), ...(x.prot ? { prot: x.prot } : {}),
     aide: 'réponse du formulaire de la démarche', v: z => { const v = z.e[internInfo(x.id)]; return x.type === 'bool' ? ouiNon(v).toLowerCase() : x.type === 'date' ? date(v) : x.type === 'adresse' ? (adr(v) || {}).label || '' : texteForm(v); } }));
   (S.tableaux || []).filter(t => peutVoirTab(t)).forEach(t => (t.colonnes || []).filter(c => (c.nom || '').trim()).forEach(c =>
     L.push({ g: 'tableaux', k: `tab:${t.id}:${c.id}`, l: `${t.nom.trim()} › ${c.nom.trim()}`, sous: t.nom.trim(), aide: `colonne « ${c.nom.trim()} » du tableau « ${t.nom.trim()} » : la valeur de l’élève`, v: x => valeurPubliTab(t, c, x.e) })));
@@ -9282,7 +9365,7 @@ function champsDynamiques() {
 const normJeton = s => norm(s).replace(/[’‘`]/g, '\'').replace(/\s+/g, ' ').trim();
 let _indexChamps = { sig: null };
 function indexChamps() {
-  const sig = `${((S.tarifs && S.tarifs.modules) || []).map(m => `${m.id}:${m.nom}:${estAide(m)}`).join('|')}§${(S.tableaux || []).map(t => `${t.id}:${t.nom}:${(t.colonnes || []).map(c => `${c.id}=${c.nom}`).join(',')}`).join('|')}§${S.droits ? JSON.stringify(S.droits) : ''}§${libresForm().map(x => `${x.id}:${x.libelle}:${x.groupe}`).join('|')}§${sigForm()}`;
+  const sig = `${((S.tarifs && S.tarifs.modules) || []).map(m => `${m.id}:${m.nom}:${estAide(m)}`).join('|')}§${(S.tableaux || []).map(t => `${t.id}:${t.nom}:${(t.colonnes || []).map(c => `${c.id}=${c.nom}`).join(',')}`).join('|')}§${S.droits ? JSON.stringify(S.droits) : ''}§${libresForm().map(x => `${x.id}:${x.libelle}:${x.groupe}:${protLibre(x) || ''}`).join('|')}§${sigForm()}`;
   if (_indexChamps.sig === sig) return _indexChamps;
   const tous = [...CHAMPS_COURRIER, ...champsDynamiques()], parCle = new Map(tous.map(ch => [ch.k, ch])), parNom = new Map();
   tous.forEach(ch => { const n = normJeton(ch.l); if (!parNom.has(n)) parNom.set(n, ch); });
@@ -9291,7 +9374,9 @@ function indexChamps() {
 }
 const champDeJeton = j => { const I = indexChamps(), t = String(j || '').trim(); return I.parCle.get(t) || I.parNom.get(normJeton(t)) || null; };
 const groupeDe = ch => GROUPES_CHAMPS.find(g => g[0] === ch.g) || null;
-const champLisible = ch => { const g = groupeDe(ch); return !g || !g[3] || niveau(g[3]) !== 'Aucun'; };
+// domaine qui manque au profil pour ce champ : celui de sa famille protégée (prot), sinon celui de son groupe
+const domaineChamp = ch => (ch.prot && !voitProtege(ch.prot) ? DOMAINE_PROT[ch.prot] : (groupeDe(ch) || [])[3]);
+const champLisible = ch => { const g = groupeDe(ch); return (!ch.prot || voitProtege(ch.prot)) && (!g || !g[3] || niveau(g[3]) !== 'Aucun'); };
 const RE_JETON = /\{([^{}\n]{1,90})\}/g;
 const jetonsDuTexte = t => [...new Set([...String(t || '').matchAll(RE_JETON)].map(m => m[1]))];
 const champsDuTexte = t => [...new Map(jetonsDuTexte(t).map(champDeJeton).filter(Boolean).map(ch => [ch.k, ch])).values()];
@@ -9412,7 +9497,7 @@ function pucesChampsHTML() {
   if (!L.length) return `<span class="note" style="margin:0">${q ? 'Aucune information ne correspond.' : g === 'tableaux' ? 'Aucun tableau de travail avec des colonnes à remplir (ou ton profil ne les ouvre pas).' : 'Aucune information.'}</span>`;
   let sous = '';
   return L.map(ch => { const G = groupeDe(ch), ok = champLisible(ch), val = V[ch.k];
-    const t = `{${ch.l}}${ch.aide ? ` : ${ch.aide}` : ''}${ok ? `\nPour ce destinataire : ${val ? String(val).slice(0, 160) : '(vide)'}` : `\nRéservé aux profils qui ont le droit « ${libelleDomaine(G[3])} »`}`;
+    const t = `{${ch.l}}${ch.aide ? ` : ${ch.aide}` : ''}${ok ? `\nPour ce destinataire : ${val ? String(val).slice(0, 160) : '(vide)'}` : `\nRéservé aux profils qui ont le droit « ${libelleDomaine(domaineChamp(ch))} »`}`;
     const titre = !q && ch.sous && ch.sous !== sous ? `<span class="pp-sous-groupe">${esc((sous = ch.sous))}</span>` : '';
     return `${titre}<button type="button" class="puce-var puce-champ${ok ? '' : ' hors-droits'}" data-var="${esc(ch.l)}" style="--c:${G[2]}" ${ok ? '' : 'aria-disabled="true"'} title="${esc(t)}">${q ? '<i aria-hidden="true"></i>' : ''}${esc(ch.sous && !q ? ch.l.slice(ch.sous.length + 3) : ch.l)}</button>`; }).join('');
 }
@@ -9435,7 +9520,7 @@ function verifChampsHTML(texte) {
   jetonsDuTexte(texte).forEach(j => { const ch = champDeJeton(j);
     if (!ch) { const pr = procheChamp(j); items.push(`<li class="pp-inconnu">Champ inconnu : <code>{${esc(j)}}</code>, il resterait tel quel dans le courrier.${pr ? ` Vouliez-vous dire <code>{${esc(pr.l)}}</code> ? <button type="button" class="lien-bouton" data-pp-remplacer="${esc(j)}" data-pp-par="${esc(pr.l)}">Corriger</button>` : ' Choisis l’information dans la liste ci-dessous.'}</li>`); return; }
     if (normJeton(ch.l) !== normJeton(j)) anciens.push(j);
-    if (!champLisible(ch)) items.push(`<li>« ${esc(ch.l)} » : ton profil n’ouvre pas les informations « ${esc(libelleDomaine(groupeDe(ch)[3]))} », ce champ resterait vide.</li>`); });
+    if (!champLisible(ch)) items.push(`<li>« ${esc(ch.l)} » : ton profil n’ouvre pas les informations « ${esc(libelleDomaine(domaineChamp(ch)))} », ce champ resterait vide.</li>`); });
   if (anciens.length) items.unshift(`<li>Ce texte utilise ${anciens.length > 1 ? `${anciens.length} anciens noms de champs` : 'un ancien nom de champ'} (${anciens.slice(0, 4).map(j => `<code>{${esc(j)}}</code>`).join(', ')}${anciens.length > 4 ? '…' : ''}) : ${anciens.length > 1 ? 'ils fonctionnent' : 'il fonctionne'} toujours. <button type="button" class="lien-bouton" data-pp-clair>Les écrire en clair</button></li>`);
   return items.length ? `<ul class="pp-verif-liste">${items.join('')}</ul>` : '';
 }
@@ -9922,6 +10007,12 @@ async function enregistrerPop(suivant, effacer = false) {
 // Panneau fixé à droite : il reste ouvert pendant qu'on ajoute, modifie ou retire plusieurs pièces de suite
 const SUGGESTIONS_ANNEXES = ['Jugement de garde', 'Notification MDPH', 'PAP', 'PAI', 'PPS', 'Certificat médical', 'Attestation d’hébergement', 'Autorisation de sortie', 'Bulletins de l’année précédente', 'Exeat', 'Attestation de bourse', 'Convention de stage'];
 const visibiliteAnnexe = s => s === 'secretariat' || !s ? 'Secrétariat' : `Secrétariat et ${libelleDe(SERVICES_DOSSIER, s)}`;
+// Décisions du 3 décembre 2026 (docs/DECISIONS.md), reconnues au nom de la pièce : situation familiale et pièces d'identité (jugement, livret de famille,
+// CNI…) au secrétariat seul ; PAP, PAI, PPS, aménagement, notification MDPH au secrétariat ou à l'infirmerie. null : tous les services
+const servicesAnnexe = nom => { const n = normF(nom); return ressembleProt('familiales', n, 'fichier') ? ['secretariat'] : RE_BESOINS.test(n) || / mdph /.test(n) ? ['secretariat', 'infirmerie'] : null; };
+const annexePermise = (nom, svc) => { const L = servicesAnnexe(nom); return !L || L.includes(svc || 'secretariat'); };
+const MSG_ANNEXE = nom => (servicesAnnexe(nom) || []).length === 1 ? 'Pièce de la situation familiale ou d’identité : l’établissement la réserve au secrétariat (docs/DECISIONS.md, 3 décembre 2026).'
+  : 'PAP, PAI, PPS ou aménagement : l’établissement les réserve au secrétariat et à l’infirmerie, jamais à la vie scolaire ni à l’intendance (docs/DECISIONS.md, 3 décembre 2026).';
 const annexesEleve = e => (S.dscAnnexes.get(String(e[COL.dossier])) || []).filter(r => peutVoirServiceDsc(r.Service));
 function ouvrirAnnexes(eid) {
   cacherBulle(); fermerPop();
@@ -9955,7 +10046,7 @@ function dessinerAnnexes(premiere = false) {
         <div class="annexe-actions"><button type="button" class="bouton danger petit" data-annexe-oui="${r.id}">Retirer</button><button type="button" class="bouton second petit" data-annexe-non>Garder</button></div></div></li>`;
     return `<li class="annexe${ed && ed.id === r.id ? ' en-edition' : ''}" data-annexe="${r.id}"><span class="annexe-ico" aria-hidden="true"></span>
       <div class="annexe-infos">${u ? `<a class="annexe-nom" href="${esc(u)}" target="_blank" rel="noopener" title="Ouvrir le document">${esc(r.Libelle || 'Document')}<span aria-hidden="true"> ↗</span></a>` : `<span class="annexe-nom">${esc(r.Libelle || 'Document')} <span class="badge-nouveau">sans lien</span></span>`}
-        <span class="annexe-meta">Visible par : ${esc(visibiliteAnnexe(r.Service))}${r.Modifie_le ? ` · le ${esc(dateHeure(r.Modifie_le).split(' ')[0])}` : ''}${r.Modifie_par ? ` par ${esc(String(r.Modifie_par).replace(/\s*\(.*$/, ''))}` : ''}</span>
+        <span class="annexe-meta">Visible par : ${esc(visibiliteAnnexe(r.Service))}${annexePermise(r.Libelle, r.Service) ? '' : ' <strong style="color:var(--rouge)">(à restreindre : modifie « Qui peut la voir ? »)</strong>'}${r.Modifie_le ? ` · le ${esc(dateHeure(r.Modifie_le).split(' ')[0])}` : ''}${r.Modifie_par ? ` par ${esc(String(r.Modifie_par).replace(/\s*\(.*$/, ''))}` : ''}</span>
         ${r.Note ? `<span class="annexe-note">« ${esc(r.Note)} »</span>` : ''}</div>
       ${modif ? `<div class="annexe-boutons"><button type="button" class="lien-bouton" data-annexe-modifier="${r.id}" aria-label="Modifier ${esc(r.Libelle || 'Document')}">Modifier</button><button type="button" class="lien-bouton retirer-lien" data-annexe-suppr="${r.id}" aria-label="Retirer ${esc(r.Libelle || 'Document')}">Retirer</button></div>` : ''}</li>`;
   };
@@ -9972,7 +10063,8 @@ function dessinerAnnexes(premiere = false) {
         <datalist id="ann-suggestions">${SUGGESTIONS_ANNEXES.map(x => `<option value="${esc(x)}"></option>`).join('')}</datalist>
         <label class="champ"><div class="lbl">Lien de partage <span class="indice">copié depuis Fichiers, commence par https://</span></div>
           <div class="pop-lien"><input type="url" id="ann-lien" value="${esc(v.Lien || '')}" placeholder="Colle ici le lien de partage"><a class="bouton second petit" id="ann-tester" target="_blank" rel="noopener" ${lienSur(v.Lien) ? `href="${esc(lienSur(v.Lien))}"` : 'hidden'}>Ouvrir ↗</a></div></label>
-        <label class="champ"><div class="lbl">Qui peut la voir ?</div><select id="ann-service">${svcs.map(([k]) => `<option value="${k}" ${k === svcVal ? 'selected' : ''}>${esc(visibiliteAnnexe(k))}</option>`).join('')}</select></label>
+        <label class="champ"><div class="lbl">Qui peut la voir ?</div><select id="ann-service">${svcs.map(([k]) => `<option value="${k}" ${k === svcVal ? 'selected' : ''}>${esc(visibiliteAnnexe(k))}</option>`).join('')}</select>
+          <span class="note" id="ann-reserve" hidden></span></label>
         <label class="champ"><div class="lbl">Note <span class="indice">facultative</span></div><input type="text" id="ann-note" value="${esc(v.Note || '')}" placeholder="ex. valable jusqu’en juin, copie certifiée…"></label>
         <p class="pop-erreur" id="ann-erreur" role="alert" hidden></p>
         <div class="actions"><button type="button" class="bouton" id="ann-ajouter">${ed ? 'Enregistrer les changements' : 'Ajouter la pièce'}</button>${ed ? '<button type="button" class="bouton second" id="ann-annuler">Annuler</button>' : ''}</div>
@@ -9998,6 +10090,13 @@ function dessinerAnnexes(premiere = false) {
   // un lien collé sans nom : le nom du fichier sert de proposition
   lien.addEventListener('paste', () => setTimeout(() => { const nom = t.querySelector('#ann-nom'); if (nom.value.trim()) return;
     try { const f = decodeURIComponent(new URL(lien.value.trim()).pathname.split('/').filter(Boolean).pop() || ''); if (/\.[a-z0-9]{2,4}$/i.test(f)) nom.value = f.replace(/\.[a-z0-9]{2,4}$/i, '').replace(/[_-]+/g, ' ').trim(); } catch (err) { /* lien incomplet */ } }, 0));
+  // nom reconnu (jugement, livret, PAP…) : seuls les services permis restent proposés
+  const nomA = t.querySelector('#ann-nom'), svcA = t.querySelector('#ann-service'), reserve = t.querySelector('#ann-reserve');
+  const restreindre = () => { const L = servicesAnnexe(nomA.value);
+    [...svcA.options].forEach(o => { o.disabled = !!L && !L.includes(o.value); });
+    if (L && !L.includes(svcA.value)) { const o = [...svcA.options].find(x => !x.disabled); if (o) svcA.value = o.value; }
+    reserve.hidden = !L; reserve.textContent = L ? MSG_ANNEXE(nomA.value) : ''; };
+  nomA.addEventListener('input', restreindre); nomA.addEventListener('change', restreindre); restreindre();
   const valider = () => enregistrerAnnexe(e, ed);
   t.querySelector('#ann-ajouter').addEventListener('click', valider);
   t.querySelectorAll('#ann-form input').forEach(i => i.addEventListener('keydown', ev => { if (ev.key === 'Enter') { ev.preventDefault(); valider(); } }));
@@ -10012,6 +10111,7 @@ async function enregistrerAnnexe(e, ed) {
   if (!nom) return echec('Donne un nom au document.', '#ann-nom');
   if (u && !lienSur(u)) return echec('Le lien doit commencer par https:// : copie le lien de partage depuis Fichiers.', '#ann-lien');
   const champs = { Libelle: nom, Lien: u, Service: t.querySelector('#ann-service').value, Note: t.querySelector('#ann-note').value.trim() };
+  if (!annexePermise(nom, champs.Service)) return echec(`${MSG_ANNEXE(nom)} Choisis un autre « Qui peut la voir ? ».`, '#ann-service');
   bouton.disabled = true;
   try {
     await assurerTableDossier();
@@ -10306,7 +10406,7 @@ function bilanExamen(e, PX = piecesExamen()) {
   const id = st(PX.identite), jdc = st(PX.jdc), fiche = st(PX.fiche), eps = disp ? st(PX.eps) : null;
   const requis = [[PX.identite, id], [PX.jdc, jdc], [PX.fiche, fiche], ...(disp ? [[PX.eps, eps]] : [])].filter(([p, s]) => p && s && s.statut !== 'nc');
   const manque = requis.filter(([, s]) => !pieceRecue(s)).map(([p]) => p);
-  return { id, jdc, fiche, disp, eps, manque, complet: !manque.length, am: amenagementsDe(e) };
+  return { id, jdc, fiche, disp, eps, manque, complet: !manque.length, am: voitBesoins() ? amenagementsDe(e) : null };   // am null : « non communiqué » (alpha 0.73.3)
 }
 const nomCourtPiece = p => ({ identite: 'identité', jdc: 'JDC', 'examen:fiche': 'fiche signée', 'examen:eps': 'certificat EPS' })[p.id] || p.court || p.nom;
 async function ajouterPieceDossier(cle) {
@@ -10320,11 +10420,13 @@ async function ajouterPieceDossier(cle) {
 }
 
 // ----- Page « Examens » : deux sous-espaces du secrétariat -----
+// Onglet « Aménagement d'épreuve » : seulement pour un profil qui lit les besoins particuliers (alpha 0.73.3)
+const ongletsExamens = () => ONGLETS_EXAMENS.filter(([k]) => k !== 'amenagements' || voitBesoins());
 function vueExamens() {
-  const onglet = ONGLETS_EXAMENS.some(o => o[0] === S.exaOnglet) ? S.exaOnglet : 'inscriptions'; S.exaOnglet = onglet;
+  const onglet = ongletsExamens().some(o => o[0] === S.exaOnglet) ? S.exaOnglet : 'inscriptions'; S.exaOnglet = onglet;
   return onglet === 'amenagements' ? vueAmenagementsExamens() : vueInscriptionsExamens();
 }
-const ongletsExamensHTML = onglet => `<div class="statuts" role="tablist" style="margin-bottom:10px">${ONGLETS_EXAMENS.map(([k, l]) => `<button role="tab" data-exa-onglet="${k}" aria-selected="${onglet === k}">${esc(l)}</button>`).join('')}</div>`;
+const ongletsExamensHTML = onglet => `<div class="statuts" role="tablist" style="margin-bottom:10px">${ongletsExamens().map(([k, l]) => `<button role="tab" data-exa-onglet="${k}" aria-selected="${onglet === k}">${esc(l)}</button>`).join('')}</div>`;
 function brancherOngletsExamens() { $('#vue').querySelectorAll('[data-exa-onglet]').forEach(b => b.addEventListener('click', () => { S.exaOnglet = b.dataset.exaOnglet; vueExamens(); })); }
 
 // ----- Inscription aux examens : récapitulatif, puis la liste de chaque classe -----
@@ -10334,7 +10436,7 @@ function vueInscriptionsExamens() {
   const c = S.exaClasse, stats = cl => { const L = candidatsExamen(cl), B = L.map(e => [e, bilanExamen(e, PX)]);
     const recu = k => B.filter(([, b]) => b[k] && pieceRecue(b[k])).length;
     return { L, B, n: L.length, complets: B.filter(([, b]) => b.complet).length, identite: recu('id'), jdc: recu('jdc'), fiches: recu('fiche'), dispenses: B.filter(([, b]) => b.disp).length,
-      amenagements: B.filter(([, b]) => b.am.length).length }; };
+      amenagements: voitBesoins() ? B.filter(([, b]) => b.am.length).length : NON_COMMUNIQUE }; };
   const manquePiece = [!PX.identite && ['identite', 'Pièce d’identité'], !PX.jdc && ['jdc', 'Attestation de la journée défense et citoyenneté (JDC)']].filter(Boolean);
   const alertePieces = manquePiece.length ? `<div class="import-zone" style="border-style:solid;background:#fff7e6;display:block;margin-bottom:12px">${manquePiece.map(([k, l]) => `<p style="margin:0 0 6px"><strong>${esc(l)}</strong> : cette pièce n’est pas dans la liste du dossier scolaire, la colonne reste vide.
       ${peutReglerDossier() ? `<button class="bouton second petit" data-exa-ajout-piece="${k}">Ajouter « ${esc(l)} » au dossier scolaire</button>` : 'Demande au secrétariat de l’ajouter (Dossier scolaire › Pièces et rubriques).'}</p>`).join('')}</div>` : '';
@@ -10355,7 +10457,7 @@ function vueInscriptionsExamens() {
   if (!c) {
     const T = CL.map(cl => ST[cl]), tot = k => T.reduce((s, x) => s + x[k], 0);
     const prochaines = CL.map(cl => [cl, joursAvant(dateLimiteExamen(cl))]).filter(([, j]) => j !== null && j >= 0).sort((a, b) => a[1] - b[1]);
-    corps = `<div class="chiffres">${[[tot('n'), 'candidat', 'candidats'], [tot('complets'), 'dossier complet', 'dossiers complets'], [tot('n') - tot('complets'), 'dossier incomplet', 'dossiers incomplets'], [tot('dispenses'), 'dispense d’EPS', 'dispenses d’EPS'], [tot('amenagements'), 'élève avec aménagement', 'élèves avec aménagement']]
+    corps = `<div class="chiffres">${[[tot('n'), 'candidat', 'candidats'], [tot('complets'), 'dossier complet', 'dossiers complets'], [tot('n') - tot('complets'), 'dossier incomplet', 'dossiers incomplets'], [tot('dispenses'), 'dispense d’EPS', 'dispenses d’EPS'], ...(voitBesoins() ? [[tot('amenagements'), 'élève avec aménagement', 'élèves avec aménagement']] : [])]
         .map(([n, u, p]) => `<div class="chiffre"><b>${n}</b><span>${esc(n > 1 ? p : u)}</span></div>`).join('')}
         <div class="chiffre"><b>${prochaines.length ? esc(courtClasse(prochaines[0][0])) : '–'}</b><span>${prochaines.length ? `prochaine date limite, ${prochaines[0][1] ? `dans ${prochaines[0][1]} j` : 'aujourd’hui'}` : 'aucune date limite à venir'}</span></div></div>
       ${alertePieces}
@@ -10372,7 +10474,7 @@ function vueInscriptionsExamens() {
     const g = (e, p, s) => (p && s ? gommette(e, p, s, { edition: peutPiece(servicePiece(refDossier(), p)) }) : '<span class="note" style="margin:0">–</span>');
     corps = `<div class="exa-tete-classe" style="--c:${esc(couleurClasse(c))}"><div><span class="classe-pastille" style="--c:${esc(couleurClasse(c))}">${esc(courtClasse(c))}</span> <strong>${esc(examenDeClasse(c))}</strong>
         <span class="note" style="margin:0 0 0 6px">${pluriel(x.n, 'candidat', 'candidats')}</span></div><label class="note" style="margin:0;display:flex;gap:8px;align-items:center">Date limite d’inscription ${champLimite(c)}</label></div>
-      <div class="chiffres">${[['dossier complet', 'dossiers complets', x.complets], ['pièce d’identité reçue', 'pièces d’identité reçues', x.identite], ['attestation JDC reçue', 'attestations JDC reçues', x.jdc], ['fiche signée reçue', 'fiches signées reçues', x.fiches], ['dispense d’EPS', 'dispenses d’EPS', x.dispenses], ['élève avec aménagement', 'élèves avec aménagement', x.amenagements]]
+      <div class="chiffres">${[['dossier complet', 'dossiers complets', x.complets], ['pièce d’identité reçue', 'pièces d’identité reçues', x.identite], ['attestation JDC reçue', 'attestations JDC reçues', x.jdc], ['fiche signée reçue', 'fiches signées reçues', x.fiches], ['dispense d’EPS', 'dispenses d’EPS', x.dispenses], ...(voitBesoins() ? [['élève avec aménagement', 'élèves avec aménagement', x.amenagements]] : [])]
         .map(([u, p, n]) => `<div class="chiffre"><b>${n}</b><span>${esc(n > 1 ? p : u)}</span></div>`).join('')}</div>
       ${alertePieces}
       <div class="actions" style="margin-bottom:8px"><label class="note" style="margin:0;display:flex;gap:6px;align-items:center"><input type="checkbox" id="exa-incomplets" ${S.exaIncomplets ? 'checked' : ''}>Seulement les dossiers incomplets (${x.n - x.complets})</label>
@@ -10383,7 +10485,7 @@ function vueInscriptionsExamens() {
         <td class="s">${esc(e[COL.lv] || '–')}</td><td class="s" style="white-space:normal">${esc(optionsEleve(e).join(', ') || '–')}</td>
         <td class="exa-eps"><div class="exa-eps-c">${b.disp ? `<span class="tag-am">${esc(libDispense(b.disp))}</span>${g(e, PX.eps, b.eps)}` : '<span class="note" style="margin:0">non</span>'}
           ${peut ? `<label class="exa-case" title="Dispense d’EPS (se précise dans la fiche santé)"><input type="checkbox" data-exa-dispense="${idSur(e.id)}" ${b.disp ? 'checked' : ''}>dispensé${e[COL.civilite] === 'Mme' ? 'e' : ''}</label>` : ''}</div></td>
-        <td class="s" style="white-space:normal;min-width:160px">${b.am.length ? b.am.map(a => `${pastilleStatutAm(a.statut)} <span class="note" style="margin:0">${esc((a.mesures || []).join(', ') || 'mesures à préciser')}</span>`).join('<br>') : '<span class="note" style="margin:0">–</span>'}</td>
+        <td class="s" style="white-space:normal;min-width:160px">${!b.am ? `<span class="note" style="margin:0">${NON_COMMUNIQUE}</span>` : b.am.length ? b.am.map(a => `${pastilleStatutAm(a.statut)} <span class="note" style="margin:0">${esc((a.mesures || []).join(', ') || 'mesures à préciser')}</span>`).join('<br>') : '<span class="note" style="margin:0">–</span>'}</td>
         <td class="s exa-g">${g(e, PX.fiche, b.fiche)}</td>
         <td class="exa-etat">${b.complet ? '<span class="exa-complet">✓ complet</span>' : `<span class="exa-incomplet">manque : ${esc(b.manque.map(nomCourtPiece).join(', '))}</span>`}</td></tr>`).join('')
         || `<tr><td colspan="9" class="vide">${S.exaIncomplets ? 'Tous les dossiers de la classe sont complets.' : 'Aucun élève.'}</td></tr>`}</tbody></table></div>`;
@@ -10411,7 +10513,7 @@ function vueInscriptionsExamens() {
   // Sorties : PDF et CSV (la classe ouverte, ou le récapitulatif avec le détail de chaque classe)
   const etatTxt = s => (!s ? 'pièce absente' : s.statut === 'nc' ? 'non concerné' : libelleEtat(etatEffectif(s)).toLowerCase());
   const ligneE = (e, b) => [`${maj(e[COL.nom])} ${e[COL.prenom] || ''}`, date(e[COL.naissance]), etatTxt(b.id), etatTxt(b.jdc), e[COL.lv] || '', optionsEleve(e).join(', '),
-    b.disp ? `${libDispense(b.disp)} · certificat : ${etatTxt(b.eps)}` : 'non', b.am.map(a => `${libStatutAm(a.statut)} : ${(a.mesures || []).join(', ') || 'à préciser'}`).join(' ; '), etatTxt(b.fiche), b.complet ? 'complet' : b.manque.map(nomCourtPiece).join(', ')];
+    b.disp ? `${libDispense(b.disp)} · certificat : ${etatTxt(b.eps)}` : 'non', !b.am ? NON_COMMUNIQUE : b.am.map(a => `${libStatutAm(a.statut)} : ${(a.mesures || []).join(', ') || 'à préciser'}`).join(' ; '), etatTxt(b.fiche), b.complet ? 'complet' : b.manque.map(nomCourtPiece).join(', ')];
   const ENT = ['Élève', 'Né(e) le', 'Pièce d’identité', 'JDC', 'Langue vivante', 'Options', 'Dispense d’EPS', 'Aménagements', 'Fiche signée', 'Manque'];
   const classesSortie = c ? [c] : CL;
   $('#exa-csv').addEventListener('click', () => telechargerCSV(c ? `Examens_${courtClasse(c)}`.replace(/[^\p{L}\d]+/gu, '_') : 'Examens_inscriptions', ['Classe', 'Examen', 'Date limite', ...ENT],
@@ -10437,7 +10539,8 @@ const libOrigineAm = k => (ORIGINES_AMENAGEMENT.find(x => x[0] === k) || [k, k |
 const pastilleStatutAm = k => { const [, l, c] = STATUTS_AMENAGEMENT.find(x => x[0] === k) || STATUTS_AMENAGEMENT[0]; return `<span class="statut-am ${c}">${esc(l)}</span>`; };
 const mesuresConnues = () => [...new Set([...MESURES_AMENAGEMENT, ...tousAmenagements().flatMap(a => a.mesures || [])])];
 // Dispositifs connus : fiche santé si le profil la lit, sinon réponses du dossier d'inscription ; question « aménagement d'épreuve » de la démarche
-const dispositifsDe = e => { const s = sante(e); return [s.pap && 'PAP', s.pps && 'PPS', s.pai && 'PAI', bool(e[COL.amenagement]) === true && 'demande à l’inscription'].filter(Boolean); };
+// alpha 0.73.3 : PAP, PAI, PPS et la demande à l'inscription appartiennent à la famille protégée « besoins » : rien pour un profil qui ne la lit pas
+const dispositifsDe = e => { if (!voitBesoins()) return []; const s = sante(e); return [s.pap && 'PAP', s.pps && 'PPS', s.pai && 'PAI', bool(e[COL.amenagement]) === true && 'demande à l’inscription'].filter(Boolean); };
 function vueAmenagementsExamens() {
   const peut = peutModifier('Dossier_scolaire'), filtre = S.amStatut || '', CL = classesExamen();
   const ins = trierEleves(S.eleves.filter(estInscrit)), classes = [...new Set(ins.map(e => e[COL.classe]).filter(Boolean))].sort(triClasses);
@@ -10475,6 +10578,7 @@ function vueAmenagementsExamens() {
       .map(([k, u, p, n]) => `<button class="chiffre" data-am-filtre="${k}" aria-pressed="${filtre === k}"><b>${n}</b><span>${esc(n > 1 ? p : u)}</span></button>`).join('')}</div>
     ${peut && !ed ? '<div class="actions" style="margin-bottom:10px"><button class="bouton" id="am-nouveau">+ Nouvel aménagement</button></div>' : ''}
     ${formulaire}
+    ${!besoinsLus() ? '<p class="note">Le widget ne reçoit pas les réponses PAP, PAI et PPS du dossier d’inscription (formulaire sans ces questions, ou droit « Besoins particuliers » pas encore installé dans Grist) : la liste des élèves à examiner n’est pas établie.</p>' : ''}
     ${aExaminer.length ? `<details class="am-examiner" ${S.amExaminer ? 'open' : ''}><summary><strong>${aExaminer.length} élève${aExaminer.length > 1 ? 's' : ''} avec un PAP, un PPS, un PAI ou une demande à l’inscription, sans aménagement saisi</strong> <span class="note" style="margin:0">à examiner</span></summary>
       <div class="am-puces">${aExaminer.map(e => `<span class="am-puce">${nomE(e)} <span class="note" style="margin:0">${esc(courtClasse(e[COL.classe] || ''))} · ${esc(dispositifsDe(e).join(', '))}</span>${peut ? ` <button class="bouton second petit" data-am-preparer="${idSur(e.id)}">Préparer</button>` : ''}</span>`).join('')}</div></details>` : ''}
     <div class="conteneur-table plein"><table class="travail"><thead><tr><th>Élève</th><th>Classe</th><th>Dispositif</th><th>Examen</th><th>Mesures</th><th>Statut</th><th>Demande</th><th>Décision</th><th>Notes</th>${peut ? '<th></th>' : ''}</tr></thead>
@@ -10785,6 +10889,7 @@ document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && S.notesP
 // Visite des tableaux : seul un tableau ouvert dans l'éditeur au lancement de la visite est mis de côté (S.brouillonAvantVisite) puis rendu tel quel
 const brouillonVisite = () => { S.brouillon = { id: null, nom: '', classes: [], regimes: [], cible: 'classes', eleves: [], sources: ['nom', 'prenom', 'classe'], colonnes: [{ id: nouvelId(), nom: '', type: 'texte', choix: '' }],
   dossier: '', proprietaire: { email: S.moi || '', profil: S.profil || '' }, partage: { mode: 'tous', lecture: [], modification: [] }, couleur: '', visite: true }; };
+// constat 119 (alpha 0.73.3) : la visite garde l'élève déjà ouvert ; le premier inscrit seulement à défaut (pas toujours la même fiche réelle)
 const premierInscrit = () => (trierEleves(S.eleves.filter(estInscrit))[0] || S.eleves[0] || {}).id;
 const VISITES = [
   { id: 'accueil', titre: 'Premiers pas', dans: 'dans l’interface', etapes: [
@@ -10802,7 +10907,7 @@ const VISITES = [
     { p: 'eleves', prep: () => { S.modeEleves = 'effectifs'; }, sel: '#vue table.eff', t: 'L’effectif', x: 'L’effectif de l’année par classe et par régime, à jour des dossiers d’inscription et des corrections. Un clic sur un nombre ouvre la liste des élèves.' },
     { p: 'eleves', sel: '.eff-mois', t: 'Mois par mois', x: 'L’effectif à la fin de chaque mois, avec les arrivées et les départs.' },
     { p: 'eleves', sel: '#vers-fiches', t: 'Les fiches', x: '« Fiches des élèves » ouvre l’annuaire ; « Listes par classe » prépare des listes à imprimer.' },
-    { p: 'eleves', prep: () => { S.selection = premierInscrit(); S.edition = false; S.modeEleves = 'fiches'; S.q = ''; S.onglet = 'eleve'; }, sel: '#recherche', t: 'Chercher et filtrer', x: 'Cherche un élève par son nom, ou filtre par classe, régime et statut. Le compteur indique combien d’élèves correspondent.' },
+    { p: 'eleves', prep: () => { S.selection = S.eleves.some(x => x.id === S.selection) ? S.selection : premierInscrit(); S.edition = false; S.modeEleves = 'fiches'; S.q = ''; S.onglet = 'eleve'; }, sel: '#recherche', t: 'Chercher et filtrer', x: 'Cherche un élève par son nom, ou filtre par classe, régime et statut. Le compteur indique combien d’élèves correspondent.' },
     { p: 'eleves', sel: '#fiche [role=tablist]', t: 'La fiche de l’élève', x: 'Ses informations rangées en onglets : élève, familles, scolarité, vie scolaire, besoins particuliers, dossier scolaire. Tu ne vois que ce que ton profil permet.' },
     { p: 'eleves', sel: '#fi-modifier', t: 'Corriger une information', x: 'Les données viennent du dossier d’inscription. Une correction garde l’original, prend une date d’effet et entre dans le journal des modifications.' },
     { p: 'eleves', sel: '#fi-pdf', t: 'La fiche en PDF', x: 'Une fiche à imprimer ou à envoyer, sans les données que ton profil ne lit pas.' },
@@ -11081,14 +11186,14 @@ const RESP_FORM = [['lien', 'Lien avec l’élève', 'texte', 'lien|qualite|vous
   ['civilite', 'Civilité', 'civilite', 'civilite|sexe|genre', { dep: 'civilite', parLien: true }],
   ['nom', 'Nom', 'texte', 'nom= - prenom|structure|medecin|banque|domiciliation|pays|enfant|eleve|employeur|licence', { b: 'usage:2 famille:2 naissance:-1', repli: 'naissance', dep: 'nom' }],
   ['prenom', 'Prénom', 'texte', 'prenom - medecin|enfant|eleve', { dep: 'prenom' }],
-  ['situationFam', 'Situation familiale', 'texte', 'situation familiale|situation de famille|marital'],
+  ['situationFam', 'Situation familiale', 'texte', 'situation familiale|situation de famille|marital', { prot: 'familiales' }],
   ['adresse', 'Adresse', 'adresse', 'adresse|domicile - electronique|mail|courriel|medecin|employeur|structure'],
   ['email', 'Courriel', 'texte', 'mail|courriel|adresse electronique', { dep: 'email' }],
   ['tel', 'Téléphone', 'texte', 'telephone|portable|tel=|mobile - professionnel|travail|bureau|medecin', { b: 'personnel:2 portable:1 mobile:1 domicile:1' }],
   ['telPro', 'Téléphone professionnel', 'texte', 'telephone|tel= + professionnel|travail|bureau'],
-  ['csp', 'Profession ou catégorie socio-professionnelle', 'texte', 'socio professionnelle|csp=|pcs=|profession|metier - telephone|tel=|adresse|courriel|mail|employeur', { aff: 'resp', court: 'Profession' }],
+  ['csp', 'Profession ou catégorie socio-professionnelle', 'texte', 'socio professionnelle|csp=|pcs=|profession|metier - telephone|tel=|adresse|courriel|mail|employeur', { aff: 'resp', court: 'Profession', prot: 'familiales' }],
   ['pays', 'Pays (hors de France)', 'texte', 'pays - naissance|nationalite|code=', { b: 'nom=:2', repli: 'pays', aff: 'resp', court: 'Pays' }],
-  ['autorite', 'Autorité parentale', 'bool', 'autorite parentale', { aff: 'resp' }]];
+  ['autorite', 'Autorité parentale', 'bool', 'autorite parentale', { aff: 'resp', prot: 'familiales' }]];
 const INFOS_BASE = [
   F('nom', 'eleve', 'Nom de l’élève', COL.nom, 'texte', 'nom= - prenom|structure|medecin|banque|domiciliation|pays|lieu|commune|date|etablissement|licence|galop|responsable|referent|parent|tuteur', { z: 'eleve', b: 'usage:2 famille:2 eleve:2 naissance:-1', repli: 'naissance' }),
   F('prenom', 'eleve', 'Prénom de l’élève', COL.prenom, 'texte', 'prenom - carte|identite|etat civil|tels qu|medecin|responsable|parent', { z: 'eleve', b: 'eleve:2' }),
@@ -11102,8 +11207,13 @@ const INFOS_BASE = [
   F('tel', 'eleve', 'Téléphone de l’élève', COL.tel, 'texte', 'telephone|portable|tel=|mobile - professionnel|medecin|travail', { z: 'eleve', b: 'eleve:2' }),
   F('vehicule', 'eleve', 'Élève véhiculé', COL.vehicule, 'bool', 'vehicule|permis de conduire|voiture'),
   F('ine', 'eleve', 'Identifiant national élève (INE)', COL_F('ine'), 'texte', 'ine=|identifiant national|numero national', { z: 'eleve', aff: 'eleve', court: 'INE' }),
-  F('emancipe', 'eleve', 'Élève émancipé', COL_F('emancipe'), 'bool', 'emancip - jugement|copie|justificatif|piece', { z: 'eleve', aff: 'eleve', siOui: true }),
-  F('residence', 'eleve', 'Réside principalement chez', COL_F('residence'), 'texte', 'reside|habite principalement|vit principalement|residence principale|domicile principal - adresse', { aff: 'familles' }),
+  F('emancipe', 'eleve', 'Élève émancipé', COL_F('emancipe'), 'bool', 'emancip - jugement|copie|justificatif|piece', { z: 'eleve', aff: 'eleve', siOui: true, prot: 'familiales' }),
+  F('residence', 'eleve', 'Réside principalement chez', COL_F('residence'), 'texte', 'reside|habite principalement|vit principalement|residence principale|domicile principal - adresse', { aff: 'familles', prot: 'familiales' }),
+  // alpha 0.73.3 : pièces et suivis familiaux, reliés pour être protégés (aucun écran ne les affiche)
+  F('jugement', 'eleve', 'Jugement (divorce, garde, émancipation…)', COL_F('jugement'), 'fichier', 'jugement', { mult: true, prot: 'familiales' }),
+  F('livretFamille', 'eleve', 'Livret de famille', COL_F('livret_famille'), 'fichier', 'livret de famille|livret', { prot: 'familiales' }),
+  F('pieceIdentite', 'eleve', 'Pièce d’identité', COL_F('piece_identite'), 'fichier', 'identite|cni=|passeport|titre de sejour - prenom|nom=', { prot: 'familiales' }),
+  F('ase', 'eleve', 'Aide sociale à l’enfance (ASE)', COL_F('ase'), 'texte', 'aide sociale a l enfance|ase=', { mult: true, prot: 'familiales' }),
   F('classe', 'scolarite', 'Classe d’inscription', COL.classe, 'texte', 'classe - frequentee|origine|etait|precedente|derniere|actuelle|ancienne|encadree|europeenne|conseil', { b: 'inscri:2 souhait:2 rentree:2 entree:1', compl: 'filiere|formation' }),
   F('inscription', 'scolarite', 'Inscription ou réinscription', COL.inscription, 'inscription', 'reinscription|deja inscrit|etait il deja|nouvel eleve|premiere inscription|inscription ou - classe|section|licence|frais|droit|aviron'),
   F('regime', 'scolarite', 'Régime', COL.regime, 'texte', 'regime - alimentaire|repas|allerg', { mult: true }),
@@ -11122,12 +11232,15 @@ const INFOS_BASE = [
   F('dossier', 'scolarite', 'Numéro de dossier', COL.dossier, 'texte', 'dossier number|numero de dossier'),
   ...[1, 2, 3].flatMap(n => [...RESP_FORM.map(([k, l, t, m, o = {}]) => F(`r${n}_${k}`, `resp${n}`, `${l}`, RESP(n)[k] || COL_F(`r${n}_${k}`), t, m, { z: 'resp', n, ...o, dep: n === 1 ? o.dep : undefined })),
     F(`r${n}_instances`, `resp${n}`, 'Candidature aux instances', COL_INSTANCES(n), 'texte', 'instance|representant des parents', { z: 'resp', n, aff: 'resp' })]),
-  F('pap', 'sante', 'PAP', COL.pap, 'bool', 'pap=|plan d accompagnement personnalise - debut|depuis|date', { val: 'PAP' }),
-  F('papDebut', 'sante', 'Début du PAP', COL.papDebut, 'date', 'pap=|plan d accompagnement personnalise + debut|depuis|date'),
-  F('pai', 'sante', 'PAI', COL.pai, 'bool', 'pai=|projet d accueil individualise|plan d accueil', { val: 'PAI' }),
-  F('pps', 'sante', 'PPS', COL.pps, 'bool', 'pps=|projet personnalise de scolarisation - debut|depuis|date', { val: 'PPS' }),
-  F('ppsDebut', 'sante', 'Début du PPS', COL.ppsDebut, 'date', 'pps=|projet personnalise + debut|depuis|date'),
-  F('amenagement', 'sante', 'Aménagement d’épreuve déjà accordé', COL.amenagement, 'bool', 'amenagement + epreuve|examen'),
+  // besoins particuliers (décision du 3 décembre 2026) : famille « besoins », règle de colonnes R_('Besoins_particuliers')
+  F('pap', 'sante', 'PAP', COL.pap, 'bool', 'pap=|plan d accompagnement personnalise - debut|depuis|date', { val: 'PAP', prot: 'besoins' }),
+  F('papDebut', 'sante', 'Début du PAP', COL.papDebut, 'date', 'pap=|plan d accompagnement personnalise + debut|depuis|date', { prot: 'besoins' }),
+  F('papDoc', 'sante', 'Document du PAP', COL_F('pap_doc'), 'fichier', 'pap=|plan d accompagnement personnalise - debut|depuis|date', { prot: 'besoins' }),
+  F('pai', 'sante', 'PAI', COL.pai, 'bool', 'pai=|projet d accueil individualise|plan d accueil', { val: 'PAI', prot: 'besoins' }),
+  F('pps', 'sante', 'PPS', COL.pps, 'bool', 'pps=|projet personnalise de scolarisation - debut|depuis|date', { val: 'PPS', prot: 'besoins' }),
+  F('ppsDebut', 'sante', 'Début du PPS', COL.ppsDebut, 'date', 'pps=|projet personnalise + debut|depuis|date', { prot: 'besoins' }),
+  F('amenagement', 'sante', 'Aménagement d’épreuve déjà accordé', COL.amenagement, 'bool', 'amenagement + epreuve|examen', { prot: 'besoins' }),
+  F('amenagementDoc', 'sante', 'Document de l’aménagement d’épreuve', COL_F('amenagement_doc'), 'fichier', 'amenagement + epreuve|examen', { prot: 'besoins' }),
   F('sante_antecedents', 'sante', 'Antécédents médicaux', COL_SANTE.antecedents, 'texte', 'antecedent', { prot: 'medicales' }),
   F('sante_allergies', 'sante', 'Allergies', COL_SANTE.allergies, 'texte', 'allergi', { prot: 'medicales' }),
   F('sante_traitementOui', 'sante', 'Traitement en cours', COL_SANTE.traitementOui, 'bool', 'traitement - indiquez|quel|lequel|precisez|detail|nom du|medecin', { b: 'prend:2 suit:1', prot: 'medicales' }),
@@ -11165,10 +11278,17 @@ function infosFormulaire(P = S.formulaire) {
   const p = P || {}, noms = p.noms || {};
   return [...INFOS_BASE.map(i => (noms[i.cle] && renommable(i.cle) ? { ...i, libelle: noms[i.cle], renomme: true } : i)),
     ...(p.autres || []).map(a => ({ cle: `autre_${a.id}`, groupe: 'viesco', libelle: a.libelle || 'Autorisation', interne: internAut(a.id), type: 'bool', m: '', ajoutee: 'aut', id: a.id })),
-    ...(p.libres || []).map(x => ({ cle: `libre_${x.id}`, groupe: 'libres', libelle: x.libelle || 'Information', interne: internInfo(x.id), type: x.type || 'texte', m: '', ajoutee: 'info', id: x.id, prot: x.groupe === 'sante' ? 'medicales' : undefined }))];
+    ...(p.libres || []).map(x => ({ cle: `libre_${x.id}`, groupe: 'libres', libelle: x.libelle || 'Information', interne: internInfo(x.id), type: x.type || 'texte', m: '', ajoutee: 'info', id: x.id, prot: protLibre(x, p) }))];
 }
+// Famille protégée d'une information ajoutée (alpha 0.73.3) : celle de sa question dans les colonnes protégées (S._famCols, posé par majProtectionsForm),
+// à défaut « médicales » pour le groupe santé. Elle suit alors les mêmes filtres que les informations reliées : fiche, tableaux, courriers, trace
+const protLibre = (x, P = S.formulaire) => ((((P || {}).liens || {})[`libre_${x.id}`] || {}).cols || []).map(c => (S._famCols || new Map()).get(c)).find(Boolean) || (x.groupe === 'sante' ? 'medicales' : undefined);
+// Familles protégées qui peuvent devenir une colonne de tableau de travail ou un champ de courrier : les besoins particuliers et la situation familiale,
+// proposés avec leur famille (prot) et donc seulement aux profils qui la lisent (décisions du 3 décembre 2026) ; la santé et la banque jamais
+const PROT_PARTAGEABLES = new Set(['besoins', 'familiales']), partageable = i => !i.prot || PROT_PARTAGEABLES.has(i.prot);
 // noms : autorisations renommées ; ignorees : questions écartées de la liste « non utilisées » ; sansProtection : colonnes qu'on ne veut plus protéger
-const profilVide = () => ({ version: 1, liens: {}, valeurs: {}, autres: [], libres: [], protegees: { medicales: [], bancaires: [] }, noms: {}, ignorees: [], sansProtection: { medicales: [], bancaires: [] } });
+const parFamille = () => Object.fromEntries(CLES_PROT.map(k => [k, []]));   // une liste de colonnes par famille protégée (medicales, bancaires, besoins, familiales)
+const profilVide = () => ({ version: 1, liens: {}, valeurs: {}, autres: [], libres: [], protegees: parFamille(), noms: {}, ignorees: [], sansProtection: parFamille() });
 // Une correspondance relue de Parametres_generaux (table modifiable hors du widget) ou d'un fichier importé (prévu pour circuler entre
 // établissements) est ramenée à ce que cet écran enregistre lui-même : identifiants des autorisations et des informations ajoutées sans
 // caractère spécial (ils deviennent des noms internes, des attributs HTML, des colonnes de tableaux de travail), liens limités aux
@@ -11206,10 +11326,11 @@ function nettoyerCorrespondance(f) {
   Object.keys(valeurs).forEach(cle => { if (!cles.has(cle) || !objet(valeurs[cle])) return;
     P.valeurs[cle] = Object.fromEntries(Object.entries(valeurs[cle]).filter(([, v]) => typeof v === 'boolean' || typeof v === 'string' || (typeof v === 'number' && Number.isFinite(v))).map(([k, v]) => [k, typeof v === 'boolean' ? v : chaine(v)])); });
   Object.keys(noms).forEach(k => { if (renommable(k) && typeof noms[k] === 'string') P.noms[k] = chaine(noms[k]); });
-  ['protegees', 'sansProtection'].forEach(n => ['medicales', 'bancaires'].forEach(k => { P[n][k] = colonnes(objet(f[n]) ? f[n][k] : null); }));
-  // liste calculée à l'enregistrement (gardée pour les comptes qui ne reçoivent pas ces colonnes) et « aucune question de ce type » confirmé
-  if (objet(f.protegeesCalc)) P.protegeesCalc = Object.fromEntries(['medicales', 'bancaires'].map(k => [k, colonnes(f.protegeesCalc[k])]));
-  if (objet(f.sansQuestions)) { const q = ['medicales', 'bancaires'].filter(k => f.sansQuestions[k] === true); if (q.length) P.sansQuestions = Object.fromEntries(q.map(k => [k, true])); }
+  ['protegees', 'sansProtection'].forEach(n => CLES_PROT.forEach(k => { P[n][k] = colonnes(objet(f[n]) ? f[n][k] : null); }));
+  // liste calculée à l'enregistrement (gardée pour les comptes qui ne reçoivent pas ces colonnes) et « aucune question de ce type » confirmé ;
+  // une correspondance enregistrée avant l'alpha 0.73.3 n'a pas de liste calculée pour les deux nouvelles familles : elle s'écrit au prochain enregistrement
+  if (objet(f.protegeesCalc)) P.protegeesCalc = Object.fromEntries(CLES_PROT.filter(k => Array.isArray(f.protegeesCalc[k])).map(k => [k, colonnes(f.protegeesCalc[k])]));
+  if (objet(f.sansQuestions)) { const q = CLES_PROT.filter(k => f.sansQuestions[k] === true); if (q.length) P.sansQuestions = Object.fromEntries(q.map(k => [k, true])); }
   P.ignorees = colonnes(f.ignorees);
   if (typeof f.modifie === 'string' && f.modifie.length <= 40 && !isNaN(new Date(f.modifie))) P.modifie = f.modifie;
   if ((typeof f.demarche === 'string' || typeof f.demarche === 'number') && /^\d{1,12}$/.test(String(f.demarche))) P.demarche = String(f.demarche);
@@ -11345,6 +11466,14 @@ function valeursProposees(info, lien, cols) {
 const RE_AUTORISATION = / autoris| consent| j accepte que| droit a l image/;
 const RE_MEDICALE = / medec| sante| allergi| traitement| vaccin| gevasco| mdph| handicap| urgence| inaptitude| antecedent| maladie| medical| infirm| samu /;
 const RE_BANCAIRE = / iban| bic | rib | bancaire| banque| domiciliation| prelevement| mandat/;
+// Alpha 0.73.3 : besoins particuliers, et situation familiale (jugements, aide sociale à l'enfance, tutelle, profession des responsables)
+const RE_BESOINS = / pap | pai | pps | plan d accompagnement| projet d accueil| plan d accueil| projet personnalise de scolarisation| amenagement| tiers temps| aesh | besoins? (educatifs )?particuliers| ulis | dys/;
+const RE_FAMILIALE = / situation familiale| situation de famille| jugement| divorce| emancip| livret de famille| autorite parentale| garde alternee| residence alternee| aide sociale a l enfance| ase | tutelle| tuteur| tutrice| famille d accueil| placement familial| nom de la structure| socio professionnelle| csp | pcs | profession | professions | reside | residence principale| habite principalement| vit principalement/;
+// pièce jointe d'identité ou d'état civil : seule la colonne de pièces jointes est protégée (« prénoms tels qu'indiqués sur la carte d'identité » reste lisible)
+const RE_PIECE_FAMILIALE = / identite| cni | passeport| titre de sejour| livret| etat civil| acte de naissance/;
+const RE_PROT = { medicales: RE_MEDICALE, bancaires: RE_BANCAIRE, besoins: RE_BESOINS, familiales: RE_FAMILIALE };
+// La question (libellé normalisé par normF, nature des réponses) ressemble-t-elle à une donnée de la famille k ?
+const ressembleProt = (k, n, nature) => RE_PROT[k].test(n) || (k === 'familiales' && nature === 'fichier' && RE_PIECE_FAMILIALE.test(n));
 // Propose une correspondance pour tout ce qui n'est pas encore relié ; rend le nombre de propositions
 function proposerFormulaire(P, cols) {
   const R = resoudreFormulaire(P, cols.map(c => c.id)), pris = new Set(), ref = {};
@@ -11363,19 +11492,25 @@ function proposerFormulaire(P, cols) {
     P.liens[`autre_${id}`] = { mode: 'col', cols: [c.id], propose: true }; pris.add(c.id); n++; });
   return n + detecterProtegees(P, cols);
 }
-// Colonnes protégées : questions de santé et coordonnées bancaires reconnues à leur texte (ajoutées à la liste, sauf celles laissées lisibles à dessein)
+// Colonnes protégées : questions de santé, bancaires, de besoins particuliers ou de situation familiale reconnues à leur texte (ajoutées à la liste,
+// sauf celles laissées lisibles à dessein) ; une colonne déjà protégée dans une famille n'est pas ajoutée à une autre (ordre PRIORITE_PROT)
 function detecterProtegees(P, cols) {
-  let n = 0;
-  ['medicales', 'bancaires'].forEach(k => { const re = k === 'medicales' ? RE_MEDICALE : RE_BANCAIRE, deja = new Set(colonnesProtegees(k, P, cols.map(c => c.id))), sauf = new Set(((P.sansProtection || {})[k]) || []);
-    cols.filter(c => re.test(c.norm) && !deja.has(c.id) && !sauf.has(c.id) && !(P.protegees[k] || []).includes(c.id)).forEach(c => { (P.protegees[k] ||= []).push(c.id); n++; }); });
+  let n = 0; const ids = cols.map(c => c.id), toutes = colonnesProtegeesToutes(P, ids), deja = new Set(CLES_PROT.flatMap(k => toutes[k]));
+  PRIORITE_PROT.forEach(k => { const sauf = new Set(((P.sansProtection || {})[k]) || []);
+    cols.filter(c => ressembleProt(k, c.norm, c.nature) && !deja.has(c.id) && !sauf.has(c.id) && !(P.protegees[k] || []).includes(c.id)).forEach(c => { (P.protegees[k] ||= []).push(c.id); deja.add(c.id); n++; }); });
   return n;
 }
-// Questions de la table source (structure comprise) qui ressemblent à des données de santé ou bancaires et ne sont ni protégées ni laissées lisibles à dessein
+// Questions de la table source (structure comprise) qui ressemblent à une donnée de la famille k et ne sont protégées nulle part ni laissées lisibles à dessein
 function colonnesSensiblesOubliees(k, P = S.formulaire) {
-  const re = { medicales: RE_MEDICALE, bancaires: RE_BANCAIRE }[k]; if (!re) return [];
+  if (!RE_PROT[k]) return [];
+  // nature des questions : celle de l'onglet Formulaire s'il a été ouvert, sinon d'après la structure (pièces jointes) et les réponses reçues
+  const nat = new Map((S.formCols || []).map(c => [c.id, c.nature]));
+  ((structureSource() || {}).cols || []).filter(c => !nat.has(c.colId)).forEach(c => nat.set(c.colId, /^Attachments/.test(c.type || '') ? 'fichier' : natureColonne(c.type || '', (S.source || []).slice(0, 400).map(r => r[c.colId]))));
   const st = structureSource(), L = st ? st.cols.map(c => ({ id: c.colId, label: String(c.label || '').trim() || c.colId.replace(/_/g, ' ') })) : (S.formCols || []).map(c => ({ id: c.id, label: c.label }));
-  const prot = new Set(colonnesProtegees(k, P)), sauf = new Set((((P || {}).sansProtection || {})[k]) || []);
-  return L.filter(c => re.test(normF(c.label)) && !prot.has(c.id) && !sauf.has(c.id));
+  const toutes = colonnesProtegeesToutes(P), prot = new Set(CLES_PROT.flatMap(x => toutes[x])), sauf = new Set((((P || {}).sansProtection || {})[k]) || []);
+  // une question qui ressemble aussi à une famille passée avant (ordre PRIORITE_PROT) n'est signalée que là
+  const avant = PRIORITE_PROT.slice(0, PRIORITE_PROT.indexOf(k));
+  return L.filter(c => ressembleProt(k, normF(c.label), nat.get(c.id)) && !avant.some(x => ressembleProt(x, normF(c.label), nat.get(c.id))) && !prot.has(c.id) && !sauf.has(c.id));
 }
 // « Autorisez-vous la diffusion de vos coordonnées… ? » → « La diffusion de vos coordonnées… » ; au-delà de 70 caractères, coupé à un mot
 const libelleCourtAut = l => { let t = String(l).replace(/^\s*(.{0,30}?,\s*)?(autorisez[- ]vous|j[’']autorise|je l[’']autorise|j[’']accepte que|acceptez[- ]vous que)\s*/i, '').replace(/\s*\?\s*$/, '').trim();
@@ -11437,8 +11572,11 @@ function normaliserForm(type, v) {
   }
   return Array.isArray(v) ? texteForm(v) : v;
 }
+// Questions absentes du dossier reçu (colonnes fermées à ce profil par une règle de Grist) : réponse inconnue, jamais « Non »
+const questionsAbsentes = (r, L) => !!L && MODES_A_COLS.has(L.mode) && (L.cols || []).length > 0 && !L.cols.some(c => c in r);
 // Réponse brute d'un dossier pour un lien (avant la correspondance des réponses)
 function brutForm(r, L) {
+  if (questionsAbsentes(r, L)) return null;
   switch (L.mode) {
     case 'col': return r[L.cols[0]];
     case 'premiere': { for (const c of L.cols) { const v = r[c]; if (!vide(v) && v !== false && !(Array.isArray(v) && v.length < 2)) return v; } return L.cols.some(c => r[c] === false) ? false : null; }
@@ -11451,6 +11589,8 @@ function brutForm(r, L) {
   }
 }
 function valeurForm(r, x, P = S.formulaire) {
+  // pas de traduction des réponses (« (vide) » → Non) pour une question refusée : elle reste inconnue (null)
+  if (questionsAbsentes(r, x.lien)) return null;
   let v = brutForm(r, x.lien); const VM = ((P || {}).valeurs || {})[x.cle];
   if (VM) { const k = cleValeur(v); if (Object.prototype.hasOwnProperty.call(VM, k)) v = VM[k]; }
   return normaliserForm(x.type, v);
@@ -11491,22 +11631,32 @@ function majAutorisationsForm() {
 }
 const courtAut = l => { const t = String(l || '').trim(); return t.length <= 32 ? t : `${t.slice(0, 32).replace(/\s+\S*$/, '')}…`; };
 const minuscule = t => (t ? t.charAt(0).toLowerCase() + t.slice(1) : t);
-// Colonnes à protéger par les règles de colonnes de Grist : celles des informations de santé et bancaires, plus celles ajoutées.
+// Colonnes à protéger par les règles de colonnes de Grist : celles des informations protégées (prot : medicales, bancaires, besoins, familiales), plus celles ajoutées.
 // Elles se cherchent parmi les colonnes connues de la table (structure comprise), et non parmi celles que reçoit la personne connectée : une colonne masquée
 // dans la vue du widget, ou fermée à ce compte, reste dans la liste. Quand la structure n'est pas entière pour ce compte (colonnes fermées, ou pas encore
 // lue), la liste calculée à l'enregistrement (protegeesCalc) garde aussi les colonnes qu'il ne voit pas.
-function colonnesProtegees(k, P = S.formulaire, dispo = colonnesConnues()) {
-  const D = new Set(dispo), L = new Set(), sauf = new Set((((P || {}).sansProtection || {})[k]) || []);
-  resoudreFormulaire(P, dispo).filter(x => x.prot === k && x.lien && x.lien.cols).forEach(x => x.lien.cols.forEach(c => L.add(c)));
-  (((P || {}).protegees || {})[k] || []).forEach(c => L.add(c));
-  if (!dispo.length) return k === 'medicales' ? [...COLS_MEDICALES] : k === 'bancaires' ? [...COLS_BANCAIRES] : [];
-  const st = structureSource(), entiere = !!st && !st.fermees;
-  const gardees = entiere ? [] : ((((P || {}).protegeesCalc || {})[k]) || []).filter(c => !D.has(c) && !L.has(c));
-  return [...[...L].filter(c => D.has(c)), ...gardees].filter(c => !sauf.has(c));
+// Alpha 0.73.3 : quatre familles (CLES_PROT). Grist n'accepte une colonne que dans une seule règle de colonnes par table : une colonne qui revient dans
+// plusieurs familles (information reliée, ajout à la main, liste gardée) ne reste que dans la première selon PRIORITE_PROT (bancaires, médicales, familiales, besoins).
+function colonnesProtegeesToutes(P = S.formulaire, dispo = colonnesConnues()) {
+  const D = new Set(dispo), R = dispo.length ? resoudreFormulaire(P, dispo) : [], st = structureSource(), entiere = !!st && !st.fermees, prises = new Set(), res = {};
+  PRIORITE_PROT.forEach(k => {
+    const L = new Set(), sauf = new Set((((P || {}).sansProtection || {})[k]) || []);
+    if (!dispo.length) { res[k] = (COLS_DEFAUT_PROT[k] || []).filter(c => !prises.has(c)); res[k].forEach(c => prises.add(c)); return; }
+    R.filter(x => x.prot === k && x.lien && x.lien.cols).forEach(x => x.lien.cols.forEach(c => L.add(c)));
+    (((P || {}).protegees || {})[k] || []).forEach(c => L.add(c));
+    // liste calculée à l'enregistrement (absente pour une famille ajoutée depuis : elle s'écrit au prochain enregistrement de la correspondance)
+    const gardees = entiere ? [] : ((((P || {}).protegeesCalc || {})[k]) || []).filter(c => !D.has(c) && !L.has(c));
+    res[k] = [...[...L].filter(c => D.has(c)), ...gardees].filter(c => !sauf.has(c) && !prises.has(c));
+    res[k].forEach(c => prises.add(c));
+  });
+  return res;
 }
+const colonnesProtegees = (k, P = S.formulaire, dispo = colonnesConnues()) => colonnesProtegeesToutes(P, dispo)[k] || [];
 function majProtectionsForm(dispo) {
   if (!dispo.length && !colonnesConnues().length) return;
-  REGLES.forEach(b => { if (!b.protege) return; const L = colonnesProtegees(b.protege); b.colonnes = L.length ? L : null; b.vide = !L.length; });
+  const D = colonnesConnues(), T = colonnesProtegeesToutes(S.formulaire, D);
+  REGLES.forEach(b => { if (!b.protege) return; const L = T[b.protege] || colonnesProtegees(b.protege, S.formulaire, D); b.colonnes = L.length ? L : null; b.vide = !L.length; });
+  S._famCols = new Map(); CLES_PROT.forEach(k => (T[k] || []).forEach(c => S._famCols.set(c, k)));
 }
 // Déposant du dossier (table « _demandeurs » de la synchronisation) : civilité, nom, prénom, courriel
 async function chargerDeposants() {
@@ -11536,6 +11686,12 @@ function apercuForm(v, type) {
   const t = texteForm(v); return esc(t.length > 70 ? `${t.slice(0, 68)}…` : t);
 }
 const plF = (n, mot, motPl = `${mot}s`) => `${n} ${n > 1 ? motPl : mot}`;
+// Écran Formulaire (constat 80) : famille protégée d'une information (la sienne, ou celle d'une de ses questions) et d'une question ;
+// ses réponses ne s'affichent qu'à un profil qui lit cette famille, et leur affichage est noté dans le journal des consultations
+const LIB_TRACE_PROT = { medicales: 'médicales', bancaires: 'bancaires', besoins: 'besoins particuliers', familiales: 'familiales' };
+function famillesColForm(P, ids) { const T = colonnesProtegeesToutes(P, ids), M = new Map(); CLES_PROT.forEach(k => T[k].forEach(c => M.set(c, k))); return M; }
+const familleInfoForm = (x, M) => x.prot || ((x.lien && x.lien.cols) || []).map(c => M.get(c)).find(Boolean) || null;
+const NON_COMMUNIQUE_HTML = `<span class="fm-vide" title="Réponse protégée : ton profil n’ouvre pas ce groupe de données">${NON_COMMUNIQUE}</span>`;
 async function ongletFormulaire() {
   if (!S.deposantsDispo && !S.deposantsEssai) { S.deposantsEssai = true; await chargerDeposants(); }
   await chargerColonnesForm();
@@ -11558,20 +11714,23 @@ function formulaireHTML() {
   const utilisees = new Set(R.flatMap(x => (x.lien && x.lien.cols) || [])), ign = new Set(P.ignorees || []);
   const libres = cols.filter(c => !utilisees.has(c.id) && c.id !== 'dossier_number'), nonVues = libres.filter(c => !ign.has(c.id)), ignorees = libres.filter(c => ign.has(c.id));
   const modif = JSON.stringify(P) !== JSON.stringify({ ...profilVide(), ...(S.formulaire || {}) });
+  const famCol = famillesColForm(P, cols.map(c => c.id)), vues = new Set();
   const ligne = x => {
     const L = (P.liens || {})[x.cle], mode = L ? L.mode : 'auto', [cl, lib] = ETATS_FORM[x.etat] || ['nr', x.etat], lien = x.lien, essentielle = ESSENTIELLES.has(x.cle);
-    const v = lien ? valeurForm(r0, x, P) : null;
+    const fam = familleInfoForm(x, famCol), cache = !!fam && !voitProtege(fam);
+    const v = lien && !cache ? valeurForm(r0, x, P) : null;
+    if (fam && !cache && !vide(v) && v !== false) vues.add(fam);
     const multi = ['premiere', 'assembler', 'rempli', 'contient'].includes(mode), colsL = L && L.cols ? L.cols : lien && lien.cols && mode === 'auto' ? lien.cols : [];
     const avance = MODES_AVANCES.has(mode) || !!(S.formAvance && S.formAvance.has(x.cle));
     const modes = MODES_FORM.filter(([k]) => (k !== 'deposant' || ['texte', 'civilite'].includes(x.type) && (S.deposantsDispo || mode === 'deposant')) && (k !== 'contient' || x.type !== 'date')
       && (k !== 'assembler' || ['texte', 'adresse'].includes(x.type)) && (k !== 'auto' || mode === 'auto' || (!x.ajoutee && !String(x.interne).startsWith('_'))) && (k !== 'aucune' || !essentielle));
     const VM = (P.valeurs || {})[x.cle] || {}, nTrad = Object.keys(VM).length;
-    const repVisible = lien && (['bool', 'civilite', 'inscription'].includes(x.type) || ['rempli', 'contient'].includes(lien.mode) || nTrad);
+    const repVisible = lien && !cache && (['bool', 'civilite', 'inscription'].includes(x.type) || ['rempli', 'contient'].includes(lien.mode) || nTrad);
     const renom = renommable(x.cle) && S.formRenomme === x.cle;
     return `<tr class="fm-ligne fm-${cl}" data-fm-ligne="${esc(x.cle)}">
       <td class="s fm-info">${renom ? `<input type="text" data-fm-nom="${esc(x.cle)}" value="${esc(x.libelle)}" aria-label="Nom affiché dans le widget" style="width:100%">` : `<strong>${esc(x.libelle)}</strong>`}${essentielle ? ' <span class="fm-ess">essentielle</span>' : ''}
         ${renommable(x.cle) && !renom ? `<button type="button" class="lien-bouton fm-renommer" data-fm-renommer="${esc(x.cle)}" title="Changer le nom affiché dans le widget (fiche, récapitulatif de la vie scolaire)">renommer</button>` : ''}
-        <small class="fm-etat fm-${cl}">${esc(lib)}</small>${x.prot ? `<small>protégée : ${x.prot === 'medicales' ? 'données médicales' : 'données bancaires'}</small>` : ''}</td>
+        <small class="fm-etat fm-${cl}">${esc(lib)}</small>${x.prot ? `<small>protégée : ${esc(minuscule(TITRE_PROT[x.prot] || x.prot))}</small>` : ''}</td>
       <td class="s fm-source">${['deposant', 'fixe', 'aucune'].includes(mode) ? '' : `<span class="fm-cols">${colsL.map(c => `<span class="fm-puce" title="${esc(c)}">${esc(libelleColForm(c))}<button type="button" class="retirer" data-fm-retirer="${esc(x.cle)}|${esc(c)}" aria-label="Retirer cette question">✕</button></span>`).join(multi && colsL.length > 1 && mode !== 'assembler' ? '<span class="fm-ou">ou</span>' : '')}
           ${mode === 'auto' && !colsL.length ? '<span class="note" style="margin:0">aucune question trouvée</span>' : ''}
           <button type="button" class="lien-bouton" data-fm-choisir="${esc(x.cle)}">${multi && colsL.length ? '+ ajouter une question' : colsL.length ? 'changer' : 'choisir la question'}</button></span>`}
@@ -11583,8 +11742,8 @@ function formulaireHTML() {
         ${avance ? '' : `<button type="button" class="lien-bouton fm-autre" data-fm-avance="${esc(x.cle)}" title="Plusieurs questions, le déposant du dossier, une valeur fixe…">autre façon…</button>`}
         ${x.etat === 'introuvable' ? `<div class="fm-alerte">Question introuvable dans ce formulaire : ${esc((x.perdues || []).join(', '))}</div>` : ''}
         ${repVisible ? `<div class="fm-rep-lien"><button type="button" class="lien-bouton" data-fm-voir-rep="${esc(x.cle)}" aria-expanded="${S.formRep === x.cle}">Réponses${nTrad ? ` (${nTrad} traduite${nTrad > 1 ? 's' : ''})` : ''}</button></div>` : ''}
-        ${S.formRep === x.cle && lien ? reponsesFormHTML(x, P) : ''}</td>
-      <td class="s fm-val">${lien ? apercuForm(v, x.type) : '<span class="fm-vide">—</span>'}</td>
+        ${S.formRep === x.cle && lien && !cache ? reponsesFormHTML(x, P) : ''}</td>
+      <td class="s fm-val">${lien && cache ? NON_COMMUNIQUE_HTML : lien ? apercuForm(v, x.type) : '<span class="fm-vide">—</span>'}</td>
       <td class="fm-act">${x.etat === 'proposée' ? `<button type="button" class="bouton petit fm-valider" data-fm-valider="${esc(x.cle)}" title="La proposition est juste">✓ Valider</button>` : ''}${!essentielle && !['absente', 'absente-choisie'].includes(x.etat) || x.ajoutee
         ? `<button type="button" class="fm-enlever" data-fm-enlever="${esc(x.cle)}" title="${x.ajoutee ? 'Supprimer' : 'Ne pas lire cette information : pas dans ce formulaire'}" aria-label="${x.ajoutee ? 'Supprimer' : 'Retirer'} : ${esc(x.libelle)}">✕</button>` : ''}</td></tr>`;
   };
@@ -11600,6 +11759,13 @@ function formulaireHTML() {
       ${abs.length ? `<p class="fm-absentes"><span class="note" style="margin:0">Pas dans ce formulaire (${abs.length}) :</span> ${abs.map(x => `<button type="button" class="fm-abs" data-fm-montrer="${esc(x.cle)}" title="Relier quand même : à une question, au déposant ou à une valeur fixe">${esc(x.libelle)}</button>`).join('')}</p>` : ''}
       ${g === 'viesco' && filtre === 'tout' ? autresAutHTML(P) : ''}${g === 'libres' && filtre === 'tout' ? libresHTML(P) : ''}</details>`;
   };
+  const groupesHTML = GROUPES_FORM.map(groupe).join('');
+  // réponses protégées affichées (dossier en cours, ou liste des réponses ouverte) : une ligne par famille dans le journal des consultations
+  if (S.formRep) { const xr = R.find(x => x.cle === S.formRep), f = xr && familleInfoForm(xr, famCol); if (f && voitProtege(f)) vues.add(f); }
+  // l'élève lu avec la correspondance affichée (enregistrée ou non) : la ligne brute d'un autre formulaire n'a ni COL.nom ni COL.prenom
+  const lu = k => { const x = R.find(y => y.cle === k); return x && x.lien ? valeurForm(r0, x, P) : null; };
+  const e0 = { [COL.dossier]: lu('dossier') ?? r0[S.colDossierReel || COL.dossier], [COL.nom]: texteForm(lu('nom')), [COL.prenom]: texteForm(lu('prenom')) };
+  if (src.length) vues.forEach(k => tracerConsultation(e0, LIB_TRACE_PROT[k] || k, 'Administration › Formulaire : réponses'));
   const etape = (n, etat, titre, detail, extra = '') => `<li class="${etat}"><span class="fm-num" aria-hidden="true">${etat === 'fait' ? '✓' : n}</span><span class="fm-etape-txt"><strong>${titre}</strong><small>${detail}</small></span>${extra}</li>`;
   return `${assistant ? '' : `<p class="intro">Relie chaque information du widget à la question de ton formulaire (démarche n°${esc(NUM_DEMARCHE)} : ${plF(cols.length, 'question')}, ${plF(src.length, 'dossier')}). La correspondance est enregistrée dans le document, pas dans le code.</p>`}
     ${S.formAuto > 0 ? `<p class="fm-bandeau">${S.formAuto} correspondance${S.formAuto > 1 ? 's ont été proposées' : ' a été proposée'} d’après le texte des questions : vérifie-les, puis enregistre.</p>` : ''}
@@ -11616,7 +11782,7 @@ function formulaireHTML() {
       <button class="bouton second petit" id="fm-proposer" title="Relie ce qui ne l’est pas encore d’après le texte des questions ; rien n’est enregistré avant « Enregistrer »">Proposer automatiquement</button>
       <button class="bouton second petit" id="fm-recommencer" title="Efface toute la correspondance et refait les propositions">${S.formConfReset ? 'Confirmer : tout recommencer' : 'Tout recommencer'}</button></div>
     ${filtre === 'pb' && !nbPb ? '<p class="note fm-rien">Rien à vérifier. « Toutes les informations » montre tout ce que le widget lit, et ce qui n’est pas dans ce formulaire.</p>' : ''}
-    ${GROUPES_FORM.map(groupe).join('')}
+    ${groupesHTML}
     ${filtre === 'tout' ? `<details class="fm-groupe" data-fm-groupe="libres-cols" ${S.formOuverts && S.formOuverts.has('libres-cols') ? 'open' : ''}><summary><span class="fm-g-titre">Questions que le widget n’utilise pas</span><span class="fm-g-compte">${nonVues.length}</span></summary>
       <p class="note">Une question utile peut s’afficher sur la fiche de l’élève (et servir dans les tableaux de travail et les courriers), ou devenir une autorisation. « Ignorer » la retire de cette liste.</p>
       <ul class="fm-libres">${nonVues.map(c => `<li><span class="fm-q">${esc(c.label)}${c.repete ? ` <span class="note" style="margin:0">(n°${c.rang})</span>` : ''}</span><span class="note" style="margin:0">${esc(zoneLib(c))} · ${esc(TYPES_FORM[c.nature] || c.nature)}${c.n ? ` · ${plF(c.n, 'réponse')}` : ' · aucune réponse'}</span>
@@ -11629,7 +11795,7 @@ function formulaireHTML() {
       <div class="actions"><button class="bouton second" id="fm-exporter" title="Fichier à garder ou à transmettre à un établissement qui utilise le même formulaire">Exporter</button>
         <label class="bouton second f-importer" title="Reprendre la correspondance d’un autre document">Importer un fichier<input type="file" id="fm-importer" accept=".json,application/json" hidden></label></div></details>` : ''}
     ${S.formProtRetirees ? `<div class="import-zone" style="border-style:solid;background:#fdecea;display:block;margin-top:12px"><strong>Cet enregistrement retire ${S.formProtRetirees.length} colonne${S.formProtRetirees.length > 1 ? 's' : ''} de la liste des colonnes protégées :</strong>
-      ${S.formProtRetirees.map(x => `${esc(libelleColForm(x.c))} (${x.k === 'medicales' ? 'santé' : 'bancaire'})`).join(' · ')}.
+      ${S.formProtRetirees.map(x => `${esc(libelleColForm(x.c))} (${esc(minuscule(TITRE_PROT[x.k] || x.k))})`).join(' · ')}.
       <br>Le widget ne change pas les règles de Grist : tant que la règle de colonnes les nomme, elles restent fermées ; si tu les retires aussi de la règle (Administration › Règles Grist), tous les profils les liront. Clique de nouveau sur le bouton pour confirmer.</div>` : ''}
     <div class="actions fm-pied"><button class="bouton" id="fm-enregistrer" ${modif ? '' : 'disabled'}>${S.formProtRetirees ? 'Confirmer l’enregistrement' : assistant ? 'Enregistrer et continuer' : 'Enregistrer la correspondance'}</button><button class="bouton second" id="fm-annuler" ${modif ? '' : 'disabled'}>Annuler les changements</button>
       <span class="note" style="margin:0">${modif ? 'Modifications non enregistrées.' : S.formulaire ? `Enregistrée${S.formulaire.modifie && !isNaN(new Date(S.formulaire.modifie)) ? ` le ${esc(dateSaisie(new Date(S.formulaire.modifie)))}` : ''}.` : 'Correspondance par défaut (aucun réglage enregistré).'}</span></div>
@@ -11670,17 +11836,18 @@ function protegeesHTML(P, cols) {
   // colonnes de la table que le widget ne reçoit pas (masquées dans sa vue, ou ajoutées depuis) : proposées aussi, d'après la structure
   const st = structureSource(), recues = new Set(cols.map(c => c.id)), horsVue = st ? st.cols.filter(c => !recues.has(c.colId)) : [];
   const dispo = [...recues, ...horsVue.map(c => c.colId)];
-  const bloc = (k, titre, aide, aucune) => { const L = colonnesProtegees(k, P, dispo), ajout = new Set(P.protegees[k] || []), sauf = ((P.sansProtection || {})[k] || []).filter(c => dispo.includes(c));
+  const toutes = colonnesProtegeesToutes(P, dispo), dejaProt = new Set(CLES_PROT.flatMap(k => toutes[k]));
+  const bloc = (k, titre, aide, aucune) => { const L = toutes[k], ajout = new Set(P.protegees[k] || []), sauf = ((P.sansProtection || {})[k] || []).filter(c => dispo.includes(c));
     return `<div class="fm-prot"><h4>${titre}</h4><p class="note">${aide}</p><div class="module-eleves">${L.map(c => `<span class="puce-eleve">${esc(libelleColForm(c))}${ajout.has(c) ? '' : ' <span class="note" style="margin:0">(information reliée)</span>'}<button type="button" class="retirer" data-fm-prot-retirer="${k}|${esc(c)}" aria-label="Ne plus protéger cette question">✕</button></span>`).join('') || '<span class="note" style="margin:0">aucune</span>'}</div>
       ${L.length ? '' : `<p class="note" style="color:var(--rouge)">Aucune colonne protégée : la vérification des règles le signale tant que tu n’as pas confirmé.
         <label style="display:block;margin-top:4px"><input type="checkbox" data-fm-prot-aucune="${k}" ${((P.sansQuestions || {})[k]) ? 'checked' : ''}> Ce formulaire ne contient aucune question ${aucune}</label></p>`}
       ${sauf.length ? `<p class="note">Lisibles par tous les profils, à ta demande : ${sauf.map(c => `${esc(libelleColForm(c))} <button type="button" class="lien-bouton" data-fm-prot-remettre="${k}|${esc(c)}">protéger de nouveau</button>`).join(' · ')}</p>` : ''}
-      <select data-fm-prot-ajouter="${k}" aria-label="Protéger une autre question"><option value="">+ protéger une autre question…</option>${cols.filter(c => !L.includes(c.id)).map(c => `<option value="${esc(c.id)}">${esc(c.label.slice(0, 90))}${c.repete ? ` (n°${c.rang})` : ''}</option>`).join('')}${horsVue.filter(c => !L.includes(c.colId)).map(c => `<option value="${esc(c.colId)}">${esc(String(c.label || c.colId).slice(0, 80))} (non reçue par le widget)</option>`).join('')}</select></div>`; };
-  return `<details class="fm-groupe" data-fm-groupe="protegees" ${S.formOuverts && S.formOuverts.has('protegees') ? 'open' : ''}><summary><span class="fm-g-titre">Colonnes protégées</span><span class="fm-g-compte">${colonnesProtegees('medicales', P, dispo).length + colonnesProtegees('bancaires', P, dispo).length}</span></summary>
-    <p class="note">Ces colonnes ne sont lues que par les profils qui ont les droits « Données médicales » ou « Données bancaires » : leur liste sert aux règles de colonnes de Grist (Administration › Règles Grist, à mettre à jour après un changement). ✕ rend une colonne lisible par tous.</p>
+      <select data-fm-prot-ajouter="${k}" aria-label="Protéger une autre question"><option value="">+ protéger une autre question…</option>${cols.filter(c => !dejaProt.has(c.id)).map(c => `<option value="${esc(c.id)}">${esc(c.label.slice(0, 90))}${c.repete ? ` (n°${c.rang})` : ''}</option>`).join('')}${horsVue.filter(c => !dejaProt.has(c.colId)).map(c => `<option value="${esc(c.colId)}">${esc(String(c.label || c.colId).slice(0, 80))} (non reçue par le widget)</option>`).join('')}</select></div>`; };
+  return `<details class="fm-groupe" data-fm-groupe="protegees" ${S.formOuverts && S.formOuverts.has('protegees') ? 'open' : ''}><summary><span class="fm-g-titre">Colonnes protégées</span><span class="fm-g-compte">${dejaProt.size}</span></summary>
+    <p class="note">Chaque groupe n’est lu que par les profils qui ont le droit du même nom (Administration › Profils et droits) : leur liste sert aux règles de colonnes de Grist (Administration › Règles Grist, à mettre à jour après un changement). Une colonne ne figure que dans un groupe ; ✕ la rend lisible par tous les profils qui lisent les élèves. Une pièce jointe d’identité, de livret de famille ou un jugement est protégé en entier : le widget n’affiche que « Pièce déposée ».</p>
     ${horsVue.length ? `<p class="note">${horsVue.length} colonne${horsVue.length > 1 ? 's' : ''} de la table ${horsVue.length > 1 ? 'ne sont' : 'n’est'} pas reçue${horsVue.length > 1 ? 's' : ''} par le widget (masquée${horsVue.length > 1 ? 's' : ''} dans sa vue, ou ajoutée${horsVue.length > 1 ? 's' : ''} depuis) : ${horsVue.length > 1 ? 'elles restent' : 'elle reste'} proposée${horsVue.length > 1 ? 's' : ''} ici à la protection.</p>` : ''}
     ${st && st.fermees ? `<p class="note">${st.fermees} colonne${st.fermees > 1 ? 's' : ''} du document ${st.fermees > 1 ? 'te sont fermées' : 't’est fermée'} : la liste garde les colonnes protégées enregistrées par un compte qui les voit.</p>` : ''}
-    ${bloc('medicales', 'Données médicales', 'Santé, traitements, allergies, PAI, PPS, médecin, urgence…', 'de santé')}${bloc('bancaires', 'Données bancaires', 'IBAN, BIC, RIB, mandat de prélèvement…', 'bancaire')}</details>`;
+    ${FAMILLES_PROT.map(([k, , titre, aucune, aide]) => bloc(k, titre, aide, aucune)).join('')}</details>`;
 }
 // Choix d'une question : recherche dans tous les libellés, les plus ressemblantes en tête
 function pickerFormHTML() {
@@ -11692,10 +11859,11 @@ function pickerFormHTML() {
 // Liste seule : redessinée à chaque lettre tapée, sans toucher au champ de recherche
 function pickerListeHTML() {
   const { cle } = S.formPicker, P = brouillonForm(), info = infosFormulaire(P).find(i => i.cle === cle) || {}, q = normF(S.formPickerQ || '').trim();
-  const cols = S.formCols || [], scores = new Map(cols.map(c => [c.id, info.m ? scoreQuestion(info, c) : 0]));
+  const cols = S.formCols || [], scores = new Map(cols.map(c => [c.id, info.m ? scoreQuestion(info, c) : 0])), famCol = famillesColForm(P, cols.map(c => c.id));
+  const cacheCol = c => { const k = famCol.get(c.id) || info.prot; return !!k && !voitProtege(k); };
   const L = cols.filter(c => !q || c.norm.includes(` ${q}`) || norm(c.id).includes(q.replace(/ /g, '_'))).sort((a, b) => (q ? 0 : (scores.get(b.id) > 0) - (scores.get(a.id) > 0)) || (q ? 0 : scores.get(b.id) - scores.get(a.id)) || a.pos - b.pos);
   return `${L.slice(0, 160).map(c => `<button type="button" data-fm-pick="${esc(c.id)}" class="${scores.get(c.id) > 0 && !q ? 'fm-sugg' : ''}"><span class="fm-q">${esc(c.label)}</span>
-      <span class="note" style="margin:0">${esc(zoneLib(c))} · n°${c.rang} · ${esc(TYPES_FORM[c.nature] || c.nature)}${c.exemple !== '' ? ` · ex. « ${exempleForm(c)} »` : ' · aucune réponse'}</span></button>`).join('') || '<p class="note">Aucune question ne correspond.</p>'}`;
+      <span class="note" style="margin:0">${esc(zoneLib(c))} · n°${c.rang} · ${esc(TYPES_FORM[c.nature] || c.nature)}${c.exemple !== '' ? (cacheCol(c) ? ' · réponses protégées' : ` · ex. « ${exempleForm(c)} »`) : ' · aucune réponse'}</span></button>`).join('') || '<p class="note">Aucune question ne correspond.</p>'}`;
 }
 function exempleForm(c) {
   const v = c.exemple, t = c.nature === 'date' ? date(v) : c.nature === 'adresse' ? ((adr(v) || {}).label || '') : c.nature === 'bool' ? (normaliserForm('bool', v) === true ? 'Oui' : 'Non') : texteForm(v);
@@ -11717,7 +11885,7 @@ function brancherFormulaire() {
   z.addEventListener('change', ev => {
     const t = ev.target, d = t.dataset;
     S.formProtRetirees = null;   // tout changement relance la confirmation d'une liste de colonnes protégées réduite
-    if (d.fmProtAucune && ['medicales', 'bancaires'].includes(d.fmProtAucune)) { const Q = { ...(P().sansQuestions || {}) };
+    if (d.fmProtAucune && CLES_PROT.includes(d.fmProtAucune)) { const Q = { ...(P().sansQuestions || {}) };
       if (t.checked) Q[d.fmProtAucune] = true; else delete Q[d.fmProtAucune];
       if (Object.keys(Q).length) P().sansQuestions = Q; else delete P().sansQuestions; return dessinerFormulaire(); }
     if (d.fmMode) { const cle = d.fmMode, m = t.value, avant = resoudreFormulaire(P()).find(x => x.cle === cle), cols = (avant && avant.lien && avant.lien.cols) || (P().liens[cle] || {}).cols || [];
@@ -11738,7 +11906,7 @@ function brancherFormulaire() {
       if (!Object.keys(VM).length) delete P().valeurs[cle]; sansProp(cle); return dessinerFormulaire(); }
     if (d.fmAutCat) { const a = P().autres.find(x => x.id === d.fmAutCat); if (a) a.categorie = t.value; return dessinerFormulaire(); }
     if (d.fmInfoGroupe) { const a = P().libres.find(x => x.id === d.fmInfoGroupe); if (a) a.groupe = t.value; return dessinerFormulaire(); }
-    if (d.fmProtAjouter && t.value) { const k = d.fmProtAjouter, S0 = (P().sansProtection ||= { medicales: [], bancaires: [] });
+    if (d.fmProtAjouter && t.value && CLES_PROT.includes(d.fmProtAjouter)) { const k = d.fmProtAjouter, S0 = (P().sansProtection ||= parFamille());
       if ((S0[k] || []).includes(t.value)) S0[k] = S0[k].filter(c => c !== t.value); else (P().protegees[k] ||= []).push(t.value); return dessinerFormulaire(); }
     if (t.id === 'fm-importer' && t.files && t.files[0]) { const f = t.files[0]; t.value = ''; f.text().then(importerFormulaire).catch(e => erreur('Import impossible : ' + e.message)); }
   });
@@ -11809,9 +11977,9 @@ function brancherFormulaire() {
     if (d.fmVoirIgnorees !== undefined) { S.formVoirIgn = !S.formVoirIgn; return dessinerFormulaire(); }
     if (d.fmProtRetirer) { const [k, c] = d.fmProtRetirer.split('|');
       if ((P().protegees[k] || []).includes(c)) P().protegees[k] = P().protegees[k].filter(x => x !== c);
-      else { const S0 = (P().sansProtection ||= { medicales: [], bancaires: [] }); S0[k] = [...new Set([...(S0[k] || []), c])]; }
+      else if (CLES_PROT.includes(k)) { const S0 = (P().sansProtection ||= parFamille()); S0[k] = [...new Set([...(S0[k] || []), c])]; }
       return dessinerFormulaire(); }
-    if (d.fmProtRemettre) { const [k, c] = d.fmProtRemettre.split('|'), S0 = (P().sansProtection ||= { medicales: [], bancaires: [] }); S0[k] = (S0[k] || []).filter(x => x !== c); return dessinerFormulaire(); }
+    if (d.fmProtRemettre) { const [k, c] = d.fmProtRemettre.split('|'), S0 = (P().sansProtection ||= parFamille()); if (CLES_PROT.includes(k)) S0[k] = (S0[k] || []).filter(x => x !== c); return dessinerFormulaire(); }
   });
 }
 function majPiedForm() { const b = $('#fm-enregistrer'), a = $('#fm-annuler'); if (b) b.disabled = false; if (a) a.disabled = false; }
@@ -11825,10 +11993,11 @@ async function enregistrerFormulaire() {
   if (ess.length) return erreur(`Relie d’abord ${ess.map(x => `« ${x.libelle} »`).join(', ')} : sans ${ess.length > 1 ? 'elles' : 'elle'}, le widget ne peut pas lire les dossiers.`);
   // Colonnes protégées : la liste calculée ici est gardée avec la correspondance, pour qu'un compte qui ne reçoit pas ces colonnes ne la voie pas se vider ;
   // une liste réduite par rapport à celle enregistrée demande une confirmation, dans la page
-  const KP = ['medicales', 'bancaires'], avant = S.formulaire ? Object.fromEntries(KP.map(k => [k, colonnesProtegees(k, S.formulaire)])) : null;
-  P.protegeesCalc = Object.fromEntries(KP.map(k => [k, colonnesProtegees(k, P)]));
+  const KP = CLES_PROT, avant = S.formulaire ? colonnesProtegeesToutes(S.formulaire) : null;
+  P.protegeesCalc = colonnesProtegeesToutes(P);
   if (P.sansQuestions) { KP.forEach(k => { if (P.protegeesCalc[k].length) delete P.sansQuestions[k]; }); if (!Object.keys(P.sansQuestions).length) delete P.sansQuestions; }
-  const retirees = avant ? KP.flatMap(k => avant[k].filter(c => !P.protegeesCalc[k].includes(c)).map(c => ({ k, c }))) : [];
+  // une colonne passée d'un groupe à un autre reste protégée : seule celle qui ne figure plus dans aucun groupe demande confirmation
+  const retirees = avant ? KP.flatMap(k => avant[k].filter(c => !KP.some(x => P.protegeesCalc[x].includes(c))).map(c => ({ k, c }))) : [];
   const changees = !!avant && (retirees.length > 0 || KP.some(k => P.protegeesCalc[k].some(c => !avant[k].includes(c))));
   if (retirees.length && JSON.stringify(S.formProtRetirees) !== JSON.stringify(retirees)) { S.formProtRetirees = retirees; S.formOuverts = new Set([...(S.formOuverts || []), 'protegees']); return dessinerFormulaire('#fm-enregistrer'); }
   S.formProtRetirees = null;
@@ -11847,7 +12016,7 @@ function exporterFormulaire() {
   const P = cloner(brouillonForm()), cols = S.formCols || [], decrire = id => { const c = cols.find(x => x.id === id); return c ? { id, label: c.label, occ: c.occ } : { id }; };
   delete P.protegeesCalc;   // propre à ce document : recalculée à l'enregistrement
   Object.values(P.liens).forEach(l => { if (l.cols) l.questions = l.cols.map(decrire); });
-  ['medicales', 'bancaires'].forEach(k => { P.protegees[k] = (P.protegees[k] || []).map(decrire); if (P.sansProtection) P.sansProtection[k] = (P.sansProtection[k] || []).map(decrire); });
+  CLES_PROT.forEach(k => { P.protegees[k] = (P.protegees[k] || []).map(decrire); if (P.sansProtection) P.sansProtection[k] = (P.sansProtection[k] || []).map(decrire); });
   P.ignorees = (P.ignorees || []).map(decrire);
   telechargerTexte(`formulaire_demarche_${NUM_DEMARCHE}.json`, JSON.stringify({ format: 'ibr-formulaire', version: 1, demarche: NUM_DEMARCHE, exporte: new Date().toISOString(), widget: VERSION_WIDGET, ...P }, null, 2));
   etat('Correspondance exportée : le fichier ne contient que les réglages, aucune réponse des dossiers');
@@ -11862,15 +12031,15 @@ function importerFormulaire(texte) {
   const P = { ...profilVide(), valeurs: o.valeurs || {}, autres: o.autres || [], libres: o.libres || [], noms: o.noms || {}, liens: {} };
   Object.entries(o.liens).forEach(([cle, l]) => { if (!l || typeof l !== 'object' || cle === '__proto__') return; const { questions, ...L } = l; if (L.cols) L.cols = (Array.isArray(questions) ? questions : liste(L.cols)).map(q => retrouver(q)).filter(Boolean); if (L.cols && !L.cols.length && L.mode !== 'fixe' && L.mode !== 'deposant' && L.mode !== 'aucune') return; P.liens[cle] = L; });
   // les colonnes laissées lisibles par l'autre document (sansProtection) ne sont pas reprises : la protection d'une colonne se décide ici
-  const sansProt = ['medicales', 'bancaires'].reduce((n, k) => n + liste((o.sansProtection || {})[k]).length, 0);
-  ['medicales', 'bancaires'].forEach(k => { P.protegees[k] = liste((o.protegees || {})[k]).map(q => retrouver(q)).filter(Boolean); });
+  const sansProt = CLES_PROT.reduce((n, k) => n + liste((o.sansProtection || {})[k]).length, 0);
+  CLES_PROT.forEach(k => { P.protegees[k] = liste((o.protegees || {})[k]).map(q => retrouver(q)).filter(Boolean); });
   P.ignorees = liste(o.ignorees).map(q => retrouver(q, false)).filter(Boolean);
   // un fichier reçu d'ailleurs n'entre dans le brouillon (puis dans le document) qu'une fois nettoyé : identifiants, modes et listes conformes
   S.formBrouillon = nettoyerCorrespondance(P); S.formAuto = 0; S.formFiltre = 'tout';
-  // questions de santé et bancaires de ce document reconnues à leur texte, comme pour une proposition automatique ; la rubrique est ouverte pour les vérifier
+  // questions sensibles (santé, banque, besoins particuliers, situation familiale) de ce document reconnues à leur texte, comme pour une proposition automatique ; la rubrique est ouverte pour les vérifier
   const nDet = S.formBrouillon ? detecterProtegees(S.formBrouillon, S.formCols || []) : 0;
   S.formOuverts = new Set([...(S.formOuverts || []), 'protegees']);
-  const nProt = S.formBrouillon ? ['medicales', 'bancaires'].reduce((n, k) => n + colonnesProtegees(k, S.formBrouillon, (S.formCols || []).map(c => c.id)).length, 0) : 0;
+  const nProt = S.formBrouillon ? (T => CLES_PROT.reduce((n, k) => n + T[k].length, 0))(colonnesProtegeesToutes(S.formBrouillon, (S.formCols || []).map(c => c.id))) : 0;
   etat(`Correspondance importée${o.demarche && o.demarche !== NUM_DEMARCHE ? ` (démarche n°${o.demarche})` : ''} : vérifie-la puis enregistre. ${nProt} colonne${nProt > 1 ? 's' : ''} protégée${nProt > 1 ? 's' : ''}${nDet ? `, dont ${nDet} reconnue${nDet > 1 ? 's' : ''} à leur texte` : ''}${sansProt ? ` ; le fichier laissait ${sansProt} colonne${sansProt > 1 ? 's' : ''} lisible${sansProt > 1 ? 's' : ''} par tous : ce choix n’est pas repris, fais-le ici si besoin` : ''} (rubrique « Colonnes protégées »).`);
   if (perdues.length) erreur(`${perdues.length} question${perdues.length > 1 ? 's' : ''} du fichier introuvable${perdues.length > 1 ? 's' : ''} dans ce formulaire : ${perdues.slice(0, 5).join(' ; ')}${perdues.length > 5 ? '…' : ''}`);
   dessinerFormulaire();
@@ -11887,9 +12056,13 @@ function infoPresente(cle) {
   const i = INFOS_BASE.find(x => x.cle === cle); return !!i && !String(i.interne).startsWith('_f_');   // sans dossier lu : les informations habituelles
 }
 const libresForm = () => ((S.formulaire || {}).libres || []);
-const voitSante = () => !S.profilsActifs || niveau('Donnees_medicales') !== 'Aucun';
-const voitBanque = () => !S.profilsActifs || niveau('Donnees_bancaires') !== 'Aucun';
-const voitProtege = k => (k === 'medicales' ? voitSante() : k === 'bancaires' ? voitBanque() : true);
+// Le profil connecté lit-il une famille de colonnes protégées ? (profils pas encore actifs : tout reste ouvert, comme le reste du widget)
+const voitProtege = k => !DOMAINE_PROT[k] || !S.profilsActifs || niveau(DOMAINE_PROT[k]) !== 'Aucun';
+const voitSante = () => voitProtege('medicales');
+const voitBesoins = () => voitProtege('besoins'), voitFamille = () => voitProtege('familiales');   // alpha 0.73.3
+// Profil autorisé, mais la réponse n'arrive pas (règle saisie avant « Compléter l'installation », droits décalés entre Grist et Droits_profils) :
+// la question manque aux dossiers reçus. Réponse inconnue, jamais « Non » ni 0 : besoinLu(k) pour une information, besoinsLus() pour les comptes
+const besoinLu = k => voitBesoins() && infoPresente(k), besoinsLus = () => ['pap', 'pai', 'pps'].some(besoinLu);
 // « France » dans la question « Pays, si différent de la France » ne s'affiche pas
 const sansFrance = v => { const t = texteForm(v).replace(/\s*\([A-Z]{2}\)\s*$/, '').trim(); return /^france$/i.test(t) ? '' : t; };
 function texteInfo(i, v) {
@@ -11907,10 +12080,13 @@ function infosAffichees(e, aff, n) {
 }
 const champsInfosHTML = (e, aff, n) => infosAffichees(e, aff, n).map(([i, t]) => champ(i.court || i.libelle, t)).join('');
 const infosRespHTML = (e, n) => champsInfosHTML(e, 'resp', n);
+// Informations ajoutées affichées dans un onglet de la fiche : celles de sa rubrique (santé : onglet besoins), d'une famille protégée que le profil lit
+const libresOnglet = (e, onglet) => libresForm().filter(x => (x.groupe || 'eleve') === onglet || (onglet === 'besoins' && x.groupe === 'sante')).map(x => ({ ...x, prot: protLibre(x) }))
+  .filter(x => !x.prot || voitProtege(x.prot)).map(x => [x, e[internInfo(x.id)]]).filter(([, v]) => !vide(v) && v !== false);
+// Familles protégées qu'un onglet de la fiche montre pour cet élève (informations reliées et ajoutées) : pour le journal des consultations
+const famillesOnglet = (e, onglet) => new Set([...infosAffichees(e, onglet).map(([i]) => i.prot), ...libresOnglet(e, onglet).map(([x]) => x.prot)].filter(Boolean));
 function autresReponsesHTML(e, onglet) {
-  const base = onglet === 'familles' ? '' : champsInfosHTML(e, onglet);
-  const L = libresForm().filter(x => (x.groupe || 'eleve') === onglet || (onglet === 'besoins' && x.groupe === 'sante')).filter(x => x.groupe !== 'sante' || voitSante());
-  const lignes = L.map(x => [x, e[internInfo(x.id)]]).filter(([, v]) => !vide(v) && v !== false);
+  const base = onglet === 'familles' ? '' : champsInfosHTML(e, onglet), lignes = libresOnglet(e, onglet);
   if (!base && !lignes.length) return '';
   return `<h3 class="fm-fiche-titre">Autres réponses du formulaire</h3><div class="grille">${base}${lignes.map(([x, v]) => `<div class="champ"><div class="lbl">${esc(x.libelle)}</div><div class="val">${apercuForm(v, x.type)}</div></div>`).join('')}</div>`;
 }
@@ -11920,18 +12096,19 @@ if (typeof PANNEAUX === 'object') ['eleve', 'familles', 'scolarite', 'vie', 'bes
 // Infirmerie : médecin traitant, inaptitude à l'EPS, fiche d'urgence… et les informations de santé ajoutées
 function santeFormHTML(e) {
   if (!voitSante()) return '';
-  const h = champsInfosHTML(e, 'sante') + libresForm().filter(x => x.groupe === 'sante').map(x => [x, e[internInfo(x.id)]]).filter(([, v]) => !vide(v) && v !== false).map(([x, v]) => `<div class="champ"><div class="lbl">${esc(x.libelle)}</div><div class="val">${apercuForm(v, x.type)}</div></div>`).join('');
+  const h = champsInfosHTML(e, 'sante') + libresForm().filter(x => x.groupe === 'sante' && voitProtege(protLibre(x))).map(x => [x, e[internInfo(x.id)]]).filter(([, v]) => !vide(v) && v !== false).map(([x, v]) => `<div class="champ"><div class="lbl">${esc(x.libelle)}</div><div class="val">${apercuForm(v, x.type)}</div></div>`).join('');
   return h ? `<section class="graphe"><h2>Autres informations du formulaire</h2><div class="grille">${h}</div></section>` : '';
 }
-// Tableaux de travail : toute information lue (sauf santé et banque) peut devenir une colonne ; celles déjà proposées par le widget ne sont pas doublées
+// Tableaux de travail : toute information lue (sauf santé et banque) peut devenir une colonne ; celles déjà proposées par le widget ne sont pas doublées.
+// Besoins particuliers et situation familiale : colonne marquée de sa famille (prot), proposée et affichée aux seuls profils qui la lisent (sourceVue)
 const COUVERT_TAB = new Set(['nom', 'prenom', 'civilite', 'naissance', 'nationalite', 'dossier', 'classe', 'regime', 'inscription', 'lv', 'options', 'etabOrigine', 'etabOrigine2', 'classeOrigine', 'tel', 'email',
   'r1_nom', 'r1_prenom', 'r1_civilite', 'r1_lien', 'r1_tel', 'r1_email', 'r2_nom', 'r2_prenom', 'r2_civilite', 'r2_tel', 'r2_email', 'pap', 'pai', 'pps', 'amenagement', 'aut2', 'aut4', 'aut8', 'aut9', 'vehicule', 'alesa', 'bourse']);
 const GROUPE_TAB = { eleve: 'Identité', scolarite: 'Scolarité', resp1: 'Responsable 1', resp2: 'Responsable 2', resp3: 'Responsable 3', sante: 'Besoins particuliers', intendance: 'Intendance', viesco: 'Vie scolaire', secretariat: 'Secrétariat' };
 function majSourcesForm() {
   for (let i = SOURCES.length - 1; i >= 0; i--) if (SOURCES[i].libre || SOURCES[i].form) { delete SOURCE[SOURCES[i].id]; SOURCES.splice(i, 1); }
-  infosFormulaire().filter(i => !i.ajoutee && !i.prot && !COUVERT_TAB.has(i.cle) && infoPresente(i.cle)).forEach(i => {
-    const s = { groupe: GROUPE_TAB[i.groupe] || 'Formulaire', id: `f_${i.cle}`, label: libInfo(i), get: e => texteInfo(i, e[i.interne]), form: true }; SOURCES.push(s); SOURCE[s.id] = s; });
-  libresForm().filter(x => x.groupe !== 'sante').forEach(x => { const s = { groupe: 'Formulaire', id: `libre_${x.id}`, label: x.libelle, get: e => texteInfo({ cle: '', type: x.type || 'texte' }, e[internInfo(x.id)]), libre: true };
+  infosFormulaire().filter(i => !i.ajoutee && partageable(i) && !COUVERT_TAB.has(i.cle) && infoPresente(i.cle)).forEach(i => {
+    const s = { groupe: GROUPE_TAB[i.groupe] || 'Formulaire', id: `f_${i.cle}`, label: libInfo(i), get: e => texteInfo(i, e[i.interne]), form: true, ...(i.prot ? { prot: i.prot } : {}) }; SOURCES.push(s); SOURCE[s.id] = s; });
+  libresForm().map(x => ({ ...x, prot: protLibre(x) })).filter(partageable).forEach(x => { const s = { groupe: 'Formulaire', id: `libre_${x.id}`, label: x.libelle, get: e => texteInfo({ cle: '', type: x.type || 'texte' }, e[internInfo(x.id)]), libre: true, ...(x.prot ? { prot: x.prot } : {}) };
     SOURCES.push(s); SOURCE[s.id] = s; });
 }
 // Courriers : les mêmes informations, écrites en clair ({Responsable 1 : profession}…)
@@ -11939,8 +12116,12 @@ const COUVERT_COURRIER = new Set(['nom', 'prenom', 'civilite', 'naissance', 'lie
   ...[1, 2].flatMap(n => ['nom', 'prenom', 'civilite', 'lien', 'adresse', 'email', 'tel'].map(k => `r${n}_${k}`)), 'modePaiement', 'aut2', 'aut9']);
 const GROUPE_COURRIER = { eleve: 'eleve', scolarite: 'scolarite', resp1: 'famille', resp2: 'famille', resp3: 'famille', sante: 'eleve', intendance: 'intendance', viesco: 'viesco', secretariat: 'scolarite' };
 function champsFormCourrier() {
-  return infosFormulaire().filter(i => !i.ajoutee && !i.prot && i.type !== 'fichier' && !COUVERT_COURRIER.has(i.cle) && infoPresente(i.cle))
-    .map(i => ({ g: GROUPE_COURRIER[i.groupe] || 'eleve', k: `form:${i.cle}`, l: libInfo(i), aide: 'réponse du formulaire de la démarche', v: x => { const t = texteInfo(i, x.e[i.interne]); return i.type === 'bool' ? t.toLowerCase() : t; } }));
+  // besoins particuliers et situation familiale : champ marqué de sa famille (prot), vide pour un profil qui ne la lit pas (champLisible)
+  // pour un profil qui ne lit pas la famille, la question est refusée (absente) : le champ reste connu, et vide, si le formulaire la contient
+  // (lien enregistré, ou colonne habituelle), pour qu'un modèle écrit par le secrétariat n'affiche pas « {Réside principalement chez} » tel quel
+  const connu = i => { const L = ((S.formulaire || {}).liens || {})[i.cle]; return infoPresente(i.cle) || (!!i.prot && !voitProtege(i.prot) && (L ? L.mode !== 'aucune' : (COLS_DEFAUT_PROT[i.prot] || []).includes(i.interne))); };
+  return infosFormulaire().filter(i => !i.ajoutee && partageable(i) && i.type !== 'fichier' && !COUVERT_COURRIER.has(i.cle) && connu(i))
+    .map(i => ({ g: GROUPE_COURRIER[i.groupe] || 'eleve', k: `form:${i.cle}`, l: libInfo(i), aide: 'réponse du formulaire de la démarche', ...(i.prot ? { prot: i.prot } : {}), v: x => { const t = texteInfo(i, x.e[i.interne]); return i.type === 'bool' ? t.toLowerCase() : t; } }));
 }
 const sigForm = () => `${[...(S._presentes || [])].join(',')}|${JSON.stringify((S.formulaire || {}).noms || {})}`;
 // Adresse d'un responsable pour un courrier : le pays sur la dernière ligne quand il n'habite pas en France
@@ -11974,13 +12155,19 @@ function groupePCS(v) {
   if (/ouvrier|chauffeur|chomeur|sans activite|sans emploi|au foyer|inactif/.test(t)) return 'Défavorisée';
   return 'Non renseignée';
 }
+// Alpha 0.73.3 (constat 79) : la profession est rangée dans la famille protégée « familiales » ; les deux graphiques ne s'affichent qu'à un profil
+// qui la lit, pour tout l'établissement (jamais pour une classe choisie) et à partir de SEUIL_STATS_FORM élèves ; une profession citée moins de
+// SEUIL_MODALITE fois rejoint « Autres professions » : aucun chiffre ne désigne une famille
+const SEUIL_STATS_FORM = 10, SEUIL_MODALITE = 5;
 function statsFormHTML(L, n) {
   const c1 = COL_F('r1_csp');
-  if (!infoPresente('r1_csp') || !L.some(e => !vide(e[c1]))) return '';
+  if (!voitFamille() || S.statClasse || L.length < SEUIL_STATS_FORM || !infoPresente('r1_csp') || !L.some(e => !vide(e[c1]))) return '';
   const g = compter(L, e => groupePCS(e[c1])).sort((a, b) => PCS_GROUPES.indexOf(a[0]) - PCS_GROUPES.indexOf(b[0]));
-  const prof = compter(L, e => [1, 2, 3].map(k => texteForm(e[COL_F(`r${k}_csp`)]).trim()).filter(Boolean)).filter(([k]) => k !== 'Non renseigné');
-  return barres('Origine sociale', g, { total: n, couleur: '#6b4c9a', note: 'D’après la profession du responsable 1, regroupée comme au ministère de l’Éducation nationale (DEPP) : très favorisée, favorisée, moyenne, défavorisée.' })
-    + barres('Professions des responsables', prof, { couleur: '#5d6b64', max: 10, note: 'Chaque responsable compte une fois.' });
+  const brut = compter(L, e => [1, 2, 3].map(k => texteForm(e[COL_F(`r${k}_csp`)]).trim()).filter(Boolean)).filter(([k]) => k !== 'Non renseigné');
+  const autres = brut.filter(([, v]) => v < SEUIL_MODALITE).reduce((t, [, v]) => t + v, 0);
+  const prof = [...brut.filter(([, v]) => v >= SEUIL_MODALITE), ...(autres ? [['Autres professions', autres]] : [])];
+  return barres('Origine sociale', g, { total: n, couleur: '#6b4c9a', note: 'D’après la profession du responsable 1, regroupée comme au ministère de l’Éducation nationale (DEPP) : très favorisée, favorisée, moyenne, défavorisée. Affiché pour tout l’établissement seulement.' })
+    + barres('Professions des responsables', prof, { couleur: '#5d6b64', max: 10, note: `Chaque responsable compte une fois ; une profession citée moins de ${SEUIL_MODALITE} fois est comptée dans « Autres professions ».` });
 }
 // =====================================================================
 // 30. Premiers pas guidés (alpha 0.72)
@@ -12197,6 +12384,9 @@ function demarrer() {
   setTimeout(() => { if (premier) { const v = document.getElementById('vue'); if (v) v.innerHTML = aideSource('Grist n’a transmis aucune donnée au widget : la table source n’est sans doute pas choisie, ou l’accès au document n’est pas accordé.'); } }, 6000);
   grist.onRecords(async records => {
     S.source = records || [];
+    // colonnes reçues changées en cours de session (règle de colonnes enregistrée dans Grist, question ajoutée) : la correspondance se recalcule,
+    // sinon une question devenue refusée resterait « présente » (infoPresente) et serait lue « Non »
+    const sigCols = Object.keys(S.source[0] || {}).join('|'); if (S.pret && sigCols !== S._sigCols) appliquerFormulaire(); S._sigCols = sigCols;
     S.brut = brutComplet();
     recalculer();
     if (premier) {

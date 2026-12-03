@@ -75,7 +75,7 @@ function bilanExamen(e, PX = piecesExamen()) {
   const id = st(PX.identite), jdc = st(PX.jdc), fiche = st(PX.fiche), eps = disp ? st(PX.eps) : null;
   const requis = [[PX.identite, id], [PX.jdc, jdc], [PX.fiche, fiche], ...(disp ? [[PX.eps, eps]] : [])].filter(([p, s]) => p && s && s.statut !== 'nc');
   const manque = requis.filter(([, s]) => !pieceRecue(s)).map(([p]) => p);
-  return { id, jdc, fiche, disp, eps, manque, complet: !manque.length, am: amenagementsDe(e) };
+  return { id, jdc, fiche, disp, eps, manque, complet: !manque.length, am: voitBesoins() ? amenagementsDe(e) : null };   // am null : « non communiqué » (alpha 0.73.3)
 }
 const nomCourtPiece = p => ({ identite: 'identité', jdc: 'JDC', 'examen:fiche': 'fiche signée', 'examen:eps': 'certificat EPS' })[p.id] || p.court || p.nom;
 async function ajouterPieceDossier(cle) {
@@ -89,11 +89,13 @@ async function ajouterPieceDossier(cle) {
 }
 
 // ----- Page « Examens » : deux sous-espaces du secrétariat -----
+// Onglet « Aménagement d'épreuve » : seulement pour un profil qui lit les besoins particuliers (alpha 0.73.3)
+const ongletsExamens = () => ONGLETS_EXAMENS.filter(([k]) => k !== 'amenagements' || voitBesoins());
 function vueExamens() {
-  const onglet = ONGLETS_EXAMENS.some(o => o[0] === S.exaOnglet) ? S.exaOnglet : 'inscriptions'; S.exaOnglet = onglet;
+  const onglet = ongletsExamens().some(o => o[0] === S.exaOnglet) ? S.exaOnglet : 'inscriptions'; S.exaOnglet = onglet;
   return onglet === 'amenagements' ? vueAmenagementsExamens() : vueInscriptionsExamens();
 }
-const ongletsExamensHTML = onglet => `<div class="statuts" role="tablist" style="margin-bottom:10px">${ONGLETS_EXAMENS.map(([k, l]) => `<button role="tab" data-exa-onglet="${k}" aria-selected="${onglet === k}">${esc(l)}</button>`).join('')}</div>`;
+const ongletsExamensHTML = onglet => `<div class="statuts" role="tablist" style="margin-bottom:10px">${ongletsExamens().map(([k, l]) => `<button role="tab" data-exa-onglet="${k}" aria-selected="${onglet === k}">${esc(l)}</button>`).join('')}</div>`;
 function brancherOngletsExamens() { $('#vue').querySelectorAll('[data-exa-onglet]').forEach(b => b.addEventListener('click', () => { S.exaOnglet = b.dataset.exaOnglet; vueExamens(); })); }
 
 // ----- Inscription aux examens : récapitulatif, puis la liste de chaque classe -----
@@ -103,7 +105,7 @@ function vueInscriptionsExamens() {
   const c = S.exaClasse, stats = cl => { const L = candidatsExamen(cl), B = L.map(e => [e, bilanExamen(e, PX)]);
     const recu = k => B.filter(([, b]) => b[k] && pieceRecue(b[k])).length;
     return { L, B, n: L.length, complets: B.filter(([, b]) => b.complet).length, identite: recu('id'), jdc: recu('jdc'), fiches: recu('fiche'), dispenses: B.filter(([, b]) => b.disp).length,
-      amenagements: B.filter(([, b]) => b.am.length).length }; };
+      amenagements: voitBesoins() ? B.filter(([, b]) => b.am.length).length : NON_COMMUNIQUE }; };
   const manquePiece = [!PX.identite && ['identite', 'Pièce d’identité'], !PX.jdc && ['jdc', 'Attestation de la journée défense et citoyenneté (JDC)']].filter(Boolean);
   const alertePieces = manquePiece.length ? `<div class="import-zone" style="border-style:solid;background:#fff7e6;display:block;margin-bottom:12px">${manquePiece.map(([k, l]) => `<p style="margin:0 0 6px"><strong>${esc(l)}</strong> : cette pièce n’est pas dans la liste du dossier scolaire, la colonne reste vide.
       ${peutReglerDossier() ? `<button class="bouton second petit" data-exa-ajout-piece="${k}">Ajouter « ${esc(l)} » au dossier scolaire</button>` : 'Demande au secrétariat de l’ajouter (Dossier scolaire › Pièces et rubriques).'}</p>`).join('')}</div>` : '';
@@ -124,7 +126,7 @@ function vueInscriptionsExamens() {
   if (!c) {
     const T = CL.map(cl => ST[cl]), tot = k => T.reduce((s, x) => s + x[k], 0);
     const prochaines = CL.map(cl => [cl, joursAvant(dateLimiteExamen(cl))]).filter(([, j]) => j !== null && j >= 0).sort((a, b) => a[1] - b[1]);
-    corps = `<div class="chiffres">${[[tot('n'), 'candidat', 'candidats'], [tot('complets'), 'dossier complet', 'dossiers complets'], [tot('n') - tot('complets'), 'dossier incomplet', 'dossiers incomplets'], [tot('dispenses'), 'dispense d’EPS', 'dispenses d’EPS'], [tot('amenagements'), 'élève avec aménagement', 'élèves avec aménagement']]
+    corps = `<div class="chiffres">${[[tot('n'), 'candidat', 'candidats'], [tot('complets'), 'dossier complet', 'dossiers complets'], [tot('n') - tot('complets'), 'dossier incomplet', 'dossiers incomplets'], [tot('dispenses'), 'dispense d’EPS', 'dispenses d’EPS'], ...(voitBesoins() ? [[tot('amenagements'), 'élève avec aménagement', 'élèves avec aménagement']] : [])]
         .map(([n, u, p]) => `<div class="chiffre"><b>${n}</b><span>${esc(n > 1 ? p : u)}</span></div>`).join('')}
         <div class="chiffre"><b>${prochaines.length ? esc(courtClasse(prochaines[0][0])) : '–'}</b><span>${prochaines.length ? `prochaine date limite, ${prochaines[0][1] ? `dans ${prochaines[0][1]} j` : 'aujourd’hui'}` : 'aucune date limite à venir'}</span></div></div>
       ${alertePieces}
@@ -141,7 +143,7 @@ function vueInscriptionsExamens() {
     const g = (e, p, s) => (p && s ? gommette(e, p, s, { edition: peutPiece(servicePiece(refDossier(), p)) }) : '<span class="note" style="margin:0">–</span>');
     corps = `<div class="exa-tete-classe" style="--c:${esc(couleurClasse(c))}"><div><span class="classe-pastille" style="--c:${esc(couleurClasse(c))}">${esc(courtClasse(c))}</span> <strong>${esc(examenDeClasse(c))}</strong>
         <span class="note" style="margin:0 0 0 6px">${pluriel(x.n, 'candidat', 'candidats')}</span></div><label class="note" style="margin:0;display:flex;gap:8px;align-items:center">Date limite d’inscription ${champLimite(c)}</label></div>
-      <div class="chiffres">${[['dossier complet', 'dossiers complets', x.complets], ['pièce d’identité reçue', 'pièces d’identité reçues', x.identite], ['attestation JDC reçue', 'attestations JDC reçues', x.jdc], ['fiche signée reçue', 'fiches signées reçues', x.fiches], ['dispense d’EPS', 'dispenses d’EPS', x.dispenses], ['élève avec aménagement', 'élèves avec aménagement', x.amenagements]]
+      <div class="chiffres">${[['dossier complet', 'dossiers complets', x.complets], ['pièce d’identité reçue', 'pièces d’identité reçues', x.identite], ['attestation JDC reçue', 'attestations JDC reçues', x.jdc], ['fiche signée reçue', 'fiches signées reçues', x.fiches], ['dispense d’EPS', 'dispenses d’EPS', x.dispenses], ...(voitBesoins() ? [['élève avec aménagement', 'élèves avec aménagement', x.amenagements]] : [])]
         .map(([u, p, n]) => `<div class="chiffre"><b>${n}</b><span>${esc(n > 1 ? p : u)}</span></div>`).join('')}</div>
       ${alertePieces}
       <div class="actions" style="margin-bottom:8px"><label class="note" style="margin:0;display:flex;gap:6px;align-items:center"><input type="checkbox" id="exa-incomplets" ${S.exaIncomplets ? 'checked' : ''}>Seulement les dossiers incomplets (${x.n - x.complets})</label>
@@ -152,7 +154,7 @@ function vueInscriptionsExamens() {
         <td class="s">${esc(e[COL.lv] || '–')}</td><td class="s" style="white-space:normal">${esc(optionsEleve(e).join(', ') || '–')}</td>
         <td class="exa-eps"><div class="exa-eps-c">${b.disp ? `<span class="tag-am">${esc(libDispense(b.disp))}</span>${g(e, PX.eps, b.eps)}` : '<span class="note" style="margin:0">non</span>'}
           ${peut ? `<label class="exa-case" title="Dispense d’EPS (se précise dans la fiche santé)"><input type="checkbox" data-exa-dispense="${idSur(e.id)}" ${b.disp ? 'checked' : ''}>dispensé${e[COL.civilite] === 'Mme' ? 'e' : ''}</label>` : ''}</div></td>
-        <td class="s" style="white-space:normal;min-width:160px">${b.am.length ? b.am.map(a => `${pastilleStatutAm(a.statut)} <span class="note" style="margin:0">${esc((a.mesures || []).join(', ') || 'mesures à préciser')}</span>`).join('<br>') : '<span class="note" style="margin:0">–</span>'}</td>
+        <td class="s" style="white-space:normal;min-width:160px">${!b.am ? `<span class="note" style="margin:0">${NON_COMMUNIQUE}</span>` : b.am.length ? b.am.map(a => `${pastilleStatutAm(a.statut)} <span class="note" style="margin:0">${esc((a.mesures || []).join(', ') || 'mesures à préciser')}</span>`).join('<br>') : '<span class="note" style="margin:0">–</span>'}</td>
         <td class="s exa-g">${g(e, PX.fiche, b.fiche)}</td>
         <td class="exa-etat">${b.complet ? '<span class="exa-complet">✓ complet</span>' : `<span class="exa-incomplet">manque : ${esc(b.manque.map(nomCourtPiece).join(', '))}</span>`}</td></tr>`).join('')
         || `<tr><td colspan="9" class="vide">${S.exaIncomplets ? 'Tous les dossiers de la classe sont complets.' : 'Aucun élève.'}</td></tr>`}</tbody></table></div>`;
@@ -180,7 +182,7 @@ function vueInscriptionsExamens() {
   // Sorties : PDF et CSV (la classe ouverte, ou le récapitulatif avec le détail de chaque classe)
   const etatTxt = s => (!s ? 'pièce absente' : s.statut === 'nc' ? 'non concerné' : libelleEtat(etatEffectif(s)).toLowerCase());
   const ligneE = (e, b) => [`${maj(e[COL.nom])} ${e[COL.prenom] || ''}`, date(e[COL.naissance]), etatTxt(b.id), etatTxt(b.jdc), e[COL.lv] || '', optionsEleve(e).join(', '),
-    b.disp ? `${libDispense(b.disp)} · certificat : ${etatTxt(b.eps)}` : 'non', b.am.map(a => `${libStatutAm(a.statut)} : ${(a.mesures || []).join(', ') || 'à préciser'}`).join(' ; '), etatTxt(b.fiche), b.complet ? 'complet' : b.manque.map(nomCourtPiece).join(', ')];
+    b.disp ? `${libDispense(b.disp)} · certificat : ${etatTxt(b.eps)}` : 'non', !b.am ? NON_COMMUNIQUE : b.am.map(a => `${libStatutAm(a.statut)} : ${(a.mesures || []).join(', ') || 'à préciser'}`).join(' ; '), etatTxt(b.fiche), b.complet ? 'complet' : b.manque.map(nomCourtPiece).join(', ')];
   const ENT = ['Élève', 'Né(e) le', 'Pièce d’identité', 'JDC', 'Langue vivante', 'Options', 'Dispense d’EPS', 'Aménagements', 'Fiche signée', 'Manque'];
   const classesSortie = c ? [c] : CL;
   $('#exa-csv').addEventListener('click', () => telechargerCSV(c ? `Examens_${courtClasse(c)}`.replace(/[^\p{L}\d]+/gu, '_') : 'Examens_inscriptions', ['Classe', 'Examen', 'Date limite', ...ENT],
@@ -206,7 +208,8 @@ const libOrigineAm = k => (ORIGINES_AMENAGEMENT.find(x => x[0] === k) || [k, k |
 const pastilleStatutAm = k => { const [, l, c] = STATUTS_AMENAGEMENT.find(x => x[0] === k) || STATUTS_AMENAGEMENT[0]; return `<span class="statut-am ${c}">${esc(l)}</span>`; };
 const mesuresConnues = () => [...new Set([...MESURES_AMENAGEMENT, ...tousAmenagements().flatMap(a => a.mesures || [])])];
 // Dispositifs connus : fiche santé si le profil la lit, sinon réponses du dossier d'inscription ; question « aménagement d'épreuve » de la démarche
-const dispositifsDe = e => { const s = sante(e); return [s.pap && 'PAP', s.pps && 'PPS', s.pai && 'PAI', bool(e[COL.amenagement]) === true && 'demande à l’inscription'].filter(Boolean); };
+// alpha 0.73.3 : PAP, PAI, PPS et la demande à l'inscription appartiennent à la famille protégée « besoins » : rien pour un profil qui ne la lit pas
+const dispositifsDe = e => { if (!voitBesoins()) return []; const s = sante(e); return [s.pap && 'PAP', s.pps && 'PPS', s.pai && 'PAI', bool(e[COL.amenagement]) === true && 'demande à l’inscription'].filter(Boolean); };
 function vueAmenagementsExamens() {
   const peut = peutModifier('Dossier_scolaire'), filtre = S.amStatut || '', CL = classesExamen();
   const ins = trierEleves(S.eleves.filter(estInscrit)), classes = [...new Set(ins.map(e => e[COL.classe]).filter(Boolean))].sort(triClasses);
@@ -244,6 +247,7 @@ function vueAmenagementsExamens() {
       .map(([k, u, p, n]) => `<button class="chiffre" data-am-filtre="${k}" aria-pressed="${filtre === k}"><b>${n}</b><span>${esc(n > 1 ? p : u)}</span></button>`).join('')}</div>
     ${peut && !ed ? '<div class="actions" style="margin-bottom:10px"><button class="bouton" id="am-nouveau">+ Nouvel aménagement</button></div>' : ''}
     ${formulaire}
+    ${!besoinsLus() ? '<p class="note">Le widget ne reçoit pas les réponses PAP, PAI et PPS du dossier d’inscription (formulaire sans ces questions, ou droit « Besoins particuliers » pas encore installé dans Grist) : la liste des élèves à examiner n’est pas établie.</p>' : ''}
     ${aExaminer.length ? `<details class="am-examiner" ${S.amExaminer ? 'open' : ''}><summary><strong>${aExaminer.length} élève${aExaminer.length > 1 ? 's' : ''} avec un PAP, un PPS, un PAI ou une demande à l’inscription, sans aménagement saisi</strong> <span class="note" style="margin:0">à examiner</span></summary>
       <div class="am-puces">${aExaminer.map(e => `<span class="am-puce">${nomE(e)} <span class="note" style="margin:0">${esc(courtClasse(e[COL.classe] || ''))} · ${esc(dispositifsDe(e).join(', '))}</span>${peut ? ` <button class="bouton second petit" data-am-preparer="${idSur(e.id)}">Préparer</button>` : ''}</span>`).join('')}</div></details>` : ''}
     <div class="conteneur-table plein"><table class="travail"><thead><tr><th>Élève</th><th>Classe</th><th>Dispositif</th><th>Examen</th><th>Mesures</th><th>Statut</th><th>Demande</th><th>Décision</th><th>Notes</th>${peut ? '<th></th>' : ''}</tr></thead>

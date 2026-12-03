@@ -15,6 +15,99 @@ Dans cette note, les menus de Grist sont nommés comme dans Grist en français. 
 ---
 
 
+## Publication alpha 0.73.3 (lot 4 : besoins particuliers et situation familiale)
+
+Cette publication applique les deux décisions de l’établissement du 3 décembre 2026 (docs/DECISIONS.md) :
+
+- **PAI, PAP, PPS, leurs dates et l’aménagement d’épreuve** (« besoins particuliers ») : visibles par Administrateur, Direction, Secrétariat, CPE et Infirmier ; fermés à Enseignant, Vie scolaire et Intendance.
+- **Situation familiale, jugements, suivi par l’aide sociale à l’enfance, réside chez, autorité parentale, pièces d’identité** : visibles par Administrateur, Direction, Secrétariat et CPE ; fermés aux autres profils, infirmerie comprise.
+
+Elle demande de compléter l’installation, puis de saisir trois changements de règles dans Grist. Comptez une demi-heure, tests compris, depuis le **compte propriétaire**. **L’ordre compte** : une règle qui lit un droit pas encore installé ferme ses colonnes à tous les profils, autorisés compris.
+
+### Ce qui change à l’écran
+
+- **Sans le droit « Besoins particuliers »** (Enseignant, Vie scolaire, Intendance par défaut) : ni pastille BEP dans les listes, ni étiquettes PAP, PAI, PPS ou « Aménagement d’épreuve » sur la fiche ; l’onglet « Besoins particuliers » indique seulement « non communiqués avec ton profil ». Ni tuile, ni liste, ni graphique des besoins particuliers dans les statistiques ; ni colonnes PAP, PAI, PPS dans les tableaux de travail ; ni chiffre des aménagements à l’inscription aux examens ; ni onglet « Aménagement d’épreuve ». Le widget n’affiche jamais « Non » à la place d’une réponse qu’il ne reçoit pas : rien, ou « non communiqué ».
+- **Sans le droit « Situation familiale et pièces »** (Infirmier, Intendance, Vie scolaire, Enseignant par défaut) : ni situation familiale, autorité parentale, profession ou « Réside principalement chez » dans l’onglet Familles, ni étiquette « Émancipé ».
+- **Statistiques** : l’origine sociale et les professions des responsables ne s’affichent qu’avec le droit « Situation familiale et pièces », pour tout l’établissement (jamais pour une classe) et à partir de 10 élèves ; une profession citée moins de 5 fois est comptée dans « Autres professions ».
+- **Journal des modifications** : il ne recopie plus le montant de la bourse, la remise maladie, les notes de pension ni les commentaires de l’intendance. Il note « modifié (détail dans Pensions) ».
+- **Pièces annexes du dossier scolaire** : le nom du document limite « Qui peut la voir ? ». Jugement, livret de famille, pièce d’identité : secrétariat seul. PAP, PAI, PPS, aménagement, notification MDPH : secrétariat ou infirmerie. Une annexe déjà rangée ailleurs porte la mention « à restreindre ».
+- **Administration › Formulaire** : une réponse protégée ne s’affiche plus à un profil qui n’a pas le droit correspondant (« non communiqué ») ; celles qui s’affichent sont notées dans le journal des consultations. La rubrique « Colonnes protégées » compte quatre groupes au lieu de deux.
+- **Journal des consultations** : il note aussi l’ouverture des besoins particuliers et de la situation familiale d’un élève (fiche, PDF de la fiche, écran Formulaire). Deux filtres s’ajoutent : « besoins particuliers » et « familiales ».
+- **Listes des dossiers et des instructeurs** (tables « Demarche_<n>_dossiers » et « _instructeurs ») : réservées à l’administration. La table des déposants reste lisible avec les élèves (le widget peut en avoir besoin au démarrage).
+- **Profils et droits** : le profil Administrateur garde les données médicales, mais c’est désormais signalé dans « Réglages incohérents ».
+- **Divers** : une lettre de motivation de maître au pair déposée en pièce jointe s’affiche « Pièce déposée » ; la visite guidée « Élèves » garde l’élève déjà ouvert.
+
+### Les deux nouveaux domaines dans Profils et droits
+
+Après « Compléter l’installation », Administration › Profils et droits montre deux lignes de plus. Valeurs de départ :
+
+| Domaine | Administrateur | Infirmier | CPE | Direction | Intendance | Vie scolaire | Secrétariat | Enseignant |
+|---|---|---|---|---|---|---|---|---|
+| Besoins particuliers | Lecture | Lecture | Lecture | Lecture | Aucun | Aucun | Lecture | Aucun |
+| Situation familiale et pièces | Lecture | Aucun | Lecture | Lecture | Aucun | Aucun | Lecture | Aucun |
+
+Ces deux domaines protègent des colonnes en lecture : « Modification » n’y ajoute rien. Un profil que vous avez créé vous-même reçoit « Aucun » : ouvrez-les-lui si besoin. L’encadré « Réglages incohérents » signale tout profil qui les ouvre en dehors des décisions de l’établissement.
+
+### Dans Grist, dans cet ordre
+
+1. **Rechargez** le document (Ctrl + F5 si besoin) et vérifiez que la barre affiche « alpha 0.73.3 ».
+2. **Administration › Installation › « Compléter l’installation »**. Cela crée les colonnes `Besoins_particuliers` et `Donnees_familiales` dans « Droits_profils » (avec les valeurs de départ ci-dessus) et dans « Utilisateurs » (formules). Tant que ce n’est pas fait, un cadre rouge « Installation à compléter » s’affiche, et les deux nouveaux blocs de Règles Grist sont marqués « à saisir plus tard ».
+3. **Permissions avancées**, trois changements (repères habituels : partie 4 de cette note ; utilisez le bouton « Copier » de l’onglet Règles Grist).
+
+**a. Tables `Demarche_<n>_dossiers` et `Demarche_<n>_instructeurs`** (règle de table, une par table). Jusqu’ici, elles avaient les mêmes lignes que `Demarche_<n>_champs`. Dans chacune des deux :
+
+- Ligne 1 : remplacez la condition
+  `user.Acces.Eleves not in ["Lecture", "Modification"]`
+  par
+  `user.Acces.Administration not in ["Lecture", "Modification"]`
+  → **R** en rouge (inchangé).
+- Ligne 2 : inchangée, `user.Access != OWNER` → **C U D** en rouge.
+
+`Demarche_<n>_champs`, `Demarche_<n>_demandeurs` et `Sync_metadata` ne changent pas.
+
+**b. Nouvelle règle de colonnes sur `Demarche_<n>_champs` : besoins particuliers.** « Ajouter une règle de colonnes », colonnes :
+
+- `votre_enfant_possede_t_il_un_plan_d_accompagnement_personnalise_pap`
+- `le_pap_de_votre_enfant_a_debute_le`
+- `votre_enfant_possede_t_il_un_plan_d_accompagnement_individualise_pai`
+- `votre_enfant_possede_t_il_un_projet_personnalise_de_scolarisation_pps`
+- `le_pps_a_debute_le`
+- `votre_enfant_a_t_il_deja_beneficie_d_un_amenagement_d_epreuve`
+
+Une seule ligne : `user.Acces.Besoins_particuliers not in ["Lecture", "Modification"]` → **R** en rouge.
+
+**c. Nouvelle règle de colonnes sur `Demarche_<n>_champs` : situation familiale.** Colonnes :
+
+- `quelle_est_la_situation_familiale_du_responsable_ou_referent_n_1`
+- `quelle_est_la_situation_familiale_du_responsable_ou_referent_n_2`
+- `quelle_est_la_situation_familiale_du_responsable_ou_referent_n_3`
+
+Une seule ligne : `user.Acces.Donnees_familiales not in ["Lecture", "Modification"]` → **R** en rouge.
+
+Ces listes sont celles du formulaire pilote. **La liste qui fait foi est celle de l’onglet Règles Grist**, calculée d’après le formulaire relié : si votre formulaire contient d’autres questions reconnues (profession, autorité parentale, résidence, émancipation, jugement, livret de famille, pièce d’identité, aide sociale à l’enfance, document du PAP…), elles y apparaissent et sont à ajouter. Grist n’accepte une colonne que dans une seule règle de colonnes : si une colonne figure déjà dans la règle des données médicales ou bancaires, laissez-la où l’onglet l’indique.
+
+4. **Administration › Formulaire › « Colonnes protégées »** : vérifiez les deux nouveaux groupes, puis cliquez sur « Enregistrer la correspondance ». La liste calculée des deux nouveaux groupes est alors gardée pour les comptes qui ne voient pas toutes les colonnes. Si le bouton reste grisé (rien n’a changé), ce n’est pas bloquant pour le compte propriétaire, qui voit toute la table : notez-le dans votre retour.
+5. **Enregistrez** dans Permissions avancées, puis ouvrez **Administration › Règles Grist** : le cadre « Vérification automatique des règles installées » doit être vert, et le bandeau rouge de l’accueil absent.
+
+### Contrôles avec « Voir en tant que »
+
+| En tant que | À faire | Résultat attendu |
+|---|---|---|
+| un enseignant | Ouvrir la fiche d’un élève qui a un PAP, onglet « Besoins particuliers » | « PAP, PAI, PPS et aménagements d’épreuve : non communiqués avec ton profil ». Aucune étiquette PAP, PAI ou PPS dans l’en-tête, aucune pastille BEP dans les listes. |
+| un enseignant | Ouvrir la table `Demarche_<n>_champs` (Données source) | Les colonnes PAP, PAI, PPS, leurs dates, l’aménagement d’épreuve et la situation familiale n’apparaissent pas. |
+| un enseignant | Statistiques › Vue d’ensemble ; créer un tableau de travail | Ni tuile « avec PAP, PAI ou PPS », ni graphique des besoins particuliers, ni origine sociale. Le groupe « Besoins particuliers » n’est pas proposé dans le tableau. |
+| la vie scolaire, puis l’intendance | Même fiche, onglets « Besoins particuliers » et « Familles » | Besoins non communiqués ; pas de situation familiale ni d’« Émancipé ». |
+| l’infirmerie | Fiche santé d’un élève qui a un PAI ; fiche élève, onglet « Familles » | PAI, PPS, PAP affichés. Pas de situation familiale des responsables. |
+| le CPE | Même fiche, onglets « Besoins particuliers » et « Familles » | Besoins et situation familiale affichés. |
+| le secrétariat | Secrétariat › Aménagement d’épreuve ; ajouter une pièce annexe nommée « Jugement de garde » | L’onglet s’ouvre, avec la liste « à examiner ». Pour le jugement, « Qui peut la voir ? » ne propose que le secrétariat. |
+| la direction | Fiche d’un élève, onglets « Besoins particuliers » et « Familles » | Besoins et situation familiale affichés. |
+| le secrétariat | Ouvrir la table `Demarche_<n>_dossiers` | Il ne la voit pas. |
+| l’administrateur | Administration › Synchronisation | Le détail des dossiers s’affiche. |
+
+Revenez enfin à votre propre compte. Si un profil autorisé ne voit pas les besoins particuliers ou la situation familiale (« non communiqué » partout), c’est en général que la règle a été saisie avant « Compléter l’installation » : vérifiez que les colonnes `Besoins_particuliers` et `Donnees_familiales` existent dans « Utilisateurs ».
+
+---
+
 ## Publication alpha 0.73.2 (lot 3 : rien ne s'efface plus en silence)
 
 Aucune règle Grist à ressaisir pour cette publication : rechargez le document et vérifiez que la barre affiche « alpha 0.73.2 ».
@@ -22,7 +115,7 @@ Aucune règle Grist à ressaisir pour cette publication : rechargez le document 
 Ce qui change à l'écran :
 
 - **Administration › Données et RGPD, purge des élèves partis** : la liste des élèves concernés s'affiche avant de confirmer. La purge est refusée, avec la raison, si la liste des dossiers n'est pas lue en entier ou si plus de 30 % d'une table partirait. Les élèves ajoutés sans dossier et les réglages du dossier scolaire ne sont jamais purgés. Une sauvegarde est téléchargée juste avant ; si elle échoue, rien n'est supprimé. Le texte dit maintenant que Grist garde une trace dans l'historique et les anciennes versions du document.
-- **Import FREGATA** : les sorties et arrivées ne sont plus appliquées d'office. Une liste nominative s'affiche et il faut cliquer deux fois sur « Appliquer » ; un nombre de sorties anormal bloque l'application. Un fichier beaucoup plus court que le précédent demande une confirmation.
+- **Import FREGATA** : les sorties et arrivées ne sont plus appliquées d'office. Une liste nominative s'affiche et il faut cliquer deux fois sur « Appliquer » ; un nombre de sorties anormal (plus de 15 % des inscrits) est signalé en rouge, et ne s'applique que par « Appliquer quand même », toujours en deux clics. Un fichier beaucoup plus court que le précédent demande une confirmation.
 - **« Supprimer (élève non venu) »** s'appelle maintenant « Marquer non venu » (fiche et page FREGATA) et demande une confirmation.
 - **Pensions** : « Unifier les données » montre d'abord ce qui sera repris, télécharge un fichier des anciennes colonnes, et ne peut être lancé que par le propriétaire. « Revenir au calcul automatique » demande une confirmation et ne touche jamais un trimestre verrouillé. Si un collègue a modifié la même pension entre-temps, l'enregistrement est refusé avec une explication, au lieu d'écraser ses saisies.
 - **Travail à plusieurs** (fiche santé, plans d'internat, conseil de discipline, aménagements d'épreuve, notes lues) : le widget relit Grist avant d'écrire et garde ce que l'autre personne a saisi ; s'il y a conflit, il montre l'autre version et demande un second clic.

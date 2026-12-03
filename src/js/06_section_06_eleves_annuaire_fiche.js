@@ -73,11 +73,13 @@ function afficherFiche() {
   if (e[COL.regime]) badges.push(`<span class="badge">${esc(e[COL.regime])}</span>`);
   if (e[COL.inscription]) badges.push(`<span class="badge neutre">${esc(e[COL.inscription])}</span>`);
   if (a !== null && a >= 18) badges.push('<span class="badge neutre">Majeur</span>');
-  if (bool(e[COL_F('emancipe')])) badges.push('<span class="badge info" title="Réponse du formulaire de la démarche">Émancipé</span>');
-  if (bool(e[COL.pap])) badges.push('<span class="badge info">PAP</span>');
-  if (bool(e[COL.pai])) badges.push('<span class="badge alerte">PAI</span>');
-  if (bool(e[COL.pps])) badges.push('<span class="badge info">PPS</span>');
-  if (bool(e[COL.amenagement])) badges.push('<span class="badge info">Aménagement d’épreuve</span>');
+  // familles protégées (alpha 0.73.3) : pastille seulement pour un profil qui lit la famille (sinon la colonne est absente : aucune pastille)
+  if (voitFamille() && bool(e[COL_F('emancipe')])) badges.push('<span class="badge info" title="Réponse du formulaire de la démarche">Émancipé</span>');
+  if (voitBesoins()) {
+    if (bool(e[COL.pap])) badges.push('<span class="badge info">PAP</span>');
+    if (bool(e[COL.pai])) badges.push('<span class="badge alerte">PAI</span>');
+    if (bool(e[COL.pps])) badges.push('<span class="badge info">PPS</span>');
+    if (bool(e[COL.amenagement])) badges.push('<span class="badge info">Aménagement d’épreuve</span>'); }
   if (estHors(e)) badges.push('<span class="badge alerte" title="Élève intégré depuis FREGATA : toutes ses données sont des saisies du widget">Sans dossier Démarches Simplifiées</span>');
   if (e._corriges && e._corriges.length && !estHors(e)) badges.push(`<span class="badge info" title="Voir la page Modifications">${e._corriges.length} donnée${e._corriges.length > 1 ? 's' : ''} corrigée${e._corriges.length > 1 ? 's' : ''}</span>`);
   String(e[COL.labels] || '').split(',').map(s => s.trim()).filter(Boolean).forEach(l => badges.push(`<span class="badge neutre">${esc(l)}</span>`));
@@ -129,6 +131,7 @@ function afficherFiche() {
   });
 }
 
+const besoinDepuis = (e, c, d) => (bool(e[c]) ? `Oui${e[d] ? `, depuis le ${date(e[d])}` : ''}` : ouiNon(e[c]));   // « Oui, depuis le … », « Non », ou rien
 const PANNEAUX = {
   eleve: e => `<div class="grille">
     ${champ('Civilité', e[COL.civilite])}${champ('Prénoms (état civil)', e[COL.prenomsCI])}
@@ -142,7 +145,7 @@ const PANNEAUX = {
       <span class="lien">${esc(e[r.lien] || `Responsable n°${n}`)}</span>${tiersNumero(e) === String(n) ? '<span class="badge info">Tiers payeur (pensions)</span>' : ''}</h3><div class="grille">
       ${champ('Téléphone', lienTel(e[r.tel]), true)}${champ('Téléphone professionnel', lienTel(e[r.telPro]), true)}
       ${champ('Email', lienMail(e[r.email]), true)}${champ('Adresse', adr(e[r.adresse]).label)}
-      ${champ('Situation familiale', e[r.situationFam])}${infosRespHTML(e, n)}</div></div>`;
+      ${voitFamille() ? champ('Situation familiale', e[r.situationFam]) : ''}${infosRespHTML(e, n)}</div></div>`;
   }).join('') || '<div class="vide">Aucun responsable renseigné (élève majeur en charge de sa pension ?).</div>',
   scolarite: e => `<h2 class="section">Cette année</h2><div class="grille">
     ${champ('Classe', e[COL.classe])}${champ('Régime', e[COL.regime])}</div>
@@ -174,11 +177,13 @@ const PANNEAUX = {
       <h2 class="section">Pièces annexes</h2>${A.length ? `<ul class="annexes-liste">${A.map(r => `<li><span class="annexe-ico" aria-hidden="true"></span><span class="annexe-infos">${lienSur(r.Lien) ? `<a class="annexe-nom" href="${esc(lienSur(r.Lien))}" target="_blank" rel="noopener">${esc(r.Libelle || 'Document')} ↗</a>` : `<span class="annexe-nom">${esc(r.Libelle || 'Document')}</span>`}
         <span class="annexe-meta">Visible par : ${esc(visibiliteAnnexe(r.Service))}${r.Note ? ` · « ${esc(r.Note)} »` : ''}</span></span></li>`).join('')}</ul>` : '<p class="note">Aucune pièce annexe.</p>'}
       ${peutCompleterDossier() ? `<button class="bouton second petit" data-dsc-annexes="${idSur(e.id)}">${A.length ? 'Gérer les pièces annexes' : '＋ Ajouter une pièce annexe'}</button>` : ''}`; },
-  besoins: e => `<div class="grille">
-    ${champ('PAP', bool(e[COL.pap]) ? `Oui${e[COL.papDebut] ? `, depuis le ${date(e[COL.papDebut])}` : ''}` : 'Non')}
-    ${champ('PAI', ouiNon(e[COL.pai]) || 'Non')}
-    ${champ('PPS', bool(e[COL.pps]) ? `Oui${e[COL.ppsDebut] ? `, depuis le ${date(e[COL.ppsDebut])}` : ''}` : 'Non')}
-    ${champ('Aménagement d’épreuve déjà obtenu', ouiNon(e[COL.amenagement]) || 'Non')}</div>
+  // alpha 0.73.3 : famille protégée « besoins » ; une colonne absente (refusée par Grist ou question manquante) n'est jamais lue « Non »
+  besoins: e => (voitBesoins() ? `<div class="grille">
+    ${champ('PAP', besoinLu('pap') ? besoinDepuis(e, COL.pap, COL.papDebut) : NON_COMMUNIQUE)}
+    ${champ('PAI', besoinLu('pai') ? ouiNon(e[COL.pai]) : NON_COMMUNIQUE)}
+    ${champ('PPS', besoinLu('pps') ? besoinDepuis(e, COL.pps, COL.ppsDebut) : NON_COMMUNIQUE)}
+    ${champ('Aménagement d’épreuve déjà obtenu', besoinLu('amenagement') ? ouiNon(e[COL.amenagement]) : NON_COMMUNIQUE)}</div>`
+    : '<p class="note">PAP, PAI, PPS et aménagements d’épreuve : non communiqués avec ton profil (droit « Besoins particuliers »).</p>') + `
     <p class="note">Le détail médical (antécédents, traitements, allergies) n’est pas affiché ici : seuls les profils qui ont le droit « Données médicales » (par défaut le CPE, l’infirmerie et l’administration) le consultent, à l’infirmerie ou dans les données source.</p>`,
 };
 

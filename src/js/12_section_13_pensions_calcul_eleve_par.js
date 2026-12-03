@@ -657,7 +657,7 @@ function vuePension() {
       if (v === '') delete data._annuel; else data._annuel = { bourse: r2(nombre(v)) };
       await appliquerActions([ex ? ['UpdateRecord', T_AJU, ex.id, { Donnees: JSON.stringify(data) }] : ['AddRecord', T_AJU, null, { Dossier: d, Donnees: JSON.stringify(data) }],
         ['AddRecord', T_JOU, null, { Dossier: d, Eleve: `${maj(e[COL.nom])} ${e[COL.prenom] || ''}`.trim(), Classe: e[COL.classe] || '', Champ: 'Pension : bourse annuelle', Colonne: '_pension',
-          Ancienne_valeur: avant !== null ? eur(avant) : '', Nouvelle_valeur: v === '' ? '' : eur(nombre(v)), Origine: 'Pension : estimation annuelle', Date_effet: '', Saisi_le: new Date().toISOString() }]]);
+          Ancienne_valeur: avant !== null ? 'montant saisi' : '', Nouvelle_valeur: v === '' ? 'retirée' : JOURNAL_DISCRET, Origine: 'Pension : estimation annuelle', Date_effet: '', Saisi_le: new Date().toISOString() }]]);
       await Promise.all([chargerPension(), chargerSuivi()]); etat('Bourse annuelle enregistrée'); vuePension();
     } catch (err) { erreur('Enregistrement impossible (droits insuffisants ?) : ' + err.message); }
   }));
@@ -770,14 +770,19 @@ async function enregistrerDateEffet(e, c, valeur) {
 }
 
 // ----- Intendance : mise à jour d'une fiche (création si besoin) avec trace au journal -----
+// Alpha 0.73.3 (constat 57) : le journal des modifications est lu par d'autres services que l'intendance ; bourse, remise maladie, notes et
+// commentaires n'y sont plus recopiés (seulement le fait qu'ils ont changé) : le détail reste dans Pensions, réservé au droit Intendance
+const JOURNAL_DISCRET = 'modifié (détail dans Pensions)', INT_DISCRETS = new Set(['Commentaire', 'Lien_commentaire']);
 async function actionsIntendance(e, champs, libelles, origine) {
   await assurerTablesSuivi(); await assurerTableIntendance(); await chargerIntendance();
   const dossier = String(e[COL.dossier]), I = S.intendance.get(dossier) || {}, actions = [];
   const modifs = Object.entries(champs).filter(([k, v]) => String(I[k] ?? '') !== String(v ?? ''));
   if (!modifs.length) return actions;
   actions.push(I.id ? ['UpdateRecord', T_INT, I.id, Object.fromEntries(modifs)] : ['AddRecord', T_INT, null, { Dossier: dossier, ...Object.fromEntries(modifs) }]);
+  // commentaire et lien de l'intendance : le journal (lu aussi par le secrétariat) note le changement, pas le texte (constat 57)
+  const lu = (k, v) => (INT_DISCRETS.has(k) ? (vide(v) ? '' : JOURNAL_DISCRET) : String(v ?? ''));
   modifs.filter(([k]) => libelles[k]).forEach(([k, v]) => actions.push(['AddRecord', T_JOU, null, { Dossier: dossier, Eleve: `${maj(e[COL.nom])} ${e[COL.prenom] || ''}`.trim(),
-    Classe: e[COL.classe] || '', Champ: libelles[k], Colonne: `_int_${k}`, Ancienne_valeur: String(I[k] ?? ''), Nouvelle_valeur: String(v ?? ''), Origine: origine, Date_effet: '', Saisi_le: new Date().toISOString() }]));
+    Classe: e[COL.classe] || '', Champ: libelles[k], Colonne: `_int_${k}`, Ancienne_valeur: lu(k, I[k]), Nouvelle_valeur: lu(k, v), Origine: origine, Date_effet: '', Saisi_le: new Date().toISOString() }]));
   return actions;
 }
 async function appliquerEtRecharger(actions, message) {
@@ -819,9 +824,10 @@ function recapUnification({ plan: P, proprio }) {
 }
 const CHAMPS_AJ = { semainesDues: 'sem. dues', semainesStage: 'sem. stage', montant: 'pension', supplement: 'prolongation', photocopie: 'photocopie', maladie: 'remise maladie', remise: 'remise de stage', bourse: 'bourse', ajustement: 'ajustement' };
 // Résumé lisible des saisies manuelles (journal, confirmation de « Revenir au calcul automatique ») ; les nuitées de week-end et la bourse annuelle n'en sont pas
-const resumeAjust = d => Object.entries(d).filter(([t]) => t !== '_annuel').map(([t, o]) => [t, [...Object.entries(CHAMPS_AJ).filter(([k]) => o[k] !== undefined && o[k] !== '')
-  .map(([k, l]) => /semaines/.test(k) ? `${o[k]} ${l}` : `${l} ${String(o[k]).replace('.', ',')} €`),
-  ...Object.keys(o).filter(k => /^m:/.test(k) && o[k] !== '').map(k => `${nomModule(deSegK(k.slice(2)))} ${String(o[k]).replace('.', ',')} €`), o.note ? `« ${o.note} »` : ''].filter(Boolean).join(', ')])
+// discret (journal) : bourse et remise maladie sans leur montant, note sans son texte
+const resumeAjust = (d, discret) => Object.entries(d).filter(([t]) => t !== '_annuel').map(([t, o]) => [t, [...Object.entries(CHAMPS_AJ).filter(([k]) => o[k] !== undefined && o[k] !== '')
+  .map(([k, l]) => /semaines/.test(k) ? `${o[k]} ${l}` : discret && (k === 'maladie' || k === 'bourse') ? `${l} saisie` : `${l} ${String(o[k]).replace('.', ',')} €`),
+  ...Object.keys(o).filter(k => /^m:/.test(k) && o[k] !== '').map(k => `${nomModule(deSegK(k.slice(2)))} ${String(o[k]).replace('.', ',')} €`), o.note ? (discret ? 'note saisie' : `« ${o.note} »`) : ''].filter(Boolean).join(', ')])
   .filter(([, x]) => x).map(([t, x]) => `${t} : ${x}`).join(' ; ') || 'calcul automatique';
 // Saisies manuelles seules (sans nuitées intégrées ni bourse annuelle) : sert à voir si un collègue a changé la pension depuis l'affichage
 const saisiesManuelles = d => JSON.stringify(Object.entries(d || {}).filter(([t]) => t !== '_annuel').map(([t, o]) => [t, Object.entries(o || {}).filter(([k]) => k !== 'weekend' && k !== 'weekendNuits').sort()]).filter(([, l]) => l.length).sort());
@@ -912,7 +918,7 @@ function brancherDetail(x) {
       const actions = [];
       if (avant !== resume(d)) actions.push(ex ? ['UpdateRecord', T_AJU, ex.id, { Donnees: JSON.stringify(d) }] : ['AddRecord', T_AJU, null, { Dossier: dossier, Donnees: JSON.stringify(d) }],
         ['AddRecord', T_JOU, null, { Dossier: dossier, Eleve: eleve, Classe: e[COL.classe] || '', Champ: 'Pension : détail du calcul', Colonne: '_pension',
-          Ancienne_valeur: avant, Nouvelle_valeur: resume(d), Origine: 'Pension : modification manuelle', Date_effet: '', Saisi_le: new Date().toISOString() }]);
+          Ancienne_valeur: resumeAjust(ex ? ex.d : {}, true), Nouvelle_valeur: resumeAjust(d, true), Origine: 'Pension : modification manuelle', Date_effet: '', Saisi_le: new Date().toISOString() }]);
       for (const el of $('#vue').querySelectorAll('[data-effet-detail]')) {
         const c = S.corrections.find(y => y.id === Number(el.dataset.effetDetail)), v = el.value.trim();
         if (c && v && v !== c.Date_effet) { if (!dmy(v)) throw new Error('date d’effet invalide (format jj/mm/aaaa)'); actions.push(...actionsDateEffet(e, c, v)); }

@@ -283,6 +283,12 @@ async function enregistrerPop(suivant, effacer = false) {
 // Panneau fixé à droite : il reste ouvert pendant qu'on ajoute, modifie ou retire plusieurs pièces de suite
 const SUGGESTIONS_ANNEXES = ['Jugement de garde', 'Notification MDPH', 'PAP', 'PAI', 'PPS', 'Certificat médical', 'Attestation d’hébergement', 'Autorisation de sortie', 'Bulletins de l’année précédente', 'Exeat', 'Attestation de bourse', 'Convention de stage'];
 const visibiliteAnnexe = s => s === 'secretariat' || !s ? 'Secrétariat' : `Secrétariat et ${libelleDe(SERVICES_DOSSIER, s)}`;
+// Décisions du 3 décembre 2026 (docs/DECISIONS.md), reconnues au nom de la pièce : situation familiale et pièces d'identité (jugement, livret de famille,
+// CNI…) au secrétariat seul ; PAP, PAI, PPS, aménagement, notification MDPH au secrétariat ou à l'infirmerie. null : tous les services
+const servicesAnnexe = nom => { const n = normF(nom); return ressembleProt('familiales', n, 'fichier') ? ['secretariat'] : RE_BESOINS.test(n) || / mdph /.test(n) ? ['secretariat', 'infirmerie'] : null; };
+const annexePermise = (nom, svc) => { const L = servicesAnnexe(nom); return !L || L.includes(svc || 'secretariat'); };
+const MSG_ANNEXE = nom => (servicesAnnexe(nom) || []).length === 1 ? 'Pièce de la situation familiale ou d’identité : l’établissement la réserve au secrétariat (docs/DECISIONS.md, 3 décembre 2026).'
+  : 'PAP, PAI, PPS ou aménagement : l’établissement les réserve au secrétariat et à l’infirmerie, jamais à la vie scolaire ni à l’intendance (docs/DECISIONS.md, 3 décembre 2026).';
 const annexesEleve = e => (S.dscAnnexes.get(String(e[COL.dossier])) || []).filter(r => peutVoirServiceDsc(r.Service));
 function ouvrirAnnexes(eid) {
   cacherBulle(); fermerPop();
@@ -316,7 +322,7 @@ function dessinerAnnexes(premiere = false) {
         <div class="annexe-actions"><button type="button" class="bouton danger petit" data-annexe-oui="${r.id}">Retirer</button><button type="button" class="bouton second petit" data-annexe-non>Garder</button></div></div></li>`;
     return `<li class="annexe${ed && ed.id === r.id ? ' en-edition' : ''}" data-annexe="${r.id}"><span class="annexe-ico" aria-hidden="true"></span>
       <div class="annexe-infos">${u ? `<a class="annexe-nom" href="${esc(u)}" target="_blank" rel="noopener" title="Ouvrir le document">${esc(r.Libelle || 'Document')}<span aria-hidden="true"> ↗</span></a>` : `<span class="annexe-nom">${esc(r.Libelle || 'Document')} <span class="badge-nouveau">sans lien</span></span>`}
-        <span class="annexe-meta">Visible par : ${esc(visibiliteAnnexe(r.Service))}${r.Modifie_le ? ` · le ${esc(dateHeure(r.Modifie_le).split(' ')[0])}` : ''}${r.Modifie_par ? ` par ${esc(String(r.Modifie_par).replace(/\s*\(.*$/, ''))}` : ''}</span>
+        <span class="annexe-meta">Visible par : ${esc(visibiliteAnnexe(r.Service))}${annexePermise(r.Libelle, r.Service) ? '' : ' <strong style="color:var(--rouge)">(à restreindre : modifie « Qui peut la voir ? »)</strong>'}${r.Modifie_le ? ` · le ${esc(dateHeure(r.Modifie_le).split(' ')[0])}` : ''}${r.Modifie_par ? ` par ${esc(String(r.Modifie_par).replace(/\s*\(.*$/, ''))}` : ''}</span>
         ${r.Note ? `<span class="annexe-note">« ${esc(r.Note)} »</span>` : ''}</div>
       ${modif ? `<div class="annexe-boutons"><button type="button" class="lien-bouton" data-annexe-modifier="${r.id}" aria-label="Modifier ${esc(r.Libelle || 'Document')}">Modifier</button><button type="button" class="lien-bouton retirer-lien" data-annexe-suppr="${r.id}" aria-label="Retirer ${esc(r.Libelle || 'Document')}">Retirer</button></div>` : ''}</li>`;
   };
@@ -333,7 +339,8 @@ function dessinerAnnexes(premiere = false) {
         <datalist id="ann-suggestions">${SUGGESTIONS_ANNEXES.map(x => `<option value="${esc(x)}"></option>`).join('')}</datalist>
         <label class="champ"><div class="lbl">Lien de partage <span class="indice">copié depuis Fichiers, commence par https://</span></div>
           <div class="pop-lien"><input type="url" id="ann-lien" value="${esc(v.Lien || '')}" placeholder="Colle ici le lien de partage"><a class="bouton second petit" id="ann-tester" target="_blank" rel="noopener" ${lienSur(v.Lien) ? `href="${esc(lienSur(v.Lien))}"` : 'hidden'}>Ouvrir ↗</a></div></label>
-        <label class="champ"><div class="lbl">Qui peut la voir ?</div><select id="ann-service">${svcs.map(([k]) => `<option value="${k}" ${k === svcVal ? 'selected' : ''}>${esc(visibiliteAnnexe(k))}</option>`).join('')}</select></label>
+        <label class="champ"><div class="lbl">Qui peut la voir ?</div><select id="ann-service">${svcs.map(([k]) => `<option value="${k}" ${k === svcVal ? 'selected' : ''}>${esc(visibiliteAnnexe(k))}</option>`).join('')}</select>
+          <span class="note" id="ann-reserve" hidden></span></label>
         <label class="champ"><div class="lbl">Note <span class="indice">facultative</span></div><input type="text" id="ann-note" value="${esc(v.Note || '')}" placeholder="ex. valable jusqu’en juin, copie certifiée…"></label>
         <p class="pop-erreur" id="ann-erreur" role="alert" hidden></p>
         <div class="actions"><button type="button" class="bouton" id="ann-ajouter">${ed ? 'Enregistrer les changements' : 'Ajouter la pièce'}</button>${ed ? '<button type="button" class="bouton second" id="ann-annuler">Annuler</button>' : ''}</div>
@@ -359,6 +366,13 @@ function dessinerAnnexes(premiere = false) {
   // un lien collé sans nom : le nom du fichier sert de proposition
   lien.addEventListener('paste', () => setTimeout(() => { const nom = t.querySelector('#ann-nom'); if (nom.value.trim()) return;
     try { const f = decodeURIComponent(new URL(lien.value.trim()).pathname.split('/').filter(Boolean).pop() || ''); if (/\.[a-z0-9]{2,4}$/i.test(f)) nom.value = f.replace(/\.[a-z0-9]{2,4}$/i, '').replace(/[_-]+/g, ' ').trim(); } catch (err) { /* lien incomplet */ } }, 0));
+  // nom reconnu (jugement, livret, PAP…) : seuls les services permis restent proposés
+  const nomA = t.querySelector('#ann-nom'), svcA = t.querySelector('#ann-service'), reserve = t.querySelector('#ann-reserve');
+  const restreindre = () => { const L = servicesAnnexe(nomA.value);
+    [...svcA.options].forEach(o => { o.disabled = !!L && !L.includes(o.value); });
+    if (L && !L.includes(svcA.value)) { const o = [...svcA.options].find(x => !x.disabled); if (o) svcA.value = o.value; }
+    reserve.hidden = !L; reserve.textContent = L ? MSG_ANNEXE(nomA.value) : ''; };
+  nomA.addEventListener('input', restreindre); nomA.addEventListener('change', restreindre); restreindre();
   const valider = () => enregistrerAnnexe(e, ed);
   t.querySelector('#ann-ajouter').addEventListener('click', valider);
   t.querySelectorAll('#ann-form input').forEach(i => i.addEventListener('keydown', ev => { if (ev.key === 'Enter') { ev.preventDefault(); valider(); } }));
@@ -373,6 +387,7 @@ async function enregistrerAnnexe(e, ed) {
   if (!nom) return echec('Donne un nom au document.', '#ann-nom');
   if (u && !lienSur(u)) return echec('Le lien doit commencer par https:// : copie le lien de partage depuis Fichiers.', '#ann-lien');
   const champs = { Libelle: nom, Lien: u, Service: t.querySelector('#ann-service').value, Note: t.querySelector('#ann-note').value.trim() };
+  if (!annexePermise(nom, champs.Service)) return echec(`${MSG_ANNEXE(nom)} Choisis un autre « Qui peut la voir ? ».`, '#ann-service');
   bouton.disabled = true;
   try {
     await assurerTableDossier();

@@ -66,12 +66,12 @@ const CHAMPS_COURRIER = [
   ['examens', 'examen', 'Examen', x => examenDeClasse(x.e[COL.classe]), 'examen préparé par la classe'], ['examens', 'date_limite_examen', 'Date limite d’inscription à l’examen', x => dateLimiteExamen(x.e[COL.classe])],
   ['examens', 'pieces_examen_manquantes', 'Pièces manquantes pour l’examen', x => bilanExamen(x.e).manque.map(p => p.nom).join(', ')],
   ['examens', 'dispense_eps', 'Dispense d’EPS', x => libDispense(dispenseEPS(x.e)) || 'non'],
-  ['examens', 'amenagements', 'Aménagements accordés', x => [...new Set(amenagementsDe(x.e).filter(a => a.statut === 'accorde').flatMap(a => a.mesures || []))].join(', '), 'aménagements d’épreuve accordés'],
+  ['examens', 'amenagements', 'Aménagements accordés', x => [...new Set(amenagementsDe(x.e).filter(a => a.statut === 'accorde').flatMap(a => a.mesures || []))].join(', '), 'aménagements d’épreuve accordés', 'besoins'],
   ['document', 'etablissement', 'Établissement', x => x.V0.etablissement], ['document', 'ville', 'Ville', x => x.V0.ville], ['document', 'annee_scolaire', 'Année scolaire', x => x.V0.annee_scolaire],
   ['document', 'date', 'Date du jour', x => x.V0.date], ['document', 'date_longue', 'Date en toutes lettres', x => x.V0.date_longue], ['document', 'signataire_nom', 'Nom du signataire', x => x.c.d.signataireNom || ''],
   ['document', 'signataire_fonction', 'Fonction du signataire', x => x.c.d.signataireFonction || ''], ['document', 'signature', 'Signature des courriels', x => (S.messagerie || {}).signature || x.c.d.signataireFonction || ''],
   ['document', 'utilisateur', 'Ton nom', x => x.V0.utilisateur, 'la personne connectée'],
-].map(([g, k, l, v, aide]) => ({ g, k, l, v, aide: aide || '' }));
+].map(([g, k, l, v, aide, prot]) => ({ g, k, l, v, aide: aide || '', ...(prot ? { prot } : {}) }));   // prot : famille protégée (alpha 0.73.3)
 // Anciens noms, toujours compris : {salutation} = {appel} = {Civilité du destinataire}
 const ALIAS_CHAMPS = { salutation: 'appel' };
 // Champs qui suivent le document : un par module de facturation (montant de l'année pour l'élève) et un par colonne de tableau de travail (la cellule de l'élève)
@@ -82,9 +82,10 @@ function champsDynamiques() {
   ((S.tarifs && S.tarifs.modules) || []).filter(m => (m.nom || '').trim()).forEach(m => { const id = m.id || m.nom;
     L.push({ g: 'intendance', k: `module:${id}`, l: `Module : ${m.nom.trim()}`, aide: estAide(m) ? 'aide de l’année pour l’élève (montant déduit)' : 'montant de l’année pour l’élève',
       v: x => { const t = pensionPubli(x).lignes.reduce((a, l) => a + ((l.modules || {})[id] || 0), 0); return t ? eur(Math.abs(t)) : ''; } }); });
-  // informations lues dans le formulaire (alpha 0.72) et informations ajoutées (alpha 0.71), sauf celles de santé et de banque
+  // informations lues dans le formulaire (alpha 0.72) et informations ajoutées (alpha 0.71), sauf santé et banque ; besoins particuliers et situation
+  // familiale avec leur famille (prot) : vides pour un profil qui ne la lit pas (champsFormCourrier, protLibre)
   L.push(...champsFormCourrier());
-  libresForm().filter(x => x.groupe !== 'sante' && (x.libelle || '').trim()).forEach(x => L.push({ g: ({ familles: 'famille', scolarite: 'scolarite', vie: 'viesco' })[x.groupe] || 'eleve', k: `info:${x.id}`, l: x.libelle.trim(),
+  libresForm().map(x => ({ ...x, prot: protLibre(x) })).filter(x => partageable(x) && (x.libelle || '').trim()).forEach(x => L.push({ g: ({ familles: 'famille', scolarite: 'scolarite', vie: 'viesco' })[x.groupe] || 'eleve', k: `info:${x.id}`, l: x.libelle.trim(), ...(x.prot ? { prot: x.prot } : {}),
     aide: 'réponse du formulaire de la démarche', v: z => { const v = z.e[internInfo(x.id)]; return x.type === 'bool' ? ouiNon(v).toLowerCase() : x.type === 'date' ? date(v) : x.type === 'adresse' ? (adr(v) || {}).label || '' : texteForm(v); } }));
   (S.tableaux || []).filter(t => peutVoirTab(t)).forEach(t => (t.colonnes || []).filter(c => (c.nom || '').trim()).forEach(c =>
     L.push({ g: 'tableaux', k: `tab:${t.id}:${c.id}`, l: `${t.nom.trim()} › ${c.nom.trim()}`, sous: t.nom.trim(), aide: `colonne « ${c.nom.trim()} » du tableau « ${t.nom.trim()} » : la valeur de l’élève`, v: x => valeurPubliTab(t, c, x.e) })));
@@ -94,7 +95,7 @@ function champsDynamiques() {
 const normJeton = s => norm(s).replace(/[’‘`]/g, '\'').replace(/\s+/g, ' ').trim();
 let _indexChamps = { sig: null };
 function indexChamps() {
-  const sig = `${((S.tarifs && S.tarifs.modules) || []).map(m => `${m.id}:${m.nom}:${estAide(m)}`).join('|')}§${(S.tableaux || []).map(t => `${t.id}:${t.nom}:${(t.colonnes || []).map(c => `${c.id}=${c.nom}`).join(',')}`).join('|')}§${S.droits ? JSON.stringify(S.droits) : ''}§${libresForm().map(x => `${x.id}:${x.libelle}:${x.groupe}`).join('|')}§${sigForm()}`;
+  const sig = `${((S.tarifs && S.tarifs.modules) || []).map(m => `${m.id}:${m.nom}:${estAide(m)}`).join('|')}§${(S.tableaux || []).map(t => `${t.id}:${t.nom}:${(t.colonnes || []).map(c => `${c.id}=${c.nom}`).join(',')}`).join('|')}§${S.droits ? JSON.stringify(S.droits) : ''}§${libresForm().map(x => `${x.id}:${x.libelle}:${x.groupe}:${protLibre(x) || ''}`).join('|')}§${sigForm()}`;
   if (_indexChamps.sig === sig) return _indexChamps;
   const tous = [...CHAMPS_COURRIER, ...champsDynamiques()], parCle = new Map(tous.map(ch => [ch.k, ch])), parNom = new Map();
   tous.forEach(ch => { const n = normJeton(ch.l); if (!parNom.has(n)) parNom.set(n, ch); });
@@ -103,7 +104,9 @@ function indexChamps() {
 }
 const champDeJeton = j => { const I = indexChamps(), t = String(j || '').trim(); return I.parCle.get(t) || I.parNom.get(normJeton(t)) || null; };
 const groupeDe = ch => GROUPES_CHAMPS.find(g => g[0] === ch.g) || null;
-const champLisible = ch => { const g = groupeDe(ch); return !g || !g[3] || niveau(g[3]) !== 'Aucun'; };
+// domaine qui manque au profil pour ce champ : celui de sa famille protégée (prot), sinon celui de son groupe
+const domaineChamp = ch => (ch.prot && !voitProtege(ch.prot) ? DOMAINE_PROT[ch.prot] : (groupeDe(ch) || [])[3]);
+const champLisible = ch => { const g = groupeDe(ch); return (!ch.prot || voitProtege(ch.prot)) && (!g || !g[3] || niveau(g[3]) !== 'Aucun'); };
 const RE_JETON = /\{([^{}\n]{1,90})\}/g;
 const jetonsDuTexte = t => [...new Set([...String(t || '').matchAll(RE_JETON)].map(m => m[1]))];
 const champsDuTexte = t => [...new Map(jetonsDuTexte(t).map(champDeJeton).filter(Boolean).map(ch => [ch.k, ch])).values()];
@@ -224,7 +227,7 @@ function pucesChampsHTML() {
   if (!L.length) return `<span class="note" style="margin:0">${q ? 'Aucune information ne correspond.' : g === 'tableaux' ? 'Aucun tableau de travail avec des colonnes à remplir (ou ton profil ne les ouvre pas).' : 'Aucune information.'}</span>`;
   let sous = '';
   return L.map(ch => { const G = groupeDe(ch), ok = champLisible(ch), val = V[ch.k];
-    const t = `{${ch.l}}${ch.aide ? ` : ${ch.aide}` : ''}${ok ? `\nPour ce destinataire : ${val ? String(val).slice(0, 160) : '(vide)'}` : `\nRéservé aux profils qui ont le droit « ${libelleDomaine(G[3])} »`}`;
+    const t = `{${ch.l}}${ch.aide ? ` : ${ch.aide}` : ''}${ok ? `\nPour ce destinataire : ${val ? String(val).slice(0, 160) : '(vide)'}` : `\nRéservé aux profils qui ont le droit « ${libelleDomaine(domaineChamp(ch))} »`}`;
     const titre = !q && ch.sous && ch.sous !== sous ? `<span class="pp-sous-groupe">${esc((sous = ch.sous))}</span>` : '';
     return `${titre}<button type="button" class="puce-var puce-champ${ok ? '' : ' hors-droits'}" data-var="${esc(ch.l)}" style="--c:${G[2]}" ${ok ? '' : 'aria-disabled="true"'} title="${esc(t)}">${q ? '<i aria-hidden="true"></i>' : ''}${esc(ch.sous && !q ? ch.l.slice(ch.sous.length + 3) : ch.l)}</button>`; }).join('');
 }
@@ -247,7 +250,7 @@ function verifChampsHTML(texte) {
   jetonsDuTexte(texte).forEach(j => { const ch = champDeJeton(j);
     if (!ch) { const pr = procheChamp(j); items.push(`<li class="pp-inconnu">Champ inconnu : <code>{${esc(j)}}</code>, il resterait tel quel dans le courrier.${pr ? ` Vouliez-vous dire <code>{${esc(pr.l)}}</code> ? <button type="button" class="lien-bouton" data-pp-remplacer="${esc(j)}" data-pp-par="${esc(pr.l)}">Corriger</button>` : ' Choisis l’information dans la liste ci-dessous.'}</li>`); return; }
     if (normJeton(ch.l) !== normJeton(j)) anciens.push(j);
-    if (!champLisible(ch)) items.push(`<li>« ${esc(ch.l)} » : ton profil n’ouvre pas les informations « ${esc(libelleDomaine(groupeDe(ch)[3]))} », ce champ resterait vide.</li>`); });
+    if (!champLisible(ch)) items.push(`<li>« ${esc(ch.l)} » : ton profil n’ouvre pas les informations « ${esc(libelleDomaine(domaineChamp(ch)))} », ce champ resterait vide.</li>`); });
   if (anciens.length) items.unshift(`<li>Ce texte utilise ${anciens.length > 1 ? `${anciens.length} anciens noms de champs` : 'un ancien nom de champ'} (${anciens.slice(0, 4).map(j => `<code>{${esc(j)}}</code>`).join(', ')}${anciens.length > 4 ? '…' : ''}) : ${anciens.length > 1 ? 'ils fonctionnent' : 'il fonctionne'} toujours. <button type="button" class="lien-bouton" data-pp-clair>Les écrire en clair</button></li>`);
   return items.length ? `<ul class="pp-verif-liste">${items.join('')}</ul>` : '';
 }

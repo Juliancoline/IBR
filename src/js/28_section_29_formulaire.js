@@ -26,14 +26,14 @@ const RESP_FORM = [['lien', 'Lien avec l’élève', 'texte', 'lien|qualite|vous
   ['civilite', 'Civilité', 'civilite', 'civilite|sexe|genre', { dep: 'civilite', parLien: true }],
   ['nom', 'Nom', 'texte', 'nom= - prenom|structure|medecin|banque|domiciliation|pays|enfant|eleve|employeur|licence', { b: 'usage:2 famille:2 naissance:-1', repli: 'naissance', dep: 'nom' }],
   ['prenom', 'Prénom', 'texte', 'prenom - medecin|enfant|eleve', { dep: 'prenom' }],
-  ['situationFam', 'Situation familiale', 'texte', 'situation familiale|situation de famille|marital'],
+  ['situationFam', 'Situation familiale', 'texte', 'situation familiale|situation de famille|marital', { prot: 'familiales' }],
   ['adresse', 'Adresse', 'adresse', 'adresse|domicile - electronique|mail|courriel|medecin|employeur|structure'],
   ['email', 'Courriel', 'texte', 'mail|courriel|adresse electronique', { dep: 'email' }],
   ['tel', 'Téléphone', 'texte', 'telephone|portable|tel=|mobile - professionnel|travail|bureau|medecin', { b: 'personnel:2 portable:1 mobile:1 domicile:1' }],
   ['telPro', 'Téléphone professionnel', 'texte', 'telephone|tel= + professionnel|travail|bureau'],
-  ['csp', 'Profession ou catégorie socio-professionnelle', 'texte', 'socio professionnelle|csp=|pcs=|profession|metier - telephone|tel=|adresse|courriel|mail|employeur', { aff: 'resp', court: 'Profession' }],
+  ['csp', 'Profession ou catégorie socio-professionnelle', 'texte', 'socio professionnelle|csp=|pcs=|profession|metier - telephone|tel=|adresse|courriel|mail|employeur', { aff: 'resp', court: 'Profession', prot: 'familiales' }],
   ['pays', 'Pays (hors de France)', 'texte', 'pays - naissance|nationalite|code=', { b: 'nom=:2', repli: 'pays', aff: 'resp', court: 'Pays' }],
-  ['autorite', 'Autorité parentale', 'bool', 'autorite parentale', { aff: 'resp' }]];
+  ['autorite', 'Autorité parentale', 'bool', 'autorite parentale', { aff: 'resp', prot: 'familiales' }]];
 const INFOS_BASE = [
   F('nom', 'eleve', 'Nom de l’élève', COL.nom, 'texte', 'nom= - prenom|structure|medecin|banque|domiciliation|pays|lieu|commune|date|etablissement|licence|galop|responsable|referent|parent|tuteur', { z: 'eleve', b: 'usage:2 famille:2 eleve:2 naissance:-1', repli: 'naissance' }),
   F('prenom', 'eleve', 'Prénom de l’élève', COL.prenom, 'texte', 'prenom - carte|identite|etat civil|tels qu|medecin|responsable|parent', { z: 'eleve', b: 'eleve:2' }),
@@ -47,8 +47,13 @@ const INFOS_BASE = [
   F('tel', 'eleve', 'Téléphone de l’élève', COL.tel, 'texte', 'telephone|portable|tel=|mobile - professionnel|medecin|travail', { z: 'eleve', b: 'eleve:2' }),
   F('vehicule', 'eleve', 'Élève véhiculé', COL.vehicule, 'bool', 'vehicule|permis de conduire|voiture'),
   F('ine', 'eleve', 'Identifiant national élève (INE)', COL_F('ine'), 'texte', 'ine=|identifiant national|numero national', { z: 'eleve', aff: 'eleve', court: 'INE' }),
-  F('emancipe', 'eleve', 'Élève émancipé', COL_F('emancipe'), 'bool', 'emancip - jugement|copie|justificatif|piece', { z: 'eleve', aff: 'eleve', siOui: true }),
-  F('residence', 'eleve', 'Réside principalement chez', COL_F('residence'), 'texte', 'reside|habite principalement|vit principalement|residence principale|domicile principal - adresse', { aff: 'familles' }),
+  F('emancipe', 'eleve', 'Élève émancipé', COL_F('emancipe'), 'bool', 'emancip - jugement|copie|justificatif|piece', { z: 'eleve', aff: 'eleve', siOui: true, prot: 'familiales' }),
+  F('residence', 'eleve', 'Réside principalement chez', COL_F('residence'), 'texte', 'reside|habite principalement|vit principalement|residence principale|domicile principal - adresse', { aff: 'familles', prot: 'familiales' }),
+  // alpha 0.73.3 : pièces et suivis familiaux, reliés pour être protégés (aucun écran ne les affiche)
+  F('jugement', 'eleve', 'Jugement (divorce, garde, émancipation…)', COL_F('jugement'), 'fichier', 'jugement', { mult: true, prot: 'familiales' }),
+  F('livretFamille', 'eleve', 'Livret de famille', COL_F('livret_famille'), 'fichier', 'livret de famille|livret', { prot: 'familiales' }),
+  F('pieceIdentite', 'eleve', 'Pièce d’identité', COL_F('piece_identite'), 'fichier', 'identite|cni=|passeport|titre de sejour - prenom|nom=', { prot: 'familiales' }),
+  F('ase', 'eleve', 'Aide sociale à l’enfance (ASE)', COL_F('ase'), 'texte', 'aide sociale a l enfance|ase=', { mult: true, prot: 'familiales' }),
   F('classe', 'scolarite', 'Classe d’inscription', COL.classe, 'texte', 'classe - frequentee|origine|etait|precedente|derniere|actuelle|ancienne|encadree|europeenne|conseil', { b: 'inscri:2 souhait:2 rentree:2 entree:1', compl: 'filiere|formation' }),
   F('inscription', 'scolarite', 'Inscription ou réinscription', COL.inscription, 'inscription', 'reinscription|deja inscrit|etait il deja|nouvel eleve|premiere inscription|inscription ou - classe|section|licence|frais|droit|aviron'),
   F('regime', 'scolarite', 'Régime', COL.regime, 'texte', 'regime - alimentaire|repas|allerg', { mult: true }),
@@ -67,12 +72,15 @@ const INFOS_BASE = [
   F('dossier', 'scolarite', 'Numéro de dossier', COL.dossier, 'texte', 'dossier number|numero de dossier'),
   ...[1, 2, 3].flatMap(n => [...RESP_FORM.map(([k, l, t, m, o = {}]) => F(`r${n}_${k}`, `resp${n}`, `${l}`, RESP(n)[k] || COL_F(`r${n}_${k}`), t, m, { z: 'resp', n, ...o, dep: n === 1 ? o.dep : undefined })),
     F(`r${n}_instances`, `resp${n}`, 'Candidature aux instances', COL_INSTANCES(n), 'texte', 'instance|representant des parents', { z: 'resp', n, aff: 'resp' })]),
-  F('pap', 'sante', 'PAP', COL.pap, 'bool', 'pap=|plan d accompagnement personnalise - debut|depuis|date', { val: 'PAP' }),
-  F('papDebut', 'sante', 'Début du PAP', COL.papDebut, 'date', 'pap=|plan d accompagnement personnalise + debut|depuis|date'),
-  F('pai', 'sante', 'PAI', COL.pai, 'bool', 'pai=|projet d accueil individualise|plan d accueil', { val: 'PAI' }),
-  F('pps', 'sante', 'PPS', COL.pps, 'bool', 'pps=|projet personnalise de scolarisation - debut|depuis|date', { val: 'PPS' }),
-  F('ppsDebut', 'sante', 'Début du PPS', COL.ppsDebut, 'date', 'pps=|projet personnalise + debut|depuis|date'),
-  F('amenagement', 'sante', 'Aménagement d’épreuve déjà accordé', COL.amenagement, 'bool', 'amenagement + epreuve|examen'),
+  // besoins particuliers (décision du 3 décembre 2026) : famille « besoins », règle de colonnes R_('Besoins_particuliers')
+  F('pap', 'sante', 'PAP', COL.pap, 'bool', 'pap=|plan d accompagnement personnalise - debut|depuis|date', { val: 'PAP', prot: 'besoins' }),
+  F('papDebut', 'sante', 'Début du PAP', COL.papDebut, 'date', 'pap=|plan d accompagnement personnalise + debut|depuis|date', { prot: 'besoins' }),
+  F('papDoc', 'sante', 'Document du PAP', COL_F('pap_doc'), 'fichier', 'pap=|plan d accompagnement personnalise - debut|depuis|date', { prot: 'besoins' }),
+  F('pai', 'sante', 'PAI', COL.pai, 'bool', 'pai=|projet d accueil individualise|plan d accueil', { val: 'PAI', prot: 'besoins' }),
+  F('pps', 'sante', 'PPS', COL.pps, 'bool', 'pps=|projet personnalise de scolarisation - debut|depuis|date', { val: 'PPS', prot: 'besoins' }),
+  F('ppsDebut', 'sante', 'Début du PPS', COL.ppsDebut, 'date', 'pps=|projet personnalise + debut|depuis|date', { prot: 'besoins' }),
+  F('amenagement', 'sante', 'Aménagement d’épreuve déjà accordé', COL.amenagement, 'bool', 'amenagement + epreuve|examen', { prot: 'besoins' }),
+  F('amenagementDoc', 'sante', 'Document de l’aménagement d’épreuve', COL_F('amenagement_doc'), 'fichier', 'amenagement + epreuve|examen', { prot: 'besoins' }),
   F('sante_antecedents', 'sante', 'Antécédents médicaux', COL_SANTE.antecedents, 'texte', 'antecedent', { prot: 'medicales' }),
   F('sante_allergies', 'sante', 'Allergies', COL_SANTE.allergies, 'texte', 'allergi', { prot: 'medicales' }),
   F('sante_traitementOui', 'sante', 'Traitement en cours', COL_SANTE.traitementOui, 'bool', 'traitement - indiquez|quel|lequel|precisez|detail|nom du|medecin', { b: 'prend:2 suit:1', prot: 'medicales' }),
@@ -110,10 +118,17 @@ function infosFormulaire(P = S.formulaire) {
   const p = P || {}, noms = p.noms || {};
   return [...INFOS_BASE.map(i => (noms[i.cle] && renommable(i.cle) ? { ...i, libelle: noms[i.cle], renomme: true } : i)),
     ...(p.autres || []).map(a => ({ cle: `autre_${a.id}`, groupe: 'viesco', libelle: a.libelle || 'Autorisation', interne: internAut(a.id), type: 'bool', m: '', ajoutee: 'aut', id: a.id })),
-    ...(p.libres || []).map(x => ({ cle: `libre_${x.id}`, groupe: 'libres', libelle: x.libelle || 'Information', interne: internInfo(x.id), type: x.type || 'texte', m: '', ajoutee: 'info', id: x.id, prot: x.groupe === 'sante' ? 'medicales' : undefined }))];
+    ...(p.libres || []).map(x => ({ cle: `libre_${x.id}`, groupe: 'libres', libelle: x.libelle || 'Information', interne: internInfo(x.id), type: x.type || 'texte', m: '', ajoutee: 'info', id: x.id, prot: protLibre(x, p) }))];
 }
+// Famille protégée d'une information ajoutée (alpha 0.73.3) : celle de sa question dans les colonnes protégées (S._famCols, posé par majProtectionsForm),
+// à défaut « médicales » pour le groupe santé. Elle suit alors les mêmes filtres que les informations reliées : fiche, tableaux, courriers, trace
+const protLibre = (x, P = S.formulaire) => ((((P || {}).liens || {})[`libre_${x.id}`] || {}).cols || []).map(c => (S._famCols || new Map()).get(c)).find(Boolean) || (x.groupe === 'sante' ? 'medicales' : undefined);
+// Familles protégées qui peuvent devenir une colonne de tableau de travail ou un champ de courrier : les besoins particuliers et la situation familiale,
+// proposés avec leur famille (prot) et donc seulement aux profils qui la lisent (décisions du 3 décembre 2026) ; la santé et la banque jamais
+const PROT_PARTAGEABLES = new Set(['besoins', 'familiales']), partageable = i => !i.prot || PROT_PARTAGEABLES.has(i.prot);
 // noms : autorisations renommées ; ignorees : questions écartées de la liste « non utilisées » ; sansProtection : colonnes qu'on ne veut plus protéger
-const profilVide = () => ({ version: 1, liens: {}, valeurs: {}, autres: [], libres: [], protegees: { medicales: [], bancaires: [] }, noms: {}, ignorees: [], sansProtection: { medicales: [], bancaires: [] } });
+const parFamille = () => Object.fromEntries(CLES_PROT.map(k => [k, []]));   // une liste de colonnes par famille protégée (medicales, bancaires, besoins, familiales)
+const profilVide = () => ({ version: 1, liens: {}, valeurs: {}, autres: [], libres: [], protegees: parFamille(), noms: {}, ignorees: [], sansProtection: parFamille() });
 // Une correspondance relue de Parametres_generaux (table modifiable hors du widget) ou d'un fichier importé (prévu pour circuler entre
 // établissements) est ramenée à ce que cet écran enregistre lui-même : identifiants des autorisations et des informations ajoutées sans
 // caractère spécial (ils deviennent des noms internes, des attributs HTML, des colonnes de tableaux de travail), liens limités aux
@@ -151,10 +166,11 @@ function nettoyerCorrespondance(f) {
   Object.keys(valeurs).forEach(cle => { if (!cles.has(cle) || !objet(valeurs[cle])) return;
     P.valeurs[cle] = Object.fromEntries(Object.entries(valeurs[cle]).filter(([, v]) => typeof v === 'boolean' || typeof v === 'string' || (typeof v === 'number' && Number.isFinite(v))).map(([k, v]) => [k, typeof v === 'boolean' ? v : chaine(v)])); });
   Object.keys(noms).forEach(k => { if (renommable(k) && typeof noms[k] === 'string') P.noms[k] = chaine(noms[k]); });
-  ['protegees', 'sansProtection'].forEach(n => ['medicales', 'bancaires'].forEach(k => { P[n][k] = colonnes(objet(f[n]) ? f[n][k] : null); }));
-  // liste calculée à l'enregistrement (gardée pour les comptes qui ne reçoivent pas ces colonnes) et « aucune question de ce type » confirmé
-  if (objet(f.protegeesCalc)) P.protegeesCalc = Object.fromEntries(['medicales', 'bancaires'].map(k => [k, colonnes(f.protegeesCalc[k])]));
-  if (objet(f.sansQuestions)) { const q = ['medicales', 'bancaires'].filter(k => f.sansQuestions[k] === true); if (q.length) P.sansQuestions = Object.fromEntries(q.map(k => [k, true])); }
+  ['protegees', 'sansProtection'].forEach(n => CLES_PROT.forEach(k => { P[n][k] = colonnes(objet(f[n]) ? f[n][k] : null); }));
+  // liste calculée à l'enregistrement (gardée pour les comptes qui ne reçoivent pas ces colonnes) et « aucune question de ce type » confirmé ;
+  // une correspondance enregistrée avant l'alpha 0.73.3 n'a pas de liste calculée pour les deux nouvelles familles : elle s'écrit au prochain enregistrement
+  if (objet(f.protegeesCalc)) P.protegeesCalc = Object.fromEntries(CLES_PROT.filter(k => Array.isArray(f.protegeesCalc[k])).map(k => [k, colonnes(f.protegeesCalc[k])]));
+  if (objet(f.sansQuestions)) { const q = CLES_PROT.filter(k => f.sansQuestions[k] === true); if (q.length) P.sansQuestions = Object.fromEntries(q.map(k => [k, true])); }
   P.ignorees = colonnes(f.ignorees);
   if (typeof f.modifie === 'string' && f.modifie.length <= 40 && !isNaN(new Date(f.modifie))) P.modifie = f.modifie;
   if ((typeof f.demarche === 'string' || typeof f.demarche === 'number') && /^\d{1,12}$/.test(String(f.demarche))) P.demarche = String(f.demarche);
@@ -290,6 +306,14 @@ function valeursProposees(info, lien, cols) {
 const RE_AUTORISATION = / autoris| consent| j accepte que| droit a l image/;
 const RE_MEDICALE = / medec| sante| allergi| traitement| vaccin| gevasco| mdph| handicap| urgence| inaptitude| antecedent| maladie| medical| infirm| samu /;
 const RE_BANCAIRE = / iban| bic | rib | bancaire| banque| domiciliation| prelevement| mandat/;
+// Alpha 0.73.3 : besoins particuliers, et situation familiale (jugements, aide sociale à l'enfance, tutelle, profession des responsables)
+const RE_BESOINS = / pap | pai | pps | plan d accompagnement| projet d accueil| plan d accueil| projet personnalise de scolarisation| amenagement| tiers temps| aesh | besoins? (educatifs )?particuliers| ulis | dys/;
+const RE_FAMILIALE = / situation familiale| situation de famille| jugement| divorce| emancip| livret de famille| autorite parentale| garde alternee| residence alternee| aide sociale a l enfance| ase | tutelle| tuteur| tutrice| famille d accueil| placement familial| nom de la structure| socio professionnelle| csp | pcs | profession | professions | reside | residence principale| habite principalement| vit principalement/;
+// pièce jointe d'identité ou d'état civil : seule la colonne de pièces jointes est protégée (« prénoms tels qu'indiqués sur la carte d'identité » reste lisible)
+const RE_PIECE_FAMILIALE = / identite| cni | passeport| titre de sejour| livret| etat civil| acte de naissance/;
+const RE_PROT = { medicales: RE_MEDICALE, bancaires: RE_BANCAIRE, besoins: RE_BESOINS, familiales: RE_FAMILIALE };
+// La question (libellé normalisé par normF, nature des réponses) ressemble-t-elle à une donnée de la famille k ?
+const ressembleProt = (k, n, nature) => RE_PROT[k].test(n) || (k === 'familiales' && nature === 'fichier' && RE_PIECE_FAMILIALE.test(n));
 // Propose une correspondance pour tout ce qui n'est pas encore relié ; rend le nombre de propositions
 function proposerFormulaire(P, cols) {
   const R = resoudreFormulaire(P, cols.map(c => c.id)), pris = new Set(), ref = {};
@@ -308,19 +332,25 @@ function proposerFormulaire(P, cols) {
     P.liens[`autre_${id}`] = { mode: 'col', cols: [c.id], propose: true }; pris.add(c.id); n++; });
   return n + detecterProtegees(P, cols);
 }
-// Colonnes protégées : questions de santé et coordonnées bancaires reconnues à leur texte (ajoutées à la liste, sauf celles laissées lisibles à dessein)
+// Colonnes protégées : questions de santé, bancaires, de besoins particuliers ou de situation familiale reconnues à leur texte (ajoutées à la liste,
+// sauf celles laissées lisibles à dessein) ; une colonne déjà protégée dans une famille n'est pas ajoutée à une autre (ordre PRIORITE_PROT)
 function detecterProtegees(P, cols) {
-  let n = 0;
-  ['medicales', 'bancaires'].forEach(k => { const re = k === 'medicales' ? RE_MEDICALE : RE_BANCAIRE, deja = new Set(colonnesProtegees(k, P, cols.map(c => c.id))), sauf = new Set(((P.sansProtection || {})[k]) || []);
-    cols.filter(c => re.test(c.norm) && !deja.has(c.id) && !sauf.has(c.id) && !(P.protegees[k] || []).includes(c.id)).forEach(c => { (P.protegees[k] ||= []).push(c.id); n++; }); });
+  let n = 0; const ids = cols.map(c => c.id), toutes = colonnesProtegeesToutes(P, ids), deja = new Set(CLES_PROT.flatMap(k => toutes[k]));
+  PRIORITE_PROT.forEach(k => { const sauf = new Set(((P.sansProtection || {})[k]) || []);
+    cols.filter(c => ressembleProt(k, c.norm, c.nature) && !deja.has(c.id) && !sauf.has(c.id) && !(P.protegees[k] || []).includes(c.id)).forEach(c => { (P.protegees[k] ||= []).push(c.id); deja.add(c.id); n++; }); });
   return n;
 }
-// Questions de la table source (structure comprise) qui ressemblent à des données de santé ou bancaires et ne sont ni protégées ni laissées lisibles à dessein
+// Questions de la table source (structure comprise) qui ressemblent à une donnée de la famille k et ne sont protégées nulle part ni laissées lisibles à dessein
 function colonnesSensiblesOubliees(k, P = S.formulaire) {
-  const re = { medicales: RE_MEDICALE, bancaires: RE_BANCAIRE }[k]; if (!re) return [];
+  if (!RE_PROT[k]) return [];
+  // nature des questions : celle de l'onglet Formulaire s'il a été ouvert, sinon d'après la structure (pièces jointes) et les réponses reçues
+  const nat = new Map((S.formCols || []).map(c => [c.id, c.nature]));
+  ((structureSource() || {}).cols || []).filter(c => !nat.has(c.colId)).forEach(c => nat.set(c.colId, /^Attachments/.test(c.type || '') ? 'fichier' : natureColonne(c.type || '', (S.source || []).slice(0, 400).map(r => r[c.colId]))));
   const st = structureSource(), L = st ? st.cols.map(c => ({ id: c.colId, label: String(c.label || '').trim() || c.colId.replace(/_/g, ' ') })) : (S.formCols || []).map(c => ({ id: c.id, label: c.label }));
-  const prot = new Set(colonnesProtegees(k, P)), sauf = new Set((((P || {}).sansProtection || {})[k]) || []);
-  return L.filter(c => re.test(normF(c.label)) && !prot.has(c.id) && !sauf.has(c.id));
+  const toutes = colonnesProtegeesToutes(P), prot = new Set(CLES_PROT.flatMap(x => toutes[x])), sauf = new Set((((P || {}).sansProtection || {})[k]) || []);
+  // une question qui ressemble aussi à une famille passée avant (ordre PRIORITE_PROT) n'est signalée que là
+  const avant = PRIORITE_PROT.slice(0, PRIORITE_PROT.indexOf(k));
+  return L.filter(c => ressembleProt(k, normF(c.label), nat.get(c.id)) && !avant.some(x => ressembleProt(x, normF(c.label), nat.get(c.id))) && !prot.has(c.id) && !sauf.has(c.id));
 }
 // « Autorisez-vous la diffusion de vos coordonnées… ? » → « La diffusion de vos coordonnées… » ; au-delà de 70 caractères, coupé à un mot
 const libelleCourtAut = l => { let t = String(l).replace(/^\s*(.{0,30}?,\s*)?(autorisez[- ]vous|j[’']autorise|je l[’']autorise|j[’']accepte que|acceptez[- ]vous que)\s*/i, '').replace(/\s*\?\s*$/, '').trim();
@@ -382,8 +412,11 @@ function normaliserForm(type, v) {
   }
   return Array.isArray(v) ? texteForm(v) : v;
 }
+// Questions absentes du dossier reçu (colonnes fermées à ce profil par une règle de Grist) : réponse inconnue, jamais « Non »
+const questionsAbsentes = (r, L) => !!L && MODES_A_COLS.has(L.mode) && (L.cols || []).length > 0 && !L.cols.some(c => c in r);
 // Réponse brute d'un dossier pour un lien (avant la correspondance des réponses)
 function brutForm(r, L) {
+  if (questionsAbsentes(r, L)) return null;
   switch (L.mode) {
     case 'col': return r[L.cols[0]];
     case 'premiere': { for (const c of L.cols) { const v = r[c]; if (!vide(v) && v !== false && !(Array.isArray(v) && v.length < 2)) return v; } return L.cols.some(c => r[c] === false) ? false : null; }
@@ -396,6 +429,8 @@ function brutForm(r, L) {
   }
 }
 function valeurForm(r, x, P = S.formulaire) {
+  // pas de traduction des réponses (« (vide) » → Non) pour une question refusée : elle reste inconnue (null)
+  if (questionsAbsentes(r, x.lien)) return null;
   let v = brutForm(r, x.lien); const VM = ((P || {}).valeurs || {})[x.cle];
   if (VM) { const k = cleValeur(v); if (Object.prototype.hasOwnProperty.call(VM, k)) v = VM[k]; }
   return normaliserForm(x.type, v);
@@ -436,22 +471,32 @@ function majAutorisationsForm() {
 }
 const courtAut = l => { const t = String(l || '').trim(); return t.length <= 32 ? t : `${t.slice(0, 32).replace(/\s+\S*$/, '')}…`; };
 const minuscule = t => (t ? t.charAt(0).toLowerCase() + t.slice(1) : t);
-// Colonnes à protéger par les règles de colonnes de Grist : celles des informations de santé et bancaires, plus celles ajoutées.
+// Colonnes à protéger par les règles de colonnes de Grist : celles des informations protégées (prot : medicales, bancaires, besoins, familiales), plus celles ajoutées.
 // Elles se cherchent parmi les colonnes connues de la table (structure comprise), et non parmi celles que reçoit la personne connectée : une colonne masquée
 // dans la vue du widget, ou fermée à ce compte, reste dans la liste. Quand la structure n'est pas entière pour ce compte (colonnes fermées, ou pas encore
 // lue), la liste calculée à l'enregistrement (protegeesCalc) garde aussi les colonnes qu'il ne voit pas.
-function colonnesProtegees(k, P = S.formulaire, dispo = colonnesConnues()) {
-  const D = new Set(dispo), L = new Set(), sauf = new Set((((P || {}).sansProtection || {})[k]) || []);
-  resoudreFormulaire(P, dispo).filter(x => x.prot === k && x.lien && x.lien.cols).forEach(x => x.lien.cols.forEach(c => L.add(c)));
-  (((P || {}).protegees || {})[k] || []).forEach(c => L.add(c));
-  if (!dispo.length) return k === 'medicales' ? [...COLS_MEDICALES] : k === 'bancaires' ? [...COLS_BANCAIRES] : [];
-  const st = structureSource(), entiere = !!st && !st.fermees;
-  const gardees = entiere ? [] : ((((P || {}).protegeesCalc || {})[k]) || []).filter(c => !D.has(c) && !L.has(c));
-  return [...[...L].filter(c => D.has(c)), ...gardees].filter(c => !sauf.has(c));
+// Alpha 0.73.3 : quatre familles (CLES_PROT). Grist n'accepte une colonne que dans une seule règle de colonnes par table : une colonne qui revient dans
+// plusieurs familles (information reliée, ajout à la main, liste gardée) ne reste que dans la première selon PRIORITE_PROT (bancaires, médicales, familiales, besoins).
+function colonnesProtegeesToutes(P = S.formulaire, dispo = colonnesConnues()) {
+  const D = new Set(dispo), R = dispo.length ? resoudreFormulaire(P, dispo) : [], st = structureSource(), entiere = !!st && !st.fermees, prises = new Set(), res = {};
+  PRIORITE_PROT.forEach(k => {
+    const L = new Set(), sauf = new Set((((P || {}).sansProtection || {})[k]) || []);
+    if (!dispo.length) { res[k] = (COLS_DEFAUT_PROT[k] || []).filter(c => !prises.has(c)); res[k].forEach(c => prises.add(c)); return; }
+    R.filter(x => x.prot === k && x.lien && x.lien.cols).forEach(x => x.lien.cols.forEach(c => L.add(c)));
+    (((P || {}).protegees || {})[k] || []).forEach(c => L.add(c));
+    // liste calculée à l'enregistrement (absente pour une famille ajoutée depuis : elle s'écrit au prochain enregistrement de la correspondance)
+    const gardees = entiere ? [] : ((((P || {}).protegeesCalc || {})[k]) || []).filter(c => !D.has(c) && !L.has(c));
+    res[k] = [...[...L].filter(c => D.has(c)), ...gardees].filter(c => !sauf.has(c) && !prises.has(c));
+    res[k].forEach(c => prises.add(c));
+  });
+  return res;
 }
+const colonnesProtegees = (k, P = S.formulaire, dispo = colonnesConnues()) => colonnesProtegeesToutes(P, dispo)[k] || [];
 function majProtectionsForm(dispo) {
   if (!dispo.length && !colonnesConnues().length) return;
-  REGLES.forEach(b => { if (!b.protege) return; const L = colonnesProtegees(b.protege); b.colonnes = L.length ? L : null; b.vide = !L.length; });
+  const D = colonnesConnues(), T = colonnesProtegeesToutes(S.formulaire, D);
+  REGLES.forEach(b => { if (!b.protege) return; const L = T[b.protege] || colonnesProtegees(b.protege, S.formulaire, D); b.colonnes = L.length ? L : null; b.vide = !L.length; });
+  S._famCols = new Map(); CLES_PROT.forEach(k => (T[k] || []).forEach(c => S._famCols.set(c, k)));
 }
 // Déposant du dossier (table « _demandeurs » de la synchronisation) : civilité, nom, prénom, courriel
 async function chargerDeposants() {
@@ -481,6 +526,12 @@ function apercuForm(v, type) {
   const t = texteForm(v); return esc(t.length > 70 ? `${t.slice(0, 68)}…` : t);
 }
 const plF = (n, mot, motPl = `${mot}s`) => `${n} ${n > 1 ? motPl : mot}`;
+// Écran Formulaire (constat 80) : famille protégée d'une information (la sienne, ou celle d'une de ses questions) et d'une question ;
+// ses réponses ne s'affichent qu'à un profil qui lit cette famille, et leur affichage est noté dans le journal des consultations
+const LIB_TRACE_PROT = { medicales: 'médicales', bancaires: 'bancaires', besoins: 'besoins particuliers', familiales: 'familiales' };
+function famillesColForm(P, ids) { const T = colonnesProtegeesToutes(P, ids), M = new Map(); CLES_PROT.forEach(k => T[k].forEach(c => M.set(c, k))); return M; }
+const familleInfoForm = (x, M) => x.prot || ((x.lien && x.lien.cols) || []).map(c => M.get(c)).find(Boolean) || null;
+const NON_COMMUNIQUE_HTML = `<span class="fm-vide" title="Réponse protégée : ton profil n’ouvre pas ce groupe de données">${NON_COMMUNIQUE}</span>`;
 async function ongletFormulaire() {
   if (!S.deposantsDispo && !S.deposantsEssai) { S.deposantsEssai = true; await chargerDeposants(); }
   await chargerColonnesForm();
@@ -503,20 +554,23 @@ function formulaireHTML() {
   const utilisees = new Set(R.flatMap(x => (x.lien && x.lien.cols) || [])), ign = new Set(P.ignorees || []);
   const libres = cols.filter(c => !utilisees.has(c.id) && c.id !== 'dossier_number'), nonVues = libres.filter(c => !ign.has(c.id)), ignorees = libres.filter(c => ign.has(c.id));
   const modif = JSON.stringify(P) !== JSON.stringify({ ...profilVide(), ...(S.formulaire || {}) });
+  const famCol = famillesColForm(P, cols.map(c => c.id)), vues = new Set();
   const ligne = x => {
     const L = (P.liens || {})[x.cle], mode = L ? L.mode : 'auto', [cl, lib] = ETATS_FORM[x.etat] || ['nr', x.etat], lien = x.lien, essentielle = ESSENTIELLES.has(x.cle);
-    const v = lien ? valeurForm(r0, x, P) : null;
+    const fam = familleInfoForm(x, famCol), cache = !!fam && !voitProtege(fam);
+    const v = lien && !cache ? valeurForm(r0, x, P) : null;
+    if (fam && !cache && !vide(v) && v !== false) vues.add(fam);
     const multi = ['premiere', 'assembler', 'rempli', 'contient'].includes(mode), colsL = L && L.cols ? L.cols : lien && lien.cols && mode === 'auto' ? lien.cols : [];
     const avance = MODES_AVANCES.has(mode) || !!(S.formAvance && S.formAvance.has(x.cle));
     const modes = MODES_FORM.filter(([k]) => (k !== 'deposant' || ['texte', 'civilite'].includes(x.type) && (S.deposantsDispo || mode === 'deposant')) && (k !== 'contient' || x.type !== 'date')
       && (k !== 'assembler' || ['texte', 'adresse'].includes(x.type)) && (k !== 'auto' || mode === 'auto' || (!x.ajoutee && !String(x.interne).startsWith('_'))) && (k !== 'aucune' || !essentielle));
     const VM = (P.valeurs || {})[x.cle] || {}, nTrad = Object.keys(VM).length;
-    const repVisible = lien && (['bool', 'civilite', 'inscription'].includes(x.type) || ['rempli', 'contient'].includes(lien.mode) || nTrad);
+    const repVisible = lien && !cache && (['bool', 'civilite', 'inscription'].includes(x.type) || ['rempli', 'contient'].includes(lien.mode) || nTrad);
     const renom = renommable(x.cle) && S.formRenomme === x.cle;
     return `<tr class="fm-ligne fm-${cl}" data-fm-ligne="${esc(x.cle)}">
       <td class="s fm-info">${renom ? `<input type="text" data-fm-nom="${esc(x.cle)}" value="${esc(x.libelle)}" aria-label="Nom affiché dans le widget" style="width:100%">` : `<strong>${esc(x.libelle)}</strong>`}${essentielle ? ' <span class="fm-ess">essentielle</span>' : ''}
         ${renommable(x.cle) && !renom ? `<button type="button" class="lien-bouton fm-renommer" data-fm-renommer="${esc(x.cle)}" title="Changer le nom affiché dans le widget (fiche, récapitulatif de la vie scolaire)">renommer</button>` : ''}
-        <small class="fm-etat fm-${cl}">${esc(lib)}</small>${x.prot ? `<small>protégée : ${x.prot === 'medicales' ? 'données médicales' : 'données bancaires'}</small>` : ''}</td>
+        <small class="fm-etat fm-${cl}">${esc(lib)}</small>${x.prot ? `<small>protégée : ${esc(minuscule(TITRE_PROT[x.prot] || x.prot))}</small>` : ''}</td>
       <td class="s fm-source">${['deposant', 'fixe', 'aucune'].includes(mode) ? '' : `<span class="fm-cols">${colsL.map(c => `<span class="fm-puce" title="${esc(c)}">${esc(libelleColForm(c))}<button type="button" class="retirer" data-fm-retirer="${esc(x.cle)}|${esc(c)}" aria-label="Retirer cette question">✕</button></span>`).join(multi && colsL.length > 1 && mode !== 'assembler' ? '<span class="fm-ou">ou</span>' : '')}
           ${mode === 'auto' && !colsL.length ? '<span class="note" style="margin:0">aucune question trouvée</span>' : ''}
           <button type="button" class="lien-bouton" data-fm-choisir="${esc(x.cle)}">${multi && colsL.length ? '+ ajouter une question' : colsL.length ? 'changer' : 'choisir la question'}</button></span>`}
@@ -528,8 +582,8 @@ function formulaireHTML() {
         ${avance ? '' : `<button type="button" class="lien-bouton fm-autre" data-fm-avance="${esc(x.cle)}" title="Plusieurs questions, le déposant du dossier, une valeur fixe…">autre façon…</button>`}
         ${x.etat === 'introuvable' ? `<div class="fm-alerte">Question introuvable dans ce formulaire : ${esc((x.perdues || []).join(', '))}</div>` : ''}
         ${repVisible ? `<div class="fm-rep-lien"><button type="button" class="lien-bouton" data-fm-voir-rep="${esc(x.cle)}" aria-expanded="${S.formRep === x.cle}">Réponses${nTrad ? ` (${nTrad} traduite${nTrad > 1 ? 's' : ''})` : ''}</button></div>` : ''}
-        ${S.formRep === x.cle && lien ? reponsesFormHTML(x, P) : ''}</td>
-      <td class="s fm-val">${lien ? apercuForm(v, x.type) : '<span class="fm-vide">—</span>'}</td>
+        ${S.formRep === x.cle && lien && !cache ? reponsesFormHTML(x, P) : ''}</td>
+      <td class="s fm-val">${lien && cache ? NON_COMMUNIQUE_HTML : lien ? apercuForm(v, x.type) : '<span class="fm-vide">—</span>'}</td>
       <td class="fm-act">${x.etat === 'proposée' ? `<button type="button" class="bouton petit fm-valider" data-fm-valider="${esc(x.cle)}" title="La proposition est juste">✓ Valider</button>` : ''}${!essentielle && !['absente', 'absente-choisie'].includes(x.etat) || x.ajoutee
         ? `<button type="button" class="fm-enlever" data-fm-enlever="${esc(x.cle)}" title="${x.ajoutee ? 'Supprimer' : 'Ne pas lire cette information : pas dans ce formulaire'}" aria-label="${x.ajoutee ? 'Supprimer' : 'Retirer'} : ${esc(x.libelle)}">✕</button>` : ''}</td></tr>`;
   };
@@ -545,6 +599,13 @@ function formulaireHTML() {
       ${abs.length ? `<p class="fm-absentes"><span class="note" style="margin:0">Pas dans ce formulaire (${abs.length}) :</span> ${abs.map(x => `<button type="button" class="fm-abs" data-fm-montrer="${esc(x.cle)}" title="Relier quand même : à une question, au déposant ou à une valeur fixe">${esc(x.libelle)}</button>`).join('')}</p>` : ''}
       ${g === 'viesco' && filtre === 'tout' ? autresAutHTML(P) : ''}${g === 'libres' && filtre === 'tout' ? libresHTML(P) : ''}</details>`;
   };
+  const groupesHTML = GROUPES_FORM.map(groupe).join('');
+  // réponses protégées affichées (dossier en cours, ou liste des réponses ouverte) : une ligne par famille dans le journal des consultations
+  if (S.formRep) { const xr = R.find(x => x.cle === S.formRep), f = xr && familleInfoForm(xr, famCol); if (f && voitProtege(f)) vues.add(f); }
+  // l'élève lu avec la correspondance affichée (enregistrée ou non) : la ligne brute d'un autre formulaire n'a ni COL.nom ni COL.prenom
+  const lu = k => { const x = R.find(y => y.cle === k); return x && x.lien ? valeurForm(r0, x, P) : null; };
+  const e0 = { [COL.dossier]: lu('dossier') ?? r0[S.colDossierReel || COL.dossier], [COL.nom]: texteForm(lu('nom')), [COL.prenom]: texteForm(lu('prenom')) };
+  if (src.length) vues.forEach(k => tracerConsultation(e0, LIB_TRACE_PROT[k] || k, 'Administration › Formulaire : réponses'));
   const etape = (n, etat, titre, detail, extra = '') => `<li class="${etat}"><span class="fm-num" aria-hidden="true">${etat === 'fait' ? '✓' : n}</span><span class="fm-etape-txt"><strong>${titre}</strong><small>${detail}</small></span>${extra}</li>`;
   return `${assistant ? '' : `<p class="intro">Relie chaque information du widget à la question de ton formulaire (démarche n°${esc(NUM_DEMARCHE)} : ${plF(cols.length, 'question')}, ${plF(src.length, 'dossier')}). La correspondance est enregistrée dans le document, pas dans le code.</p>`}
     ${S.formAuto > 0 ? `<p class="fm-bandeau">${S.formAuto} correspondance${S.formAuto > 1 ? 's ont été proposées' : ' a été proposée'} d’après le texte des questions : vérifie-les, puis enregistre.</p>` : ''}
@@ -561,7 +622,7 @@ function formulaireHTML() {
       <button class="bouton second petit" id="fm-proposer" title="Relie ce qui ne l’est pas encore d’après le texte des questions ; rien n’est enregistré avant « Enregistrer »">Proposer automatiquement</button>
       <button class="bouton second petit" id="fm-recommencer" title="Efface toute la correspondance et refait les propositions">${S.formConfReset ? 'Confirmer : tout recommencer' : 'Tout recommencer'}</button></div>
     ${filtre === 'pb' && !nbPb ? '<p class="note fm-rien">Rien à vérifier. « Toutes les informations » montre tout ce que le widget lit, et ce qui n’est pas dans ce formulaire.</p>' : ''}
-    ${GROUPES_FORM.map(groupe).join('')}
+    ${groupesHTML}
     ${filtre === 'tout' ? `<details class="fm-groupe" data-fm-groupe="libres-cols" ${S.formOuverts && S.formOuverts.has('libres-cols') ? 'open' : ''}><summary><span class="fm-g-titre">Questions que le widget n’utilise pas</span><span class="fm-g-compte">${nonVues.length}</span></summary>
       <p class="note">Une question utile peut s’afficher sur la fiche de l’élève (et servir dans les tableaux de travail et les courriers), ou devenir une autorisation. « Ignorer » la retire de cette liste.</p>
       <ul class="fm-libres">${nonVues.map(c => `<li><span class="fm-q">${esc(c.label)}${c.repete ? ` <span class="note" style="margin:0">(n°${c.rang})</span>` : ''}</span><span class="note" style="margin:0">${esc(zoneLib(c))} · ${esc(TYPES_FORM[c.nature] || c.nature)}${c.n ? ` · ${plF(c.n, 'réponse')}` : ' · aucune réponse'}</span>
@@ -574,7 +635,7 @@ function formulaireHTML() {
       <div class="actions"><button class="bouton second" id="fm-exporter" title="Fichier à garder ou à transmettre à un établissement qui utilise le même formulaire">Exporter</button>
         <label class="bouton second f-importer" title="Reprendre la correspondance d’un autre document">Importer un fichier<input type="file" id="fm-importer" accept=".json,application/json" hidden></label></div></details>` : ''}
     ${S.formProtRetirees ? `<div class="import-zone" style="border-style:solid;background:#fdecea;display:block;margin-top:12px"><strong>Cet enregistrement retire ${S.formProtRetirees.length} colonne${S.formProtRetirees.length > 1 ? 's' : ''} de la liste des colonnes protégées :</strong>
-      ${S.formProtRetirees.map(x => `${esc(libelleColForm(x.c))} (${x.k === 'medicales' ? 'santé' : 'bancaire'})`).join(' · ')}.
+      ${S.formProtRetirees.map(x => `${esc(libelleColForm(x.c))} (${esc(minuscule(TITRE_PROT[x.k] || x.k))})`).join(' · ')}.
       <br>Le widget ne change pas les règles de Grist : tant que la règle de colonnes les nomme, elles restent fermées ; si tu les retires aussi de la règle (Administration › Règles Grist), tous les profils les liront. Clique de nouveau sur le bouton pour confirmer.</div>` : ''}
     <div class="actions fm-pied"><button class="bouton" id="fm-enregistrer" ${modif ? '' : 'disabled'}>${S.formProtRetirees ? 'Confirmer l’enregistrement' : assistant ? 'Enregistrer et continuer' : 'Enregistrer la correspondance'}</button><button class="bouton second" id="fm-annuler" ${modif ? '' : 'disabled'}>Annuler les changements</button>
       <span class="note" style="margin:0">${modif ? 'Modifications non enregistrées.' : S.formulaire ? `Enregistrée${S.formulaire.modifie && !isNaN(new Date(S.formulaire.modifie)) ? ` le ${esc(dateSaisie(new Date(S.formulaire.modifie)))}` : ''}.` : 'Correspondance par défaut (aucun réglage enregistré).'}</span></div>
@@ -615,17 +676,18 @@ function protegeesHTML(P, cols) {
   // colonnes de la table que le widget ne reçoit pas (masquées dans sa vue, ou ajoutées depuis) : proposées aussi, d'après la structure
   const st = structureSource(), recues = new Set(cols.map(c => c.id)), horsVue = st ? st.cols.filter(c => !recues.has(c.colId)) : [];
   const dispo = [...recues, ...horsVue.map(c => c.colId)];
-  const bloc = (k, titre, aide, aucune) => { const L = colonnesProtegees(k, P, dispo), ajout = new Set(P.protegees[k] || []), sauf = ((P.sansProtection || {})[k] || []).filter(c => dispo.includes(c));
+  const toutes = colonnesProtegeesToutes(P, dispo), dejaProt = new Set(CLES_PROT.flatMap(k => toutes[k]));
+  const bloc = (k, titre, aide, aucune) => { const L = toutes[k], ajout = new Set(P.protegees[k] || []), sauf = ((P.sansProtection || {})[k] || []).filter(c => dispo.includes(c));
     return `<div class="fm-prot"><h4>${titre}</h4><p class="note">${aide}</p><div class="module-eleves">${L.map(c => `<span class="puce-eleve">${esc(libelleColForm(c))}${ajout.has(c) ? '' : ' <span class="note" style="margin:0">(information reliée)</span>'}<button type="button" class="retirer" data-fm-prot-retirer="${k}|${esc(c)}" aria-label="Ne plus protéger cette question">✕</button></span>`).join('') || '<span class="note" style="margin:0">aucune</span>'}</div>
       ${L.length ? '' : `<p class="note" style="color:var(--rouge)">Aucune colonne protégée : la vérification des règles le signale tant que tu n’as pas confirmé.
         <label style="display:block;margin-top:4px"><input type="checkbox" data-fm-prot-aucune="${k}" ${((P.sansQuestions || {})[k]) ? 'checked' : ''}> Ce formulaire ne contient aucune question ${aucune}</label></p>`}
       ${sauf.length ? `<p class="note">Lisibles par tous les profils, à ta demande : ${sauf.map(c => `${esc(libelleColForm(c))} <button type="button" class="lien-bouton" data-fm-prot-remettre="${k}|${esc(c)}">protéger de nouveau</button>`).join(' · ')}</p>` : ''}
-      <select data-fm-prot-ajouter="${k}" aria-label="Protéger une autre question"><option value="">+ protéger une autre question…</option>${cols.filter(c => !L.includes(c.id)).map(c => `<option value="${esc(c.id)}">${esc(c.label.slice(0, 90))}${c.repete ? ` (n°${c.rang})` : ''}</option>`).join('')}${horsVue.filter(c => !L.includes(c.colId)).map(c => `<option value="${esc(c.colId)}">${esc(String(c.label || c.colId).slice(0, 80))} (non reçue par le widget)</option>`).join('')}</select></div>`; };
-  return `<details class="fm-groupe" data-fm-groupe="protegees" ${S.formOuverts && S.formOuverts.has('protegees') ? 'open' : ''}><summary><span class="fm-g-titre">Colonnes protégées</span><span class="fm-g-compte">${colonnesProtegees('medicales', P, dispo).length + colonnesProtegees('bancaires', P, dispo).length}</span></summary>
-    <p class="note">Ces colonnes ne sont lues que par les profils qui ont les droits « Données médicales » ou « Données bancaires » : leur liste sert aux règles de colonnes de Grist (Administration › Règles Grist, à mettre à jour après un changement). ✕ rend une colonne lisible par tous.</p>
+      <select data-fm-prot-ajouter="${k}" aria-label="Protéger une autre question"><option value="">+ protéger une autre question…</option>${cols.filter(c => !dejaProt.has(c.id)).map(c => `<option value="${esc(c.id)}">${esc(c.label.slice(0, 90))}${c.repete ? ` (n°${c.rang})` : ''}</option>`).join('')}${horsVue.filter(c => !dejaProt.has(c.colId)).map(c => `<option value="${esc(c.colId)}">${esc(String(c.label || c.colId).slice(0, 80))} (non reçue par le widget)</option>`).join('')}</select></div>`; };
+  return `<details class="fm-groupe" data-fm-groupe="protegees" ${S.formOuverts && S.formOuverts.has('protegees') ? 'open' : ''}><summary><span class="fm-g-titre">Colonnes protégées</span><span class="fm-g-compte">${dejaProt.size}</span></summary>
+    <p class="note">Chaque groupe n’est lu que par les profils qui ont le droit du même nom (Administration › Profils et droits) : leur liste sert aux règles de colonnes de Grist (Administration › Règles Grist, à mettre à jour après un changement). Une colonne ne figure que dans un groupe ; ✕ la rend lisible par tous les profils qui lisent les élèves. Une pièce jointe d’identité, de livret de famille ou un jugement est protégé en entier : le widget n’affiche que « Pièce déposée ».</p>
     ${horsVue.length ? `<p class="note">${horsVue.length} colonne${horsVue.length > 1 ? 's' : ''} de la table ${horsVue.length > 1 ? 'ne sont' : 'n’est'} pas reçue${horsVue.length > 1 ? 's' : ''} par le widget (masquée${horsVue.length > 1 ? 's' : ''} dans sa vue, ou ajoutée${horsVue.length > 1 ? 's' : ''} depuis) : ${horsVue.length > 1 ? 'elles restent' : 'elle reste'} proposée${horsVue.length > 1 ? 's' : ''} ici à la protection.</p>` : ''}
     ${st && st.fermees ? `<p class="note">${st.fermees} colonne${st.fermees > 1 ? 's' : ''} du document ${st.fermees > 1 ? 'te sont fermées' : 't’est fermée'} : la liste garde les colonnes protégées enregistrées par un compte qui les voit.</p>` : ''}
-    ${bloc('medicales', 'Données médicales', 'Santé, traitements, allergies, PAI, PPS, médecin, urgence…', 'de santé')}${bloc('bancaires', 'Données bancaires', 'IBAN, BIC, RIB, mandat de prélèvement…', 'bancaire')}</details>`;
+    ${FAMILLES_PROT.map(([k, , titre, aucune, aide]) => bloc(k, titre, aide, aucune)).join('')}</details>`;
 }
 // Choix d'une question : recherche dans tous les libellés, les plus ressemblantes en tête
 function pickerFormHTML() {
@@ -637,10 +699,11 @@ function pickerFormHTML() {
 // Liste seule : redessinée à chaque lettre tapée, sans toucher au champ de recherche
 function pickerListeHTML() {
   const { cle } = S.formPicker, P = brouillonForm(), info = infosFormulaire(P).find(i => i.cle === cle) || {}, q = normF(S.formPickerQ || '').trim();
-  const cols = S.formCols || [], scores = new Map(cols.map(c => [c.id, info.m ? scoreQuestion(info, c) : 0]));
+  const cols = S.formCols || [], scores = new Map(cols.map(c => [c.id, info.m ? scoreQuestion(info, c) : 0])), famCol = famillesColForm(P, cols.map(c => c.id));
+  const cacheCol = c => { const k = famCol.get(c.id) || info.prot; return !!k && !voitProtege(k); };
   const L = cols.filter(c => !q || c.norm.includes(` ${q}`) || norm(c.id).includes(q.replace(/ /g, '_'))).sort((a, b) => (q ? 0 : (scores.get(b.id) > 0) - (scores.get(a.id) > 0)) || (q ? 0 : scores.get(b.id) - scores.get(a.id)) || a.pos - b.pos);
   return `${L.slice(0, 160).map(c => `<button type="button" data-fm-pick="${esc(c.id)}" class="${scores.get(c.id) > 0 && !q ? 'fm-sugg' : ''}"><span class="fm-q">${esc(c.label)}</span>
-      <span class="note" style="margin:0">${esc(zoneLib(c))} · n°${c.rang} · ${esc(TYPES_FORM[c.nature] || c.nature)}${c.exemple !== '' ? ` · ex. « ${exempleForm(c)} »` : ' · aucune réponse'}</span></button>`).join('') || '<p class="note">Aucune question ne correspond.</p>'}`;
+      <span class="note" style="margin:0">${esc(zoneLib(c))} · n°${c.rang} · ${esc(TYPES_FORM[c.nature] || c.nature)}${c.exemple !== '' ? (cacheCol(c) ? ' · réponses protégées' : ` · ex. « ${exempleForm(c)} »`) : ' · aucune réponse'}</span></button>`).join('') || '<p class="note">Aucune question ne correspond.</p>'}`;
 }
 function exempleForm(c) {
   const v = c.exemple, t = c.nature === 'date' ? date(v) : c.nature === 'adresse' ? ((adr(v) || {}).label || '') : c.nature === 'bool' ? (normaliserForm('bool', v) === true ? 'Oui' : 'Non') : texteForm(v);
@@ -662,7 +725,7 @@ function brancherFormulaire() {
   z.addEventListener('change', ev => {
     const t = ev.target, d = t.dataset;
     S.formProtRetirees = null;   // tout changement relance la confirmation d'une liste de colonnes protégées réduite
-    if (d.fmProtAucune && ['medicales', 'bancaires'].includes(d.fmProtAucune)) { const Q = { ...(P().sansQuestions || {}) };
+    if (d.fmProtAucune && CLES_PROT.includes(d.fmProtAucune)) { const Q = { ...(P().sansQuestions || {}) };
       if (t.checked) Q[d.fmProtAucune] = true; else delete Q[d.fmProtAucune];
       if (Object.keys(Q).length) P().sansQuestions = Q; else delete P().sansQuestions; return dessinerFormulaire(); }
     if (d.fmMode) { const cle = d.fmMode, m = t.value, avant = resoudreFormulaire(P()).find(x => x.cle === cle), cols = (avant && avant.lien && avant.lien.cols) || (P().liens[cle] || {}).cols || [];
@@ -683,7 +746,7 @@ function brancherFormulaire() {
       if (!Object.keys(VM).length) delete P().valeurs[cle]; sansProp(cle); return dessinerFormulaire(); }
     if (d.fmAutCat) { const a = P().autres.find(x => x.id === d.fmAutCat); if (a) a.categorie = t.value; return dessinerFormulaire(); }
     if (d.fmInfoGroupe) { const a = P().libres.find(x => x.id === d.fmInfoGroupe); if (a) a.groupe = t.value; return dessinerFormulaire(); }
-    if (d.fmProtAjouter && t.value) { const k = d.fmProtAjouter, S0 = (P().sansProtection ||= { medicales: [], bancaires: [] });
+    if (d.fmProtAjouter && t.value && CLES_PROT.includes(d.fmProtAjouter)) { const k = d.fmProtAjouter, S0 = (P().sansProtection ||= parFamille());
       if ((S0[k] || []).includes(t.value)) S0[k] = S0[k].filter(c => c !== t.value); else (P().protegees[k] ||= []).push(t.value); return dessinerFormulaire(); }
     if (t.id === 'fm-importer' && t.files && t.files[0]) { const f = t.files[0]; t.value = ''; f.text().then(importerFormulaire).catch(e => erreur('Import impossible : ' + e.message)); }
   });
@@ -754,9 +817,9 @@ function brancherFormulaire() {
     if (d.fmVoirIgnorees !== undefined) { S.formVoirIgn = !S.formVoirIgn; return dessinerFormulaire(); }
     if (d.fmProtRetirer) { const [k, c] = d.fmProtRetirer.split('|');
       if ((P().protegees[k] || []).includes(c)) P().protegees[k] = P().protegees[k].filter(x => x !== c);
-      else { const S0 = (P().sansProtection ||= { medicales: [], bancaires: [] }); S0[k] = [...new Set([...(S0[k] || []), c])]; }
+      else if (CLES_PROT.includes(k)) { const S0 = (P().sansProtection ||= parFamille()); S0[k] = [...new Set([...(S0[k] || []), c])]; }
       return dessinerFormulaire(); }
-    if (d.fmProtRemettre) { const [k, c] = d.fmProtRemettre.split('|'), S0 = (P().sansProtection ||= { medicales: [], bancaires: [] }); S0[k] = (S0[k] || []).filter(x => x !== c); return dessinerFormulaire(); }
+    if (d.fmProtRemettre) { const [k, c] = d.fmProtRemettre.split('|'), S0 = (P().sansProtection ||= parFamille()); if (CLES_PROT.includes(k)) S0[k] = (S0[k] || []).filter(x => x !== c); return dessinerFormulaire(); }
   });
 }
 function majPiedForm() { const b = $('#fm-enregistrer'), a = $('#fm-annuler'); if (b) b.disabled = false; if (a) a.disabled = false; }
@@ -770,10 +833,11 @@ async function enregistrerFormulaire() {
   if (ess.length) return erreur(`Relie d’abord ${ess.map(x => `« ${x.libelle} »`).join(', ')} : sans ${ess.length > 1 ? 'elles' : 'elle'}, le widget ne peut pas lire les dossiers.`);
   // Colonnes protégées : la liste calculée ici est gardée avec la correspondance, pour qu'un compte qui ne reçoit pas ces colonnes ne la voie pas se vider ;
   // une liste réduite par rapport à celle enregistrée demande une confirmation, dans la page
-  const KP = ['medicales', 'bancaires'], avant = S.formulaire ? Object.fromEntries(KP.map(k => [k, colonnesProtegees(k, S.formulaire)])) : null;
-  P.protegeesCalc = Object.fromEntries(KP.map(k => [k, colonnesProtegees(k, P)]));
+  const KP = CLES_PROT, avant = S.formulaire ? colonnesProtegeesToutes(S.formulaire) : null;
+  P.protegeesCalc = colonnesProtegeesToutes(P);
   if (P.sansQuestions) { KP.forEach(k => { if (P.protegeesCalc[k].length) delete P.sansQuestions[k]; }); if (!Object.keys(P.sansQuestions).length) delete P.sansQuestions; }
-  const retirees = avant ? KP.flatMap(k => avant[k].filter(c => !P.protegeesCalc[k].includes(c)).map(c => ({ k, c }))) : [];
+  // une colonne passée d'un groupe à un autre reste protégée : seule celle qui ne figure plus dans aucun groupe demande confirmation
+  const retirees = avant ? KP.flatMap(k => avant[k].filter(c => !KP.some(x => P.protegeesCalc[x].includes(c))).map(c => ({ k, c }))) : [];
   const changees = !!avant && (retirees.length > 0 || KP.some(k => P.protegeesCalc[k].some(c => !avant[k].includes(c))));
   if (retirees.length && JSON.stringify(S.formProtRetirees) !== JSON.stringify(retirees)) { S.formProtRetirees = retirees; S.formOuverts = new Set([...(S.formOuverts || []), 'protegees']); return dessinerFormulaire('#fm-enregistrer'); }
   S.formProtRetirees = null;
@@ -792,7 +856,7 @@ function exporterFormulaire() {
   const P = cloner(brouillonForm()), cols = S.formCols || [], decrire = id => { const c = cols.find(x => x.id === id); return c ? { id, label: c.label, occ: c.occ } : { id }; };
   delete P.protegeesCalc;   // propre à ce document : recalculée à l'enregistrement
   Object.values(P.liens).forEach(l => { if (l.cols) l.questions = l.cols.map(decrire); });
-  ['medicales', 'bancaires'].forEach(k => { P.protegees[k] = (P.protegees[k] || []).map(decrire); if (P.sansProtection) P.sansProtection[k] = (P.sansProtection[k] || []).map(decrire); });
+  CLES_PROT.forEach(k => { P.protegees[k] = (P.protegees[k] || []).map(decrire); if (P.sansProtection) P.sansProtection[k] = (P.sansProtection[k] || []).map(decrire); });
   P.ignorees = (P.ignorees || []).map(decrire);
   telechargerTexte(`formulaire_demarche_${NUM_DEMARCHE}.json`, JSON.stringify({ format: 'ibr-formulaire', version: 1, demarche: NUM_DEMARCHE, exporte: new Date().toISOString(), widget: VERSION_WIDGET, ...P }, null, 2));
   etat('Correspondance exportée : le fichier ne contient que les réglages, aucune réponse des dossiers');
@@ -807,15 +871,15 @@ function importerFormulaire(texte) {
   const P = { ...profilVide(), valeurs: o.valeurs || {}, autres: o.autres || [], libres: o.libres || [], noms: o.noms || {}, liens: {} };
   Object.entries(o.liens).forEach(([cle, l]) => { if (!l || typeof l !== 'object' || cle === '__proto__') return; const { questions, ...L } = l; if (L.cols) L.cols = (Array.isArray(questions) ? questions : liste(L.cols)).map(q => retrouver(q)).filter(Boolean); if (L.cols && !L.cols.length && L.mode !== 'fixe' && L.mode !== 'deposant' && L.mode !== 'aucune') return; P.liens[cle] = L; });
   // les colonnes laissées lisibles par l'autre document (sansProtection) ne sont pas reprises : la protection d'une colonne se décide ici
-  const sansProt = ['medicales', 'bancaires'].reduce((n, k) => n + liste((o.sansProtection || {})[k]).length, 0);
-  ['medicales', 'bancaires'].forEach(k => { P.protegees[k] = liste((o.protegees || {})[k]).map(q => retrouver(q)).filter(Boolean); });
+  const sansProt = CLES_PROT.reduce((n, k) => n + liste((o.sansProtection || {})[k]).length, 0);
+  CLES_PROT.forEach(k => { P.protegees[k] = liste((o.protegees || {})[k]).map(q => retrouver(q)).filter(Boolean); });
   P.ignorees = liste(o.ignorees).map(q => retrouver(q, false)).filter(Boolean);
   // un fichier reçu d'ailleurs n'entre dans le brouillon (puis dans le document) qu'une fois nettoyé : identifiants, modes et listes conformes
   S.formBrouillon = nettoyerCorrespondance(P); S.formAuto = 0; S.formFiltre = 'tout';
-  // questions de santé et bancaires de ce document reconnues à leur texte, comme pour une proposition automatique ; la rubrique est ouverte pour les vérifier
+  // questions sensibles (santé, banque, besoins particuliers, situation familiale) de ce document reconnues à leur texte, comme pour une proposition automatique ; la rubrique est ouverte pour les vérifier
   const nDet = S.formBrouillon ? detecterProtegees(S.formBrouillon, S.formCols || []) : 0;
   S.formOuverts = new Set([...(S.formOuverts || []), 'protegees']);
-  const nProt = S.formBrouillon ? ['medicales', 'bancaires'].reduce((n, k) => n + colonnesProtegees(k, S.formBrouillon, (S.formCols || []).map(c => c.id)).length, 0) : 0;
+  const nProt = S.formBrouillon ? (T => CLES_PROT.reduce((n, k) => n + T[k].length, 0))(colonnesProtegeesToutes(S.formBrouillon, (S.formCols || []).map(c => c.id))) : 0;
   etat(`Correspondance importée${o.demarche && o.demarche !== NUM_DEMARCHE ? ` (démarche n°${o.demarche})` : ''} : vérifie-la puis enregistre. ${nProt} colonne${nProt > 1 ? 's' : ''} protégée${nProt > 1 ? 's' : ''}${nDet ? `, dont ${nDet} reconnue${nDet > 1 ? 's' : ''} à leur texte` : ''}${sansProt ? ` ; le fichier laissait ${sansProt} colonne${sansProt > 1 ? 's' : ''} lisible${sansProt > 1 ? 's' : ''} par tous : ce choix n’est pas repris, fais-le ici si besoin` : ''} (rubrique « Colonnes protégées »).`);
   if (perdues.length) erreur(`${perdues.length} question${perdues.length > 1 ? 's' : ''} du fichier introuvable${perdues.length > 1 ? 's' : ''} dans ce formulaire : ${perdues.slice(0, 5).join(' ; ')}${perdues.length > 5 ? '…' : ''}`);
   dessinerFormulaire();
@@ -832,9 +896,13 @@ function infoPresente(cle) {
   const i = INFOS_BASE.find(x => x.cle === cle); return !!i && !String(i.interne).startsWith('_f_');   // sans dossier lu : les informations habituelles
 }
 const libresForm = () => ((S.formulaire || {}).libres || []);
-const voitSante = () => !S.profilsActifs || niveau('Donnees_medicales') !== 'Aucun';
-const voitBanque = () => !S.profilsActifs || niveau('Donnees_bancaires') !== 'Aucun';
-const voitProtege = k => (k === 'medicales' ? voitSante() : k === 'bancaires' ? voitBanque() : true);
+// Le profil connecté lit-il une famille de colonnes protégées ? (profils pas encore actifs : tout reste ouvert, comme le reste du widget)
+const voitProtege = k => !DOMAINE_PROT[k] || !S.profilsActifs || niveau(DOMAINE_PROT[k]) !== 'Aucun';
+const voitSante = () => voitProtege('medicales');
+const voitBesoins = () => voitProtege('besoins'), voitFamille = () => voitProtege('familiales');   // alpha 0.73.3
+// Profil autorisé, mais la réponse n'arrive pas (règle saisie avant « Compléter l'installation », droits décalés entre Grist et Droits_profils) :
+// la question manque aux dossiers reçus. Réponse inconnue, jamais « Non » ni 0 : besoinLu(k) pour une information, besoinsLus() pour les comptes
+const besoinLu = k => voitBesoins() && infoPresente(k), besoinsLus = () => ['pap', 'pai', 'pps'].some(besoinLu);
 // « France » dans la question « Pays, si différent de la France » ne s'affiche pas
 const sansFrance = v => { const t = texteForm(v).replace(/\s*\([A-Z]{2}\)\s*$/, '').trim(); return /^france$/i.test(t) ? '' : t; };
 function texteInfo(i, v) {
@@ -852,10 +920,13 @@ function infosAffichees(e, aff, n) {
 }
 const champsInfosHTML = (e, aff, n) => infosAffichees(e, aff, n).map(([i, t]) => champ(i.court || i.libelle, t)).join('');
 const infosRespHTML = (e, n) => champsInfosHTML(e, 'resp', n);
+// Informations ajoutées affichées dans un onglet de la fiche : celles de sa rubrique (santé : onglet besoins), d'une famille protégée que le profil lit
+const libresOnglet = (e, onglet) => libresForm().filter(x => (x.groupe || 'eleve') === onglet || (onglet === 'besoins' && x.groupe === 'sante')).map(x => ({ ...x, prot: protLibre(x) }))
+  .filter(x => !x.prot || voitProtege(x.prot)).map(x => [x, e[internInfo(x.id)]]).filter(([, v]) => !vide(v) && v !== false);
+// Familles protégées qu'un onglet de la fiche montre pour cet élève (informations reliées et ajoutées) : pour le journal des consultations
+const famillesOnglet = (e, onglet) => new Set([...infosAffichees(e, onglet).map(([i]) => i.prot), ...libresOnglet(e, onglet).map(([x]) => x.prot)].filter(Boolean));
 function autresReponsesHTML(e, onglet) {
-  const base = onglet === 'familles' ? '' : champsInfosHTML(e, onglet);
-  const L = libresForm().filter(x => (x.groupe || 'eleve') === onglet || (onglet === 'besoins' && x.groupe === 'sante')).filter(x => x.groupe !== 'sante' || voitSante());
-  const lignes = L.map(x => [x, e[internInfo(x.id)]]).filter(([, v]) => !vide(v) && v !== false);
+  const base = onglet === 'familles' ? '' : champsInfosHTML(e, onglet), lignes = libresOnglet(e, onglet);
   if (!base && !lignes.length) return '';
   return `<h3 class="fm-fiche-titre">Autres réponses du formulaire</h3><div class="grille">${base}${lignes.map(([x, v]) => `<div class="champ"><div class="lbl">${esc(x.libelle)}</div><div class="val">${apercuForm(v, x.type)}</div></div>`).join('')}</div>`;
 }
@@ -865,18 +936,19 @@ if (typeof PANNEAUX === 'object') ['eleve', 'familles', 'scolarite', 'vie', 'bes
 // Infirmerie : médecin traitant, inaptitude à l'EPS, fiche d'urgence… et les informations de santé ajoutées
 function santeFormHTML(e) {
   if (!voitSante()) return '';
-  const h = champsInfosHTML(e, 'sante') + libresForm().filter(x => x.groupe === 'sante').map(x => [x, e[internInfo(x.id)]]).filter(([, v]) => !vide(v) && v !== false).map(([x, v]) => `<div class="champ"><div class="lbl">${esc(x.libelle)}</div><div class="val">${apercuForm(v, x.type)}</div></div>`).join('');
+  const h = champsInfosHTML(e, 'sante') + libresForm().filter(x => x.groupe === 'sante' && voitProtege(protLibre(x))).map(x => [x, e[internInfo(x.id)]]).filter(([, v]) => !vide(v) && v !== false).map(([x, v]) => `<div class="champ"><div class="lbl">${esc(x.libelle)}</div><div class="val">${apercuForm(v, x.type)}</div></div>`).join('');
   return h ? `<section class="graphe"><h2>Autres informations du formulaire</h2><div class="grille">${h}</div></section>` : '';
 }
-// Tableaux de travail : toute information lue (sauf santé et banque) peut devenir une colonne ; celles déjà proposées par le widget ne sont pas doublées
+// Tableaux de travail : toute information lue (sauf santé et banque) peut devenir une colonne ; celles déjà proposées par le widget ne sont pas doublées.
+// Besoins particuliers et situation familiale : colonne marquée de sa famille (prot), proposée et affichée aux seuls profils qui la lisent (sourceVue)
 const COUVERT_TAB = new Set(['nom', 'prenom', 'civilite', 'naissance', 'nationalite', 'dossier', 'classe', 'regime', 'inscription', 'lv', 'options', 'etabOrigine', 'etabOrigine2', 'classeOrigine', 'tel', 'email',
   'r1_nom', 'r1_prenom', 'r1_civilite', 'r1_lien', 'r1_tel', 'r1_email', 'r2_nom', 'r2_prenom', 'r2_civilite', 'r2_tel', 'r2_email', 'pap', 'pai', 'pps', 'amenagement', 'aut2', 'aut4', 'aut8', 'aut9', 'vehicule', 'alesa', 'bourse']);
 const GROUPE_TAB = { eleve: 'Identité', scolarite: 'Scolarité', resp1: 'Responsable 1', resp2: 'Responsable 2', resp3: 'Responsable 3', sante: 'Besoins particuliers', intendance: 'Intendance', viesco: 'Vie scolaire', secretariat: 'Secrétariat' };
 function majSourcesForm() {
   for (let i = SOURCES.length - 1; i >= 0; i--) if (SOURCES[i].libre || SOURCES[i].form) { delete SOURCE[SOURCES[i].id]; SOURCES.splice(i, 1); }
-  infosFormulaire().filter(i => !i.ajoutee && !i.prot && !COUVERT_TAB.has(i.cle) && infoPresente(i.cle)).forEach(i => {
-    const s = { groupe: GROUPE_TAB[i.groupe] || 'Formulaire', id: `f_${i.cle}`, label: libInfo(i), get: e => texteInfo(i, e[i.interne]), form: true }; SOURCES.push(s); SOURCE[s.id] = s; });
-  libresForm().filter(x => x.groupe !== 'sante').forEach(x => { const s = { groupe: 'Formulaire', id: `libre_${x.id}`, label: x.libelle, get: e => texteInfo({ cle: '', type: x.type || 'texte' }, e[internInfo(x.id)]), libre: true };
+  infosFormulaire().filter(i => !i.ajoutee && partageable(i) && !COUVERT_TAB.has(i.cle) && infoPresente(i.cle)).forEach(i => {
+    const s = { groupe: GROUPE_TAB[i.groupe] || 'Formulaire', id: `f_${i.cle}`, label: libInfo(i), get: e => texteInfo(i, e[i.interne]), form: true, ...(i.prot ? { prot: i.prot } : {}) }; SOURCES.push(s); SOURCE[s.id] = s; });
+  libresForm().map(x => ({ ...x, prot: protLibre(x) })).filter(partageable).forEach(x => { const s = { groupe: 'Formulaire', id: `libre_${x.id}`, label: x.libelle, get: e => texteInfo({ cle: '', type: x.type || 'texte' }, e[internInfo(x.id)]), libre: true, ...(x.prot ? { prot: x.prot } : {}) };
     SOURCES.push(s); SOURCE[s.id] = s; });
 }
 // Courriers : les mêmes informations, écrites en clair ({Responsable 1 : profession}…)
@@ -884,8 +956,12 @@ const COUVERT_COURRIER = new Set(['nom', 'prenom', 'civilite', 'naissance', 'lie
   ...[1, 2].flatMap(n => ['nom', 'prenom', 'civilite', 'lien', 'adresse', 'email', 'tel'].map(k => `r${n}_${k}`)), 'modePaiement', 'aut2', 'aut9']);
 const GROUPE_COURRIER = { eleve: 'eleve', scolarite: 'scolarite', resp1: 'famille', resp2: 'famille', resp3: 'famille', sante: 'eleve', intendance: 'intendance', viesco: 'viesco', secretariat: 'scolarite' };
 function champsFormCourrier() {
-  return infosFormulaire().filter(i => !i.ajoutee && !i.prot && i.type !== 'fichier' && !COUVERT_COURRIER.has(i.cle) && infoPresente(i.cle))
-    .map(i => ({ g: GROUPE_COURRIER[i.groupe] || 'eleve', k: `form:${i.cle}`, l: libInfo(i), aide: 'réponse du formulaire de la démarche', v: x => { const t = texteInfo(i, x.e[i.interne]); return i.type === 'bool' ? t.toLowerCase() : t; } }));
+  // besoins particuliers et situation familiale : champ marqué de sa famille (prot), vide pour un profil qui ne la lit pas (champLisible)
+  // pour un profil qui ne lit pas la famille, la question est refusée (absente) : le champ reste connu, et vide, si le formulaire la contient
+  // (lien enregistré, ou colonne habituelle), pour qu'un modèle écrit par le secrétariat n'affiche pas « {Réside principalement chez} » tel quel
+  const connu = i => { const L = ((S.formulaire || {}).liens || {})[i.cle]; return infoPresente(i.cle) || (!!i.prot && !voitProtege(i.prot) && (L ? L.mode !== 'aucune' : (COLS_DEFAUT_PROT[i.prot] || []).includes(i.interne))); };
+  return infosFormulaire().filter(i => !i.ajoutee && partageable(i) && i.type !== 'fichier' && !COUVERT_COURRIER.has(i.cle) && connu(i))
+    .map(i => ({ g: GROUPE_COURRIER[i.groupe] || 'eleve', k: `form:${i.cle}`, l: libInfo(i), aide: 'réponse du formulaire de la démarche', ...(i.prot ? { prot: i.prot } : {}), v: x => { const t = texteInfo(i, x.e[i.interne]); return i.type === 'bool' ? t.toLowerCase() : t; } }));
 }
 const sigForm = () => `${[...(S._presentes || [])].join(',')}|${JSON.stringify((S.formulaire || {}).noms || {})}`;
 // Adresse d'un responsable pour un courrier : le pays sur la dernière ligne quand il n'habite pas en France
@@ -919,11 +995,17 @@ function groupePCS(v) {
   if (/ouvrier|chauffeur|chomeur|sans activite|sans emploi|au foyer|inactif/.test(t)) return 'Défavorisée';
   return 'Non renseignée';
 }
+// Alpha 0.73.3 (constat 79) : la profession est rangée dans la famille protégée « familiales » ; les deux graphiques ne s'affichent qu'à un profil
+// qui la lit, pour tout l'établissement (jamais pour une classe choisie) et à partir de SEUIL_STATS_FORM élèves ; une profession citée moins de
+// SEUIL_MODALITE fois rejoint « Autres professions » : aucun chiffre ne désigne une famille
+const SEUIL_STATS_FORM = 10, SEUIL_MODALITE = 5;
 function statsFormHTML(L, n) {
   const c1 = COL_F('r1_csp');
-  if (!infoPresente('r1_csp') || !L.some(e => !vide(e[c1]))) return '';
+  if (!voitFamille() || S.statClasse || L.length < SEUIL_STATS_FORM || !infoPresente('r1_csp') || !L.some(e => !vide(e[c1]))) return '';
   const g = compter(L, e => groupePCS(e[c1])).sort((a, b) => PCS_GROUPES.indexOf(a[0]) - PCS_GROUPES.indexOf(b[0]));
-  const prof = compter(L, e => [1, 2, 3].map(k => texteForm(e[COL_F(`r${k}_csp`)]).trim()).filter(Boolean)).filter(([k]) => k !== 'Non renseigné');
-  return barres('Origine sociale', g, { total: n, couleur: '#6b4c9a', note: 'D’après la profession du responsable 1, regroupée comme au ministère de l’Éducation nationale (DEPP) : très favorisée, favorisée, moyenne, défavorisée.' })
-    + barres('Professions des responsables', prof, { couleur: '#5d6b64', max: 10, note: 'Chaque responsable compte une fois.' });
+  const brut = compter(L, e => [1, 2, 3].map(k => texteForm(e[COL_F(`r${k}_csp`)]).trim()).filter(Boolean)).filter(([k]) => k !== 'Non renseigné');
+  const autres = brut.filter(([, v]) => v < SEUIL_MODALITE).reduce((t, [, v]) => t + v, 0);
+  const prof = [...brut.filter(([, v]) => v >= SEUIL_MODALITE), ...(autres ? [['Autres professions', autres]] : [])];
+  return barres('Origine sociale', g, { total: n, couleur: '#6b4c9a', note: 'D’après la profession du responsable 1, regroupée comme au ministère de l’Éducation nationale (DEPP) : très favorisée, favorisée, moyenne, défavorisée. Affiché pour tout l’établissement seulement.' })
+    + barres('Professions des responsables', prof, { couleur: '#5d6b64', max: 10, note: `Chaque responsable compte une fois ; une profession citée moins de ${SEUIL_MODALITE} fois est comptée dans « Autres professions ».` });
 }

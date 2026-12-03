@@ -34,8 +34,8 @@ function dbB() {
   const H = creer({ js, html, sortie: OUT }); await H.demarrer(); await sleep(700);
   const JH = s => JSON.parse(H.w.__W.evalInterne(`JSON.stringify(${s})`));
   verifier(H.S.page === 'menu' && !H.S.premiersPas && !H.d.body.classList.contains('premiers-pas-actifs') && /Élèves/.test(H.T('#barre-services')), 'élèves reconnus : accueil et menu comme avant');
-  verifier(JH('SOURCES.filter(s => s.form).map(s => s.id)').every(id => !/^f_(ine|emancipe|residence|r\d_csp|r\d_pays|payeur|reglement|assoSportive)$/.test(id)) && JH('SOURCES.some(s => s.id === "f_r1_situationFam")'),
-    'tableaux de travail : les informations du formulaire habituel s’ajoutent (situation familiale…), pas celles qu’il ne contient pas');
+  verifier(JH('SOURCES.filter(s => s.form).map(s => s.id)').every(id => !/^f_(ine|emancipe|residence|r\d_csp|r\d_pays|payeur|reglement|assoSportive)$/.test(id)) && JH('(SOURCES.find(s => s.id === "f_r1_situationFam") || {}).prot') === 'familiales' && JH('SOURCES.some(s => s.form && !s.prot)'),
+    'tableaux de travail : les informations du formulaire habituel s’ajoutent, pas celles qu’il ne contient pas ; la situation familiale garde sa famille protégée (alpha 0.73.3)');
   verifier(!JH('champsFormCourrier().some(c => /: profession$|médecin/i.test(c.l))') && JH('champsFormCourrier().some(c => c.l === "Responsable 3 : nom")'), 'courriers : champs du formulaire habituel seulement (responsable 3…), aucune information de santé');
   H.w.__W.evalInterne('ouvrirFiche(S.eleves[0].id, "familles")'); await sleep(400);
   verifier(!/Profession|Réside principalement/.test(H.T('#fiche')), 'fiche : pas de rubrique pour une question absente du formulaire');
@@ -142,10 +142,18 @@ function dbB() {
   I("S.droits = { ...(S.droits || {}), Infirmerie: 'Modification', Donnees_medicales: 'Lecture' }"); A.S.infFiche = id(0); A.aller('infirmerie'); await sleep(600);
   verifier(/Autres informations du formulaire/.test(A.T('#vue')) && /Médecin traitantDr ESSAI/.test(A.T('#vue')) && /Fiche d’urgencePièce déposée/.test(A.T('#vue')), 'infirmerie : médecin traitant et fiche d’urgence', A.T('#vue').slice(0, 300));
   const src = J('SOURCES.map(s => s.id)');
-  verifier(['f_r1_csp', 'f_r2_csp', 'f_residence', 'f_payeur', 'f_emancipe', 'f_reglement', 'f_r1_pays'].every(x => src.includes(x)) && !src.some(x => /^f_(medecin|urgence|inaptitudeEps|rib_)/.test(x)) && !src.includes('f_ine'),
-    'tableaux de travail : les nouvelles informations deviennent des colonnes (sauf santé et banque, et sauf l’INE absent du formulaire)');
-  const ch = J('champsFormCourrier().map(c => c.l)');
-  verifier(ch.includes('Responsable 1 : profession') && ch.includes('Réside principalement chez') && !ch.some(l => /médecin|IBAN/i.test(l)), 'courriers : {Responsable 1 : profession}, {Réside principalement chez}… ; ni santé ni banque');
+  // alpha 0.73.3 (lot 4, relecture) : besoins particuliers et situation familiale deviennent colonnes et champs de courrier avec leur famille (prot),
+  // proposés et remplis pour les seuls profils qui la lisent (décisions du 3 décembre 2026) ; la santé et la banque jamais
+  const protSrc = J('Object.fromEntries(SOURCES.filter(s => s.form).map(s => [s.id, s.prot || ""]))');
+  verifier(['f_payeur', 'f_reglement', 'f_r1_pays', 'f_r1_csp', 'f_r2_csp', 'f_residence', 'f_emancipe'].every(x => x in protSrc) && ['f_r1_csp', 'f_residence', 'f_emancipe'].every(x => protSrc[x] === 'familiales') && protSrc.f_payeur === ''
+    && !Object.keys(protSrc).some(x => /^f_(medecin|urgence|inaptitudeEps|rib_)/.test(x)) && !('f_ine' in protSrc),
+    'tableaux de travail : les nouvelles informations deviennent des colonnes, la profession, la résidence et l’émancipation marquées « situation familiale » (sauf santé, banque, et l’INE absent du formulaire)', JSON.stringify(protSrc));
+  const ch = J('champsFormCourrier().map(c => [c.l, c.prot || ""])'), chP = Object.fromEntries(ch);
+  verifier(chP['Responsable 1 : pays'] === '' && chP['Responsable 1 : profession'] === 'familiales' && chP['Réside principalement chez'] === 'familiales' && !ch.some(([l]) => /médecin|IBAN/i.test(l)),
+    'courriers : {Responsable 1 : pays}, {Responsable 1 : profession} et {Réside principalement chez} (famille « situation familiale ») ; ni santé ni banque', JSON.stringify(ch));
+  const sansFam = J(`(() => { const d = S.droits, a = S.profilsActifs; S.profilsActifs = true; S.droits = { ...(S.droits || {}), Donnees_familiales: 'Aucun' };
+    const r = [sourceVue('f_residence'), sourceVue('f_r1_pays'), champLisible(champDeJeton('Réside principalement chez')), champLisible(champDeJeton('Responsable 1 : pays'))]; S.droits = d; S.profilsActifs = a; return r; })()`);
+  verifier(JSON.stringify(sansFam) === '[false,true,false,true]', 'profil sans « Situation familiale et pièces » : ni la colonne ni le champ de courrier de la résidence ; le pays reste', JSON.stringify(sansFam));
   verifier(/BELGIQUE$/.test(J(`adresseResp(S.eleves.find(e => e.id === ${id(1)}), 1)`)) && !/FRANCE/.test(J(`adresseResp(S.eleves.find(e => e.id === ${id(0)}), 1)`)), 'adresse d’un courrier : le pays en dernière ligne quand il n’est pas la France');
   verifier(J(`tiersNumero(S.eleves.find(e => e.id === ${id(0)}))`) === '2' && J(`tiersNumero(S.eleves.find(e => e.id === ${id(3)}))`) === J(`[1, 2].find(n => /M[eè]re/i.test(S.eleves.find(e => e.id === ${id(3)})[RESP(n).lien])) + ''`)
     && J(`tiersNumero(S.eleves.find(e => e.id === ${id(5)}))`) === '1', 'tiers payeur par défaut : le destinataire des factures (responsable 2, « la mère »), sinon le responsable 1');

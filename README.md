@@ -1,20 +1,41 @@
-# Interface Beau Regard (IBR) — widget « Gestion des élèves » : sources et banc d'essai (alpha 0.72)
+# Interface Beau Regard (IBR) — widget « Gestion des élèves » : sources et banc d'essai (alpha 0.73)
 
-Ce dossier sert à **faire évoluer** le widget sans risque. Pour simplement l'installer ou le mettre à jour dans Grist, les deux fichiers du dossier `dist/` suffisent.
+Ce dépôt sert à **faire évoluer** le widget sans risque. Il ne contient aucune donnée d'élève : il reste public.
+
+## Installer le widget dans Grist
+
+Le widget s'installe par son adresse : **https://juliancoline.github.io/IBR/**. Dans Grist, ajoutez un widget personnalisé, choisissez l'URL personnalisée, collez cette adresse, branchez le widget sur la table `Demarche_<numéro>_champs` et réglez l'accès sur « Accès complet au document ». Il n'y a aucun fichier à copier.
+
+- L'adresse est servie par GitHub Pages depuis la branche `main`, dossier racine : la page `index.html`, produite par `construire.js`, charge `dist/widget_eleves_JS.js`. Une version publiée sur `main` est en ligne en quelques minutes ; rechargez le document Grist (Ctrl + F5 si l'ancienne version reste en cache).
+- Le numéro de la publication d'essai (alpha 0.73.1, 0.73.2…) s'affiche dans la barre et sur l'accueil : c'est la seule façon sûre de savoir quelle version tourne.
+- Après une mise à jour, suivez la note de version (`docs/NOTE_VERSION_0.73.md`) : « Compléter l'installation », règles à ressaisir dans Grist, contrôles avec « Voir en tant que ».
+- **Installation de secours**, sans adresse : le « Custom Widget Builder » de Grist accepte encore `dist/widget_eleves_HTML.html` (onglet HTML) et `dist/widget_eleves_JS.js` (onglet JavaScript), puis « Preview » et Enregistrer. Une installation faite ainsi ne suit pas les publications.
+
+## Documentation
+
+| Fichier | Contenu |
+|---|---|
+| `docs/GUIDE_FONCTIONNEL.md` | Le guide d'utilisation, écran par écran : installation, profils et droits, chaque espace, administration, données et RGPD. |
+| `docs/DOCUMENTATION_CODE.md` | La documentation du code : architecture, modèle de sécurité (domaines, profils, règles Grist), dictionnaire des tables, chaque module. |
+| `docs/NOTE_VERSION_0.73.md` | Pour l'administrateur : passer à l'alpha 0.73 et à chaque publication d'essai (ce qui change, règles à saisir, contrôles). |
+| `docs/DECISIONS.md` | Les décisions de l'établissement pilote que le widget applique (qui lit quoi, installation, publication). |
+| `docs/PROPOSITIONS.md` | Propositions d'amélioration, chapitre par chapitre. |
 
 ## Contenu
 
 | Dossier / fichier | Rôle |
 |---|---|
 | `src/js/` | Le code JavaScript découpé en 31 modules, un par chapitre (accueil, élèves, statistiques, pensions, vie scolaire, dossier scolaire, examens, notes entre services, visite guidée, formulaire de la démarche, premiers pas guidés, administration…). Le numéro en tête du nom fixe l'ordre d'assemblage. |
-| `src/widget.html` | L'onglet HTML (structure et styles). |
-| `construire.js` | Assemble les modules en un seul fichier et vérifie la syntaxe. |
-| `dist/` | Les deux fichiers à coller dans le « Custom Widget Builder » de Grist : `widget_eleves_HTML.html` et `widget_eleves_JS.js`. |
-| `banc/` | Le banc d'essai : le widget tourne dans un navigateur simulé, face à un faux Grist qui reproduit les tables, les formules d'auteur et de date, et les permissions avancées. |
+| `src/widget.html` | La page HTML (structure et styles). |
+| `construire.js` | Assemble les modules en un seul fichier, vérifie la syntaxe et écrit `dist/` et `index.html`. |
+| `index.html`, `.nojekyll` | La page que GitHub Pages publie à l'adresse du widget (produite par `construire.js` : ne pas la modifier à la main). |
+| `dist/` | `widget_eleves_JS.js` (chargé par `index.html`), `index.html` (même page, pour un essai local) et `widget_eleves_HTML.html` (installation de secours par le Custom Widget Builder). |
+| `banc/` | Le banc d'essai : le widget tourne dans un navigateur simulé, face à un faux Grist qui reproduit les tables, les formules d'auteur et de date, et les permissions avancées. `banc/jeu_fictif.js` fabrique un document entièrement inventé ; `banc/releve_tests.js` lance les tests un par un et compare deux relevés. |
+| `docs/` | Guide d'utilisation, documentation du code, note de version, décisions de l'établissement (voir plus haut). |
 | `extraire_donnees.py` | Prépare les données de test à partir d'un document Grist téléchargé (`.grist`). |
 | `decouper.js` | Redécoupe un fichier JavaScript complet en modules (utile si une version a été modifiée directement dans Grist). |
 
-Le Custom Widget Builder n'accepte qu'un seul fichier JavaScript : les modules ne sont pas chargés séparément, ils sont mis bout à bout par `construire.js`. Ils partagent donc les mêmes variables globales ; garde l'ordre des numéros.
+Les modules ne sont pas chargés séparément : ils sont mis bout à bout par `construire.js` en un seul fichier (celui que charge `index.html`, et le seul que le Custom Widget Builder accepte). Ils partagent donc les mêmes variables globales ; garde l'ordre des numéros.
 
 ## Préparer l'environnement (une fois)
 
@@ -25,18 +46,23 @@ Le Custom Widget Builder n'accepte qu'un seul fichier JavaScript : les modules n
    Cela crée `banc/donnees/db.json` (les dossiers Démarches Simplifiées).
 4. Pour tester les imports, déposer dans `banc/donnees/` un export FREGATA nommé `fregata.csv` (le tableau d'intendance n'est plus importé depuis l'alpha 0.61). Le fichier `banc/donnees/reglages_beauregard.json` contient les réglages déjà rangés dans les tables du document de Beauregard (établissement, classes, régimes, options, effectifs, tarifs, plans, discipline) : le faux Grist les remet en place pour la démarche 143979, comme dans le vrai document.
 
-**Tester sans données réelles** : `node banc/jeu_fictif.js` remplace les étapes 3 et 4. Il écrit dans `banc/donnees/` un document entièrement inventé (205 élèves, 13 classes, responsables, réponses de santé et bancaires factices, export FREGATA et réglages de l'établissement fictifs) sur lequel tous les tests tournent ; `node banc/releve_tests.js avant.json` lance les tests un par un sans reconstruire `dist/` et note leurs résultats, `--comparer avant.json apres.json` montre ce qui a changé.
+**Tester sans données réelles** : `node banc/jeu_fictif.js` remplace les étapes 3 et 4. Il écrit dans `banc/donnees/` un document entièrement inventé (205 élèves, 13 classes, responsables, réponses de santé, de besoins particuliers et bancaires factices, export FREGATA et réglages de l'établissement fictifs) sur lequel tous les tests tournent. `banc/donnees/` n'est jamais commité.
+
+**Relevé des tests** : `node banc/releve_tests.js avant.json` lance les tests un par un contre `dist/` (sans le reconstruire) et note pour chacun les vérifications réussies et en échec ; `node banc/releve_tests.js apres.json t22 t23` ne lance que ceux-là ; `DELAI=600 node banc/releve_tests.js …` porte la limite à 600 secondes par test (420 par défaut) ; `node banc/releve_tests.js --comparer avant.json apres.json` montre les vérifications qui ont changé de résultat. Les sorties complètes vont dans `banc/resultats/releve/`.
 Ce jeu ne couvre pas ce qui fait la difficulté d'un vrai document : saisies irrégulières des familles (doublons, champs vides, fautes), questions réellement présentes dans la démarche, vrais tarifs, plans et effectifs, vrai export FREGATA, et le comportement des règles dans Grist lui-même (le banc les simule). Avant de livrer, refaire `npm run test:complet` sur un extrait réel.
 
 **Données personnelles** : `banc/donnees/` contient des informations sur les élèves. Ne le partage pas, ne l'envoie pas avec les sources, et vide-le après les tests.
 
 ## Modifier le widget
 
-1. Modifier le ou les modules concernés dans `src/js/` (ou `src/widget.html`).
-2. Changer le numéro de version dans la première ligne de `src/js/00_en_tete.js`, dans `VERSION_WIDGET` (`01_section_01…`) et dans le commentaire de `src/widget.html`.
-3. `npm test` : construit `dist/`, puis lance les tests rapides (parcours de toutes les pages, effectifs, pensions, fonctions de la v48, de la v50 et de l’alpha 0.60, widget neutre, reprise de Beauregard).
-4. Avant de livrer : `npm run test:complet` (profils sous permissions avancées, imports réels, propriétaire, milliers d'actions au hasard). Compter une vingtaine de minutes.
-5. Coller `dist/widget_eleves_HTML.html` et `dist/widget_eleves_JS.js` dans les deux onglets du Custom Widget Builder, puis Preview et Enregistrer.
+1. Travailler sur une branche de travail, jamais directement sur `main` (la branche que publie GitHub Pages).
+2. Modifier le ou les modules concernés dans `src/js/` (ou `src/widget.html`).
+3. Donner à la publication son numéro (alpha 0.73.1, 0.73.2…) dans la première ligne de `src/js/00_en_tete.js`, dans `VERSION_WIDGET` (`01_section_01…`) et dans le commentaire de `src/widget.html`.
+4. `node construire.js` (ou `npm run construire`) : construit `dist/` et `index.html` ; `npm run verifier` : eslint.
+5. `npm test` : construit, puis lance les tests rapides (parcours de toutes les pages, effectifs, pensions, fonctions de la v48, de la v50 et de l’alpha 0.60, widget neutre, reprise de Beauregard, t14 à t23).
+6. Avant de livrer : `npm run test:complet` (profils sous permissions avancées, imports réels, propriétaire, milliers d'actions au hasard ; une vingtaine de minutes), ou un relevé complet (`banc/releve_tests.js`) comparé à celui de la publication précédente.
+7. Mettre à jour `docs/` (note de version, guide, documentation du code).
+8. Publier sur `main` seulement avec l'accord de l'auteur : GitHub Pages sert la nouvelle version à l'adresse du widget. Vérifier le numéro affiché après rechargement.
 
 ## Les tests
 
@@ -62,8 +88,8 @@ Ce jeu ne couvre pas ce qui fait la difficulté d'un vrai document : saisies irr
 | `t19_alpha068.js` | alpha 0.68, champs écrits en clair depuis l’alpha 0.69 (44 vérifications) : classes d’examen (colonne « Examen » d’Administration › Classes, proposition d’après le nom), sous-espaces du secrétariat, récapitulatif et date limite par classe, liste d’une classe (pièce d’identité et JDC du dossier scolaire, langue vivante, options, dispense d’EPS, aménagements, fiche d’inscription signée), PDF, fiche santé (dispense d’EPS et période), aménagements rangés au secrétariat et reprise de ceux saisis à l’infirmerie, champs du publipostage par service (estimation annuelle, formule d’appel et de politesse, recherche, champ mal écrit, ancien {salutation}, droits). |
 | `t20_alpha069.js` | alpha 0.69 (47 vérifications) : table `Notes_services` créée par « Compléter l’installation », modules de facturation en aide déduite et pour des élèves choisis (recherche, Entrée, classe entière, retrait, calcul, en-tête, refus sans élève), publipostage en clair (anciens noms et fautes de frappe signalés et réparés, même valeur avec ou sans accents), Lettre (PDF) et Courriel (le courriel reprend la lettre, ou son propre message ; courrier personnalisé avant l’alpha 0.69 conservé), colonnes des tableaux de travail et modules dans les courriers, notes entre services à plusieurs sous règles Grist (intendance, enseignant, infirmerie : compteur, lecture, note confidentielle, corbeille, restauration, effacement, « Mes services », tout marquer comme lu). |
 | `t21_alpha070.js` | alpha 0.70 (62 vérifications) : tableaux de travail par élèves choisis (reprise des classes cochées, recherche, Entrée, classe entière, retrait, « Tout retirer », enregistrement, onglets par classe, ajout et retrait depuis le tableau avec valeurs gardées, refus sans élève, anciens tableaux inchangés) ; visite guidée (proposition au premier passage, boîte de dialogue, clavier, chaque visite parcourue en entier avec tous ses éléments trouvés, brouillon de démonstration nettoyé, Échap, pied de page, aide, « Plus tard », « Ne plus proposer » et retour, trace par personne dans `Notes_services`, profils enseignant et infirmier, document sans table des notes). |
-| `t22_alpha071.js` | alpha 0.71 (63 vérifications) : un second formulaire construit autrement (`formulaire_b.js`) : libellés et zones (élève, responsables), nature des réponses, propositions automatiques (nom d’usage ou de naissance, filières conditionnelles, régime, langues, inscription traduite, responsables malgré des libellés identiques, civilité par le lien, PAP dans un choix multiple, mandat → prélevé, autorisations reconnues et ajoutées, colonnes protégées), réglages à la main (liste des questions, absente, mises bout à bout, valeur fixe, déposant, réponses traduites, informations et autorisations ajoutées, essentielles obligatoires), lecture des dossiers, vie scolaire, fiche, règles de colonnes, tableaux et courriers, export puis import dans un document aux colonnes nommées autrement, nouvelle session, enseignant, formulaire habituel inchangé. |
-| `t23_alpha072.js` | alpha 0.72 (68 vérifications) : premiers pas guidés (menu caché tant que les élèves ne sont pas reconnus ; aucun dossier, mauvaise table, second formulaire de bout en bout : dossiers, tables, établissement, année, formulaire, « Ouvrir le widget » ; profil sans administration), onglet Formulaire simplifié (valider, tout valider, ✕ sur une ligne ou une question, essentielle « à relier », ignorer et reprendre une question, renommer une autorisation de départ, retirer et remettre une protection, effacer les traductions, « autre façon… », tout recommencer, export sans données d’élève et import), chaque information utilisée (fiche, infirmerie, tableaux de travail, courriers, adresse avec pays, tiers payeur, RIB, origine sociale) ; document habituel inchangé. |
+| `t22_alpha071.js` | alpha 0.71 (63 vérifications) : un second formulaire construit autrement (`formulaire_b.js`) : libellés et zones (élève, responsables), nature des réponses, propositions automatiques (nom d’usage ou de naissance, filières conditionnelles, régime, langues, inscription traduite, responsables malgré des libellés identiques, civilité par le lien, PAP dans un choix multiple, mandat → prélevé, autorisations reconnues et ajoutées, colonnes protégées), réglages à la main (liste des questions, absente, mises bout à bout, valeur fixe, déposant, réponses traduites, informations et autorisations ajoutées, essentielles obligatoires), lecture des dossiers, vie scolaire, fiche, règles de colonnes, tableaux et courriers, export puis import dans un document aux colonnes nommées autrement, nouvelle session, enseignant, formulaire habituel inchangé ; alpha 0.73.3 : colonnes protégées des besoins particuliers et de la situation familiale, ce que reçoivent l’enseignant, le secrétariat et l’infirmerie sous règles simulées, PAP et PPS jamais lus « Non », installation à compléter signalée. |
+| `t23_alpha072.js` | alpha 0.72 (68 vérifications) : premiers pas guidés (menu caché tant que les élèves ne sont pas reconnus ; aucun dossier, mauvaise table, second formulaire de bout en bout : dossiers, tables, établissement, année, formulaire, « Ouvrir le widget » ; profil sans administration), onglet Formulaire simplifié (valider, tout valider, ✕ sur une ligne ou une question, essentielle « à relier », ignorer et reprendre une question, renommer une autorisation de départ, retirer et remettre une protection, effacer les traductions, « autre façon… », tout recommencer, export sans données d’élève et import), chaque information utilisée (fiche, infirmerie, tableaux de travail, courriers, adresse avec pays, tiers payeur, RIB, origine sociale) ; document habituel inchangé ; alpha 0.73.3 : profession, résidence et émancipation marquées « situation familiale » dans les tableaux et les courriers (vérifications adaptées : elles ne sont plus ouvertes à tous les profils). |
 | `profil_rendu.js` | Temps de rendu de chaque page dans le navigateur simulé (`node banc/profil_rendu.js`), pour repérer les pages lentes. |
 | `compare_pensions.js` | Compare les pensions de deux versions élève par élève (`node banc/compare_pensions.js ancien.js ancien.html nouveau.js nouveau.html`) : 0 écart attendu après une réorganisation du calcul. |
 | `singe_par_page.sh` | Actions au hasard page par page, après installation (`NEUTRE=1`, `FORMB=1` : autres documents). `FORMB=1 PP=1 node banc/t2_singe.js <graine> <actions>` : actions au hasard dans les premiers pas guidés. |
