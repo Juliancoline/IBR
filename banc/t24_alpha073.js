@@ -78,10 +78,12 @@ const lireBlob = (E, b) => new Promise((res, rej) => { const r = new E.w.FileRea
   titre('mailto : adresse vérifiée avant tout lien');
   const S_ = m => J(`adresseMailSure(${JSON.stringify(m)})`), L = m => J(`lienMail(${JSON.stringify(m)})`);
   verifier(S_('a@b.fr?bcc=x') === '' && !/<a /.test(L('a@b.fr?bcc=x')) && L('a@b.fr?bcc=x') === 'a@b.fr?bcc=x', 'mailto avec « a@b.fr?bcc=x » refusé : texte affiché sans lien');
-  verifier(['a@b.fr&cc=x@y.fr', 'a@b.fr#x', 'a@b.fr,b@c.fr', 'a@b.fr;b@c.fr', 'a@b.fr\nBcc: x@y.fr', 'a b@c.fr', 'pas-une-adresse', 'a@b', '<a@b.fr>', `${'x'.repeat(65)}@b.fr`, `a@${'b'.repeat(250)}.fr`, 'javascript:a@b.fr'].every(m => S_(m) === ''),
+  verifier(['a@b.fr&cc=x@y.fr', 'a@b.fr#x', 'a@b.fr,b@c.fr', 'a@b.fr;b@c.fr', 'a@b.fr\nBcc: x@y.fr', 'a b@c.fr', 'pas-une-adresse', 'a@b', 'Nom <a@b.fr?bcc=x@y.fr>', 'a@b.fr>', '<a@b.fr', 'x@y.fr <a@b.fr>', `${'x'.repeat(65)}@b.fr`, `a@${'b'.repeat(250)}.fr`, 'javascript:a@b.fr'].every(m => S_(m) === ''),
     'refusés aussi : & # , ; retour à la ligne, espace, sans domaine, chevrons, trop long, « javascript: »');
   verifier(S_(' Prenom.Nom+ecole@Exemple-Lycee.fr ') === 'Prenom.Nom+ecole@Exemple-Lycee.fr' && L('parent@exemple.fr') === '<a href="mailto:parent@exemple.fr">parent@exemple.fr</a>' && L('') === '',
     'adresse ordinaire : lien mailto comme avant');
+  verifier(S_('Secrétariat <secretariat@lycee.fr>') === 'secretariat@lycee.fr' && S_("o'neil@exemple.fr") === "o'neil@exemple.fr" && L("o'neil@exemple.fr") === '<a href="mailto:o&#39;neil@exemple.fr">o&#39;neil@exemple.fr</a>',
+    'acceptés : « Nom <adresse> » (adresse seule gardée) et apostrophe avant @ (échappée dans la page)');
   const lm = J('lienMailto("a@b.fr?bcc=x@y.fr", "c@d.fr", "Objet", "Texte", "ok@e.fr, mauvais@e.fr?cc=z@z.fr")');
   verifier(lm.startsWith('mailto:?cc=c%40d.fr&subject=Objet') && /&bcc=ok%40e\.fr$/.test(lm) && !/x@y|x%40y|z%40z|z@z/.test(lm), 'lienMailto : adresses piégées écartées (à, copie cachée)', lm);
   // Fiche élève : l'adresse piégée de la famille s'affiche sans lien
@@ -97,7 +99,7 @@ const lireBlob = (E, b) => new Promise((res, rej) => { const r = new E.w.FileRea
   titre('Destinataires par défaut : propres à chaque personne');
   const moiAvant = J('S.moi'); I('S.moi = "agent@exemple.fr"'); const moi = J('S.moi');
   I('window.__m = { url: MESSAGERIE_DEFAUT.url, a: "commun@exemple.fr", cc: "copie@exemple.fr", parPersonne: { "autre@exemple.fr": { a: "autre-dest@exemple.fr", cc: "" } } }');
-  verifier(moi && J('destinatairesDefaut(window.__m).a') === '' && J('destinatairesDefaut(window.__m).cc') === '', 'compte reconnu sans réglage personnel : pas de destinataires communs proposés', moi);
+  verifier(moi && J('destinatairesDefaut(window.__m).a') === 'commun@exemple.fr' && J('destinatairesDefaut(window.__m).cc') === 'copie@exemple.fr', 'compte reconnu sans réglage personnel : anciens destinataires communs proposés (rien ne disparaît à la mise à jour)', moi);
   I(`window.__m.parPersonne[S.moi] = { a: 'moi-dest@exemple.fr', cc: 'moi-cc@exemple.fr' }`);
   verifier(J('destinatairesDefaut(window.__m).a') === 'moi-dest@exemple.fr' && J('destinatairesDefaut(window.__m).cc') === 'moi-cc@exemple.fr', 'compte reconnu : ses propres destinataires');
   verifier(J('(() => { const m = S.moi; S.moi = null; const r = destinatairesDefaut(window.__m); S.moi = m; return r.a; })()') === 'commun@exemple.fr', 'compte non reconnu : ancien réglage commun');

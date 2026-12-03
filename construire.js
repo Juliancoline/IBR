@@ -10,6 +10,8 @@
 // chacune vérifiée par son empreinte sha384. Les fichiers demandés sont ceux que le code nomme dans chargerLib('…') et
 // fichierLibVerifie('…') ; leurs empreintes sont calculées ici, sur les fichiers de lib/, et écrites dans la constante EMPREINTES_LIB.
 // Il ne faut donc jamais les taper à la main : après avoir remplacé un fichier de lib/, relancer cette construction.
+// Chaque bibliothèque est rangée dans un dossier qui porte sa version (lib/<nom>/<version>/<fichier>) : une mise à jour ajoute un dossier,
+// elle ne remplace ni ne supprime jamais un fichier déjà publié (code collé dans le Builder, caches) ; refusé ici sinon.
 // Polices : src/widget.html les cite en « url(lib/polices/…) » (page index.html à la racine) ; dist/index.html les prend en ../lib/,
 // et l'onglet HTML de secours (sans adresse de base) à l'adresse publique du dossier lib/ (ADRESSE_PUBLIQUE_LIB du module 14).
 const fs = require('fs'), path = require('path'), crypto = require('crypto');
@@ -25,6 +27,7 @@ let html = fs.readFileSync(path.join(ici, 'src', 'widget.html'), 'utf8');
 const licence = dossier => fs.existsSync(dossier) && fs.readdirSync(dossier).some(f => /^LICEN[CS]E/i.test(f));
 const verifierFichierLib = (chemin, qui) => {
   if (!/^[\w.-]+(\/[\w.-]+)*$/.test(chemin) || chemin.split('/').includes('..')) echec(`chemin de bibliothèque invalide « ${chemin} » (${qui})`);
+  if (/\.js$/.test(chemin) && !/^[\w-]+\/\d+\.\d+[\w.-]*\/[^/]+$/.test(chemin)) echec(`la bibliothèque « ${chemin} » doit être rangée dans un dossier qui porte sa version : lib/<nom>/<version>/<fichier> (${qui})`);
   const f = path.join(lib, chemin);
   if (!fs.existsSync(f)) echec(`le fichier lib/${chemin} manque (${qui}). Recopie-le depuis le paquet npm (voir lib/LISEZ-MOI.txt).`);
   if (!licence(path.dirname(f))) echec(`pas de fichier de licence (LICENSE ou LICENCE…) à côté de lib/${chemin}`);
@@ -46,6 +49,35 @@ polices.forEach(c => verifierFichierLib(c, 'cité par src/widget.html'));
 for (const [nom, t] of [['src/js', js], ['src/widget.html', html]]) { const m = /cdnjs\.cloudflare\.com|cdn\.jsdelivr\.net/.exec(t); if (m) echec(`${nom} cite encore ${m[0]} : les bibliothèques et polices doivent venir de lib/`); }
 try { new Function(js); } catch (e) { echec(`erreur de syntaxe après l'écriture des empreintes : ${e.message}`); }
 
+// ----- Content-Security-Policy (alpha 0.73.5, constat 116) : écrite dans index.html et dist/index.html -----
+// Le navigateur n'exécute que les scripts du site du widget et le seul fichier de l'API de Grist (grist-plugin-api.js), ne contacte que le site du widget (fetch du worker de pdf.js),
+// ne charge polices et images que du site du widget (images aussi en data: et blob:), lance le worker de pdf.js depuis une adresse blob:.
+// Pas de 'unsafe-inline' ni de 'unsafe-eval' pour les scripts : aucun gestionnaire écrit dans le HTML (onclick="…"), aucun eval ni new Function.
+// 'unsafe-inline' pour les styles : le widget écrit beaucoup d'attributs style="…" (et l'API de Grist pose une balise <style> pour le thème).
+// frame-ancestors, report-uri et sandbox sont ignorés dans une balise meta : ils demanderaient un en-tête HTTP, que GitHub Pages ne permet pas de poser.
+// Le mode secours (Custom Widget Builder) ne reçoit pas cette balise : sa page est fabriquée par Grist.
+// Vérifiée dans Chromium par banc/navigateur_csp.js (zéro violation, requêtes limitées au site du widget et à l'API de Grist).
+const CSP = [
+  "default-src 'none'",
+  "script-src 'self' https://docs.getgrist.com/grist-plugin-api.js",   // ce seul fichier de Grist, pas tout le site (fichiers déposés…)
+  "style-src 'self' 'unsafe-inline'",
+  "font-src 'self'",
+  "img-src 'self' data: blob:",
+  "connect-src 'self'",
+  "worker-src blob:",
+  "object-src 'none'",
+  "base-uri 'none'",
+  "form-action 'none'",
+].join('; ');
+// Ce que la politique interdirait et qui casserait le widget : refusé dès la construction
+const GESTIONNAIRE_EN_LIGNE = /<[a-z][^<>]*?\son(?:click|dblclick|submit|change|input|load|error|key(?:down|up|press)|mouse\w+|pointer\w+|focus\w*|blur|contextmenu|drag\w*|drop|paste|copy|cut|wheel|scroll|toggle|reset|select)\s*=/i;
+for (const [nom, t] of [['src/js', js], ['src/widget.html', html]]) {
+  const g = GESTIONNAIRE_EN_LIGNE.exec(t); if (g) echec(`${nom} contient un gestionnaire d'événement écrit dans le HTML (« ${g[0].slice(-40)} ») : la Content-Security-Policy le bloquerait. Utilise addEventListener.`);
+  const e = /\beval\s*\(|\bnew Function\s*\(|\b(?:setTimeout|setInterval)\s*\(\s*['"`]|javascript:\s*[^\s'"`»]/.exec(t.replace(/^\s*\/\/.*$/gm, ''));
+  if (e) echec(`${nom} contient « ${e[0]} » : du code fabriqué à partir de texte, que la Content-Security-Policy bloquerait.`);
+  if (/<script\b(?![^>]*\bsrc=)/i.test(nom === 'src/js' ? '' : t)) echec(`${nom} contient un <script> en ligne : la Content-Security-Policy le bloquerait.`);
+}
+
 const policesVers = base => html.replace(/url\(\s*(["']?)lib\//g, (_, q) => `url(${q}${base}`);
 fs.mkdirSync(dist, { recursive: true });
 fs.writeFileSync(path.join(dist, 'widget_eleves_JS.js'), js);
@@ -53,7 +85,9 @@ fs.writeFileSync(path.join(dist, 'widget_eleves_HTML.html'), policesVers(adresse
 // Page complète pour installer le widget par une URL. Le numéro de version est ajouté à l'adresse du script (?v=…) :
 // à chaque nouvelle version, le navigateur recharge le code au lieu de garder l'ancien en cache.
 const page = (scriptSrc, h) => `<!DOCTYPE html>
-<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<html lang="fr"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="${CSP}">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Gestion des élèves (Interface Beau Regard) · ${version}</title>
 <script src="https://docs.getgrist.com/grist-plugin-api.js"></script></head>
 <body>
@@ -64,4 +98,5 @@ ${h}
 fs.writeFileSync(path.join(dist, 'index.html'), page('widget_eleves_JS.js', policesVers('../lib/')));
 fs.writeFileSync(path.join(ici, 'index.html'), page('dist/widget_eleves_JS.js', html));
 console.log(`Widget ${version} construit : ${modules.length} modules, ${js.split('\n').length} lignes, ${Math.round(js.length / 1024)} Ko → dist/ et index.html`);
+console.log(`Content-Security-Policy : ${CSP}`);
 console.log(`Bibliothèques de lib/ : ${demandes.length} fichiers avec empreinte (${demandes.join(', ')}), ${polices.length} polices`);

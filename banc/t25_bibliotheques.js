@@ -19,7 +19,8 @@ const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJA
   verifier(!/cdnjs\.cloudflare\.com|cdn\.jsdelivr\.net/.test(js + html + index + indexDist), 'ni cdnjs ni jsDelivr dans dist/ et index.html');
   verifier(/url\(lib\/polices\/Marianne-Regular\.woff2\)/.test(index) && /url\(\.\.\/lib\/polices\/Marianne-Regular\.woff2\)/.test(indexDist) && /url\(https:\/\/juliancoline\.github\.io\/IBR\/lib\/polices\/Marianne-Regular\.woff2\)/.test(html),
     'polices : lib/ (index.html), ../lib/ (dist/index.html), adresse publique (onglet HTML de secours)');
-  verifier(['jspdf', 'jspdf-autotable', 'pdfjs', 'xlsx', 'polices'].every(d => fs.readdirSync(path.join(LIB, d)).some(f => /^LICEN[CS]E/i.test(f))), 'une licence à côté de chaque bibliothèque et des polices');
+  verifier([...Object.keys(emp).map(f => path.dirname(f)), 'polices'].every(d => fs.readdirSync(path.join(LIB, d)).some(f => /^LICEN[CS]E/i.test(f))), 'une licence à côté de chaque bibliothèque et des polices');
+  verifier(Object.keys(emp).every(f => /^[\w-]+\/\d+\.\d+[\w.-]*\/[^/]+$/.test(f)), 'chaque bibliothèque rangée dans un dossier qui porte sa version (lib/<nom>/<version>/…)');
 
   const A = creer({ js, html, sortie: OUT }); await A.demarrer(); await sleep(500);
   const I = s => A.w.__W.evalInterne(s);
@@ -40,8 +41,10 @@ const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJA
   const requetes = []; const XO = A.w.XMLHttpRequest.prototype.open; A.w.XMLHttpRequest.prototype.open = function (m, u) { requetes.push(String(u)); return XO.apply(this, arguments); };
   const garde = I(`JSON.stringify(Object.keys(logosSurs({ entete: { data: ${JSON.stringify(PNG)}, w: 1, h: 1 }, piedGauche: { data: 'https://attaquant.example/logo.png', w: 1, h: 1 }, piedDroit: { data: 'data:image/svg+xml;base64,PHN2Zz4=', w: 1, h: 1 } })))`);
   verifier(garde === '["entete"]', `logosSurs garde le PNG, refuse l’adresse https et le SVG (${garde})`);
-  verifier(I(`imageSure('data:image/jpeg;base64,/9j/4AAQ') && imageSure('data:image/webp;base64,UklGRg==') && !imageSure('data:text/html;base64,PGI+') && !imageSure('data:image/png;base64,AAA" onerror="x') && !imageSure('x'.repeat(10)) && !imageSure('data:image/png;base64,' + 'A'.repeat(600000))`),
-    'imageSure : JPEG et WebP acceptés ; HTML, guillemet, texte et image de plus de 600 000 caractères refusés');
+  verifier(I(`imageSure('data:image/jpeg;base64,/9j/4AAQ') && imageSure('data:image/webp;base64,UklGRg==') && !imageSure('data:text/html;base64,PGI+') && !imageSure('data:image/png;base64,AAA" onerror="x') && !imageSure('x'.repeat(10)) && imageSure('data:image/png;base64,' + 'A'.repeat(800000)) && !imageSure('data:image/png;base64,' + 'A'.repeat(1500000))`),
+    'imageSure : JPEG et WebP acceptés, ancien logo de 800 000 caractères gardé ; HTML, guillemet, texte et image de plus de 1 500 000 caractères refusés');
+  verifier(I(`JSON.stringify([logosSurs({ entete: { data: 'data:image/jpg;base64,/9j/', w: 2, h: 1 } }).entete.data, logosRefuses({ entete: { data: 'https://exemple.org/x.png' }, piedGauche: { data: 'data:image/png;base64,iVBO' }, piedDroit: { data: 'data:image/svg+xml;base64,PHN2Zz4=' } })])`) === JSON.stringify(['data:image/jpeg;base64,/9j/', ['entete', 'piedDroit']]),
+    'image/jpg ramené à image/jpeg ; logos enregistrés mais écartés (adresse web, SVG) repérés pour être signalés');
   // logo hostile écrit directement dans les réglages communs : ni le PDF ni la page des modèles ne le demandent
   I(`S.modeles = S.modeles || new Map(); S.modeles.set('_commun', { id: 0, d: { enteteTableaux: true, logos: { entete: { data: 'https://attaquant.example/logo.png?doc=lycee', w: 10, h: 5 } } } })`);
   const n1 = A.fichiers.length;
@@ -58,12 +61,12 @@ const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJA
   const n2 = A.fichiers.length, nb = A.bibliotheques.length;
   await I(`excelTableau({ id: 0, nom: 'Essai Excel', sources: [], colonnes: [{ id: 'c1', nom: 'Remarque', type: 'texte' }], classes: [], regimes: [] })`); await sleep(300);
   const xl = A.fichiers.slice(n2).find(f => f.type === 'xlsx'), bx = A.bibliotheques.slice(nb);
-  verifier(xl && bx.length === 1 && bx[0].chemin === 'xlsx/xlsx.full.min.js' && bx[0].ok && bx[0].integrite === emp['xlsx/xlsx.full.min.js'], `classeur produit, xlsx demandé à lib/ avec empreinte (${xl ? xl.feuilles.length + ' onglet(s)' : 'aucun fichier'} ; ${bx.map(b => b.chemin + ' ' + (b.ok ? 'ok' : b.erreur)).join(' · ')})`, A.T('#erreur'));
+  verifier(xl && bx.length === 1 && bx[0].chemin === 'xlsx/0.18.5/xlsx.full.min.js' && bx[0].ok && bx[0].integrite === emp['xlsx/0.18.5/xlsx.full.min.js'], `classeur produit, xlsx demandé à lib/ avec empreinte (${xl ? xl.feuilles.length + ' onglet(s)' : 'aucun fichier'} ; ${bx.map(b => b.chemin + ' ' + (b.ok ? 'ok' : b.erreur)).join(' · ')})`, A.T('#erreur'));
   verifier(/^0\.18\.5$/.test(String(A.w.XLSX && A.w.XLSX.version)) && !/XLSX\.(read|readFile)\(|\.sheet_to_json\(/.test(js), `SheetJS ${A.w.XLSX && A.w.XLSX.version} : le widget n’appelle aucune fonction de lecture de classeur`);
   A.fermer();
 
   titre('Fichier altéré : refusé');
-  const B = creer({ js: js.replace(emp['jspdf/jspdf.umd.min.js'], 'sha384-' + 'A'.repeat(64)), html, sortie: OUT }); await B.demarrer(); await sleep(300);
+  const B = creer({ js: js.replace(emp['jspdf/4.2.1/jspdf.umd.min.js'], 'sha384-' + 'A'.repeat(64)), html, sortie: OUT }); await B.demarrer(); await sleep(300);
   const m = await B.w.__W.evalInterne(`chargerJsPDF().then(() => 'chargé', e => e.message)`);
   verifier(/refusée|empreinte/.test(m) && !B.w.jspdf, `jsPDF dont l’empreinte ne correspond pas : refusé (« ${m} »)`);
   const m2 = await B.w.__W.evalInterne(`chargerLib('autre/inconnu.js').then(() => 'chargé', e => e.message)`);

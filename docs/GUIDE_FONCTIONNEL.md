@@ -393,6 +393,11 @@ Le détail de ces écrans est au chapitre 12.
 
 **Installation de secours, sans adresse.** Si l’adresse ne peut pas être utilisée, le « Custom Widget Builder » de Grist accepte encore les deux fichiers du dossier « dist » du dépôt : « widget_eleves_HTML.html » dans l’onglet HTML, « widget_eleves_JS.js » dans l’onglet JavaScript, puis « Preview » et enregistrer. Le widget installé ainsi ne suit pas les mises à jour : il faut recoller les deux fichiers à chaque version.
 
+Ce qu’il faut savoir sur l’installation de secours (depuis l’alpha 0.73.5) :
+
+- Elle va chercher ses outils (PDF, aperçu, Excel) et ses polices sur le site du widget, à l’adresse https://juliancoline.github.io/IBR/lib/. Ce site doit rester joignable depuis les postes.
+- Elle n’a pas la « barrière du navigateur » (Content-Security-Policy, voir le chapitre « Données et RGPD ») : c’est Grist qui fabrique sa page. Préférez l’installation par l’adresse.
+
 ## Le détail des premiers pas guidés
 
 **À quoi ça sert**
@@ -470,7 +475,7 @@ Rien n’est enregistré.
 2. Rechargez la page du document Grist (touche F5). Si l’ancienne version s’affiche encore, rechargez en vidant le cache (Ctrl + F5).
 3. Vérifiez le numéro de la publication dans la barre du haut et en bas de l’accueil (« alpha 0.73.3 »…) : c’est la seule façon sûre de savoir quelle version vous utilisez.
 4. Si la mise à jour ajoute une table ou un droit, le propriétaire clique d’abord sur « Compléter l’installation » (Administration › Installation), puis saisit les règles correspondantes (Administration › Règles Grist). La note de version (dossier « docs » du dépôt) donne les règles à ressaisir et les contrôles à faire.
-5. Avec l’installation de secours, remplacez le contenu des deux onglets du Custom Widget Builder par les nouveaux fichiers, puis « Preview » et enregistrer.
+5. Avec l’installation de secours, remplacez le contenu des deux onglets du Custom Widget Builder par les nouveaux fichiers, puis « Preview » et enregistrer. Faites-le après la publication de la nouvelle version : le nouveau code a besoin des outils publiés avec elle. Tant que vous ne recollez pas, l’ancien code continue de marcher avec ses anciens outils.
 
 ## Qui fait quoi à l’installation
 
@@ -935,7 +940,8 @@ Dans un fichier PDF téléchargé sur votre ordinateur. Rien n’est écrit dans
 - Les lettres qui n’existent pas dans l’alphabet latin courant (par exemple ł, ş, ğ, lettres cyrilliques) disparaissent du PDF. Vérifiez les noms concernés.
 - En cas de problème, le message « Édition du PDF impossible » s’affiche. Le bouton « CSV », quand il existe, donne les mêmes données dans un tableau.
 - Une fois téléchargé, le fichier n’est plus protégé par les droits du widget : rangez-le avec soin.
-- Les PDF sont fabriqués dans votre navigateur, puis téléchargés sur votre ordinateur. Pour cela, le widget charge un outil de fabrication de PDF publié avec lui (même site que le widget) et vérifie qu’il n’a pas été modifié.
+- Les PDF sont fabriqués dans votre navigateur, puis téléchargés sur votre ordinateur. Pour cela, le widget charge un outil de fabrication de PDF publié avec lui (même site que le widget) et vérifie qu’il n’a pas été modifié. Si l’outil a été modifié, le navigateur le refuse et le message « Édition du PDF impossible » s’affiche.
+- Dans un fichier CSV, un texte qui commence par =, + ou @, ou par - suivi d’autre chose qu’un nombre, reçoit une apostrophe devant (« '+33 6 12 34 56 78 »). Sans elle, un tableur pourrait prendre ce texte pour une formule et l’exécuter : une famille pourrait ainsi glisser une formule dans un champ de son dossier. Les montants négatifs (« -12,50 ») restent tels quels. Si vous recopiez la valeur ailleurs, retirez l’apostrophe.
 
 # 8. Élèves
 
@@ -1109,7 +1115,7 @@ Le domaine « Élèves ». L’onglet « Dossier scolaire » n’apparaît que s
 
 **Où vont les données**
 
-Consulter une fiche ne modifie aucune donnée de l’élève. Une exception à connaître : ouvrir l’onglet « Besoins particuliers » d’un élève dont le dossier contient des données médicales ou des besoins particuliers lisibles par votre profil, ou un onglet qui montre sa situation familiale (« Familles », l’étiquette « Émancipé »…), ajoute une ligne au journal des consultations (table « Journal_acces » : dossier, élève, nature des données, contexte), une fois par session et par élève. Le PDF de la fiche est noté de la même façon. Le PDF est téléchargé sur votre poste ; son nom contient le nom de l’élève. Un clic sur un téléphone ou un courriel ouvre le téléphone ou la messagerie de votre poste.
+Consulter une fiche ne modifie aucune donnée de l’élève. Une exception à connaître : ouvrir l’onglet « Besoins particuliers » d’un élève dont le dossier contient des données médicales ou des besoins particuliers lisibles par votre profil, ou un onglet qui montre sa situation familiale (« Familles », l’étiquette « Émancipé »…), ajoute une ligne au journal des consultations (table « Journal_acces » : dossier, élève, nature des données, contexte), une fois par session et par élève. Le PDF de la fiche est noté de la même façon. Le PDF est téléchargé sur votre poste ; son nom contient le nom de l’élève. Un clic sur un téléphone ou un courriel ouvre le téléphone ou la messagerie de votre poste. Une adresse de courriel mal formée (par exemple avec « ?bcc= » ou un espace) s’affiche en texte, sans lien : elle pourrait ajouter des destinataires cachés au message. Corrigez-la dans le dossier.
 
 **Bon à savoir**
 
@@ -1591,6 +1597,7 @@ Les fichiers sont téléchargés sur votre poste, sous le nom du tableau. Ils co
 **Bon à savoir**
 
 - Dans le PDF et le fichier Excel, une case cochée est notée « X ». Dans le CSV, elle est notée « Oui ».
+- Dans le CSV, une valeur qui commence par =, +, - ou @ reçoit une apostrophe devant (sauf un nombre, comme « -12,50 ») : c’est une protection contre les formules piégées (voir « Les documents PDF »). Le fichier Excel n’en met pas : il écrit toutes les valeurs comme du texte, jamais comme des formules.
 - Les fichiers Excel et CSV contiennent toujours toutes les classes, quel que soit l’onglet affiché. Aucun export ne tient compte du filtre des lignes.
 - Des lignes et des colonnes vides, à remplir à la main, peuvent être ajoutées au PDF dans « Modèles de documents », modèle « Tableaux de travail ».
 - Si le fichier Excel ne peut pas être créé, un message propose d’utiliser le CSV.
@@ -1843,8 +1850,8 @@ Le domaine « Journal des modifications » en « Modification ».
 2. Ou bien cochez plusieurs lignes, puis cliquez sur « Signaler la sélection ».
 3. Dans la fenêtre « Signaler le changement », remplissez « À (séparer les adresses par des virgules) » et, si besoin, « Copie ».
 4. Relisez « Objet » et « Message ». Vous pouvez les modifier.
-5. Cochez « Mémoriser ces destinataires pour les prochains signalements » si ce sont toujours les mêmes.
-6. Dans « 1. Ouvrir le message prérempli », cliquez sur « Ouvrir dans Mél (Bnum) » ou sur « Ouvrir avec ma messagerie ».
+5. Cochez « Mémoriser ces destinataires (pour toi seulement) et l’adresse du Bnum (pour tous) pour les prochains signalements » si ce sont toujours les mêmes.
+6. Dans « 1. Ouvrir le message prérempli », cliquez sur « Ouvrir dans Mél (Bnum) » ou sur « Ouvrir avec ma messagerie ». À côté du bouton du Bnum, le widget affiche le site qui va s’ouvrir (« → mel.din.developpement-durable.gouv.fr »).
 7. Dans votre messagerie, relisez puis envoyez le message.
 8. Revenez au widget et cliquez sur « Marquer comme signalé ».
 
@@ -1864,7 +1871,11 @@ Si le message s’ouvre mal :
 
 - Le message contient le nom de l’élève, sa classe, l’information changée, l’ancienne et la nouvelle valeur. Vérifiez les destinataires avant d’envoyer.
 - Si vous fermez la fenêtre sans cliquer sur « Marquer comme signalé », la ligne reste « non signalée », même si le courriel est parti.
-- L’adresse de la messagerie et les destinataires ne sont mémorisés qu’au clic sur « Marquer comme signalé ».
+- L’adresse de la messagerie et les destinataires ne sont mémorisés qu’au clic sur « Marquer comme signalé », et seulement si la case « Mémoriser » est cochée. Le mode d’affichage, lui, est toujours retenu.
+- Les destinataires mémorisés sont propres à chaque personne. Tant que vous n’avez pas mémorisé les vôtres, le widget propose les anciens destinataires communs. L’adresse du Bnum, elle, vaut pour tout le monde.
+- L’adresse du Bnum doit commencer par « https:// ». Une autre adresse est ignorée : le widget garde l’adresse d’origine et écrit « adresse saisie refusée » à côté du bouton.
+- Une adresse de destinataire mal formée est laissée hors du message ; la fenêtre la liste en rouge (« Adresse non reconnue, laissée hors du message »). La forme « Nom <adresse> », copiée d’une messagerie, est acceptée.
+- L’objet et le message passent dans l’adresse qui ouvre le webmail : c’est le seul moyen de préremplir le message. Cette adresse est chiffrée (https) et va directement au serveur de votre messagerie.
 - Il faut au moins un destinataire. Sinon le widget répond : « Indique au moins un destinataire. »
 - Si « Signalement impossible » s’affiche après « Marquer comme signalé », fermez la fenêtre et regardez la colonne « Signalé » : les lignes ont pu être marquées, seul l’enregistrement de vos réglages de messagerie a échoué.
 - À compléter : la liste des changements que l’établissement demande de signaler, et à qui.
@@ -2255,7 +2266,8 @@ Dans la table Grist « Parametres_secretariat », sur une ligne « discipline »
 
 **Bon à savoir**
 
-- Une image de plus de 400 Ko est refusée.
+- Une image de plus de 400 Ko est refusée. Seules les images PNG, JPEG, GIF et WebP sont acceptées (pas de SVG).
+- Un logo enregistré avant l’alpha 0.73.5 qui n’est pas une vraie image (par exemple une adresse web), ou qui est très lourd, n’apparaît plus dans les PDF : un message rouge le signale sous le logo. Ré-importez-le en PNG ou JPEG. Le widget ne va jamais chercher une image sur un autre site.
 - Choisir ou retirer un logo enregistre aussitôt les paramètres, y compris ce que vous avez déjà tapé dans les autres champs.
 - Les voies de recours proposées au départ citent la DRAAF d’Occitanie à Toulouse. Un établissement d’une autre région doit les réécrire.
 - Le texte des lettres (paragraphes, formules) ne se règle pas ici mais dans « Modèles de documents ».
@@ -2323,7 +2335,7 @@ Dans la table Grist « Modeles_documents », sur une ligne réservée à la char
 - Au départ, le nom, la ville et l’adresse viennent de la fiche établissement (Administration › Premiers pas). Après un premier enregistrement, ils ne suivent plus cette fiche : corrigez-les ici aussi.
 - Choisir ou retirer un logo enregistre aussitôt tout le formulaire.
 - Sans logo choisi ici, les courriers reprennent ceux du conseil de discipline. Les convocations du conseil, elles, utilisent toujours les logos de leurs propres paramètres.
-- Aucune limite de poids n’est appliquée aux logos de cet onglet : préférez des images légères.
+- Depuis l’alpha 0.73.5, les logos de cet onglet suivent les mêmes règles que ceux du conseil : PNG, JPEG, GIF ou WebP, 400 Ko au plus. Un logo déjà enregistré qui n’est pas une vraie image est signalé en rouge et n’apparaît plus dans les PDF : ré-importez-le.
 
 ## Publipostage
 
@@ -2382,7 +2394,7 @@ Les personnes qui ouvrent la page « Publipostage ».
 
 **Pas à pas**
 
-1. Cliquez sur « Courriels (n) ». Seuls les destinataires qui ont une adresse électronique sont comptés.
+1. Cliquez sur « Courriels (n) ». Seuls les destinataires qui ont une adresse électronique valable sont comptés.
 2. Choisissez « Un courriel par destinataire (texte personnalisé) » ou « Courriel groupé en copie cachée (lots de 40) ».
 3. Dans « Ouvrir avec », choisissez « Mél (Bnum) » ou « Ma messagerie ». Vérifiez l’« Adresse du Bnum ».
 4. Un courriel par destinataire : cliquez sur « Ouvrir » sur chaque ligne. Le message s’ouvre prérempli ; ajoutez la pièce jointe si besoin, relisez, envoyez. La mention « ouvert » marque les lignes déjà traitées.
@@ -2398,7 +2410,8 @@ Le message et les adresses sont transmis à votre messagerie dans le lien qui l�
 - L’objet et le texte se modifient dans le bloc « Courriel » de la page, pas dans cette fenêtre.
 - Dans un courriel groupé, les informations propres à chaque élève restent vides : un avertissement le signale.
 - La lettre PDF n’est pas jointe automatiquement.
-- L’adresse du Bnum changée dans cette fenêtre n’est pas gardée pour la prochaine fois.
+- L’adresse du Bnum changée dans cette fenêtre n’est pas gardée pour la prochaine fois. Elle doit commencer par « https:// » ; le site qui va s’ouvrir s’affiche à côté.
+- Une adresse de famille mal formée (par exemple avec « ?bcc= ») est marquée « adresse non valable » dans la liste. Elle n’entre dans aucun courriel, ni individuel ni groupé : corrigez-la dans le dossier.
 
 ## Candidatures des parents aux instances
 
@@ -4154,10 +4167,11 @@ Les données de santé se trouvent dans les colonnes médicales du formulaire, d
 
 ## Ce qui sort du document Grist
 
-- **Fichiers téléchargés.** PDF, CSV, Excel, sauvegardes et correspondance du formulaire sont enregistrés sur le poste de la personne. Ils ne sont plus protégés par les droits de Grist.
+- **Fichiers téléchargés.** PDF, CSV, Excel, sauvegardes et correspondance du formulaire sont enregistrés sur le poste de la personne. Ils ne sont plus protégés par les droits de Grist. Dans un CSV, une valeur qui commence par = + - ou @ reçoit une apostrophe devant (« '+33 6… ») pour qu’un tableur ne l’exécute pas comme une formule : c’est voulu, retire-la si tu recopies la valeur (par exemple dans FREGATA). L’export Excel n’en met pas.
 - **Courriels.** Le widget prépare les courriels et ouvre la messagerie du poste ou le webmail de l’établissement : le texte et les adresses passent dans le lien qui l’ouvre. Il n’envoie rien lui-même.
 - **Mémoire du navigateur.** Le navigateur garde l’adresse du compte de la personne, ses filtres, tris et onglets, et le dernier mode de recherche. Si la table des notes manque, il garde aussi les visites guidées déjà vues. Aucune donnée d’élève n’y est rangée.
-- **Outils chargés depuis Internet.** Pour fabriquer les PDF, afficher leur aperçu et produire les fichiers Excel, le widget charge des outils publiés avec lui, sur le même site que le widget (juliancoline.github.io), et vérifie leur empreinte avant de les utiliser. Les polices de caractères viennent du même endroit. Si Grist ne la fournit pas, la bibliothèque de liaison avec Grist vient de docs.getgrist.com. Ces chargements ne contiennent aucune donnée d’élève.
+- **Outils chargés depuis Internet.** Pour fabriquer les PDF, afficher leur aperçu et produire les fichiers Excel, le widget charge des outils publiés avec lui, sur le même site que le widget (juliancoline.github.io), et vérifie leur empreinte avant de les utiliser. Les polices de caractères viennent du même endroit. La bibliothèque de liaison avec Grist vient de docs.getgrist.com : à chaque ouverture quand le widget est installé par son adresse, seulement si Grist ne la fournit pas dans l’installation de secours. Ce site voit l’adresse IP du poste et l’heure. Ces chargements ne contiennent aucune donnée d’élève.
+- **Barrière du navigateur.** Quand le widget est installé par son adresse (juliancoline.github.io/IBR), sa page demande au navigateur de refuser tout autre site : aucun script venu d’ailleurs ne peut s’exécuter et aucune donnée ne peut être envoyée vers un autre site, même en cas d’erreur dans le widget. Cette barrière (« Content-Security-Policy ») n’existe pas dans l’installation de secours par le Custom Widget Builder.
 - **Liens sortants.** Un numéro de dossier ouvre le dossier sur le site de la démarche. Une pièce ouvre le document sur Fichiers. Un téléphone ou un courriel ouvre l’application correspondante du poste.
 
 ## À fixer par l’établissement

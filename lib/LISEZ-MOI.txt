@@ -14,11 +14,11 @@ pour que tout serveur les envoie avec le bon type) ; « npm run verifier » les 
 
 Fichier                                   Paquet npm et fichier d'origine                              Licence
 ----------------------------------------  -----------------------------------------------------------  -------------------------------
-jspdf/jspdf.umd.min.js                    jspdf@4.2.1 · dist/jspdf.umd.min.js                           MIT (jspdf/LICENSE)
-jspdf-autotable/jspdf.plugin.autotable.min.js  jspdf-autotable@5.0.9 · dist/jspdf.plugin.autotable.min.js  MIT (jspdf-autotable/LICENSE.txt)
-pdfjs/pdf.min.js                          pdfjs-dist@6.5.438 · legacy/build/pdf.min.mjs                 Apache 2.0 (pdfjs/LICENSE)
-pdfjs/pdf.worker.min.js                   pdfjs-dist@6.5.438 · legacy/build/pdf.worker.min.mjs          Apache 2.0 (pdfjs/LICENSE)
-xlsx/xlsx.full.min.js                     xlsx@0.18.5 · dist/xlsx.full.min.js                           Apache 2.0 (xlsx/LICENSE)
+jspdf/4.2.1/jspdf.umd.min.js              jspdf@4.2.1 · dist/jspdf.umd.min.js                           MIT (jspdf/4.2.1/LICENSE)
+jspdf-autotable/5.0.9/jspdf.plugin.autotable.min.js  jspdf-autotable@5.0.9 · dist/jspdf.plugin.autotable.min.js  MIT (jspdf-autotable/5.0.9/LICENSE.txt)
+pdfjs/6.5.438/pdf.min.js                  pdfjs-dist@6.5.438 · legacy/build/pdf.min.mjs                 Apache 2.0 (pdfjs/6.5.438/LICENSE)
+pdfjs/6.5.438/pdf.worker.min.js           pdfjs-dist@6.5.438 · legacy/build/pdf.worker.min.mjs          Apache 2.0 (pdfjs/6.5.438/LICENSE)
+xlsx/0.18.5/xlsx.full.min.js              xlsx@0.18.5 · dist/xlsx.full.min.js                           Apache 2.0 (xlsx/0.18.5/LICENSE)
 polices/Marianne-*.woff2 (5 fichiers)     @gouvfr/dsfr@1.12.1 · dist/fonts/                             voir ci-dessous
 polices/albert-sans-latin-*-normal.woff2  @fontsource/albert-sans@5.1.0 · files/                        SIL OFL 1.1 (polices/LICENCE-Albert-Sans-OFL.txt)
 
@@ -51,6 +51,23 @@ Choix des versions (décembre 2026) :
   book_append_sheet, writeFile) et n'importe aucun fichier Excel. Ne jamais ajouter de lecture de classeur
   avec cette version : passer d'abord à xlsx 0.20.3 ou plus récent (https://cdn.sheetjs.com).
 
-Mettre à jour une bibliothèque : « npm pack <paquet>@<version> », extraire, recopier le fichier ici (même
-nom), mettre la même version dans package.json (devDependencies) et « npm install », puis
-« node construire.js » et « npm run verifier ». Vérifier les appels du widget (API de jsPDF et d'autoTable).
+Règle d'or : un fichier publié n'est jamais remplacé ni supprimé
+-----------------------------------------------------------------
+Chaque bibliothèque est rangée dans un dossier qui porte sa version (lib/<nom>/<version>/<fichier>). Le code du
+widget connaît l'empreinte exacte de chaque fichier. Deux installations gardent longtemps d'anciennes empreintes :
+- l'installation de secours (code collé dans le Custom Widget Builder) va chercher les fichiers à l'adresse
+  publique https://juliancoline.github.io/IBR/lib/ avec les empreintes du code collé, jusqu'à ce qu'on le recolle ;
+- l'installation par adresse peut garder une ancienne page en mémoire quelques minutes (cache de GitHub Pages).
+Si un fichier changeait à la même adresse, ces installations le refuseraient : plus de PDF, d'Excel ni d'aperçu.
+Une mise à jour AJOUTE donc un nouveau dossier de version et garde l'ancien. « npm run verifier » refuse qu'un
+fichier de lib/ déjà publié sur la branche main ait disparu ou changé, et construire.js refuse une bibliothèque
+rangée hors d'un dossier de version. On peut retirer un ancien dossier seulement quand plus aucune installation
+de secours n'utilise l'ancien code (recolle partout dist/widget_eleves_JS.js d'abord).
+Les polices (lib/polices/) n'ont pas d'empreinte : elles peuvent rester à la même adresse.
+
+Mettre à jour une bibliothèque : « npm pack <paquet>@<version> », extraire, recopier le fichier (et la licence)
+dans un NOUVEAU dossier lib/<nom>/<nouvelle version>/, changer le chemin dans le code (chargerLib('…') ou
+fichierLibVerifie('…')) et dans banc/verifier_lib.js (ORIGINE), mettre la même version dans package.json
+(devDependencies) et « npm install », puis « node construire.js » et « npm run verifier ». Vérifier les appels
+du widget (API de jsPDF et d'autoTable). Après la publication, recolle le nouveau code dans chaque installation
+de secours (ce n'est plus urgent, l'ancien continue de marcher, mais il garde les anciennes bibliothèques).

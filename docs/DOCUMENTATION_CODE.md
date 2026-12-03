@@ -37,13 +37,71 @@ API de Grist utilisées par le code (relevé par `grep` dans `src/js/`) :
 | `grist.docApi.listTables` | un seul appel, dans `listerTables` (module 02), dont le résultat est gardé 10 secondes |
 | `grist.docApi.applyUserActions` | quatre appels seulement : deux dans `appliquerActions` (module 02), deux dans `executerSuivi` (module 20). Toute écriture du widget passe donc par `appliquerActions`. |
 
-Bibliothèques hébergées avec le widget dans le dossier `lib/` du dépôt (depuis l'alpha 0.73.5 ; plus aucune requête vers cdnjs ni jsDelivr) et chargées à la demande : jsPDF 4.2.1 et jspdf-autotable 5.0.9 (module 14), pdf.js 6.5.438 (module 22, aperçus PDF), SheetJS `xlsx` 0.18.5 (module 08, écriture seule). Chaque fichier est vérifié par son empreinte sha384 (`EMPREINTES_LIB`, calculée par `construire.js`) ; provenance, licences et choix des versions : `lib/LISEZ-MOI.txt`. Les polices Marianne (DSFR 1.12.1) et Albert Sans (@fontsource 5.1.0) sont dans `lib/polices/`. Seul hôte extérieur restant : `docs.getgrist.com` (API de Grist) ; installé par le Custom Widget Builder, le widget prend `lib/` sur `juliancoline.github.io`.
+Bibliothèques hébergées avec le widget dans le dossier `lib/` du dépôt (depuis l'alpha 0.73.5 ; plus aucune requête vers cdnjs ni jsDelivr) et chargées à la demande : jsPDF 4.2.1 et jspdf-autotable 5.0.9 (module 14), pdf.js 6.5.438 (module 22, aperçus PDF), SheetJS `xlsx` 0.18.5 (module 08, écriture seule). Chaque fichier est vérifié par son empreinte sha384 (`EMPREINTES_LIB`, calculée par `construire.js`) ; provenance, licences et choix des versions : `lib/LISEZ-MOI.txt`. Chaque bibliothèque est rangée dans un dossier qui porte sa version (`lib/jspdf/4.2.1/…`, `lib/pdfjs/6.5.438/…`) et un fichier publié n'est **jamais remplacé ni supprimé** : un code collé dans le Builder (empreintes anciennes, fichiers pris à l'adresse publique) ou une page restée en cache trouve toujours ses fichiers. `construire.js` refuse une bibliothèque hors d'un dossier de version ; `npm run verifier` refuse qu'un fichier de `lib/` déjà publié sur `origin/main` ait disparu ou changé. Les polices Marianne (DSFR 1.12.1) et Albert Sans (@fontsource 5.1.0) sont dans `lib/polices/`. Seul hôte extérieur restant : `docs.getgrist.com` (API de Grist) ; installé par le Custom Widget Builder, le widget prend `lib/` sur `juliancoline.github.io`.
 
 ### Un seul fichier JavaScript assemblé
 
 Le widget est livré en un seul fichier JavaScript (le Custom Widget Builder n'en accepte qu'un ; la page `index.html` en charge un seul). `construire.js` lit les fichiers de `src/js/` dont le nom commence par deux chiffres, les trie par nom, les met bout à bout sans séparateur, vérifie la syntaxe (`new Function`) et écrit `dist/widget_eleves_JS.js` ; il recopie `src/widget.html` dans `dist/widget_eleves_HTML.html` ; il écrit enfin la page complète `index.html` à la racine du dépôt (script `dist/widget_eleves_JS.js`) et `dist/index.html` (même page, pour un essai local). Le nom de version trouvé dans le texte (« Gestion des élèves alpha x.y.z ») est affiché, mis dans le titre de la page et ajouté à l'adresse du script (`?v=alpha-0.73.2`) : à chaque version, le navigateur recharge le code au lieu de garder l'ancien en cache.
 
+Depuis l'alpha 0.73.5, `construire.js` fait aussi trois choses de sécurité : il calcule les empreintes des fichiers de `lib/` et les écrit dans `EMPREINTES_LIB` (voir la section suivante) ; il écrit une balise Content-Security-Policy en tête de `index.html` et de `dist/index.html` ; il refuse de construire si les sources contiennent ce que cette politique bloquerait (gestionnaire `onclick="…"`, `eval`, `new Function`, `setTimeout('texte')`, adresse `javascript:`, `<script>` en ligne) ou une adresse cdnjs ou jsDelivr.
+
 Il n'y a ni `import` ni `export` : toutes les constantes, variables et fonctions de premier niveau sont globales et partagées entre modules.
+
+### Bibliothèques hébergées (`lib/`), empreintes et mise à jour (alpha 0.73.5)
+
+**Ce qu'il y a dans `lib/`** (détail, provenance et licences : `lib/LISEZ-MOI.txt`) :
+
+| Chemin | Contenu | Chargé par |
+|---|---|---|
+| `jspdf/4.2.1/jspdf.umd.min.js` | jsPDF 4.2.1 (MIT) | `chargerJsPDF` (module 14) |
+| `jspdf-autotable/5.0.9/jspdf.plugin.autotable.min.js` | autoTable 5.0.9 (MIT) | `chargerJsPDF` (module 14) |
+| `pdfjs/6.5.438/pdf.min.js`, `pdf.worker.min.js` | pdf.js 6.5.438 « legacy » (Apache 2.0) : copies de `legacy/build/*.min.mjs`, renommées en `.js` pour que tout serveur les envoie avec le bon type | `chargerPdfJs` (module 22) : le premier par `<script type="module">`, le second par `fichierLibVerifie` puis lancé depuis un blob |
+| `xlsx/0.18.5/xlsx.full.min.js` | SheetJS 0.18.5 (Apache 2.0), écriture seule | `excelTableau` (module 08) |
+| `polices/` | Marianne (5 graisses, DSFR 1.12.1) et Albert Sans (500, 600, 800, OFL) | `@font-face` de `src/widget.html` |
+
+Chaque dossier porte la licence de son fichier. `.gitattributes` déclare ces fichiers binaires (`lib/**/*.js -text -diff`, `*.woff2 binary`) : une conversion des fins de ligne sous Windows changerait l'empreinte.
+
+**Comment le widget les charge** (module 14) :
+
+- `chargerLib(chemin, { module })` pose une balise `<script>` avec `integrity` (empreinte sha384), `crossorigin="anonymous"` et `referrerpolicy="no-referrer"`. Le navigateur refuse un fichier dont l'empreinte diffère. Chaque chemin n'est chargé qu'une fois par session.
+- `fichierLibVerifie(chemin)` fait un `fetch` avec la même vérification (option `integrity`, sans cookie ni référent) et rend un `Blob` : c'est ainsi que le worker de pdf.js est lancé.
+- `ADRESSE_LIB` : `lib/` à côté du script quand le widget est servi par une adresse (`index.html`, `dist/index.html`) ; sinon `ADRESSE_PUBLIQUE_LIB` = `https://juliancoline.github.io/IBR/lib/` (installation de secours, banc jsdom).
+- `EMPREINTES_LIB` vaut `{/* EMPREINTES_LIB : rempli par construire.js */}` dans les sources : **les empreintes ne sont jamais tapées à la main**.
+
+**Ce que fait `construire.js`** :
+
+- il relève chaque chemin littéral passé à `chargerLib('…')` ou `fichierLibVerifie('…')`, échoue si le fichier manque, s'il n'a pas de `LICEN[CS]E*` dans son dossier ou s'il n'est pas rangé dans un dossier de version, calcule son empreinte sha384 et remplit `EMPREINTES_LIB` ;
+- il vérifie chaque `url(lib/…)` de `widget.html` et réécrit les polices selon la page : `url(lib/…)` dans `index.html`, `url(../lib/…)` dans `dist/index.html`, `url(https://juliancoline.github.io/IBR/lib/…)` dans `dist/widget_eleves_HTML.html` ;
+- il refuse toute mention de `cdnjs.cloudflare.com` ou `cdn.jsdelivr.net` dans `src/` ;
+- il écrit la Content-Security-Policy en tête des deux pages complètes et refuse ce qu'elle bloquerait (voir « Content-Security-Policy de la page » dans le modèle de sécurité).
+
+**Règle d'or** : un fichier de `lib/` publié sur `main` n'est jamais remplacé ni supprimé. Un code collé dans le Custom Widget Builder garde ses anciennes empreintes et va chercher les fichiers à l'adresse publique ; une page restée en cache aussi. Si le fichier changeait à la même adresse, ces installations n'auraient plus de PDF. `npm run verifier` refuse donc qu'un fichier de `lib/` présent sur `origin/main` ait disparu ou changé. Les polices n'ont pas d'empreinte : elles peuvent rester à la même adresse.
+
+**Mettre à jour une bibliothèque** (procédure complète dans `lib/LISEZ-MOI.txt`) :
+
+1. `npm pack <paquet>@<version>`, extraire l'archive ;
+2. recopier le fichier et sa licence dans un **nouveau** dossier `lib/<nom>/<nouvelle version>/` (garder l'ancien) ;
+3. changer le chemin dans le code (`chargerLib('…')` ou `fichierLibVerifie('…')`) et dans `ORIGINE` de `banc/verifier_lib.js` ;
+4. mettre la même version dans `devDependencies` de `package.json`, puis `npm install` (met `package-lock.json` d'accord) ;
+5. `node construire.js` (nouvelles empreintes), `npm run verifier` (fichier identique au paquet npm, empreintes à jour, anciens fichiers publiés intacts) ;
+6. relire les appels du widget à cette bibliothèque (options de jsPDF et d'autoTable, crochets `didParseCell` et `didDrawCell`, `lastAutoTable.finalY`), puis `npm test`, `t25` et `npm run test:navigateur` ;
+7. après la publication, recoller le nouveau code dans chaque installation de secours (pas urgent : l'ancien continue de marcher avec ses anciennes bibliothèques). Un ancien dossier de version ne se retire que lorsque plus aucune installation de secours ne l'utilise.
+
+SheetJS : les versions corrigées (0.19.3 et plus, conseillé 0.20.3) ne sont publiées que sur `https://cdn.sheetjs.com`, pas sur npm. La 0.18.5 garde deux failles (CVE-2023-30533, CVE-2024-22363) qui ne touchent que `XLSX.read` et `readFile`. Le widget n'appelle que `book_new`, `aoa_to_sheet`, `book_append_sheet` et `writeFile` ; `t25` vérifie qu'aucun appel de lecture n'existe. **N'ajoute jamais de lecture de classeur avec cette version.**
+
+**Modules touchés par le lot 5 (alpha 0.73.5)** :
+
+- module 02 : `celluleCSV`, `texteCSV` (cellules CSV neutralisées), `adresseMailSure`, `listeMailsSures`, `hrefMailto`, `lienMail` (adresses de courriel contrôlées) ;
+- module 08 : `exporterCSV` passe par `telechargerCSV` ; SheetJS chargé depuis `lib/` ;
+- module 10 : `urlBnumValide`, `urlBnum`, `hoteBnum` (webmail en https seulement, hôte affiché), `destinatairesDefaut` (destinataires par personne, champ `parPersonne` du réglage « messagerie »), `mailsLien`, paramètre `bcc` de `lienBnum` et `lienMailto` ;
+- module 13 : `csvIntendanceObsolete` passe par `texteCSV` ;
+- module 14 : `chargerLib`, `fichierLibVerifie`, `ADRESSE_LIB`, `EMPREINTES_LIB` ; `chargerJsPDF` neutralise `loadFile` et `loadImageFile` de jsPDF ;
+- module 18 : `DATA_IMAGE`, `LOGO_MAX`, `imageSure`, `normImage`, `logosRefuses`, `AVIS_LOGO_REFUSE`, `logoChoisi` (logos : images `data:` seulement) ;
+- module 19 : la fiche santé n'a plus d'attribut `onsubmit` ;
+- module 20 : paragraphe « Sites contactés par le widget » et note sur l'apostrophe des CSV (onglet Données et RGPD) ;
+- module 22 : `chargerPdfJs` (pdf.js 6, worker vérifié lancé depuis un blob, partagé), logos repassés par `logosSurs`, limite de 400 Ko ;
+- module 23 : publipostage avec adresses filtrées, `bcc`, hôte du webmail affiché ;
+- module 30 : écouteur `submit` sur tout le document.
 
 ### Ordre des modules et pourquoi il compte
 
@@ -75,8 +133,9 @@ D'après `README.md`, `construire.js`, `package.json`, `eslint.config.js`, `LISE
 |---|---|
 | `npm install` | installe les outils de développement (eslint 9.39.5, globals, jsdom 24.1.3, jspdf 4.2.1, jspdf-autotable 5.0.9, pdfjs-dist 6.5.438, xlsx 0.18.5 : mêmes versions que `lib/`). Node.js 18 ou plus récent et Python 3 sont demandés. |
 | `npm run construire` (ou `node construire.js`) | assemble `dist/`, vérifie la syntaxe et écrit `index.html` (racine) et `dist/index.html`. |
-| `npm run verifier` | `eslint` sur `dist/widget_eleves_JS.js` (règles dans `eslint.config.js` : script de navigateur, `grist` en lecture seule, variables non définies et clés en double refusées), puis `banc/verifier_lib.js` : fichiers de `lib/` identiques à ceux des paquets npm de `node_modules`, empreintes de `dist/` à jour. |
-| `npm test` | construit, puis lance les tests rapides `t1`, `t7`, `t6`, `t9`, `t10`, `t11`, `t12`, `t14` à `t24`. |
+| `npm run verifier` | `eslint` sur `dist/widget_eleves_JS.js` (règles dans `eslint.config.js` : script de navigateur, `grist` en lecture seule, variables non définies et clés en double refusées), puis `banc/verifier_lib.js` : fichiers de `lib/` identiques à ceux des paquets npm de `node_modules`, empreintes de `dist/` à jour, Content-Security-Policy en tête de `index.html` et `dist/index.html`. |
+| `npm run test:navigateur` (ou `node banc/navigateur_csp.js`) | essai dans un vrai navigateur (Chromium, par Playwright, à installer à part : `npm install --no-save playwright` puis `npx playwright install chromium`). Sert `index.html`, `dist/` et `lib/` par un serveur local, remplace l'API de Grist par un faux grist relié au faux Grist du banc (données de `banc/donnees/`), puis parcourt accueil, fiche élève et son PDF, effectif (PDF et CSV), export Excel, aperçus pdf.js des modèles de documents, et `dist/index.html`. Exige zéro violation de la Content-Security-Policy et aucune requête hors du serveur local ; vérifie que la politique bloque un script en ligne, un gestionnaire `onerror`, un `fetch` et une image vers un autre site ; vérifie qu'un fichier de `lib/` modifié d'un octet (jsPDF, SheetJS, pdf.js, son worker) est refusé. Sans Playwright, il le signale et s'arrête. Inscrit au relevé sous le nom `nav`. |
+| `npm test` | construit, puis lance les tests rapides `t1`, `t7`, `t6`, `t9`, `t10`, `t11`, `t12`, `t14` à `t25`. |
 | `npm run test:complet` | `npm test`, puis `t3` (profils sous permissions simulées), `t4` (import FREGATA réel), `t5`, `t8`, `t2` (3 000 actions au hasard) et `singe_par_page.sh`. Une vingtaine de minutes selon le README. |
 | `node banc/releve_tests.js avant.json [t1 t9 …]` | lance chaque test (ou ceux nommés) contre `dist/` sans reconstruire et écrit un relevé JSON (commande, code de sortie, vérifications réussies et en échec) ; `DELAI=600` porte la limite par test à 600 secondes (420 par défaut) ; `--comparer avant.json apres.json` montre les vérifications qui ont changé de résultat. Sorties complètes dans `banc/resultats/releve/`. |
 
@@ -89,7 +148,7 @@ Le banc d'essai (`banc/banc.js`) fait tourner le widget dans un navigateur simul
 
 `decouper.js` fait l'inverse de `construire.js` : il redécoupe un fichier JavaScript complet en modules, d'après les commentaires `// N. Titre` (utile si une version a été modifiée directement dans Grist).
 
-Le banc simule aussi les permissions avancées (`activerACL`, option `acl` de `banc/banc.js`) : `t3`, `t5`, `t8`, `t9`, `t10`, `t17`, `t20`, `t21` et `t22` vérifient ce que des profils reçoivent et écrivent sous les règles de `REGLES`, colonnes protégées comprises. Depuis le lot 4, `t22` vérifie les deux nouvelles familles (l'enseignant ne reçoit ni besoins particuliers ni situation familiale, le secrétariat les deux, l'infirmerie les besoins sans la situation familiale ; PAP et PPS jamais lus « Non » ; installation à compléter signalée) et `t23` les colonnes et champs de courrier marqués de leur famille ; `t17` vérifie les pièces annexes réservées. Les vérifications de `t23` qui supposaient la profession et la résidence ouvertes à tous ont été adaptées. Lot 5 (alpha 0.73.5) : `t25` vérifie le chargement des bibliothèques de `lib/` (le banc fournit le fichier de `lib/` quand le widget ajoute sa balise `<script>`, après avoir comparé l'empreinte qu'elle porte), le refus d'un fichier altéré et le filtrage des logos (aucune requête pour une adresse web).
+Le banc simule aussi les permissions avancées (`activerACL`, option `acl` de `banc/banc.js`) : `t3`, `t5`, `t8`, `t9`, `t10`, `t17`, `t20`, `t21` et `t22` vérifient ce que des profils reçoivent et écrivent sous les règles de `REGLES`, colonnes protégées comprises. Depuis le lot 4, `t22` vérifie les deux nouvelles familles (l'enseignant ne reçoit ni besoins particuliers ni situation familiale, le secrétariat les deux, l'infirmerie les besoins sans la situation familiale ; PAP et PPS jamais lus « Non » ; installation à compléter signalée) et `t23` les colonnes et champs de courrier marqués de leur famille ; `t17` vérifie les pièces annexes réservées. Les vérifications de `t23` qui supposaient la profession et la résidence ouvertes à tous ont été adaptées. Lot 5 (alpha 0.73.5) : `t24` vérifie les sorties de données (cellules CSV neutralisées par `celluleCSV`, export Excel en texte, adresse du webmail et liens `mailto` contrôlés, destinataires par personne) ; `t25` vérifie le chargement des bibliothèques de `lib/` (le banc fournit le fichier de `lib/` quand le widget ajoute sa balise `<script>`, après avoir comparé l'empreinte qu'elle porte), le refus d'un fichier altéré et le filtrage des logos (aucune requête pour une adresse web).
 
 Pour livrer, voir « Procédure de changement de version » ci-dessous : la publication se fait sur la branche `main`, que GitHub Pages sert à l'adresse du widget.
 
@@ -137,7 +196,7 @@ D'après le README (« Modifier le widget ») et les décisions du 3 décembre 2
 
 Installation de secours : coller `dist/widget_eleves_HTML.html` et `dist/widget_eleves_JS.js` dans les deux onglets du Custom Widget Builder, puis « Preview » et « Enregistrer » ; une installation faite ainsi ne suit pas les publications.
 
-Constats : chaque version récente a ajouté un test au banc (`t14_alpha060.js` … `t24_alpha073.js`, inscrit dans le script `test` de `package.json` et dans `banc/releve_tests.js`) ; les publications d'essai de l'alpha 0.73 complètent les tests existants (`t17`, `t21`, `t22`, `t23`, `t4`) plutôt que d'en ajouter. `package.json` porte un numéro à part (`0.73.0-alpha`) que les publications d'essai ne changent pas. À compléter : où se trouve le document « Versions et tests » cité par le commentaire de `VERSION_WIDGET` ?
+Constats : chaque version récente a ajouté un test au banc (`t14_alpha060.js` … `t24_alpha073.js`, puis `t25_bibliotheques.js` au lot 5, inscrits dans le script `test` de `package.json` et dans `banc/releve_tests.js`) ; les publications d'essai de l'alpha 0.73 complètent les tests existants (`t17`, `t21`, `t22`, `t23`, `t4`) plutôt que d'en ajouter. `package.json` porte un numéro à part (`0.73.0-alpha`) que les publications d'essai ne changent pas. À compléter : où se trouve le document « Versions et tests » cité par le commentaire de `VERSION_WIDGET` ?
 
 ## Modèle de sécurité
 
@@ -146,6 +205,24 @@ Constats : chaque version récente a ajouté un test au banc (`t14_alpha060.js` 
 La sécurité repose sur les **permissions avancées de Grist**, appliquées par le serveur. Le widget ne fait que masquer et désactiver : `peutVoir(page)` retire les pages et les tuiles d'un domaine en « Aucun », `verrouillerLecture` (module 20) désactive les champs et les boutons d'écriture d'un domaine en « Lecture » (bandeau « Consultation seule »). Ces protections d'interface se contournent facilement ; seules les règles saisies dans Grist protègent réellement les données. Tant que `S.droits` vaut `null`, `niveau()` répond « Modification » pour tout domaine : tout reste ouvert. Depuis les corrections de l'alpha 0.73, le module 30 enveloppe `chargerProfil` (« profil fermé par défaut ») : `S.droits` ne reste `null` que pour un document sans les tables du widget (premiers pas, installation) ou pendant l'installation ; un compte non reconnu reçoit « Aucun » partout, sauf le propriétaire du document (reconnu parce qu'il lit les règles), qui reçoit les droits du profil Administrateur pour pouvoir se déclarer.
 
 Le widget demande l'accès complet au document (`requiredAccess: 'full'`) : il lit et écrit avec les droits de la personne connectée, que les règles Grist limitent.
+
+### Content-Security-Policy de la page (alpha 0.73.5)
+
+`construire.js` écrit en tête de `index.html` et de `dist/index.html`, avant tout script, une balise `<meta http-equiv="Content-Security-Policy">` (constante `CSP` de `construire.js`) :
+
+```
+default-src 'none'; script-src 'self' https://docs.getgrist.com/grist-plugin-api.js; style-src 'self' 'unsafe-inline'; font-src 'self';
+img-src 'self' data: blob:; connect-src 'self'; worker-src blob:; object-src 'none'; base-uri 'none'; form-action 'none'
+```
+
+- **Scripts** : seulement le site du widget (`dist/widget_eleves_JS.js`, les bibliothèques de `lib/`, pdf.js en module ES) et le seul fichier de l'API de Grist (`https://docs.getgrist.com/grist-plugin-api.js`, chemin exact : un autre fichier de ce site, par exemple une pièce déposée par quelqu'un, est refusé ; `npm run verifier` refuse un site entier sans chemin dans `script-src`). Ni `'unsafe-inline'` ni `'unsafe-eval'` : le widget n'a aucun gestionnaire écrit dans le HTML (le seul, `onsubmit="return false"` de la fiche santé, module 19, est remplacé par un écouteur `submit` posé sur tout le document, module 30) ni aucun `eval`, `new Function` ou `setTimeout('texte')`. Les bibliothèques n'en utilisent pas non plus (pdf.js ne garde qu'un repli `Function("return this")` jamais atteint dans un navigateur récent). `construire.js` refuse de construire si un gestionnaire `onclick="…"` (et semblables), un `eval`, un `new Function`, un `setTimeout('texte')`, une adresse `javascript:…` ou un `<script>` en ligne apparaît dans les sources.
+- **Styles** : `'unsafe-inline'`, parce que le widget écrit beaucoup d'attributs `style="…"` et que l'API de Grist pose une balise `<style>` pour le thème.
+- **Réseau** (`connect-src 'self'`) : le seul `fetch` est celui du worker de pdf.js, vérifié par son empreinte (`fichierLibVerifie`, module 14). L'API de Grist ne fait aucune requête : tout passe par `postMessage` vers la page de Grist (vérifié dans les sources de grist-core, `app/plugin/grist-plugin-api.ts`). Aucune `XMLHttpRequest`, `WebSocket` ni `sendBeacon` dans le widget.
+- **Worker** (`worker-src blob:`) : pdf.js lance son worker depuis l'adresse `blob:` du fichier vérifié (module 22). Si la création du worker échouait, pdf.js se replierait sur un `import()` de cette adresse dans la page, que la politique bloque : seul l'aperçu échouerait.
+- **Images** : `data:` (logos, icônes de la feuille de style), `blob:` (pdf.js). **Polices** : `lib/polices/` du site du widget.
+- **Envois de formulaire** : `form-action 'none'` ; aucun formulaire du widget ne s'envoie.
+- **Limites** : dans une balise meta, `frame-ancestors`, `report-uri` et `sandbox` sont ignorés ; ils demanderaient un en-tête HTTP, que GitHub Pages ne permet pas de poser. `'self'` vaut `https://juliancoline.github.io`, c'est-à-dire tous les sites GitHub Pages de ce compte (sites statiques, qui ne reçoivent pas de données), et aussi les fichiers de node publiés avec le dépôt (`banc/`, `construire.js`), sans effet dans un navigateur : ne pas publier sur ce compte un autre site contenant du JavaScript, ou, plus tard, limiter les scripts de `index.html` à `/IBR/dist/` et `/IBR/lib/`. Le **mode secours** (Custom Widget Builder) ne reçoit pas cette balise : la page est fabriquée par Grist, avec le JavaScript collé en ligne.
+- **Vérification** : `npm run verifier` contrôle que la balise est en tête des deux pages et non affaiblie ; `node banc/navigateur_csp.js` (Chromium, voir « Construire, vérifier et tester ») ouvre `index.html` et exige zéro violation.
 
 ### Domaines, profils et propriété d'utilisateur
 
@@ -482,7 +559,7 @@ Aucune table n'est lue ni écrite ici. Le module nomme les colonnes de `Demarche
 
 - `champ(label, valeur, html)` : bloc « libellé / valeur », « Non renseigné » si vide.
 - `lienTel(t)`, `lienMail(m)` : liens `tel:` et `mailto:`. Depuis l'alpha 0.73.5, `lienMail` ne pose un lien que pour une adresse acceptée par `adresseMailSure` ; sinon l'adresse est affichée en texte, sans lien.
-- `adresseMailSure(m)` (alpha 0.73.5) : rend l'adresse nettoyée des espaces de bord si elle a la forme `x@domaine.tld` (domaine en lettres, chiffres et tirets), sans espace, retour à la ligne, caractère de contrôle, ni `? & # , ; : % < > " ' ( ) [ ] \`, 64 caractères au plus avant `@` et 254 en tout ; sinon `''`. `listeMailsSures(s)` découpe une liste (virgules, points-virgules, retours à la ligne) en `{ ok, ko }` ; `hrefMailto(m)` écrit le `mailto:` encodé. Toute adresse venue des données (famille, élève, réglage) passe par là avant un lien `mailto:` ou webmail (`lienMail`, `lienMailto`, `lienBnum`, publipostage).
+- `adresseMailSure(m)` (alpha 0.73.5) : rend l'adresse nettoyée des espaces de bord si elle a la forme `x@domaine.tld` (domaine en lettres, chiffres et tirets), sans espace, retour à la ligne, caractère de contrôle, ni `? & # , ; : % < > " ( ) [ ] \`, 64 caractères au plus avant `@` et 254 en tout ; sinon `''`. L'apostrophe est admise avant `@` (o'neil@…). La forme « Nom <adresse> » est acceptée : seule l'adresse entre chevrons est contrôlée et rendue. Domaines accentués : à écrire sous leur forme `xn--…`. `listeMailsSures(s)` découpe une liste (virgules, points-virgules, retours à la ligne) en `{ ok, ko }` ; `hrefMailto(m)` écrit le `mailto:` encodé. Toute adresse venue des données (famille, élève, réglage) passe par là avant un lien `mailto:` ou webmail (`lienMail`, `lienMailto`, `lienBnum`, publipostage).
 - `celluleCSV(v)`, `texteCSV(entetes, lignes)` (alpha 0.73.5) : la seule fonction de cellule CSV du widget. Cellule entre guillemets, guillemets doublés ; un texte qui commence par `=`, `+`, `-`, `@` (même après des espaces), une tabulation ou un retour chariot reçoit une apostrophe devant, pour qu'un tableur ne le lise jamais comme une formule. Restent tels quels : un nombre pur, éventuellement négatif (`-12,50`, `-3`, `-1 234,50 €`, motif `NOMBRE_CSV`), et un tiret seul. Un téléphone `+33 …` est neutralisé (il s'affiche avec l'apostrophe). `texteCSV` ajoute la marque d'ordre UTF-8, le point-virgule et les fins de ligne Windows ; il sert à `telechargerCSV` (module 10) et à `csvIntendanceObsolete` (module 13).
 
 **Accès à Grist**
@@ -1230,7 +1307,7 @@ Ce module dessine la page « Modifications » (`modifs`) : le journal en cours e
 - `chargerMessagerie()` : lit la clé `messagerie` de `Parametres_generaux` par `paramLire` et la fusionne avec les valeurs par défaut ; l’adresse du webmail relue passe par `urlBnum` (contrôle décrit ci-dessous, sinon `MESSAGERIE_DEFAUT.url`). Appelée à l’ouverture des pages `modifs` et `publipostage` (`PAGE_CHARGE`, module 20), par `rechargerTables` (module 20) après une annulation ou une restauration qui touche `Parametres_generaux`, et après l’installation (module 17).
 - `urlBnumValide(u)`, `urlBnum(u)` (contrôle renforcé à l'alpha 0.73.5) : l'adresse du webmail n'est gardée que si elle commence par `https://`, a un nom d'hôte valide (au moins un point, lettres, chiffres, tirets), sans identifiants (`x:y@hôte`), sans paramètres ni ancre, sans espace ni guillemet ni chevron, 300 caractères au plus. `urlBnumValide` rend l'adresse normalisée ou `''`, `urlBnum` rend sinon `MESSAGERIE_DEFAUT.url` (« javascript: », « http:// » ou « data: » ne passent donc jamais). Utilisé à la relecture du réglage, pour l'adresse saisie dans la fenêtre de signalement et par le publipostage (module 23), et par `lienBnum` lui-même.
 - `hoteBnum(u)` : texte « → hôte » affiché à côté des boutons d'ouverture du webmail (`#mail-hote`, `#ppm-hote`), avec « adresse saisie refusée » si l'adresse tapée n'est pas acceptée.
-- `destinatairesDefaut(m)` (alpha 0.73.5) : destinataires proposés à l'ouverture d'un signalement ou d'un courriel groupé. Pour un compte reconnu (`S.moi`), ceux rangés sous son adresse dans `m.parPersonne` (rien sinon) ; pour un compte non reconnu, l'ancien réglage commun `m.a` / `m.cc`.
+- `destinatairesDefaut(m)` (alpha 0.73.5) : destinataires proposés à l'ouverture d'un signalement ou d'un courriel groupé. Pour un compte reconnu (`S.moi`), ceux rangés sous son adresse dans `m.parPersonne` ; tant qu'il n'en a pas mémorisé (ou pour un compte non reconnu), l'ancien réglage commun `m.a` / `m.cc` sert de point de départ : rien ne disparaît à la mise à jour.
 - `enregistrerMessagerie(m)` : écrit la clé par `paramEcrire`, puis relit. « Marquer comme signalé » n'enregistre l'adresse du webmail (contrôlée par `urlBnum`) et les destinataires (adresses sûres seulement, sous `parPersonne[S.moi]`) que si « Mémoriser » est coché ; le mode d'affichage seul est toujours retenu (alpha 0.73.5).
 - `redigerMail(lignes)` : renvoie `{ sujet, corps }`. Le sujet porte le nom de l’établissement entre crochets, l’élève (ou le nombre d’élèves) et jusqu’à trois champs. Le corps regroupe les lignes par élève : champ, ancienne valeur → nouvelle valeur, date d’effet, date, auteur et origine.
 - `lienBnum(m, a, cc, sujet, corps, bcc)` : adresse d’ouverture d’un message prérempli dans le webmail (`?_task=mail&_action=compose`, `&_extwin=1` en mode fenêtre autonome, `&_bcc=` en dernier si `bcc`). L'adresse de base repasse par `urlBnum` ; les destinataires (listes séparées par des virgules) ne gardent que les adresses sûres (`listeMailsSures`, module 02). L'objet et le texte restent dans l'adresse : le webmail ne sait préremplir un message que par elle, et c'est ce même serveur qui reçoit le message.
@@ -1534,11 +1611,10 @@ Champs de `S` lus : `S.page` (un export lancé depuis la page `infirmerie` est t
 
 **Chargement des bibliothèques**
 
-- `chargerScript(src, delai = 20000)` : ajoute une balise `<script>` et renvoie une promesse, rejetée si le chargement échoue ou dépasse le délai.
 - `ADRESSE_LIB`, `ADRESSE_PUBLIQUE_LIB`, `EMPREINTES_LIB` (alpha 0.73.5) : adresse du dossier `lib/` (à côté du script quand le widget est servi par `index.html`, sinon `https://juliancoline.github.io/IBR/lib/`) et empreintes sha384 des fichiers, écrites par `construire.js` (jamais à la main).
-- `chargerLib(chemin, { module })` : ajoute une balise `<script>` vers `lib/<chemin>` avec `integrity`, `crossorigin="anonymous"` et `referrerpolicy="no-referrer"` ; une fois par chemin et par session ; rejetée si le fichier est inaccessible, altéré (empreinte différente) ou trop lent.
+- `chargerLib(chemin, { module = false, delai = 30000 })` (remplace `chargerScript`, supprimé à l'alpha 0.73.5) : ajoute une balise `<script>` vers `lib/<chemin>` avec `integrity`, `crossorigin="anonymous"` et `referrerpolicy="no-referrer"` ; une fois par chemin et par session ; rejetée si le fichier est inaccessible, altéré (empreinte différente) ou trop lent.
 - `fichierLibVerifie(chemin)` : télécharge un fichier de `lib/` avec vérification d’empreinte (`fetch` et son option `integrity`) et le renvoie en `Blob` (worker de pdf.js).
-- `chargerJsPDF()` : charge `jspdf@4.2.1` puis `jspdf-autotable@5.0.9` s’ils ne sont pas déjà présents dans `window.jspdf`, puis neutralise `loadFile` : jsPDF ne va plus chercher d’image par une adresse web.
+- `chargerJsPDF()` : charge `jspdf@4.2.1` puis `jspdf-autotable@5.0.9` s’ils ne sont pas déjà présents dans `window.jspdf`, puis neutralise `loadFile` et `loadImageFile` : jsPDF ne va plus chercher d’image par une adresse web.
 
 **Texte**
 
@@ -1952,7 +2028,8 @@ Il fournit aussi des fonctions de mise en forme reprises par les modules 19, 22 
 | `T_DMEM`, `T_DCON`, `T_PSEC` | `'Discipline_membres'`, `'Discipline_conseils'`, `'Parametres_secretariat'`. |
 | `QUALITES` | Les six qualités possibles d’un membre ; la première (« Président(e) ») sert à proposer la présidence d’un conseil. |
 | `CIVILITES` | `['Mme', 'M.']`. |
-| `DATA_IMAGE`, `LOGO_MAX` | Expression qui n’accepte qu’une image `data:image/(png|jpeg|gif|webp);base64,…` (alpha 0.73.5 : ni SVG ni autre type), et longueur maximale (600 000 caractères). |
+| `DATA_IMAGE`, `LOGO_MAX` | Expression qui n’accepte qu’une image `data:image/(png|jpeg|gif|webp);base64,…` (alpha 0.73.5 : ni SVG ni autre type), et longueur maximale (1 500 000 caractères : garde les logos enregistrés avant la limite d’envoi de 400 Ko ; le danger visé est l’adresse web, pas la taille). |
+| `normImage(v)`, `LOGOS_CLES`, `logosRefuses(l)`, `AVIS_LOGO_REFUSE`, `logoChoisi(f, donnee)` | `normImage` ramène `image/jpg`, `image/pjpeg` et `image/x-png` au bon type. `logosRefuses` liste les logos enregistrés mais écartés (adresse web, SVG, type inconnu, trop lourd) : `chargerDiscipline` les range dans `S.disc.logosRefuses`, `chargerModeles` dans l’entrée du modèle (`logosRefuses`), et les pages Conseil de discipline › Paramètres et Modèles › Réglages communs affichent en rouge `AVIS_LOGO_REFUSE`. `logoChoisi` contrôle un fichier choisi et donne le type reçu dans le message d’erreur. |
 | `RECOURS_DEFAUT` | Deux paragraphes de voies de recours (code rural, DRAAF d’Occitanie, Toulouse), utilisés quand les paramètres n’en ont pas. |
 | `EFFACEMENT_DEFAUT` | Mention d’effacement de la sanction du dossier administratif. |
 
@@ -2430,7 +2507,7 @@ Variables du module : `_apercuJeton`, `_apercuMinuterie` (un seul aperçu à la 
 - `lettreExemple(cle, d, telecharger)` : dessine une convocation ou une notification avec un élève fictif (ajouté à `S.eleves` puis retiré dans `finally`) et les réglages non enregistrés. Elle lève une erreur si `S.disc` manque ; en pratique `chargerDiscipline` crée toujours `S.disc` (avant de lire les tables), si bien qu’un profil sans droit sur le conseil voit la lettre avec les paramètres par défaut.
 - `pdfExemple(cle, d, telecharger)` : PDF d’exemple de n’importe quel document (avoir → `pdfAvoirs` du module 21, lettre → `lettreExemple`, sinon `exporterPDF` en aperçu).
 - `apercuPossible()` : faux dans le banc (jsdom) ou si `window.SANS_APERCU_PDF`.
-- `chargerPdfJs()` : charge pdf.js 6.5.438 (version « legacy », module ES, `lib/pdfjs/`) par `chargerLib`, puis télécharge son worker avec vérification d’empreinte et le lance depuis un blob, une seule fois par session (`PDFWorker` partagé, passé à `getDocument`). `pagesPDFDans` donne à pdf.js une copie des octets (il les cède au worker) et libère chaque document après l’aperçu.
+- `chargerPdfJs()` : charge pdf.js 6.5.438 (version « legacy », module ES, `lib/pdfjs/6.5.438/`) par `chargerLib`, puis télécharge son worker avec vérification d’empreinte et le lance depuis un blob, une seule fois par session (`PDFWorker` partagé, passé à `getDocument`). `pagesPDFDans` donne à pdf.js une copie des octets (il les cède au worker) et libère chaque document après l’aperçu.
 - `pagesPDFDans(zone, buffer, { max, encore, legende })` : dessine les premières pages d’un PDF dans des `<canvas>` ; s’arrête si `encore()` devient faux. Partagée avec le publipostage.
 - `planifierApercu(delai)`, `rendreApercuModele()` : aperçu différé de 450 ms après chaque réglage ; seul le dernier demandé s’affiche.
 
@@ -3097,6 +3174,7 @@ Une information sans entrée dans `liens` est lue « automatiquement » dans la 
 
 - Clic sur `#vue` → `actionAnomalie` (module 09) ; clic sur « Annuler » → `annulerDerniere` (module 20).
 - Un `MutationObserver` sur `#vue` et tout son contenu : à chaque partie de page redessinée sans passer par la navigation, il rapplique la consultation seule (`verrouillerLecture`) et les tris (`preparerTris`).
+- Écouteur `submit` sur tout le document (phase de capture, alpha 0.73.5) : aucun formulaire du widget ne s'envoie. Il remplace l'attribut `onsubmit="return false"` de la fiche santé (module 19), que la Content-Security-Policy bloquerait.
 - Écouteur `unhandledrejection` : toute action qui échoue sans message est affichée dans le bandeau d'erreur (« Action non aboutie… », avec la mention des droits insuffisants si Grist a bloqué l'écriture).
 - Ajouts de l'alpha 0.73 (relus le 3 décembre 2026, corrections en cours) : deux fonctions d'autres modules sont **remplacées** par une enveloppe, ce que permet leur déclaration `function` :
   - `erreur` (module 02) : si le message est un refus de Grist sur la structure (`RE_REFUS_STRUCTURE`, module 20) et ne nomme pas déjà le propriétaire, `EXPLICATION_STRUCTURE` y est ajoutée (seul le propriétaire du document crée tables et colonnes) ;

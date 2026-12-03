@@ -13,13 +13,23 @@ const paramDiscDefaut = () => ({ ville: ETAB.ville || '', references: '', etabli
 // le choix d'un fichier, est gardée (ni adresse web, ni guillemet) ; largeur et hauteur forcées en nombres.
 // alpha 0.73.5 (constat 68) : PNG, JPEG, GIF ou WebP seulement (ni SVG ni autre type), 600 000 caractères au plus ; une adresse http(s)
 // ne doit jamais atteindre jsPDF (qui irait la chercher) ni une balise <img>. Une image déjà vérifiée n'est pas relue (publipostage).
-const DATA_IMAGE = /^data:image\/(?:png|jpeg|gif|webp);base64,[A-Za-z0-9+/]+={0,2}$/, LOGO_MAX = 600000, _imagesVerifiees = new Set();
+// LOGO_MAX vaut 1 500 000 caractères (fichier d'environ 1,1 Mo) pour garder les logos enregistrés avant la limite d'envoi de 400 Ko ; le danger visé
+// est l'adresse web, pas la taille. Les types mal déclarés par le système (image/jpg, image/pjpeg, image/x-png) sont ramenés au bon (normImage).
+const DATA_IMAGE = /^data:image\/(?:png|jpeg|gif|webp);base64,[A-Za-z0-9+/]+={0,2}$/, LOGO_MAX = 1500000, _imagesVerifiees = new Set();
+const normImage = v => typeof v === 'string' ? v.replace(/^data:image\/(?:jpg|pjpeg)(?=;base64,)/i, 'data:image/jpeg').replace(/^data:image\/x-png(?=;base64,)/i, 'data:image/png') : v;
 const imageSure = v => typeof v === 'string' && v.length <= LOGO_MAX && (_imagesVerifiees.has(v) || (DATA_IMAGE.test(v) && !!_imagesVerifiees.add(v)));
+const LOGOS_CLES = ['entete', 'piedGauche', 'piedDroit'];
 function logosSurs(l) {
   const out = {}, dim = v => { const n = Number(v); return Number.isFinite(n) && n > 0 ? n : 0; };
-  if (estDicoJSON(l)) ['entete', 'piedGauche', 'piedDroit'].forEach(k => { const x = l[k]; if (estDicoJSON(x) && imageSure(x.data)) out[k] = { data: x.data, w: dim(x.w), h: dim(x.h) }; });
+  if (estDicoJSON(l)) LOGOS_CLES.forEach(k => { const x = l[k], d = estDicoJSON(x) ? normImage(x.data) : null; if (imageSure(d)) out[k] = { data: d, w: dim(x.w), h: dim(x.h) }; });
   return out;
 }
+// Logos enregistrés mais écartés par logosSurs (adresse web, SVG, type inconnu, trop lourd) : signalés sur la page des réglages, jamais en silence
+const logosRefuses = l => estDicoJSON(l) ? LOGOS_CLES.filter(k => estDicoJSON(l[k]) && !vide(l[k].data) && !imageSure(normImage(l[k].data))) : [];
+const AVIS_LOGO_REFUSE = '<p class="note" style="margin:4px 0;color:var(--rouge)">Logo enregistré trop lourd ou d’un format non pris en charge (ou adresse web) : il n’apparaît plus dans les PDF. Ré-importe-le en PNG ou JPEG de moins de 400 Ko.</p>';
+// Fichier de logo choisi : rend l'image prête à enregistrer, ou affiche pourquoi elle est refusée
+const logoChoisi = (f, donnee) => { const d = normImage(donnee); if (imageSure(d)) return d;
+  erreur(`Image non reconnue (type reçu : ${String((f && f.type) || 'inconnu').slice(0, 40)}) : choisis un fichier PNG, JPEG, GIF ou WebP.`); return ''; };
 async function chargerDiscipline() {
   S.disc = { membres: [], conseils: [], param: paramDiscDefaut(), paramLigne: null, bruts: new Map() };
   try {
@@ -34,7 +44,7 @@ async function chargerDiscipline() {
     const D0 = S.disc.param; S.disc.param = { ...D0, ...(estDicoJSON(sauve) ? sauve : {}) };
     // chaque réglage connu ramené à son type : texte, ou liste de textes (un objet à la place ferait lever esc() à l'affichage)
     Object.keys(D0).forEach(k => { const v = S.disc.param[k]; if (k !== 'logos' && (Array.isArray(D0[k]) ? !Array.isArray(v) : typeof v !== 'string')) S.disc.param[k] = D0[k]; else if (Array.isArray(v)) S.disc.param[k] = v.filter(x => typeof x === 'string'); });
-    S.disc.param.logos = logosSurs(S.disc.param.logos);
+    S.disc.logosRefuses = logosRefuses(S.disc.param.logos); S.disc.param.logos = logosSurs(S.disc.param.logos);
   } catch (e) { /* non autorisé */ }
 }
 async function assurerTablesDiscipline() {
@@ -302,7 +312,7 @@ function vueDiscipline() {
   } else {
     const P = D.param;
     const champ = (k, l, w = '100%') => `<label class="champ"><div class="lbl">${esc(l)}</div><input type="text" data-dp="${k}" value="${esc(P[k] || '')}" style="width:${w}"></label>`;
-    const logo = (k, l) => `<div class="champ"><div class="lbl">${esc(l)}</div>${logosSurs(P.logos)[k] ? `<img src="${esc(logosSurs(P.logos)[k].data)}" alt="" style="max-height:60px;max-width:160px;display:block;margin:4px 0">` : '<p class="note" style="margin:4px 0">aucune image</p>'}
+    const logo = (k, l) => `<div class="champ"><div class="lbl">${esc(l)}</div>${logosSurs(P.logos)[k] ? `<img src="${esc(logosSurs(P.logos)[k].data)}" alt="" style="max-height:60px;max-width:160px;display:block;margin:4px 0">` : '<p class="note" style="margin:4px 0">aucune image</p>'}${(D.logosRefuses || []).includes(k) ? AVIS_LOGO_REFUSE : ''}
       <input type="file" accept="image/png,image/jpeg" data-logo="${k}">${(P.logos || {})[k] ? ` <button class="lien-bouton" data-logo-suppr="${k}">retirer</button>` : ''}</div>`;
     corps = `<p class="intro">Ces éléments sont communs à toutes les convocations. Ils rendent le module utilisable par n’importe quel établissement.</p>
       <p class="note">Le <strong>texte</strong> des convocations et des notifications (paragraphes, formules) se modifie dans ${peutVoir('modeles') ? '<a href="#" id="dp-vers-modeles">Modèles de documents</a>' : 'Modèles de documents (Secrétariat)'}.</p>
@@ -355,9 +365,9 @@ function vueDiscipline() {
     $('#vue').querySelectorAll('[data-logo]').forEach(inp => inp.addEventListener('change', () => {
       const f = inp.files[0]; if (!f) return;
       if (f.size > 400000) return erreur('Image trop lourde (plus de 400 Ko) : réduis-la avant de l’importer.');
-      const r = new FileReader(); r.onload = () => { if (!imageSure(r.result)) return erreur('Image non reconnue : choisis un fichier PNG ou JPEG.');
+      const r = new FileReader(); r.onload = () => { const data = logoChoisi(f, r.result); if (!data) return;
         const img = new Image(); img.onerror = () => erreur('Image illisible : choisis un autre fichier PNG ou JPEG.');
-        img.onload = () => { P.logos = { ...(P.logos || {}), [inp.dataset.logo]: { data: r.result, w: img.width, h: img.height } }; sauver('Logo enregistré'); }; img.src = r.result; };
+        img.onload = () => { P.logos = { ...(P.logos || {}), [inp.dataset.logo]: { data, w: img.width, h: img.height } }; sauver('Logo enregistré'); }; img.src = data; };
       r.readAsDataURL(f);
     }));
     $('#vue').querySelectorAll('[data-logo-suppr]').forEach(b => b.addEventListener('click', () => { const l = { ...(P.logos || {}) }; delete l[b.dataset.logoSuppr]; P.logos = l; sauver('Logo retiré'); }));

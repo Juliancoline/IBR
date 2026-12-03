@@ -313,7 +313,7 @@ function formulaireSante(e) {
   const choix = (k, titre) => `<div class="fs-dispositif"><span>${esc(titre)}</span><div class="bascule">${[['Oui', true], ['Non', false]].map(([l, b]) =>
     `<button type="button" data-sante-bool="${k}" data-val="${b}" aria-pressed="${s[k] === b}">${l}</button>`).join('')}</div>
     <span class="note" style="margin:0">dossier : ${ouiNonDispositif(o[k])}</span></div>`;
-  return `<form class="fs-form" onsubmit="return false">
+  return `<form class="fs-form">
     <div class="fs-colonnes">
       ${texte('antecedents', 'Antécédents médicaux ou chirurgicaux', 'Laisser vide si rien à signaler')}
       ${texte('allergies', 'Allergies', 'Ex. arachide, pénicilline… Laisser vide si aucune')}

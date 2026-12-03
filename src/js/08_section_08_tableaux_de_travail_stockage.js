@@ -404,7 +404,7 @@ async function excelTableau(t) {
     etat('Préparation du classeur…');
     // SheetJS 0.18.5 (lib/xlsx, alpha 0.73.5) : écriture seule. Ses failles connues touchent la LECTURE d'un classeur : ne jamais ajouter
     // XLSX.read ou readFile avec cette version (passer d'abord à 0.20.3 ou plus, voir lib/LISEZ-MOI.txt)
-    if (!window.XLSX) await chargerLib('xlsx/xlsx.full.min.js');
+    if (!window.XLSX) await chargerLib('xlsx/0.18.5/xlsx.full.min.js');
     const sources = t.sources.filter(sourceVue), entetes = [...sources.map(id => SOURCE[id].label), ...t.colonnes.map(c => c.nom)];
     const ligne = e => [...sources.map(id => SOURCE[id].get(e) ?? ''), ...t.colonnes.map(c => valeurTravail(t, e, c))];
     const wb = window.XLSX.utils.book_new(), noms = new Set();

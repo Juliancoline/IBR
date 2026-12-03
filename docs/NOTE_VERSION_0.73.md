@@ -15,6 +15,65 @@ Dans cette note, les menus de Grist sont nommés comme dans Grist en français. 
 ---
 
 
+## Publication alpha 0.73.5 (lot 5 : bibliothèques, exports et courriels)
+
+Cette publication ferme les dernières portes de sortie des données. Le widget ne contacte plus que son propre site et Grist. Les fichiers CSV ne peuvent plus lancer de formule dans un tableur. Les liens de courriel et les logos sont contrôlés.
+
+**Aucune règle Grist à changer, rien à installer** : pas de « Compléter l’installation ». Rechargez le document (Ctrl + F5 si besoin) et vérifiez que la barre affiche « alpha 0.73.5 ».
+
+### Ce qui change pour les utilisateurs
+
+- **Plus de Cloudflare ni de jsDelivr.** Les outils du widget (fabrication des PDF, aperçu des PDF, fichiers Excel) et ses polices de caractères ne viennent plus de Cloudflare (cdnjs) ni de jsDelivr. Ils sont publiés avec le widget, sur son propre site (juliancoline.github.io). Avant d’utiliser un outil, le navigateur vérifie son empreinte : un fichier modifié, même d’une seule lettre, est refusé. Le seul autre site contacté est docs.getgrist.com, pour la bibliothèque de liaison avec Grist. Aucune donnée d’élève n’est envoyée à ces deux sites. L’onglet Administration › « Données et RGPD » le dit, au paragraphe « Sites contactés par le widget ».
+- **Une barrière dans le navigateur.** Installé par son adresse, le widget demande au navigateur de refuser tout script venu d’ailleurs et tout envoi de données vers un autre site (règle « Content-Security-Policy »). Même si une faille laissait passer du code malveillant, il ne pourrait pas faire sortir les données. L’installation de secours n’a pas cette barrière (voir plus bas).
+- **Outils mis à jour.** PDF : jsPDF 4.2.1 et autoTable 5.0.9. Aperçu : pdf.js 6.5.438. Les PDF ont la même présentation qu’avant. Excel reste en 0.18.5 (voir « À savoir »).
+- **Apostrophe dans les CSV.** Dans un fichier CSV, un texte qui commence par =, +, - ou @ reçoit une apostrophe devant : « '=1+1 », « '+33 6 12 34 56 78 ». Pourquoi : un tableur (Excel, LibreOffice) exécute comme une formule toute cellule qui commence par ces signes. Une famille pouvait donc glisser une formule dans un champ du dossier, et elle se serait exécutée à l’ouverture du CSV. Les montants négatifs (« -12,50 ») et un tiret seul ne changent pas. Si vous recopiez une valeur ailleurs (par exemple dans FREGATA), retirez l’apostrophe. L’export Excel n’est pas concerné : il écrit déjà tout en texte.
+- **Liens de courriel contrôlés.** Une adresse de famille mal formée (par exemple « a@b.fr?bcc=… », qui ajouterait un destinataire caché) n’est plus cliquable sur la fiche : elle s’affiche en texte. Au publipostage, elle est marquée « adresse non valable » et n’entre dans aucun courriel. Dans « Signaler le changement », les adresses refusées sont listées. La forme « Nom <adresse> » copiée d’une messagerie reste acceptée.
+- **Adresse du Bnum contrôlée.** Elle doit commencer par https://. Une autre adresse (http://, javascript:…) est ignorée : le widget reprend l’adresse d’origine et l’écrit. Le site qui va vraiment s’ouvrir s’affiche à côté du bouton (« → mel.din.developpement-durable.gouv.fr »).
+- **Destinataires propres à chacun.** Dans « Signaler le changement », la case s’appelle « Mémoriser ces destinataires (pour toi seulement) et l’adresse du Bnum (pour tous) ». Rien n’est mémorisé si elle n’est pas cochée. Les destinataires mémorisés sont rangés sous le compte de chaque personne. Les anciens destinataires communs restent proposés à chacun tant qu’il n’a pas mémorisé les siens : rien ne disparaît à la mise à jour.
+- **Le texte des courriels reste dans le lien.** L’objet et le message passent toujours dans l’adresse qui ouvre le webmail : c’est le seul moyen de préremplir un message. La liaison est chiffrée (https) et va vers le serveur de messagerie qui garde déjà les messages.
+- **Logos.** Un logo doit être une vraie image PNG, JPEG, GIF ou WebP de moins de 400 Ko, dans « Paramètres des courriers » (conseil de discipline) comme dans « Réglages communs (charte) » (la limite est nouvelle pour ce second onglet). Une adresse web écrite à la place d’une image est ignorée, sans aucune requête. Un logo déjà enregistré mais refusé (adresse web, image SVG, image très lourde) n’apparaît plus dans les PDF ; un message rouge le signale sous le logo : ré-importez-le.
+
+### Ce que vous avez à faire
+
+**Installation par l’adresse (cas normal)** : rien dans Grist. La publication sur `main` doit comprendre le nouveau dossier `lib/` (environ 3,3 Mo) : sans lui, ni PDF, ni aperçu, ni Excel.
+
+**Installation de secours (Custom Widget Builder)** :
+
+- Publiez d’abord sur `main`, puis recollez `dist/widget_eleves_HTML.html` et `dist/widget_eleves_JS.js` dans les deux onglets, « Preview » et enregistrer. Dans l’ordre inverse, les PDF échouent tant que `lib/` n’est pas en ligne.
+- Le widget ainsi installé va chercher ses outils et ses polices sur juliancoline.github.io/IBR/lib/. Ce site doit donc rester joignable depuis les postes.
+- Il n’a pas la barrière « Content-Security-Policy » : c’est Grist qui fabrique sa page. Préférez l’installation par l’adresse.
+- Si vous ne recollez pas, l’ancien code continue de marcher, mais avec les anciens outils chargés chez cdnjs.
+
+**Une décision à prendre : la police Marianne.** Ses conditions d’utilisation (`lib/polices/CGU-DSFR.md`) la réservent aux services de l’État et à leurs opérateurs. En la publiant avec le widget, on la redistribue. Vérifiez que l’établissement y a droit. Sinon, il faut retirer ses cinq fichiers : le widget prend alors les polices du poste. Les titres, en Albert Sans (licence libre), ne changent pas.
+
+**Pour la personne qui fait évoluer le code** : lancez une fois `npm install` sur votre poste (les versions des outils ont changé dans `package.json`). Ne modifiez jamais à la main un fichier de `lib/` : suivez `lib/LISEZ-MOI.txt`, puis relancez `node construire.js`.
+
+### À savoir
+
+- **Excel reste en version 0.18.5.** La version corrigée (0.20.3) n’est publiée que sur le site de SheetJS, qui n’était pas joignable pendant le travail. Les deux failles connues de la 0.18.5 ne touchent que la **lecture** d’un fichier Excel. Le widget ne lit jamais de fichier Excel : il en écrit seulement (les imports sont en CSV ou JSON). Un test le vérifie.
+- **pdf.js 6** demande un navigateur assez récent. Sur un poste trop ancien, seul l’aperçu des PDF échoue ; le téléchargement des PDF marche.
+- **Essais déjà faits** : dans un vrai navigateur (Chromium) sur un jeu de données fictif, pour `index.html`, `dist/index.html` et le mode secours : accueil, fiche, PDF, CSV, Excel, aperçus, aucune requête vers un autre site, aucun blocage à tort ; un outil modifié d’un octet est refusé. La vraie bibliothèque de Grist n’a pas pu être téléchargée pendant l’essai : elle a été remplacée par une imitation. D’où le premier contrôle ci-dessous.
+
+### Contrôles à faire après la publication
+
+| Où | À faire | Résultat attendu |
+|---|---|---|
+| Barre du haut | Recharger le document (Ctrl + F5) | « alpha 0.73.5 ». |
+| Console du navigateur (F12, onglet Console), widget ouvert | Parcourir l’accueil et une fiche élève | Aucune ligne rouge qui parle de « Content Security Policy » ni de « integrity ». **C’est le contrôle le plus important** : il vérifie la barrière avec la vraie bibliothèque de Grist. |
+| Élèves › une liste | « PDF », puis « CSV » | Le PDF se télécharge ; le CSV s’ouvre dans le tableur, avec une apostrophe devant les téléphones « +33… ». |
+| Tableaux de travail | « Excel » | Le fichier s’ouvre, un onglet par classe. |
+| Secrétariat › Modèles de documents | Ouvrir l’aperçu de deux modèles | Les deux aperçus s’affichent. |
+| Conseil de discipline › Paramètres des courriers, et Modèles de documents › Réglages communs | Regarder les logos | Les logos s’affichent, sans message rouge. Sinon, ré-importer le logo en PNG ou JPEG. |
+| Modifications › « Signaler » | Ouvrir la fenêtre | À côté de « Ouvrir dans Mél (Bnum) », l’hôte affiché est celui de votre webmail. Si « adresse saisie refusée » apparaît, corrigez l’adresse du Bnum (https://…), cochez « Mémoriser » et marquez comme signalé. |
+| Fiche d’un élève, onglet Familles | Cliquer sur un courriel | La messagerie s’ouvre avec la bonne adresse. |
+| Administration › Données et RGPD | Lire « Sites contactés par le widget » | Deux sites seulement : juliancoline.github.io et docs.getgrist.com. |
+| Installation de secours (s’il y en a une) | Après l’avoir recollée : un PDF, un aperçu, un Excel | Tout fonctionne. Sinon, vérifier que `lib/` est bien publié sur `main`. |
+
+Si un PDF, un aperçu ou un Excel échoue partout, la cause probable est un fichier de `lib/` absent de la publication ou modifié après la construction : relancez `node construire.js` et `npm run verifier`, puis republiez.
+
+---
+
+
 ## Publication alpha 0.73.4 (situation familiale ouverte à la vie scolaire)
 
 Décision de l’établissement (3 décembre 2026, docs/DECISIONS.md) : le profil **Vie scolaire** lit aussi le droit « Situation familiale et pièces » : situation familiale, jugements, suivi par l’aide sociale à l’enfance, autorité parentale, profession des responsables, résidence, émancipation, pièces d’identité, livret de famille, et les statistiques d’origine sociale. Il ne lit toujours ni les besoins particuliers (PAI, PAP, PPS) ni les données médicales.

@@ -140,11 +140,11 @@ function creer({ js, html, utilisateur = { email: 'proprietaire@educagri.fr', no
   const bibliotheques = [];
   const brancherLib = chemin => {
     const A = w.jspdf && w.jspdf.jsPDF && w.jspdf.jsPDF.API;
-    if (chemin === 'jspdf/jspdf.umd.min.js') A.save = function (n) { const buf = Buffer.from(this.output('arraybuffer')); fichiers.push({ nom: n, type: 'pdf', pages: this.internal.getNumberOfPages(), taille: buf.length, avert, page: w.__W.S.page }); avert = []; if (sortie) fs.writeFileSync(path.join(sortie, n), buf); };
-    if (chemin === 'jspdf-autotable/jspdf.plugin.autotable.min.js') { const orig = A.autoTable;
+    if (/^jspdf\/[^/]+\/jspdf\.umd\.min\.js$/.test(chemin)) A.save = function (n) { const buf = Buffer.from(this.output('arraybuffer')); fichiers.push({ nom: n, type: 'pdf', pages: this.internal.getNumberOfPages(), taille: buf.length, avert, page: w.__W.S.page }); avert = []; if (sortie) fs.writeFileSync(path.join(sortie, n), buf); };
+    if (/^jspdf-autotable\/[^/]+\/jspdf\.plugin\.autotable\.min\.js$/.test(chemin)) { const orig = A.autoTable;
       A.autoTable = function (o) { const n = avert.length, r = orig.apply(this, arguments);
         for (let i = n; i < avert.length; i++) avert[i] += ` [${this.internal.pageSize.getWidth() > 250 ? 'paysage' : 'portrait'} · ${(o.head && o.head[0] || []).length} col. : ${(o.head && o.head[0] || []).join(' / ').slice(0, 160)}]`; return r; }; }
-    if (chemin === 'xlsx/xlsx.full.min.js') w.XLSX.writeFile = (wb, n) => { fichiers.push({ nom: n, type: 'xlsx', feuilles: wb.SheetNames.slice() }); };
+    if (/^xlsx\/[^/]+\/xlsx\.full\.min\.js$/.test(chemin)) w.XLSX.writeFile = (wb, n) => { fichiers.push({ nom: n, type: 'xlsx', feuilles: wb.SheetNames.slice() }); };
   };
   const ajoutTete = d.head.appendChild;
   d.head.appendChild = function (el) {

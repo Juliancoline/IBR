@@ -1,4 +1,4 @@
-// Onglet JavaScript du widget : Gestion des élèves alpha 0.73.4 (Interface Beau Regard : sécurité renforcée, installation par URL)
+// Onglet JavaScript du widget : Gestion des élèves alpha 0.73.5 (Interface Beau Regard : sécurité renforcée, installation par URL)
 // Source du widget : table Demarche_143979_champs (synchronisée depuis Démarches Simplifiées, jamais modifiée ici)
 // Niveau d'accès requis : « Accès complet » (pour créer et remplir les tableaux de travail)
 
@@ -48,7 +48,7 @@ let NUM_DEMARCHE = '143979';        // lu dans Sync_metadata ou réglé dans Adm
 let ETAB = { nom: '', ville: '', adresse: '', titre: '', termine: false };
 const nomEtab = () => ETAB.nom || '';
 const titreEtab = () => (ETAB.titre || ETAB.nom || 'Gestion des élèves').toUpperCase();
-const VERSION_WIDGET = 'alpha 0.73.4';   // nom de la mise à jour, affiché dans la barre et sur l'accueil (historique : document « Versions et tests »)
+const VERSION_WIDGET = 'alpha 0.73.5';   // nom de la mise à jour, affiché dans la barre et sur l'accueil (historique : document « Versions et tests »)
 // Identité « Interface Beau Regard » (alpha 0.65, espaces complétés en alpha 0.66) : une couleur de pastille par espace, le monogramme reste en bleu France
 const COULEURS_ESPACE = { accueil: '#6A6AF4', eleves: '#CF96A5', stats: '#868696', tableaux: '#A3876A', intendance: '#B5830A', viesco: '#00877A', secretariat: '#6B3D96', infirmerie: '#A3305A', admin: '#6A6AF4' };
 const SANS_OBJET = 'sans objet';
@@ -197,8 +197,10 @@ function champ(label, valeur, html = false) {
 const lienTel = t => vide(t) ? '' : `<a href="tel:${esc(String(t).replace(/\s/g, ''))}">${esc(t)}</a>`;
 // Adresse électronique venue des données (famille, responsable, réglage) : posée dans un lien mailto ou dans le webmail seulement si elle a la forme
 // d'une adresse, sans espace ni retour à la ligne, sans ? & # , ; (qui ajouteraient un destinataire caché ou un objet) et de longueur raisonnable ; sinon '' (alpha 0.73.5)
-const adresseMailSure = m => { const t = String(m ?? '').trim();
-  return t.length <= 254 && /^[^\s@?&#,;:%<>"'()[\]\\\u0000-\u001f\u007f]{1,64}@[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$/i.test(t) ? t : ''; };
+// La forme « Nom <adresse> » (copiée d'une messagerie) est acceptée : seule l'adresse entre chevrons est contrôlée et gardée. L'apostrophe
+// (o'neil@…) est admise avant @ : elle est encodée dans les liens et échappée par esc dans la page. Domaines accentués : à écrire en xn--…
+const adresseMailSure = m => { let t = String(m ?? '').trim(); const c = /^[^<>@]{0,200}<([^<>]*)>$/.exec(t); if (c) t = c[1].trim();
+  return t.length <= 254 && /^[^\s@?&#,;:%<>"()[\]\\\u0000-\u001f\u007f]{1,64}@[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$/i.test(t) ? t : ''; };
 // Liste saisie (« a@x.fr, b@y.fr ») : { ok: adresses sûres, ko: morceaux refusés }
 const listeMailsSures = s => { const L = String(s ?? '').split(/[,;\n]+/).map(x => x.trim()).filter(Boolean); return { ok: L.map(adresseMailSure).filter(Boolean), ko: L.filter(x => !adresseMailSure(x)) }; };
 const hrefMailto = m => `mailto:${encodeURIComponent(m).replace(/%40/g, '@')}`;
@@ -2092,7 +2094,7 @@ async function excelTableau(t) {
     etat('Préparation du classeur…');
     // SheetJS 0.18.5 (lib/xlsx, alpha 0.73.5) : écriture seule. Ses failles connues touchent la LECTURE d'un classeur : ne jamais ajouter
     // XLSX.read ou readFile avec cette version (passer d'abord à 0.20.3 ou plus, voir lib/LISEZ-MOI.txt)
-    if (!window.XLSX) await chargerLib('xlsx/xlsx.full.min.js');
+    if (!window.XLSX) await chargerLib('xlsx/0.18.5/xlsx.full.min.js');
     const sources = t.sources.filter(sourceVue), entetes = [...sources.map(id => SOURCE[id].label), ...t.colonnes.map(c => c.nom)];
     const ligne = e => [...sources.map(id => SOURCE[id].get(e) ?? ''), ...t.colonnes.map(c => valeurTravail(t, e, c))];
     const wb = window.XLSX.utils.book_new(), noms = new Set();
@@ -2946,9 +2948,10 @@ const urlBnum = u => urlBnumValide(u) || MESSAGERIE_DEFAUT.url;
 // Hôte réellement ouvert, affiché à côté des boutons ; une adresse saisie refusée est signalée
 const hoteBnum = u => `→ ${new URL(urlBnum(u)).host}${String(u ?? '').trim() && !urlBnumValide(u) ? ' (adresse saisie refusée : il faut une adresse https://…)' : ''}`;
 // Destinataires par défaut : propres à chaque personne (rangés sous son adresse de compte), plus communs à tous (alpha 0.73.5). Les anciens
-// destinataires communs ne servent plus qu'à un compte non reconnu ; chacun voit et corrige les destinataires avant d'ouvrir le message.
+// destinataires communs ne servent plus que de point de départ, tant que la personne n'a pas mémorisé les siens (ou si son compte n'est pas
+// reconnu) : rien ne disparaît à la mise à jour ; chacun voit et corrige les destinataires avant d'ouvrir le message.
 const destinatairesDefaut = m => { const p = S.moi && m.parPersonne && typeof m.parPersonne === 'object' ? m.parPersonne[S.moi] : null;
-  return S.moi ? { a: String((p && p.a) || ''), cc: String((p && p.cc) || '') } : { a: String(m.a || ''), cc: String(m.cc || '') }; };
+  return p && typeof p === 'object' ? { a: String(p.a || ''), cc: String(p.cc || '') } : { a: String(m.a || ''), cc: String(m.cc || '') }; };
 async function chargerMessagerie() {
   S.messagerie = { ...MESSAGERIE_DEFAUT };
   try {
@@ -4576,6 +4579,7 @@ function planUnification() {
   return { lignes, repris: lignes.filter(x => x.aTiers && x.tiersRepris), nonRepris: lignes.filter(x => x.motif), autres: lignes.filter(x => x.garder.some(c => !/^Tiers_/.test(c))) };
 }
 // CSV des anciennes colonnes, lignes remplies seulement ; rend faux si le navigateur bloque le téléchargement
+// (cellules neutralisées par celluleCSV : une valeur commençant par = + - @ y reçoit une apostrophe ; sans gêne, ce fichier n'est jamais réimporté)
 function csvIntendanceObsolete() {
   const L = [...S.intendance.values()].filter(I => COLS_INT_OBSOLETES.some(c => !vide(I[c])));
   const texte = texteCSV(['Dossier', 'Élève', ...COLS_INT_OBSOLETES], L.map(I => [I.Dossier, I.Eleve, ...COLS_INT_OBSOLETES.map(c => valeurObsolete(I[c]))]));   // cellules neutralisées (alpha 0.73.5)
@@ -4609,13 +4613,15 @@ async function unifierIntendance() {
 // construire.js sur les fichiers de lib/ et écrite dans dist/widget_eleves_JS.js : un fichier modifié sur le serveur ou en chemin est refusé.
 // Adresse : servi par une adresse (index.html), le widget prend lib/ à côté de son propre script (dist/widget_eleves_JS.js → ../lib/) ;
 // collé dans le Custom Widget Builder (code sans adresse), il prend la copie publiée sur GitHub Pages : même fichier, même empreinte.
+// Chaque bibliothèque est rangée dans un dossier qui porte sa version (lib/jspdf/4.2.1/…) et un fichier publié n'est jamais remplacé ni
+// supprimé : un code collé ou resté en cache avec d'anciennes empreintes trouve toujours ses fichiers (npm run verifier le contrôle).
 const ADRESSE_PUBLIQUE_LIB = 'https://juliancoline.github.io/IBR/lib/';
 const EMPREINTES_LIB = { // empreintes calculées par construire.js sur les fichiers de lib/
-  'jspdf-autotable/jspdf.plugin.autotable.min.js': 'sha384-A77YsHWitrPuAj8E0AuB033EXzymUxIajnWKPzrrzqFoYYSCEpFennDUjMG2R1L3',
-  'jspdf/jspdf.umd.min.js': 'sha384-qovJwSBbRDPP5cEjCp8S0UP66wrvnjaa60XMOGzTNanrThcrGfXfnZkvgY8N1KT3',
-  'pdfjs/pdf.min.js': 'sha384-8Nzt4NtLKsO5Ksqwrdc+JzLh0297H8590bi0lcBPKcMRxReio/DNZsRsiBMZydqe',
-  'pdfjs/pdf.worker.min.js': 'sha384-h2OX4gf3I6e1sZFfB/7wpAKzqaygzUba1e7GWT5x1gZqWrNDRIrSERQHlEFPSfu+',
-  'xlsx/xlsx.full.min.js': 'sha384-vtjasyidUo0kW94K5MXDXntzOJpQgBKXmE7e2Ga4LG0skTTLeBi97eFAXsqewJjw',
+  'jspdf-autotable/5.0.9/jspdf.plugin.autotable.min.js': 'sha384-A77YsHWitrPuAj8E0AuB033EXzymUxIajnWKPzrrzqFoYYSCEpFennDUjMG2R1L3',
+  'jspdf/4.2.1/jspdf.umd.min.js': 'sha384-qovJwSBbRDPP5cEjCp8S0UP66wrvnjaa60XMOGzTNanrThcrGfXfnZkvgY8N1KT3',
+  'pdfjs/6.5.438/pdf.min.js': 'sha384-8Nzt4NtLKsO5Ksqwrdc+JzLh0297H8590bi0lcBPKcMRxReio/DNZsRsiBMZydqe',
+  'pdfjs/6.5.438/pdf.worker.min.js': 'sha384-h2OX4gf3I6e1sZFfB/7wpAKzqaygzUba1e7GWT5x1gZqWrNDRIrSERQHlEFPSfu+',
+  'xlsx/0.18.5/xlsx.full.min.js': 'sha384-vtjasyidUo0kW94K5MXDXntzOJpQgBKXmE7e2Ga4LG0skTTLeBi97eFAXsqewJjw',
 };
 const ADRESSE_LIB = (() => { try { const s = document.currentScript && document.currentScript.src; if (s && /^https?:/i.test(s)) return new URL('../lib/', s).href; } catch (e) { /* adresse illisible */ } return ADRESSE_PUBLIQUE_LIB; })();
 const urlLib = chemin => new URL(chemin, ADRESSE_LIB).href;
@@ -4642,8 +4648,8 @@ async function fichierLibVerifie(chemin) {
   return r.blob();
 }
 async function chargerJsPDF() {
-  if (!(window.jspdf && window.jspdf.jsPDF)) await chargerLib('jspdf/jspdf.umd.min.js');
-  if (!window.jspdf.jsPDF.API.autoTable) await chargerLib('jspdf-autotable/jspdf.plugin.autotable.min.js');
+  if (!(window.jspdf && window.jspdf.jsPDF)) await chargerLib('jspdf/4.2.1/jspdf.umd.min.js');
+  if (!window.jspdf.jsPDF.API.autoTable) await chargerLib('jspdf-autotable/5.0.9/jspdf.plugin.autotable.min.js');
   // jsPDF va chercher par une requête toute « image » qui n'est pas une donnée encodée (adresse web) : neutralisé (constat 68)
   const A = window.jspdf.jsPDF.API; A.loadFile = A.loadImageFile = () => undefined;
 }
@@ -6316,13 +6322,23 @@ const paramDiscDefaut = () => ({ ville: ETAB.ville || '', references: '', etabli
 // le choix d'un fichier, est gardée (ni adresse web, ni guillemet) ; largeur et hauteur forcées en nombres.
 // alpha 0.73.5 (constat 68) : PNG, JPEG, GIF ou WebP seulement (ni SVG ni autre type), 600 000 caractères au plus ; une adresse http(s)
 // ne doit jamais atteindre jsPDF (qui irait la chercher) ni une balise <img>. Une image déjà vérifiée n'est pas relue (publipostage).
-const DATA_IMAGE = /^data:image\/(?:png|jpeg|gif|webp);base64,[A-Za-z0-9+/]+={0,2}$/, LOGO_MAX = 600000, _imagesVerifiees = new Set();
+// LOGO_MAX vaut 1 500 000 caractères (fichier d'environ 1,1 Mo) pour garder les logos enregistrés avant la limite d'envoi de 400 Ko ; le danger visé
+// est l'adresse web, pas la taille. Les types mal déclarés par le système (image/jpg, image/pjpeg, image/x-png) sont ramenés au bon (normImage).
+const DATA_IMAGE = /^data:image\/(?:png|jpeg|gif|webp);base64,[A-Za-z0-9+/]+={0,2}$/, LOGO_MAX = 1500000, _imagesVerifiees = new Set();
+const normImage = v => typeof v === 'string' ? v.replace(/^data:image\/(?:jpg|pjpeg)(?=;base64,)/i, 'data:image/jpeg').replace(/^data:image\/x-png(?=;base64,)/i, 'data:image/png') : v;
 const imageSure = v => typeof v === 'string' && v.length <= LOGO_MAX && (_imagesVerifiees.has(v) || (DATA_IMAGE.test(v) && !!_imagesVerifiees.add(v)));
+const LOGOS_CLES = ['entete', 'piedGauche', 'piedDroit'];
 function logosSurs(l) {
   const out = {}, dim = v => { const n = Number(v); return Number.isFinite(n) && n > 0 ? n : 0; };
-  if (estDicoJSON(l)) ['entete', 'piedGauche', 'piedDroit'].forEach(k => { const x = l[k]; if (estDicoJSON(x) && imageSure(x.data)) out[k] = { data: x.data, w: dim(x.w), h: dim(x.h) }; });
+  if (estDicoJSON(l)) LOGOS_CLES.forEach(k => { const x = l[k], d = estDicoJSON(x) ? normImage(x.data) : null; if (imageSure(d)) out[k] = { data: d, w: dim(x.w), h: dim(x.h) }; });
   return out;
 }
+// Logos enregistrés mais écartés par logosSurs (adresse web, SVG, type inconnu, trop lourd) : signalés sur la page des réglages, jamais en silence
+const logosRefuses = l => estDicoJSON(l) ? LOGOS_CLES.filter(k => estDicoJSON(l[k]) && !vide(l[k].data) && !imageSure(normImage(l[k].data))) : [];
+const AVIS_LOGO_REFUSE = '<p class="note" style="margin:4px 0;color:var(--rouge)">Logo enregistré trop lourd ou d’un format non pris en charge (ou adresse web) : il n’apparaît plus dans les PDF. Ré-importe-le en PNG ou JPEG de moins de 400 Ko.</p>';
+// Fichier de logo choisi : rend l'image prête à enregistrer, ou affiche pourquoi elle est refusée
+const logoChoisi = (f, donnee) => { const d = normImage(donnee); if (imageSure(d)) return d;
+  erreur(`Image non reconnue (type reçu : ${String((f && f.type) || 'inconnu').slice(0, 40)}) : choisis un fichier PNG, JPEG, GIF ou WebP.`); return ''; };
 async function chargerDiscipline() {
   S.disc = { membres: [], conseils: [], param: paramDiscDefaut(), paramLigne: null, bruts: new Map() };
   try {
@@ -6337,7 +6353,7 @@ async function chargerDiscipline() {
     const D0 = S.disc.param; S.disc.param = { ...D0, ...(estDicoJSON(sauve) ? sauve : {}) };
     // chaque réglage connu ramené à son type : texte, ou liste de textes (un objet à la place ferait lever esc() à l'affichage)
     Object.keys(D0).forEach(k => { const v = S.disc.param[k]; if (k !== 'logos' && (Array.isArray(D0[k]) ? !Array.isArray(v) : typeof v !== 'string')) S.disc.param[k] = D0[k]; else if (Array.isArray(v)) S.disc.param[k] = v.filter(x => typeof x === 'string'); });
-    S.disc.param.logos = logosSurs(S.disc.param.logos);
+    S.disc.logosRefuses = logosRefuses(S.disc.param.logos); S.disc.param.logos = logosSurs(S.disc.param.logos);
   } catch (e) { /* non autorisé */ }
 }
 async function assurerTablesDiscipline() {
@@ -6605,7 +6621,7 @@ function vueDiscipline() {
   } else {
     const P = D.param;
     const champ = (k, l, w = '100%') => `<label class="champ"><div class="lbl">${esc(l)}</div><input type="text" data-dp="${k}" value="${esc(P[k] || '')}" style="width:${w}"></label>`;
-    const logo = (k, l) => `<div class="champ"><div class="lbl">${esc(l)}</div>${logosSurs(P.logos)[k] ? `<img src="${esc(logosSurs(P.logos)[k].data)}" alt="" style="max-height:60px;max-width:160px;display:block;margin:4px 0">` : '<p class="note" style="margin:4px 0">aucune image</p>'}
+    const logo = (k, l) => `<div class="champ"><div class="lbl">${esc(l)}</div>${logosSurs(P.logos)[k] ? `<img src="${esc(logosSurs(P.logos)[k].data)}" alt="" style="max-height:60px;max-width:160px;display:block;margin:4px 0">` : '<p class="note" style="margin:4px 0">aucune image</p>'}${(D.logosRefuses || []).includes(k) ? AVIS_LOGO_REFUSE : ''}
       <input type="file" accept="image/png,image/jpeg" data-logo="${k}">${(P.logos || {})[k] ? ` <button class="lien-bouton" data-logo-suppr="${k}">retirer</button>` : ''}</div>`;
     corps = `<p class="intro">Ces éléments sont communs à toutes les convocations. Ils rendent le module utilisable par n’importe quel établissement.</p>
       <p class="note">Le <strong>texte</strong> des convocations et des notifications (paragraphes, formules) se modifie dans ${peutVoir('modeles') ? '<a href="#" id="dp-vers-modeles">Modèles de documents</a>' : 'Modèles de documents (Secrétariat)'}.</p>
@@ -6658,9 +6674,9 @@ function vueDiscipline() {
     $('#vue').querySelectorAll('[data-logo]').forEach(inp => inp.addEventListener('change', () => {
       const f = inp.files[0]; if (!f) return;
       if (f.size > 400000) return erreur('Image trop lourde (plus de 400 Ko) : réduis-la avant de l’importer.');
-      const r = new FileReader(); r.onload = () => { if (!imageSure(r.result)) return erreur('Image non reconnue : choisis un fichier PNG ou JPEG.');
+      const r = new FileReader(); r.onload = () => { const data = logoChoisi(f, r.result); if (!data) return;
         const img = new Image(); img.onerror = () => erreur('Image illisible : choisis un autre fichier PNG ou JPEG.');
-        img.onload = () => { P.logos = { ...(P.logos || {}), [inp.dataset.logo]: { data: r.result, w: img.width, h: img.height } }; sauver('Logo enregistré'); }; img.src = r.result; };
+        img.onload = () => { P.logos = { ...(P.logos || {}), [inp.dataset.logo]: { data, w: img.width, h: img.height } }; sauver('Logo enregistré'); }; img.src = data; };
       r.readAsDataURL(f);
     }));
     $('#vue').querySelectorAll('[data-logo-suppr]').forEach(b => b.addEventListener('click', () => { const l = { ...(P.logos || {}) }; delete l[b.dataset.logoSuppr]; P.logos = l; sauver('Logo retiré'); }));
@@ -7103,7 +7119,7 @@ function formulaireSante(e) {
   const choix = (k, titre) => `<div class="fs-dispositif"><span>${esc(titre)}</span><div class="bascule">${[['Oui', true], ['Non', false]].map(([l, b]) =>
     `<button type="button" data-sante-bool="${k}" data-val="${b}" aria-pressed="${s[k] === b}">${l}</button>`).join('')}</div>
     <span class="note" style="margin:0">dossier : ${ouiNonDispositif(o[k])}</span></div>`;
-  return `<form class="fs-form" onsubmit="return false">
+  return `<form class="fs-form">
     <div class="fs-colonnes">
       ${texte('antecedents', 'Antécédents médicaux ou chirurgicaux', 'Laisser vide si rien à signaler')}
       ${texte('allergies', 'Allergies', 'Ex. arachide, pénicilline… Laisser vide si aucune')}
@@ -8355,7 +8371,8 @@ async function ongletDonnees() {
       <td class="s">${p.lisible && p.ids.length && !p.refus && peutModifier('Administration') ? `<button class="bouton danger petit" data-purger="${esc(k)}">Purger</button>` : ''}</td></tr>`).join('')}</tbody></table></div>
     <p class="note">Une purge retire les lignes des tables du widget, sans corbeille ni « Annuler ». Elle n’efface pas tout : Grist garde une trace des données supprimées dans l’historique du document et dans ses versions enregistrées (instantanés), que le propriétaire peut encore consulter. Pour un effacement complet (données de santé notamment), le propriétaire supprime aussi les anciennes versions du document dans Grist ; les durées sont à valider avec le délégué à la protection des données. Pour les élèves qui ne sont plus dans Démarches Simplifiées, la liste des élèves s’affiche avant la confirmation et une sauvegarde est téléchargée juste avant la purge.</p>
     <h2 class="section">Sites contactés par le widget</h2>
-    <p class="note">Depuis le poste de chaque utilisateur, le widget ne contacte que deux sites : celui qui le publie, juliancoline.github.io (son code, les outils de PDF, d’aperçu et d’Excel, les polices ; chaque outil est vérifié par son empreinte avant usage), et docs.getgrist.com (bibliothèque de liaison avec Grist, si Grist ne la fournit pas). Aucune donnée d’élève ne leur est envoyée ; ils voient l’adresse IP du poste et l’heure. Ne sont pas comptés les liens que tu ouvres toi-même (pièces, webmail, messagerie).</p>
+    <p class="note">Depuis le poste de chaque utilisateur, le widget ne contacte que deux sites : celui qui le publie, juliancoline.github.io (son code, les outils de PDF, d’aperçu et d’Excel, les polices ; chaque outil est vérifié par son empreinte avant usage), et docs.getgrist.com (bibliothèque de liaison avec Grist, chargée à chaque ouverture du widget installé par son adresse ; dans l’installation de secours, seulement si Grist ne la fournit pas). Aucune donnée d’élève ne leur est envoyée ; ils voient l’adresse IP du poste et l’heure. Ne sont pas comptés les liens que tu ouvres toi-même (pièces, webmail, messagerie). Quand le widget est installé par son adresse, sa page interdit en plus au navigateur de charger un script ou d’envoyer des données ailleurs (règle de sécurité « Content-Security-Policy ») ; ce n’est pas le cas dans l’installation de secours (Custom Widget Builder).</p>
+    <p class="note">Fichiers CSV : une valeur qui commence par = + - ou @ reçoit une apostrophe devant (par exemple « '+33 6… »), pour qu’un tableur ne la prenne pas pour une formule. C’est voulu : retire l’apostrophe si tu recopies la valeur ailleurs. L’export Excel n’en a pas besoin et n’en met pas.</p>
     <h2 class="section">Journal des consultations (${(consult || []).length})</h2>
     ${consult === null ? '<p class="note">Journal non installé ou non lisible : le propriétaire doit cliquer sur « Compléter l’installation ».</p>' : `
       <p class="note">Chaque ouverture d’une fiche santé, d’une fiche avec antécédents médicaux, besoins particuliers ou situation familiale, du détail bancaire d’un tiers payeur, d’un export de l’infirmerie ou des réponses protégées dans Administration › Formulaire est notée une fois par session.</p>
@@ -8899,8 +8916,8 @@ async function chargerModeles() {
   try {
     if (!(await listerTables()).includes(T_MOD)) return;
     enLignes(await grist.docApi.fetchTable(T_MOD)).forEach(r => { let d = {}; try { d = JSON.parse(r.Donnees || '{}'); } catch (e) { /* ignoré */ }
-      if (!estDicoJSON(d)) d = {}; if ('logos' in d) d.logos = logosSurs(d.logos);   // logos relus de Grist : images « data: » seulement (voir logosSurs)
-      S.modeles.set(r.Cle, { id: r.id, d, le: r.Modifie_le, par: r.Modifie_par }); });
+      let refuses = []; if (!estDicoJSON(d)) d = {}; if ('logos' in d) { refuses = logosRefuses(d.logos); d.logos = logosSurs(d.logos); }   // logos relus de Grist : images « data: » seulement (voir logosSurs)
+      S.modeles.set(r.Cle, { id: r.id, d, le: r.Modifie_le, par: r.Modifie_par, logosRefuses: refuses }); });
   } catch (e) { /* modèles facultatifs : les PDF gardent leur présentation d'origine */ }
 }
 const modeleBrut = cle => ((S.modeles || new Map()).get(cle) || {}).d || {};
@@ -9085,10 +9102,10 @@ const apercuPossible = () => !/jsdom/i.test((navigator || {}).userAgent || '') &
 // d'empreinte puis lancé depuis la mémoire (blob), une seule fois par session et partagé par tous les aperçus
 let _workerPdfJs = null;
 async function chargerPdfJs() {
-  if (!window.pdfjsLib) await chargerLib('pdfjs/pdf.min.js', { module: true });
+  if (!window.pdfjsLib) await chargerLib('pdfjs/6.5.438/pdf.min.js', { module: true });
   if (!window.pdfjsLib) throw new Error('bibliothèque d’aperçu illisible');
   if (!_workerPdfJs) _workerPdfJs = (async () => {
-    const u = URL.createObjectURL(new Blob([await fichierLibVerifie('pdfjs/pdf.worker.min.js')], { type: 'text/javascript' }));
+    const u = URL.createObjectURL(new Blob([await fichierLibVerifie('pdfjs/6.5.438/pdf.worker.min.js')], { type: 'text/javascript' }));
     window.pdfjsLib.GlobalWorkerOptions.workerSrc = u; return new window.pdfjsLib.PDFWorker({ name: 'apercus' });   // donné à getDocument : jamais détruit avec un document
   })();
   try { return await _workerPdfJs; } catch (e) { _workerPdfJs = null; throw e; }
@@ -9323,7 +9340,7 @@ function brancherModeles(cle, nom, type, peut) {
 }
 function formulaireCommun(peut) {
   const C = communModeles(), dis = peut ? '' : 'disabled', L = logosCourrier(C), propres = Object.keys(C.logos || {}).length;
-  const logo = (k, l) => `<div class="champ"><div class="lbl">${esc(l)}</div>${L[k] ? `<img src="${esc(L[k].data)}" alt="" style="max-height:60px;max-width:160px;display:block;margin:4px 0">` : '<p class="note" style="margin:4px 0">aucune image</p>'}
+  const logo = (k, l) => `<div class="champ"><div class="lbl">${esc(l)}</div>${L[k] ? `<img src="${esc(L[k].data)}" alt="" style="max-height:60px;max-width:160px;display:block;margin:4px 0">` : '<p class="note" style="margin:4px 0">aucune image</p>'}${(((S.modeles || new Map()).get('_commun') || {}).logosRefuses || []).includes(k) ? AVIS_LOGO_REFUSE : ''}
     ${peut ? `<input type="file" accept="image/png,image/jpeg" data-mod-logo="${k}">${(C.logos || {})[k] ? ` <button class="lien-bouton" data-mod-logo-suppr="${k}">retirer</button>` : ''}` : ''}</div>`;
   return `<p class="intro">La charte de tous les documents : nom et adresse de l’établissement, logos, pied de page, couleur des tableaux. Chaque document peut ensuite avoir sa propre mise en page (onglet Documents).</p>
     <fieldset><legend>Établissement</legend><div class="grille" style="grid-template-columns:1fr 1fr">
@@ -9353,9 +9370,9 @@ function brancherCommun(peut) {
   $('#vue').querySelectorAll('[data-mod-logo]').forEach(inp => inp.addEventListener('change', () => {
     const f = inp.files[0]; if (!f) return;
     if (f.size > 400000) return erreur('Image trop lourde (plus de 400 Ko) : réduis-la avant de l’importer.');
-    const r = new FileReader(); r.onload = () => { if (!imageSure(r.result)) return erreur('Image non reconnue : choisis un fichier PNG ou JPEG.');
+    const r = new FileReader(); r.onload = () => { const data = logoChoisi(f, r.result); if (!data) return;
       const img = new Image(); img.onerror = () => erreur('Image illisible : choisis un autre fichier PNG ou JPEG.');
-      img.onload = () => { const C = lire(); C.logos = { ...(C.logos || {}), [inp.dataset.modLogo]: { data: r.result, w: img.width, h: img.height } }; sauver(C, 'Logo enregistré'); }; img.src = r.result; };
+      img.onload = () => { const C = lire(); C.logos = { ...(C.logos || {}), [inp.dataset.modLogo]: { data, w: img.width, h: img.height } }; sauver(C, 'Logo enregistré'); }; img.src = data; };
     r.readAsDataURL(f);
   }));
   $('#vue').querySelectorAll('[data-mod-logo-suppr]').forEach(b => b.addEventListener('click', () => { const C = lire(); const l = { ...(C.logos || {}) }; delete l[b.dataset.modLogoSuppr]; C.logos = l; sauver(C, 'Logo retiré'); }));
@@ -12421,6 +12438,9 @@ function bandeauPremiersPas() {
 // 11. Connexion à Grist
 // =====================================================================
 document.getElementById('vue').addEventListener('click', actionAnomalie);
+// Aucun formulaire du widget ne s'envoie (fiche santé…) : la Content-Security-Policy (alpha 0.73.5) interdit les gestionnaires écrits dans le HTML
+// (onsubmit="…") et tout envoi de formulaire (form-action 'none') ; l'envoi est donc arrêté ici, pour toute la page.
+document.addEventListener('submit', ev => ev.preventDefault(), true);
 if (document.getElementById('annuler-derniere')) document.getElementById('annuler-derniere').addEventListener('click', annulerDerniere);
 // Toute partie de page redessinée sans passer par la navigation (sous-onglet, filtre…) reçoit aussi la consultation seule et le tri
 new MutationObserver(() => {

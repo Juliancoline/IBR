@@ -2,6 +2,9 @@
 // 11. Connexion à Grist
 // =====================================================================
 document.getElementById('vue').addEventListener('click', actionAnomalie);
+// Aucun formulaire du widget ne s'envoie (fiche santé…) : la Content-Security-Policy (alpha 0.73.5) interdit les gestionnaires écrits dans le HTML
+// (onsubmit="…") et tout envoi de formulaire (form-action 'none') ; l'envoi est donc arrêté ici, pour toute la page.
+document.addEventListener('submit', ev => ev.preventDefault(), true);
 if (document.getElementById('annuler-derniere')) document.getElementById('annuler-derniere').addEventListener('click', annulerDerniere);
 // Toute partie de page redessinée sans passer par la navigation (sous-onglet, filtre…) reçoit aussi la consultation seule et le tri
 new MutationObserver(() => {

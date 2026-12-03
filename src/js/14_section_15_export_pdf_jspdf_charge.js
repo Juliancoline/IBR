@@ -6,6 +6,8 @@
 // construire.js sur les fichiers de lib/ et écrite dans dist/widget_eleves_JS.js : un fichier modifié sur le serveur ou en chemin est refusé.
 // Adresse : servi par une adresse (index.html), le widget prend lib/ à côté de son propre script (dist/widget_eleves_JS.js → ../lib/) ;
 // collé dans le Custom Widget Builder (code sans adresse), il prend la copie publiée sur GitHub Pages : même fichier, même empreinte.
+// Chaque bibliothèque est rangée dans un dossier qui porte sa version (lib/jspdf/4.2.1/…) et un fichier publié n'est jamais remplacé ni
+// supprimé : un code collé ou resté en cache avec d'anciennes empreintes trouve toujours ses fichiers (npm run verifier le contrôle).
 const ADRESSE_PUBLIQUE_LIB = 'https://juliancoline.github.io/IBR/lib/';
 const EMPREINTES_LIB = {/* EMPREINTES_LIB : rempli par construire.js */};
 const ADRESSE_LIB = (() => { try { const s = document.currentScript && document.currentScript.src; if (s && /^https?:/i.test(s)) return new URL('../lib/', s).href; } catch (e) { /* adresse illisible */ } return ADRESSE_PUBLIQUE_LIB; })();
@@ -33,8 +35,8 @@ async function fichierLibVerifie(chemin) {
   return r.blob();
 }
 async function chargerJsPDF() {
-  if (!(window.jspdf && window.jspdf.jsPDF)) await chargerLib('jspdf/jspdf.umd.min.js');
-  if (!window.jspdf.jsPDF.API.autoTable) await chargerLib('jspdf-autotable/jspdf.plugin.autotable.min.js');
+  if (!(window.jspdf && window.jspdf.jsPDF)) await chargerLib('jspdf/4.2.1/jspdf.umd.min.js');
+  if (!window.jspdf.jsPDF.API.autoTable) await chargerLib('jspdf-autotable/5.0.9/jspdf.plugin.autotable.min.js');
   // jsPDF va chercher par une requête toute « image » qui n'est pas une donnée encodée (adresse web) : neutralisé (constat 68)
   const A = window.jspdf.jsPDF.API; A.loadFile = A.loadImageFile = () => undefined;
 }

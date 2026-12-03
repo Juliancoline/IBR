@@ -146,8 +146,8 @@ async function chargerModeles() {
   try {
     if (!(await listerTables()).includes(T_MOD)) return;
     enLignes(await grist.docApi.fetchTable(T_MOD)).forEach(r => { let d = {}; try { d = JSON.parse(r.Donnees || '{}'); } catch (e) { /* ignoré */ }
-      if (!estDicoJSON(d)) d = {}; if ('logos' in d) d.logos = logosSurs(d.logos);   // logos relus de Grist : images « data: » seulement (voir logosSurs)
-      S.modeles.set(r.Cle, { id: r.id, d, le: r.Modifie_le, par: r.Modifie_par }); });
+      let refuses = []; if (!estDicoJSON(d)) d = {}; if ('logos' in d) { refuses = logosRefuses(d.logos); d.logos = logosSurs(d.logos); }   // logos relus de Grist : images « data: » seulement (voir logosSurs)
+      S.modeles.set(r.Cle, { id: r.id, d, le: r.Modifie_le, par: r.Modifie_par, logosRefuses: refuses }); });
   } catch (e) { /* modèles facultatifs : les PDF gardent leur présentation d'origine */ }
 }
 const modeleBrut = cle => ((S.modeles || new Map()).get(cle) || {}).d || {};
@@ -332,10 +332,10 @@ const apercuPossible = () => !/jsdom/i.test((navigator || {}).userAgent || '') &
 // d'empreinte puis lancé depuis la mémoire (blob), une seule fois par session et partagé par tous les aperçus
 let _workerPdfJs = null;
 async function chargerPdfJs() {
-  if (!window.pdfjsLib) await chargerLib('pdfjs/pdf.min.js', { module: true });
+  if (!window.pdfjsLib) await chargerLib('pdfjs/6.5.438/pdf.min.js', { module: true });
   if (!window.pdfjsLib) throw new Error('bibliothèque d’aperçu illisible');
   if (!_workerPdfJs) _workerPdfJs = (async () => {
-    const u = URL.createObjectURL(new Blob([await fichierLibVerifie('pdfjs/pdf.worker.min.js')], { type: 'text/javascript' }));
+    const u = URL.createObjectURL(new Blob([await fichierLibVerifie('pdfjs/6.5.438/pdf.worker.min.js')], { type: 'text/javascript' }));
     window.pdfjsLib.GlobalWorkerOptions.workerSrc = u; return new window.pdfjsLib.PDFWorker({ name: 'apercus' });   // donné à getDocument : jamais détruit avec un document
   })();
   try { return await _workerPdfJs; } catch (e) { _workerPdfJs = null; throw e; }
@@ -570,7 +570,7 @@ function brancherModeles(cle, nom, type, peut) {
 }
 function formulaireCommun(peut) {
   const C = communModeles(), dis = peut ? '' : 'disabled', L = logosCourrier(C), propres = Object.keys(C.logos || {}).length;
-  const logo = (k, l) => `<div class="champ"><div class="lbl">${esc(l)}</div>${L[k] ? `<img src="${esc(L[k].data)}" alt="" style="max-height:60px;max-width:160px;display:block;margin:4px 0">` : '<p class="note" style="margin:4px 0">aucune image</p>'}
+  const logo = (k, l) => `<div class="champ"><div class="lbl">${esc(l)}</div>${L[k] ? `<img src="${esc(L[k].data)}" alt="" style="max-height:60px;max-width:160px;display:block;margin:4px 0">` : '<p class="note" style="margin:4px 0">aucune image</p>'}${(((S.modeles || new Map()).get('_commun') || {}).logosRefuses || []).includes(k) ? AVIS_LOGO_REFUSE : ''}
     ${peut ? `<input type="file" accept="image/png,image/jpeg" data-mod-logo="${k}">${(C.logos || {})[k] ? ` <button class="lien-bouton" data-mod-logo-suppr="${k}">retirer</button>` : ''}` : ''}</div>`;
   return `<p class="intro">La charte de tous les documents : nom et adresse de l’établissement, logos, pied de page, couleur des tableaux. Chaque document peut ensuite avoir sa propre mise en page (onglet Documents).</p>
     <fieldset><legend>Établissement</legend><div class="grille" style="grid-template-columns:1fr 1fr">
@@ -600,9 +600,9 @@ function brancherCommun(peut) {
   $('#vue').querySelectorAll('[data-mod-logo]').forEach(inp => inp.addEventListener('change', () => {
     const f = inp.files[0]; if (!f) return;
     if (f.size > 400000) return erreur('Image trop lourde (plus de 400 Ko) : réduis-la avant de l’importer.');
-    const r = new FileReader(); r.onload = () => { if (!imageSure(r.result)) return erreur('Image non reconnue : choisis un fichier PNG ou JPEG.');
+    const r = new FileReader(); r.onload = () => { const data = logoChoisi(f, r.result); if (!data) return;
       const img = new Image(); img.onerror = () => erreur('Image illisible : choisis un autre fichier PNG ou JPEG.');
-      img.onload = () => { const C = lire(); C.logos = { ...(C.logos || {}), [inp.dataset.modLogo]: { data: r.result, w: img.width, h: img.height } }; sauver(C, 'Logo enregistré'); }; img.src = r.result; };
+      img.onload = () => { const C = lire(); C.logos = { ...(C.logos || {}), [inp.dataset.modLogo]: { data, w: img.width, h: img.height } }; sauver(C, 'Logo enregistré'); }; img.src = data; };
     r.readAsDataURL(f);
   }));
   $('#vue').querySelectorAll('[data-mod-logo-suppr]').forEach(b => b.addEventListener('click', () => { const C = lire(); const l = { ...(C.logos || {}) }; delete l[b.dataset.modLogoSuppr]; C.logos = l; sauver(C, 'Logo retiré'); }));

@@ -67,8 +67,10 @@ function champ(label, valeur, html = false) {
 const lienTel = t => vide(t) ? '' : `<a href="tel:${esc(String(t).replace(/\s/g, ''))}">${esc(t)}</a>`;
 // Adresse électronique venue des données (famille, responsable, réglage) : posée dans un lien mailto ou dans le webmail seulement si elle a la forme
 // d'une adresse, sans espace ni retour à la ligne, sans ? & # , ; (qui ajouteraient un destinataire caché ou un objet) et de longueur raisonnable ; sinon '' (alpha 0.73.5)
-const adresseMailSure = m => { const t = String(m ?? '').trim();
-  return t.length <= 254 && /^[^\s@?&#,;:%<>"'()[\]\\\u0000-\u001f\u007f]{1,64}@[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$/i.test(t) ? t : ''; };
+// La forme « Nom <adresse> » (copiée d'une messagerie) est acceptée : seule l'adresse entre chevrons est contrôlée et gardée. L'apostrophe
+// (o'neil@…) est admise avant @ : elle est encodée dans les liens et échappée par esc dans la page. Domaines accentués : à écrire en xn--…
+const adresseMailSure = m => { let t = String(m ?? '').trim(); const c = /^[^<>@]{0,200}<([^<>]*)>$/.exec(t); if (c) t = c[1].trim();
+  return t.length <= 254 && /^[^\s@?&#,;:%<>"()[\]\\\u0000-\u001f\u007f]{1,64}@[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$/i.test(t) ? t : ''; };
 // Liste saisie (« a@x.fr, b@y.fr ») : { ok: adresses sûres, ko: morceaux refusés }
 const listeMailsSures = s => { const L = String(s ?? '').split(/[,;\n]+/).map(x => x.trim()).filter(Boolean); return { ok: L.map(adresseMailSure).filter(Boolean), ko: L.filter(x => !adresseMailSure(x)) }; };
 const hrefMailto = m => `mailto:${encodeURIComponent(m).replace(/%40/g, '@')}`;

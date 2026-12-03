@@ -38,9 +38,10 @@ const urlBnum = u => urlBnumValide(u) || MESSAGERIE_DEFAUT.url;
 // Hôte réellement ouvert, affiché à côté des boutons ; une adresse saisie refusée est signalée
 const hoteBnum = u => `→ ${new URL(urlBnum(u)).host}${String(u ?? '').trim() && !urlBnumValide(u) ? ' (adresse saisie refusée : il faut une adresse https://…)' : ''}`;
 // Destinataires par défaut : propres à chaque personne (rangés sous son adresse de compte), plus communs à tous (alpha 0.73.5). Les anciens
-// destinataires communs ne servent plus qu'à un compte non reconnu ; chacun voit et corrige les destinataires avant d'ouvrir le message.
+// destinataires communs ne servent plus que de point de départ, tant que la personne n'a pas mémorisé les siens (ou si son compte n'est pas
+// reconnu) : rien ne disparaît à la mise à jour ; chacun voit et corrige les destinataires avant d'ouvrir le message.
 const destinatairesDefaut = m => { const p = S.moi && m.parPersonne && typeof m.parPersonne === 'object' ? m.parPersonne[S.moi] : null;
-  return S.moi ? { a: String((p && p.a) || ''), cc: String((p && p.cc) || '') } : { a: String(m.a || ''), cc: String(m.cc || '') }; };
+  return p && typeof p === 'object' ? { a: String(p.a || ''), cc: String(p.cc || '') } : { a: String(m.a || ''), cc: String(m.cc || '') }; };
 async function chargerMessagerie() {
   S.messagerie = { ...MESSAGERIE_DEFAUT };
   try {

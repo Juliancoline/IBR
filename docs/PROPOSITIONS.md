@@ -16,7 +16,7 @@ Les propositions sont rangées en quatre parties : ce qui change la vie des util
 
 Les défauts de sécurité ne figurent pas ici : ils sont traités à part. Les relevés portent sur tous les chapitres du widget : accueil, aide, visite guidée, premiers pas, élèves, statistiques, tableaux de travail, FREGATA, journal des modifications, formulaire, administration, intendance (tarifs, pensions, avoirs), vie scolaire (autorisations, options, cahiers, plans, week-ends), infirmerie, candidatures et élections, notes entre services, PDF, secrétariat (conseil de discipline, modèles de documents, publipostage), dossier scolaire et examens. Quand plusieurs relevés décrivaient le même défaut, ils ont été réunis en une seule proposition.
 
-Le document compte 119 propositions : 51 pour les utilisateurs, 24 pour la souplesse, 19 pour la rapidité et 25 pour la réorganisation du code.
+Le document compte 129 propositions : 51 pour les utilisateurs, 24 pour la souplesse, 19 pour la rapidité, 25 pour la réorganisation du code, et 10 points restés ouverts après le lot de sécurité 5 (alpha 0.73.5), ajoutés en cinquième partie.
 
 ## Tableau récapitulatif
 
@@ -141,6 +141,16 @@ Le document compte 119 propositions : 51 pour les utilisateurs, 24 pour la soupl
 | P117 | Fin du module 28 : usages dispersés | Code | moyen |
 | P118 | Module 20 fourre-tout ; page Administration répartie sur trois modules | Code | grand |
 | P119 | Déclarer une page à un seul endroit | Code | grand |
+| P120 | PDF : une police complète, hébergée dans lib/, pour les noms étrangers | Suites du lot 5 | moyen |
+| P121 | Excel : passer SheetJS à la version 0.20.3 | Suites du lot 5 | petit |
+| P122 | Police Marianne : vérifier le droit de l'utiliser | Suites du lot 5 | petit |
+| P123 | Bibliothèque de Grist chargée sans empreinte | Suites du lot 5 | moyen |
+| P124 | Protéger aussi l'installation de secours, et interdire d'afficher le widget ailleurs | Suites du lot 5 | grand |
+| P125 | Content-Security-Policy : limiter « 'self' » aux dossiers du widget | Suites du lot 5 | petit |
+| P126 | Webmail : liste fermée des adresses autorisées | Suites du lot 5 | petit |
+| P127 | Courriels : moins de données d'élèves dans l'adresse du webmail | Suites du lot 5 | moyen |
+| P128 | Inventaire des installations de secours et ménage dans lib/ | Suites du lot 5 | petit |
+| P129 | CSV : écrire les téléphones sans « + » pour éviter l'apostrophe | Suites du lot 5 | petit |
 
 ---
 
@@ -1844,3 +1854,147 @@ Par ailleurs, les pages des week-ends, d'un plan de classe et d'un plan temporai
 **Risque.** Touche la navigation et les droits de toutes les pages : à faire en une fois, avec le test des profils.
 
 <sub>Emplacement : 04 rendre, SERVICES_DEF, ESPACES_GENERAUX, SOUS_ESPACE ; 05 table T ; 17 DOMAINE_PAGE ; 20 PAGE_CHARGE ; 05 FAQ ; 27 VISITES ; 19 lignes avecProfil ; 24 dernière ligne (vueDossier).</sub>
+
+## 5. Suites du lot 5 (alpha 0.73.5 : bibliothèques, exports et courriels)
+
+Ces points sont restés ouverts après le lot 5 de sécurité. Ils ne sont pas des failles ouvertes : le lot a fermé ce qui était urgent, et chaque point ci-dessous dit ce qui reste. Les numéros de constat renvoient au rapport d'audit.
+
+### P120. PDF : une police complète, hébergée dans lib/, pour les noms étrangers
+
+- [ ] À faire
+
+**Constat.** Le constat 107 de l'audit de sécurité reprend P46 : les PDF effacent toujours, sans prévenir, les lettres hors de l'alphabet d'Europe de l'Ouest (« DVOŘÁK Michał » devient « DVOÁK Micha »), y compris dans les convocations et notifications officielles du conseil de discipline. Le lot 5 ne l'a pas corrigé. Ce qui change : depuis l'alpha 0.73.5, le widget sait héberger un fichier dans `lib/` et le faire vérifier par son empreinte. Une police complète peut donc être livrée sans site tiers.
+
+**Proposition.** D'abord le premier temps de P46 : remplacer les lettres courantes par leur forme simple (ł → l, đ → d, ø → o, puis retrait des accents pour les autres) et avertir dans la barre d'état quand un nom a été adapté. Ensuite, ajouter dans `lib/polices/` une police libre complète (par exemple une Noto Sans réduite aux alphabets latin, grec et cyrillique), la charger dans jsPDF seulement quand un texte en a besoin, avec vérification d'empreinte.
+
+**Effort.** Moyen.
+
+**Risque.** Une police intégrée alourdit les PDF concernés (plusieurs centaines de Ko) et change légèrement leur aspect ; comparer quelques convocations avant et après. Vérifier la licence de la police.
+
+<sub>Emplacement : 14 pdfTexte, chargerJsPDF, chargerLib ; 18 texteRiche ; lib/polices ; construire.js (empreintes) ; constat 107.</sub>
+
+### P121. Excel : passer SheetJS à la version 0.20.3
+
+- [ ] À faire
+
+**Constat.** SheetJS est resté en 0.18.5, la dernière version publiée sur npm. Les versions corrigées ne sont publiées que sur `cdn.sheetjs.com`, qui était injoignable pendant le lot 5. Les deux failles connues (CVE-2023-30533, CVE-2024-22363) ne touchent que la lecture d'un classeur, que le widget ne fait pas ; mais une future fonction d'import Excel les rendrait atteignables.
+
+**Proposition.** Dès que `cdn.sheetjs.com` est joignable : télécharger `xlsx-0.20.3.tgz`, ranger `xlsx.full.min.js` et sa licence dans `lib/xlsx/0.20.3/`, changer le chemin dans le module 08 et `ORIGINE` de `banc/verifier_lib.js`, mettre `package.json` d'accord (adresse du paquet sur cdn.sheetjs.com), reconstruire.
+
+**Effort.** Petit.
+
+**Risque.** Les fonctions utilisées (`book_new`, `aoa_to_sheet`, `book_append_sheet`, `writeFile`) n'ont pas changé, mais ouvrir un export de chaque tableau de travail dans Excel et LibreOffice. `verifier_lib.js` compare `lib/` à `node_modules` : vérifier qu'il accepte un paquet qui ne vient pas du registre npm.
+
+<sub>Emplacement : 08 excelTableau ; lib/xlsx ; banc/verifier_lib.js ; package.json ; t25.</sub>
+
+### P122. Police Marianne : vérifier le droit de l'utiliser
+
+- [ ] À faire
+
+**Constat.** La police Marianne est maintenant publiée avec le widget dans `lib/polices/`, donc redistribuée par juliancoline.github.io. Ses conditions d'utilisation (`lib/polices/CGU-DSFR.md`) réservent la typographie de la marque de l'État aux « Entités Autorisées » (services de l'État, opérateurs…). Un lycée agricole public y a sans doute droit ; un autre établissement qui réutiliserait le widget, peut-être pas.
+
+**Proposition.** Faire confirmer le droit d'usage par l'établissement. Sinon, ou pour la version destinée à d'autres établissements : retirer les cinq fichiers Marianne et leurs `@font-face`, et laisser la feuille de style retomber sur Arial, ou choisir une police libre proche.
+
+**Effort.** Petit.
+
+**Risque.** Petit changement d'aspect du texte courant ; les titres (Albert Sans) ne changent pas.
+
+<sub>Emplacement : src/widget.html (@font-face, body) ; lib/polices ; construire.js (réécriture des url(lib/…)).</sub>
+
+### P123. Bibliothèque de Grist chargée sans empreinte
+
+- [ ] À faire
+
+**Constat.** `index.html` charge `https://docs.getgrist.com/grist-plugin-api.js` à chaque ouverture, sans empreinte : ce fichier n'a pas de numéro de version et change avec les mises à jour de Grist. C'est le seul code tiers que le widget exécute. La Content-Security-Policy limite ce site à ce seul fichier, mais ne vérifie pas son contenu.
+
+**Proposition.** Deux pistes. (1) Héberger dans `lib/` une copie vérifiée de la bibliothèque (paquet npm `grist-plugin-api`, s'il suit l'API du serveur) avec son empreinte, comme les autres outils. (2) Garder le fichier de Grist mais vérifier une fois dans Grist réel, à chaque montée de version de Grist, qu'aucune ligne « Content Security Policy » n'apparaît dans la console.
+
+**Effort.** Moyen.
+
+**Risque.** Une copie figée peut devenir incompatible avec une nouvelle version de Grist (messages entre la page et le widget) : il faudrait la mettre à jour à chaque changement de Grist.
+
+<sub>Emplacement : construire.js (CSP, page index.html) ; 30 demarrer ; lib/.</sub>
+
+### P124. Protéger aussi l'installation de secours, et interdire d'afficher le widget ailleurs
+
+- [ ] À faire
+
+**Constat.** La Content-Security-Policy n'existe que dans l'installation par l'adresse. Dans le Custom Widget Builder, la page est fabriquée par Grist et le code est collé en ligne : aucune barrière. Par ailleurs, une balise `<meta>` ne peut pas porter `frame-ancestors` (qui interdirait d'afficher la page dans un autre site que Grist) ni `report-uri` (qui signalerait les blocages) : il faudrait un en-tête HTTP, et GitHub Pages ne permet pas d'en poser.
+
+**Proposition.** À court terme : faire de l'installation par l'adresse la seule recommandée, et signaler sur l'accueil (pour l'administrateur) qu'une installation de secours est en cours d'usage. À plus long terme, si le widget est hébergé ailleurs que sur GitHub Pages (serveur de l'établissement ou de l'académie), poser une vraie politique par en-tête HTTP, avec `frame-ancestors` limité au serveur Grist.
+
+**Effort.** Grand.
+
+**Risque.** Changement d'hébergement : nouvelle adresse à saisir dans chaque document Grist, et le dossier `lib/` à publier au même endroit.
+
+<sub>Emplacement : construire.js (CSP) ; index.html ; 14 ADRESSE_PUBLIQUE_LIB ; docs/NOTE_VERSION_0.73.md.</sub>
+
+### P125. Content-Security-Policy : limiter « 'self' » aux dossiers du widget
+
+- [ ] À faire
+
+**Constat.** Dans la politique, `'self'` vaut `https://juliancoline.github.io` : tous les sites GitHub Pages de ce compte. Un autre site publié un jour sur ce compte, avec du JavaScript, pourrait donc être chargé par la page du widget.
+
+**Proposition.** Remplacer `'self'` dans `script-src` par les deux dossiers utiles (`https://juliancoline.github.io/IBR/dist/` et `…/IBR/lib/`), et faire de même pour `connect-src` et `font-src` avec `…/IBR/lib/`. En attendant, ne publier aucun autre site contenant du JavaScript sur ce compte.
+
+**Effort.** Petit.
+
+**Risque.** `dist/index.html` sert aux essais sur le poste (autre adresse) : il lui faut sa propre politique. Repasser `npm run test:navigateur` et vérifier l'aperçu pdf.js (module ES et worker).
+
+<sub>Emplacement : construire.js (constante CSP) ; banc/verifier_lib.js ; banc/navigateur_csp.js.</sub>
+
+### P126. Webmail : liste fermée des adresses autorisées
+
+- [ ] À faire
+
+**Constat.** Depuis l'alpha 0.73.5, l'adresse du webmail doit être en https, avoir un nom d'hôte valide, et l'hôte qui s'ouvrira s'affiche à côté du bouton. Mais n'importe quel site en https reste accepté : une personne qui a le droit d'écrire le réglage « messagerie » peut y mettre un faux webmail, qui recevrait l'objet et le texte des signalements (noms d'élèves, changements). L'audit proposait une liste fermée ; elle n'a pas été faite, pour que d'autres établissements puissent utiliser leur propre webmail.
+
+**Proposition.** Une liste des hôtes autorisés, réglée par l'administration (par défaut : celui de l'établissement pilote), avec un avertissement bloquant pour tout autre hôte. Décider d'abord quels hôtes y mettre.
+
+**Effort.** Petit.
+
+**Risque.** Un établissement qui change de webmail doit d'abord mettre la liste à jour.
+
+<sub>Emplacement : 10 urlBnumValide, urlBnum, hoteBnum ; 23 (publipostage) ; réglage « messagerie » de Parametres_generaux ; constat 94.</sub>
+
+### P127. Courriels : moins de données d'élèves dans l'adresse du webmail
+
+- [ ] À faire
+
+**Constat.** Pour préremplir un message, le widget met l'objet et le texte dans l'adresse qui ouvre le webmail. Cette adresse peut rester dans l'historique du navigateur et dans les journaux du serveur de messagerie. C'est un choix assumé au lot 5 (seul moyen de préremplir, liaison chiffrée, même serveur que celui qui garde le message), mais le texte d'un signalement contient le nom de l'élève et le détail du changement.
+
+**Proposition.** Proposer, pour les messages qui contiennent des données sensibles, le mode « Secours : créer le mail à la main » par défaut (copier-coller, rien dans l'adresse) ; ou ne mettre dans l'adresse qu'un message court (« Changement pour un élève de 2nde B, voir le widget »), le détail restant dans Grist.
+
+**Effort.** Moyen.
+
+**Risque.** Un message moins complet demande aux destinataires d'ouvrir le widget ; le copier-coller demande plus de gestes.
+
+<sub>Emplacement : 10 lienBnum, fenêtre Signaler ; 23 courriels du publipostage ; constat 94.</sub>
+
+### P128. Inventaire des installations de secours et ménage dans lib/
+
+- [ ] À faire
+
+**Constat.** Un fichier de `lib/` publié n'est jamais retiré, car une installation de secours peut encore le demander avec son ancienne empreinte. Personne ne sait aujourd'hui quels documents Grist utilisent une installation de secours, ni avec quelle version : les anciens dossiers de `lib/` s'accumuleront à chaque mise à jour d'une bibliothèque (environ 3,3 Mo aujourd'hui).
+
+**Proposition.** Afficher dans Administration › Installation le mode d'installation (adresse ou secours) et la version ; tenir dans `lib/LISEZ-MOI.txt` la liste des installations de secours connues. Retirer un ancien dossier de version seulement quand toutes ont été recollées.
+
+**Effort.** Petit.
+
+**Risque.** Retirer un dossier trop tôt casse les PDF, l'aperçu et l'Excel des installations de secours restées en arrière.
+
+<sub>Emplacement : 14 ADRESSE_LIB ; 17 (onglet Installation) ; lib/LISEZ-MOI.txt ; banc/verifier_lib.js.</sub>
+
+### P129. CSV : écrire les téléphones sans « + » pour éviter l'apostrophe
+
+- [ ] À faire
+
+**Constat.** Depuis l'alpha 0.73.5, toute cellule CSV qui commence par = + - ou @ reçoit une apostrophe, pour qu'un tableur ne l'exécute pas comme une formule. Les numéros écrits « +33 6… » sortent donc « '+33 6… », ce qui surprend et doit être retiré à la main avant une ressaisie (FREGATA, listes d'appel).
+
+**Proposition.** Dans les exports, écrire les numéros français « +33 6 12… » sous la forme « 06 12… » avant de fabriquer la cellule ; garder l'apostrophe pour tout le reste. La protection elle-même ne doit pas être assouplie.
+
+**Effort.** Petit.
+
+**Risque.** Un numéro étranger garde le « + » et donc l'apostrophe ; vérifier que t24 couvre les deux cas.
+
+<sub>Emplacement : 02 celluleCSV, texteCSV ; 10 telechargerCSV ; exports de listes avec téléphones ; constat 55.</sub>
