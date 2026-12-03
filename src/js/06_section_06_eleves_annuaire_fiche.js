@@ -179,7 +179,7 @@ const PANNEAUX = {
     ${champ('PAI', ouiNon(e[COL.pai]) || 'Non')}
     ${champ('PPS', bool(e[COL.pps]) ? `Oui${e[COL.ppsDebut] ? `, depuis le ${date(e[COL.ppsDebut])}` : ''}` : 'Non')}
     ${champ('Aménagement d’épreuve déjà obtenu', ouiNon(e[COL.amenagement]) || 'Non')}</div>
-    <p class="note">Le détail médical (antécédents, traitements, allergies) n’est pas affiché ici : il reste consultable par la vie scolaire et l’infirmerie dans les données source.</p>`,
+    <p class="note">Le détail médical (antécédents, traitements, allergies) n’est pas affiché ici : seuls les profils qui ont le droit « Données médicales » (par défaut le CPE, l’infirmerie et l’administration) le consultent, à l’infirmerie ou dans les données source.</p>`,
 };
 
 // ----- Vue « Effectifs » (reprend le tableau d'effectif du lycée) -----

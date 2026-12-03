@@ -30,7 +30,8 @@ const PROFILS_DEFAUT = {
   'CPE': { ...tous('Aucun'), Eleves: 'Lecture', Donnees_medicales: 'Lecture', Vie_scolaire: 'Modification', Statistiques: 'Lecture', Tableaux: 'Modification', Infirmerie: 'Modification' },
   'Direction': { ...tous('Lecture'), Donnees_bancaires: 'Aucun', Donnees_medicales: 'Aucun', Tableaux: 'Modification', Discipline: 'Modification', Secretariat: 'Modification', Infirmerie: 'Aucun', Administration: 'Aucun' },
   'Intendance': { ...tous('Aucun'), Eleves: 'Lecture', Donnees_bancaires: 'Modification', Fregata: 'Lecture', Intendance: 'Modification', Statistiques: 'Lecture', Tableaux: 'Modification', Journal: 'Lecture' },
-  'Vie scolaire': { ...tous('Aucun'), Eleves: 'Lecture', Donnees_medicales: 'Lecture', Vie_scolaire: 'Modification', Statistiques: 'Lecture', Tableaux: 'Modification' },
+  // Données médicales fermées à la vie scolaire (décision de l'établissement) : seuls le CPE et l'infirmerie lisent antécédents, allergies et traitements
+  'Vie scolaire': { ...tous('Aucun'), Eleves: 'Lecture', Vie_scolaire: 'Modification', Statistiques: 'Lecture', Tableaux: 'Modification' },
   'Secrétariat': { ...tous('Aucun'), Eleves: 'Modification', Fregata: 'Modification', Vie_scolaire: 'Lecture', Statistiques: 'Lecture', Tableaux: 'Modification', Journal: 'Lecture' , Discipline: 'Modification' , Secretariat: 'Modification', Dossier_scolaire: 'Modification' },
   'Enseignant': { ...tous('Aucun'), Eleves: 'Lecture', Statistiques: 'Lecture', Tableaux: 'Modification' },
 };
@@ -166,8 +167,12 @@ async function preparerDocument(emailAdmin) {
   await assurerTableVieScolaire(); await assurerTableWeekends(); await creerTablesSiBesoin(); await assurerTablesDiscipline(); await assurerTablesCandInf(); await assurerTablesV48(); await assurerTableAvoirs(); await assurerTableModeles(); await assurerTableDossier(); await assurerTableNotes();
   const t2 = await listerTables();
   if (!t2.includes(T_PTMP)) await appliquerActions([['AddTable', T_PTMP, [col('Titre'), col('Date'), col('Base'), col('Donnees')]]]);
-  // Migration des paramètres rangés jusqu'ici dans Pension_parametres
-  const anciens = enLignes(await grist.docApi.fetchTable('Pension_parametres')).filter(r => TABLE_PARAM[r.Cle] && TABLE_PARAM[r.Cle] !== 'Pension_parametres');
+  // Export FREGATA : créé vide (colonnes fixes), pour que sa règle se pose avec les autres ; le premier import ajoute les autres colonnes
+  if (!t2.includes(T_FREG)) await appliquerActions([['AddTable', T_FREG, [{ ...col('Nom'), label: 'Nom' }, { ...col('Date_naiss'), label: 'Date naiss.' }, col('Importe_le'), col('Fichier')]]]);
+  // Migration des paramètres rangés jusqu'ici dans Pension_parametres, seulement vers une table que cette installation vient de créer :
+  // Pension_parametres s'écrit avec le seul droit Intendance, une clé qui y serait posée ne doit pas compléter une table de réglages existante.
+  // Les lignes non reprises restent où elles sont (plus aucun écran ne les lit).
+  const anciens = enLignes(await grist.docApi.fetchTable('Pension_parametres')).filter(r => TABLE_PARAM[r.Cle] && TABLE_PARAM[r.Cle] !== 'Pension_parametres' && !tables.includes(TABLE_PARAM[r.Cle]));
   for (const r of anciens) {
     const cible = TABLE_PARAM[r.Cle], deja = enLignes(await grist.docApi.fetchTable(cible)).find(x => x.Cle === r.Cle);
     if (!deja) await appliquerActions([['AddRecord', cible, null, { Cle: r.Cle, Valeur: r.Valeur }]]);
@@ -193,39 +198,60 @@ const COLS_MEDICALES = ['antecedents_medicaux_ou_chirurgicaux_de_l_eleve', 'alle
 // quand la case « règles par défaut pour le groupe OWNER » est cochée. La vérification automatique la tolère.
 const FORMULE_PROPRIETAIRE = 'user.Access in [OWNER]';
 const EDITE_ELEVES = 'user.Acces.Eleves != "Modification" and user.Acces.Vie_scolaire != "Modification" and user.Acces.Intendance != "Modification"';
+// Rappels sur Grist (vérifiés dans son code, version 1.7.23) : chaque lettre se juge seule (U ne demande pas R : sans règle, on modifie une ligne
+// qu'on ne lit pas) ; pour C, rec et newRec désignent tous deux la ligne créée ; pour U, rec est la ligne avant et newRec la ligne après ;
+// pour D, rec est la ligne supprimée. Une règle de colonnes ne porte que sur R et U : la création se règle dans la règle de table.
+// Les colonnes Auteur, Email, Le… remplies par formule à la création prennent la valeur envoyée si on en fournit une : seule une règle les protège.
+const SERVICE_DSC = r => `${M_('Dossier_scolaire')} and not (${r}.Service == "" and user.Acces.Administration == "Modification") and not (${r}.Service == "intendance" and user.Acces.Intendance == "Modification") and not (${r}.Service == "infirmerie" and user.Acces.Infirmerie == "Modification") and not (${r}.Service == "viesco" and user.Acces.Vie_scolaire == "Modification")`;
+const CLES_EFFECTIFS = '["effectifs_historiques", "effectifs_octobre_classes"]';
 const REGLES = [
   { tables: [T_USR], regles: [[`${R_('Administration')} and rec.Email != user.Email`, 'R'], [M_('Administration'), 'C U D']], note: 'Chacun ne voit que sa propre ligne, sauf l’administration.' },
   { tables: [T_DRT], regles: [[R_('Administration'), 'R'], [M_('Administration'), 'C U D']] },
-  { tables: [T_CNX], regles: [[`rec.Email != user.Email and ${R_('Administration')}`, 'R'], [`rec.Email != user.Email and ${M_('Administration')}`, 'U D']], note: 'Sert à reconnaître la personne connectée ; l’administration voit les adresses exactes pour les déclarer sans erreur.' },
+  { tables: [T_CNX], regles: [[`rec.Email != user.Email and ${R_('Administration')}`, 'R'], ['user.Access != OWNER', 'U'], [`rec.Email != user.Email and ${M_('Administration')}`, 'C D']],
+    note: 'Sert à reconnaître la personne connectée : chacun ne crée que sa propre ligne (adresse remplie par Grist), personne ne la modifie ; l’administration voit les adresses exactes pour les déclarer sans erreur.' },
   { tables: ['Demarche_143979_champs', 'Demarche_143979_dossiers', 'Demarche_143979_demandeurs', 'Demarche_143979_instructeurs', 'Sync_metadata'],
     regles: [[R_('Eleves'), 'R'], ['user.Access != OWNER', 'C U D']], note: 'Seule la synchronisation Démarches Simplifiées (compte propriétaire) écrit dans ces tables.' },
   // colonnes protégées : celles du formulaire relié (Administration › Formulaire), recalculées à chaque lecture de la correspondance (alpha 0.71)
   { tables: ['Demarche_143979_champs'], colonnes: [...COLS_BANCAIRES], protege: 'bancaires', regles: [[R_('Donnees_bancaires'), 'R']], note: 'Règle de colonnes : ajoute ces colonnes une par une dans la règle.' },
   { tables: ['Demarche_143979_champs'], colonnes: [...COLS_MEDICALES], protege: 'medicales', regles: [[R_('Donnees_medicales'), 'R']], note: 'Règle de colonnes.' },
-  { tables: [T_COR, T_HORS], regles: [[EDITE_ELEVES, 'C U D']], note: 'Lecture pour tous : les corrections et les élèves sans dossier s’affichent partout.' },
-  { tables: [T_JOU], regles: [[`${R_('Journal')} and ${R_('Administration')}`, 'R'], [EDITE_ELEVES, 'C'], [`${M_('Journal')} and ${M_('Administration')}`, 'U'], [M_('Administration'), 'D']] },
-  { tables: [T_DEC, 'Fregata_import'], regles: [[R_('Fregata'), 'R'], [M_('Fregata'), 'C U D']], note: '« Fregata_import » n’existe qu’après le premier import FREGATA.' },
+  { tables: [T_COR], regles: [[R_('Eleves'), 'R'], [EDITE_ELEVES, 'C U D'], [`${M_('Eleves')} and rec.Colonne in ["_statut", "_date_sortie", "_motif_sortie", "_date_arrivee"]`, 'C U D'],
+    ['newRec.Colonne in ["id", "dossier_number"] or newRec.Colonne != rec.Colonne', 'C U']],
+    note: 'Corrections des fiches, lues partout : le statut, la sortie et l’arrivée (effectifs, pensions) ne changent qu’avec le droit Élèves en modification ; une correction ne vise jamais l’identifiant ni le numéro de dossier et ne change pas de colonne.' },
+  { tables: [T_HORS], regles: [[R_('Eleves'), 'R'], [M_('Eleves'), 'C U D']], note: 'Élèves intégrés sans dossier Démarches Simplifiées : lus partout, ajoutés et retirés avec le droit Élèves en modification.' },
+  { tables: [T_JOU], regles: [[`${R_('Journal')} and ${R_('Administration')}`, 'R'], [EDITE_ELEVES, 'C'], ['user.Access != OWNER', 'U'], [M_('Administration'), 'D']],
+    note: 'Journal des modifications : une fois écrite, une entrée ne change plus (seuls l’archivage et le signalement, règle de colonnes suivante).' },
+  { tables: [T_JOU], colonnes: ['Archive_le', 'Signale_le', 'Signale_a'], regles: [['user.Acces.Journal == "Modification" or user.Acces.Administration == "Modification"', 'U', 'autoriser']],
+    note: 'Règle de colonnes, la seule en vert : archiver et signaler restent permis à qui a le journal ou l’administration en modification.' },
+  { tables: [T_DEC, T_FREG], regles: [[R_('Fregata'), 'R'], [M_('Fregata'), 'C U D']], note: 'Décisions et export FREGATA (créé vide à l’installation : pose sa règle tout de suite).' },
   { tables: ['Pension_parametres', T_AJU, T_VER, T_INT, T_AVO], regles: [[R_('Intendance'), 'R'], [M_('Intendance'), 'C U D']] },
-  { tables: [T_INT], colonnes: ['IBAN', 'BIC', 'Banque', 'Bureau'], regles: [[R_('Donnees_bancaires'), 'R']], note: 'Règle de colonnes.' },
+  { tables: [T_INT], colonnes: ['IBAN', 'BIC', 'Banque', 'Bureau', 'RIB', 'Lien_RIB', 'Mandat', 'Lien_mandat'], regles: [[R_('Donnees_bancaires'), 'R']], note: 'Règle de colonnes : coordonnées bancaires, et RIB et mandat des anciennes saisies (état et lien du fichier).' },
   { tables: [T_VSC, T_PTMP, T_PVS], regles: [[R_('Vie_scolaire'), 'R'], [M_('Vie_scolaire'), 'C U D']] },
   { tables: [T_WE], colonnes: ['Integre'], regles: [[M_('Intendance'), 'U']], note: 'Règle de colonnes : seule l’intendance marque les nuits comme intégrées aux pensions.' },
-  { tables: [T_WE], regles: [[`${R_('Vie_scolaire')} and ${R_('Intendance')}`, 'R'], [`${M_('Vie_scolaire')} and ${M_('Intendance')}`, 'C U D']], note: 'La vie scolaire coche les nuits, l’intendance les intègre aux pensions.' },
+  { tables: [T_WE], regles: [[`${R_('Vie_scolaire')} and ${R_('Intendance')}`, 'R'], [`${M_('Vie_scolaire')} and ${M_('Intendance')}`, 'C U D'], [`${M_('Intendance')} and rec.Integre and rec.Integre != "[]"`, 'C D']],
+    note: 'La vie scolaire coche les nuits, l’intendance les intègre aux pensions ; une ligne déjà intégrée ne se supprime ni ne se crée qu’à l’intendance.' },
   { tables: [T_TAB, T_VAL], regles: [[R_('Tableaux'), 'R'], [M_('Tableaux'), 'C U D']] },
   { tables: ['Candidatures'], regles: [[`${R_('Vie_scolaire')} and ${R_('Secretariat')}`, 'R'], [`${M_('Vie_scolaire')} and ${M_('Secretariat')}`, 'C U D']], note: 'Candidatures maître au pair (vie scolaire) et instances (secrétariat).' },
   { tables: ['Infirmerie_carnet', 'Infirmerie_sante'], regles: [[R_('Infirmerie'), 'R'], [M_('Infirmerie'), 'C U D']], note: 'Carnet de bord de l’infirmerie : données de santé confidentielles.' },
   { tables: ['Discipline_membres', 'Discipline_conseils', 'Parametres_secretariat'], regles: [[R_('Discipline'), 'R'], [M_('Discipline'), 'C U D']], note: 'Secrétariat : conseil de discipline.' },
   { tables: [T_DSC], regles: [[`${R_('Dossier_scolaire')} and rec.Service != "" and not (rec.Service == "intendance" and user.Acces.Intendance in ["Lecture", "Modification"]) and not (rec.Service == "infirmerie" and user.Acces.Infirmerie in ["Lecture", "Modification"]) and not (rec.Service == "viesco" and user.Acces.Vie_scolaire in ["Lecture", "Modification"])`, 'R'],
-    [`${M_('Dossier_scolaire')} and ${M_('Intendance')} and ${M_('Infirmerie')} and ${M_('Vie_scolaire')}`, 'C U D']],
-    note: 'Dossier scolaire : le droit « Dossier scolaire » voit tout le dossier ; chaque service voit seulement ses pièces (colonne Service). La ligne de la liste des pièces (Service vide) est lisible par tous.' },
+    [SERVICE_DSC('rec'), 'C U D'], [SERVICE_DSC('newRec'), 'U']],
+    note: 'Dossier scolaire : le droit « Dossier scolaire » voit et modifie tout le dossier ; chaque service voit et modifie seulement ses pièces (colonne Service), sans pouvoir en faire entrer ni sortir une ligne ; la liste des pièces et les dates d’examen (Service vide) sont lisibles par tous, modifiables avec Dossier scolaire ou Administration en modification.' },
   { tables: [T_MOD], regles: [[`${M_('Secretariat')} and ${M_('Administration')} and ${M_('Discipline')}`, 'C U D']], note: 'Modèles des documents PDF : lisibles par tous (chaque PDF en a besoin), modifiables par le secrétariat, la discipline et l’administration.' },
-  { tables: [T_PGEN], regles: [[`${M_('Statistiques')} and ${M_('Journal')}`, 'C U D']], note: 'Effectifs des années passées et réglages de messagerie.' },
+  { tables: [T_PGEN], regles: [[`rec.Cle in ${CLES_EFFECTIFS} and ${M_('Statistiques')}`, 'C U D'], [`rec.Cle == "messagerie" and ${M_('Journal')}`, 'C U D'],
+    [`rec.Cle not in ["effectifs_historiques", "effectifs_octobre_classes", "messagerie"] and ${M_('Administration')}`, 'C U D'], ['newRec.Cle != rec.Cle', 'U']],
+    note: 'Réglages généraux, lisibles par tous : effectifs des années passées pour les statistiques, messagerie pour le journal, tout le reste (année, classes, formulaire…) pour l’administration ; une clé ne se renomme pas.' },
   { tables: [T_CORB], regles: [[`(${R_('Administration')} and rec.Email != user.Email) or (rec.Domaine == "Infirmerie" and ${R_('Infirmerie')}) or (rec.Domaine == "Donnees_bancaires" and ${R_('Donnees_bancaires')})`, 'R'],
-    ['user.Access != OWNER', 'U'], [`${M_('Administration')} and rec.Email != user.Email`, 'D']], note: 'Chacun voit et restaure ses propres suppressions ; l’administration voit tout, sauf les données de santé et bancaires si son profil ne les ouvre pas.' },
-  { tables: [T_NOTES], regles: [[`rec.Service == "infirmerie" and ${R_('Infirmerie')} and rec.Email != user.Email`, 'R'], [R_('Eleves'), 'C U D'], [`${M_('Administration')} and rec.Email != user.Email`, 'D']],
-    note: 'Notes entre services (alpha 0.69) : chacun écrit et lit les notes ; celles adressées à l’infirmerie restent entre l’infirmerie et leur auteur ; seule l’administration ou l’auteur efface une note pour de bon (sinon elle va dans la corbeille des notes).' },
-  { tables: [T_JACC], regles: [[`${R_('Administration')} and rec.Email != user.Email`, 'R'], ['user.Access != OWNER', 'U'], [M_('Administration'), 'D']], note: 'Journal des consultations de données sensibles : chacun peut y ajouter, seule l’administration le lit en entier et le purge.' },
+    [`(rec.Email != user.Email or rec.Table in ["${T_USR}", "${T_DRT}"]) and ${M_('Administration')}`, 'C'], ['user.Access != OWNER', 'U'], [`${M_('Administration')} and rec.Email != user.Email`, 'D']],
+    note: 'Chacun voit et restaure ses propres suppressions, déposées à son adresse ; l’administration voit tout, sauf les données de santé et bancaires si son profil ne les ouvre pas, et seule elle dépose des utilisateurs ou des profils.' },
+  { tables: [T_NOTES], regles: [[`rec.Service == "infirmerie" and ${R_('Infirmerie')} and rec.Email != user.Email`, 'R U D'], [R_('Eleves'), 'C U D'], [`${M_('Administration')} and rec.Email != user.Email`, 'C D']],
+    note: 'Notes entre services (alpha 0.69) : chacun écrit, à son adresse, et lit les notes ; celles adressées à l’infirmerie restent entre l’infirmerie et leur auteur (ni lues, ni modifiées, ni effacées par les autres) ; seule l’administration ou l’auteur efface une note pour de bon.' },
+  { tables: [T_NOTES], colonnes: ['Le', 'Auteur', 'Email'], regles: [['user.Access != OWNER', 'U']], note: 'Règle de colonnes : l’auteur, son adresse et la date d’une note ne se modifient pas.' },
+  { tables: [T_NOTES], colonnes: ['Service', 'Texte', 'Dossier'], regles: [['rec.Email != user.Email', 'U']], note: 'Règle de colonnes : seul l’auteur change le destinataire, le texte ou l’élève d’une note (les autres la marquent lue ou la mettent à la corbeille).' },
+  { tables: [T_JACC], regles: [[`${R_('Administration')} and rec.Email != user.Email`, 'R'], [`rec.Email != user.Email and ${M_('Administration')}`, 'C'], ['user.Access != OWNER', 'U'], [M_('Administration'), 'D']],
+    note: 'Journal des consultations de données sensibles : chacun y ajoute ses propres consultations, seule l’administration le lit en entier et le purge ; rien ne s’y modifie.' },
 ];
-// Règles par défaut (« Toutes ») : une table sans règle propre est en lecture pour tous, en écriture pour l'administration seulement
+// Règles par défaut (« Toutes ») : une table sans règle propre est lisible et modifiable par tout Éditeur (et lisible par les Lecteurs).
+// On n'y ajoute aucun refus : Grist s'y reporte pour toute lettre qu'une règle de table ne tranche pas, ce qui fermerait aussi les tables voulues lisibles par tous.
 async function etatRegles() {
   try {
     const res = enLignes(await grist.docApi.fetchTable('_grist_ACLResources')), regles = enLignes(await grist.docApi.fetchTable('_grist_ACLRules'));
@@ -245,6 +271,11 @@ async function structureModifiable() {
   return S.proprio;
 }
 
+// Données médicales : seuls le CPE, l'infirmerie et l'administration les lisent (décision de l'établissement) ; tout autre profil qui les ouvre est signalé
+const PROFILS_MEDICAUX = ['CPE', 'Infirmier', 'Administrateur'];
+const alertesMedicales = p => ((p.Donnees_medicales || 'Aucun') !== 'Aucun' && !PROFILS_MEDICAUX.includes(p.Profil)
+  ? ['« Données médicales » est ouvert : ce profil lit les antécédents, allergies et traitements de tous les élèves. Seuls le CPE, l’infirmerie et l’administration devraient les lire ; mets « Données médicales » à Aucun si ce n’est pas voulu.'] : []);
+
 async function vueAdmin() {
   const onglet = S.adminOnglet || (ETAB.termine ? (S.profilsActifs ? 'utilisateurs' : 'installation') : 'demarrage');
   const tables = await listerTables().catch(() => []);
@@ -256,7 +287,7 @@ async function vueAdmin() {
   const couleurNiv = n => ({ Aucun: 'non', Lecture: 'lecture', Modification: 'oui' })[n] || 'non';
   let corps = '';
   if (onglet === 'installation') {
-    const attendues = [T_USR, T_DRT, T_CNX, T_PGEN, T_PVS, T_CAND, T_INF, T_SANTE, T_DMEM, T_DCON, T_PSEC, T_COR, T_JOU, T_DEC, 'Pension_parametres', T_AJU, T_VER, T_AVO, T_INT, T_VSC, T_PTMP, T_WE, T_TAB, T_VAL, T_CORB, T_JACC, T_MOD, T_DSC, T_NOTES];
+    const attendues = [T_USR, T_DRT, T_CNX, T_PGEN, T_PVS, T_CAND, T_INF, T_SANTE, T_DMEM, T_DCON, T_PSEC, T_COR, T_HORS, T_JOU, T_DEC, T_FREG, 'Pension_parametres', T_AJU, T_VER, T_AVO, T_INT, T_VSC, T_PTMP, T_WE, T_TAB, T_VAL, T_CORB, T_JACC, T_MOD, T_DSC, T_NOTES];
     corps = `<p class="intro">L’installation crée les tables des profils et toutes les tables du widget (pour pouvoir poser les règles dès maintenant), déplace les réglages de la vie scolaire et les réglages généraux hors de « Pension_parametres », et t’enregistre comme administrateur. Elle doit être faite par le <strong>propriétaire</strong> du document.</p>
       <div class="conteneur-table"><table class="travail"><thead><tr><th>Table</th><th>État</th></tr></thead><tbody>${attendues.map(t => `<tr><td class="s">${esc(t)}</td><td class="s">${tables.includes(t) ? '✓ présente' : !S.profilsActifs || etatR.complet ? '<span style="color:var(--rouge)">à créer</span>' : '<span class="note" style="margin:0">non visible avec ton profil</span>'}</td></tr>`).join('')}</tbody></table></div>
       <fieldset style="margin-top:14px"><legend>Installer</legend>
@@ -266,7 +297,7 @@ async function vueAdmin() {
     let connexions = [];
     try { if (tables.includes(T_CNX)) connexions = enLignes(await grist.docApi.fetchTable(T_CNX)).filter(c => c.Email).sort((a, b) => (b.Le || 0) - (a.Le || 0)); } catch (e) { /* non autorisé */ }
     const vus = new Set(); connexions = connexions.filter(c => { const k = String(c.Email).toLowerCase() + '|' + c.Email; if (vus.has(k)) return false; vus.add(k); return true; });
-    corps = `<p class="intro">Déclare chaque personne avec l’adresse de son compte Grist (en minuscules) et choisis son profil. Les droits changent immédiatement.</p>
+    corps = `<p class="intro">Déclare chaque personne avec l’adresse exacte de son compte Grist (celle des « Dernières connexions ») et choisis son profil. Les droits changent immédiatement.</p>
       <div class="conteneur-table plein"><table class="travail"><thead><tr><th class="t">Nom</th><th class="t">Adresse email</th><th class="t">Profil</th><th>Droits (résumé)</th><th></th></tr></thead>
       <tbody>${[...S.utilisateurs].sort((a, b) => String(a.Profil).localeCompare(String(b.Profil)) || String(a.Nom).localeCompare(String(b.Nom))).map(u => `<tr>
         <td class="t"><input type="text" data-usr="${u.id}" data-champ="Nom" value="${esc(u.Nom || '')}" style="width:100%"></td>
@@ -275,9 +306,9 @@ async function vueAdmin() {
         <td class="s" style="white-space:normal;font-size:12px">${DOMAINES.filter(([d]) => u[d] && u[d] !== 'Aucun').map(([d, l]) => `${esc(l)} : ${u[d] === 'Modification' ? 'modif.' : 'lecture'}`).join(' · ') || '<span class="note">aucun droit</span>'}${String(u.Email || '').toLowerCase() === S.moi ? ' <span class="mini">toi</span>' : ''}</td>
         <td><button class="retirer" data-usr-suppr="${u.id}" title="Retirer cet utilisateur">✕</button></td></tr>`).join('') || '<tr><td colspan="5" class="vide">Aucun utilisateur.</td></tr>'}</tbody></table></div>
       ${connexions.length ? `<section class="graphe" style="margin-top:14px"><h2>Dernières connexions (adresses exactes connues de Grist)</h2>
-        <p class="note" style="margin-top:0">Les règles comparent l’adresse <strong>exactement</strong>, majuscules comprises. Utilise ces adresses pour déclarer les personnes.</p>
+        <p class="note" style="margin-top:0">Grist retrouve le profil sans tenir compte des majuscules, mais la règle « chacun voit sa propre ligne » compare l’adresse <strong>exactement</strong> : déclare les personnes avec l’adresse telle qu’elle figure ici.</p>
         <table class="travail"><thead><tr><th>Adresse</th><th>Dernière visite</th><th>Situation</th><th></th></tr></thead><tbody>${connexions.map(c => { const u = S.utilisateurs.find(x => String(x.Email || '').toLowerCase() === String(c.Email || '').toLowerCase());
-          const etatC = !u ? 'non déclarée' : u.Email !== c.Email ? `déclarée en « ${u.Email} » (majuscules différentes : non reconnue)` : `déclarée : ${u.Profil}`;
+          const etatC = !u ? 'non déclarée' : u.Email !== c.Email ? `déclarée en « ${u.Email} » (majuscules différentes : Grist applique les droits du profil, mais la personne ne voit pas sa ligne et le widget ne lui ouvre aucun chapitre ; corrige l’adresse)` : `déclarée : ${u.Profil}`;
           return `<tr><td class="s"><code>${esc(c.Email)}</code></td><td class="s">${esc(dateHeure(c.Le))}</td><td class="s" style="white-space:normal;${!u || u.Email !== c.Email ? 'color:var(--rouge)' : ''}">${esc(etatC)}</td>
             <td>${!u ? `<button class="bouton second petit" data-cnx-ajouter="${esc(c.Email)}">Déclarer</button>` : u.Email !== c.Email ? `<button class="bouton petit" data-cnx-corriger="${u.id}" data-email="${esc(c.Email)}">Corriger l’adresse</button>` : ''}</td></tr>`; }).join('')}</tbody></table></section>` : ''}
       <fieldset style="margin-top:14px"><legend>Ajouter</legend><div class="actions">
@@ -291,7 +322,7 @@ async function vueAdmin() {
       <div class="conteneur-table plein"><table class="travail droits sans-tri"><thead><tr><th class="dom-tete">Domaine</th>${S.droitsProfils.map(p => { const n = nbUtil(p.Profil);
         return `<th class="prof-tete"><span class="prof-nom">${esc(p.Profil)}${n ? '' : ` <button class="retirer" data-drt-suppr="${p.id}" title="Supprimer ce profil (aucun utilisateur)">✕</button>`}</span><small>${n ? `${n} utilisateur${n > 1 ? 's' : ''}` : 'aucun utilisateur'}</small></th>`; }).join('')}</tr></thead>
       <tbody>${DOMAINES.map(([d, l, x]) => `<tr><td class="s dom"><strong>${esc(l)}</strong><small>${esc(x)}</small></td>${S.droitsProfils.map(p => `<td class="t niv-${couleurNiv(p[d])}">${sel(p[d] || 'Aucun', NIVEAUX, `data-drt="${p.id}" data-dom="${d}" aria-label="${esc(p.Profil)} · ${esc(l)}"`)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
-      ${(() => { const pb = S.droitsProfils.map(p => [p.Profil, incoherences(p)]).filter(([, l]) => l.length);
+      ${(() => { const pb = S.droitsProfils.map(p => [p.Profil, [...incoherences(p), ...alertesMedicales(p)]]).filter(([, l]) => l.length);
         return pb.length ? `<div class="import-zone" style="border-style:solid;background:#fdecea;margin-top:12px;display:block"><strong>Réglages incohérents :</strong><ul style="margin:6px 0 0 18px;padding:0">${pb.map(([n, l]) => l.map(x => `<li><strong>${esc(n)}</strong> : ${esc(x)}</li>`).join('')).join('')}</ul></div>` : ''; })()}
       <div class="actions" style="margin-top:12px"><input type="text" id="nv-prof" placeholder="Nom du nouveau profil (ex. Infirmerie)"><button class="bouton second" id="nv-prof-ajouter">Ajouter un profil</button></div>
       <p class="note">Rappel : « Données bancaires » et « Données médicales » protègent des colonnes dans les tables ; ils n’ouvrent pas de page.</p>`;
@@ -308,10 +339,12 @@ async function vueAdmin() {
     corps = `<p class="intro">Ces règles sont à saisir <strong>une seule fois</strong> dans Grist (menu Permissions avancées). Ensuite, tout se règle depuis les onglets Utilisateurs et Profils.</p>
       ${etatR.lisible ? `<p class="${etatR.attribut ? 'note' : 'motifs-cas'}">${etatR.attribut ? '✓ La propriété d’utilisateur « Acces » est installée.' : '✗ La propriété d’utilisateur « Acces » n’est pas encore créée (étape 1).'}</p>` : '<p class="note">État des règles non vérifiable depuis le widget.</p>'}
       <ol class="etapes">
+        <li>Dans Permissions avancées, rubrique <strong>Règles spéciales</strong>, ouvre « Droits d’édition de la structure » et <strong>décoche la case qui autorise les Éditeurs à modifier la structure</strong>. Si elle est cochée, un Éditeur peut écrire des formules qui lisent toutes les tables et modifier les règles du document : toutes les règles ci-dessous seraient contournables. Ensuite, seul un propriétaire crée des tables ou des colonnes (installation, premier import FREGATA).</li>
+        <li>Dans <strong>Gérer les utilisateurs</strong> (menu de partage du document), mets « Hériter des droits d’accès » sur <strong>Aucun</strong> et contrôle la liste : les propriétaires et membres de l’espace d’équipe ont sinon accès au document sans y avoir été invités, et <strong>tout propriétaire du document voit toutes les données</strong>, quel que soit son profil dans le widget. Garde une ou deux personnes nommées comme propriétaires et n’active pas l’accès public.</li>
         <li><strong>Vérifie</strong> que ta propre adresse figure dans l’onglet Utilisateurs avec le profil Administrateur (sinon tu te bloquerais l’accès).</li>
         <li>Dans Permissions avancées, clique sur <strong>Ajouter des propriétés d’utilisateur</strong> : Nom <code>Acces</code>, Table <code>Utilisateurs</code>, Attribut <code>user.Email</code>, Colonne <code>Email</code>.</li>
         <li>Coche en haut de la page la case <strong>« Pour chaque ajout de règle pour une table, ajouter automatiquement une règle donnant tous les droits au groupe OWNER »</strong> : Grist place lui-même la ligne <code>user.Access in [OWNER]</code> en tête de chaque table. Tu n’as donc <strong>pas</strong> à la saisir : les blocs ci-dessous ne la montrent plus.</li>
-        <li>Pour chaque bloc ci-dessous, dans l’ordre des lignes : <strong>Ajouter des règles pour la table</strong> (ou « Ajouter une règle de colonnes »), colle la condition avec le bouton « Copier », puis clique sur les lettres indiquées pour les passer en <strong>rouge</strong> (refusé). Les autres lettres restent neutres.</li>
+        <li>Pour chaque bloc ci-dessous, dans l’ordre des lignes : <strong>Ajouter des règles pour la table</strong> (ou « Ajouter une règle de colonnes »), colle la condition avec le bouton « Copier », puis clique sur les lettres indiquées pour les passer en <strong>rouge</strong> (refusé), ou en vert quand le bloc l’indique. Les autres lettres restent neutres. Une même table peut avoir une règle de table et une ou deux règles de colonnes (une colonne ne figure que dans une seule).</li>
         <li>Clique sur <strong>Enregistrer</strong>, puis teste avec <strong>Voir en tant que</strong>.</li>
       </ol>
       ${rapportRegles(verif)}
@@ -321,16 +354,16 @@ async function vueAdmin() {
           <td class="s">${t === 'autoriser' ? `<strong style="color:var(--vert)">${esc(p)} en vert</strong>` : `<strong style="color:var(--rouge)">${esc(p)} en rouge</strong>`}</td><td><button class="bouton second petit" data-copier-regle="${esc(c)}">Copier</button></td></tr>`).join('')}</tbody></table>
         ${b.note ? `<p class="note">${esc(b.note)}</p>` : ''}</section>`).join('')}
       <section class="graphe regle"><h2>Règles par défaut (« Toutes »)</h2>
-        <p class="note" style="margin-top:0">Elles s’appliquent à toute table qui n’a pas encore de règle propre. N’y ajoute <strong>aucune</strong> ligne : garde seulement les deux lignes d’origine, <code>user.Access in [EDITOR, OWNER]</code> tout en vert et <code>user.Access in [VIEWER]</code> avec seulement R en vert.</p></section>
+        <p class="note" style="margin-top:0">Garde seulement les deux lignes d’origine, <code>user.Access in [EDITOR, OWNER]</code> tout en vert et <code>user.Access in [VIEWER]</code> avec seulement R en vert (Grist y enregistre aussi la case de l’étape 1, mais l’affiche dans les Règles spéciales). Attention : une table <strong>sans règle propre</strong> est donc lisible et modifiable par <strong>tout Éditeur</strong>, et lisible par les Lecteurs ; c’est pourquoi chaque table du widget a son bloc ci-dessus. N’ajoute pas de refus ici : Grist s’y reporte aussi pour les lettres qu’une règle de table laisse neutres, ce qui fermerait les tables voulues lisibles par tous (corrections, modèles, réglages généraux…).</p></section>
       ${(() => { const connues = new Set(REGLES.flatMap(b => b.tables)), sans = tables.filter(t => !connues.has(t) && !/^_grist/.test(t));
         return sans.length ? `<section class="graphe regle" style="border-color:var(--ocre)"><h2>Tables sans règle propre (${sans.length})</h2>
-          <p class="note" style="margin-top:0">Elles suivent les règles par défaut ci-dessus : ${sans.map(t => `<code>${esc(t)}</code>`).join(' ')}. Si l’une d’elles contient des données sensibles, ajoute-lui les deux lignes d’un domaine (par exemple celles de « Vie scolaire »).</p></section>` : ''; })()}
-      <p class="note">R = lire, C = créer, U = modifier, D = supprimer. Garde décochée l’option qui autorise les Éditeurs à modifier la structure.</p>`;
+          <p class="note" style="margin-top:0">Elles suivent les règles par défaut ci-dessus : ${sans.map(t => `<code>${esc(t)}</code>`).join(' ')}. Tout Éditeur peut les lire et les modifier. Si l’une d’elles contient des données personnelles, ajoute-lui une règle de table <code>user.Access != OWNER</code> avec R, C, U et D en rouge, puis rouvre-la ensuite aux profils qui en ont besoin.</p></section>` : ''; })()}
+      <p class="note">R = lire, C = créer, U = modifier, D = supprimer. Dans une condition, <code>rec</code> désigne la ligne telle qu’elle est (pour une création : la ligne créée) et <code>newRec</code> la ligne telle qu’elle sera après une modification.</p>`;
   }
   $('#vue').innerHTML = `<div class="page" style="max-width:1300px">
     <h1>Administration</h1>
     ${(() => { const moi = S.moiExact && S.utilisateurs.find(u => String(u.Email || '').toLowerCase() === S.moi);
-      return moi && moi.Email !== S.moiExact ? `<div class="import-zone" style="border-style:solid;background:#fdecea"><span><strong>Attention :</strong> ton adresse est enregistrée « ${esc(moi.Email)} » mais Grist te connaît sous « ${esc(S.moiExact)} ». Les règles ne te reconnaîtraient pas.</span>
+      return moi && moi.Email !== S.moiExact ? `<div class="import-zone" style="border-style:solid;background:#fdecea"><span><strong>Attention :</strong> ton adresse est enregistrée « ${esc(moi.Email)} » mais Grist te connaît sous « ${esc(S.moiExact)} ». Grist applique bien les droits de ton profil (il ignore les majuscules), mais la règle « chacun voit sa propre ligne » compare l’adresse exactement : corrige-la.</span>
         <button class="bouton" data-cnx-corriger="${moi.id}" data-email="${esc(S.moiExact)}">Corriger</button></div>` : ''; })()}
     <p class="note" style="margin:0 0 8px">Connecté : <strong>${esc(S.moiExact || S.moi || 'adresse non détectée')}</strong> · profil : <strong>${esc(S.profil || '–')}</strong>${!S.profilsActifs ? ' · <span style="color:var(--ocre)">profils pas encore actifs : tout le monde voit tout</span>' : ''}</p>
     <div class="statuts" role="tablist">${[['demarrage', 'Premiers pas'], ['installation', 'Installation'], ['utilisateurs', `Utilisateurs (${S.utilisateurs.length})`], ['profils', `Profils et droits (${S.droitsProfils.length})`], ['regles', 'Règles Grist'], ['annee', 'Année scolaire'], ['formulaire', `Formulaire${(S.colonnesSource || []).some(c => ['manquante', 'ambiguë'].includes(c.etat)) ? ' <span class="compteur-alerte">!</span>' : ''}`], ['classes', `Classes${(S.classes || []).some(c => c.nouvelle) ? ` <span class="compteur-alerte">${S.classes.filter(c => c.nouvelle).length}</span>` : ''}`], ['regimes', `Régimes${nouveauxRegimes().length ? ` <span class="compteur-alerte">${nouveauxRegimes().length}</span>` : ''}`], ['synchro', 'Synchronisation'], ['donnees', 'Données et RGPD']].map(([k, l]) =>
@@ -398,15 +431,15 @@ async function vueAcces() {
   await chargerProfil();
   let tables = []; try { tables = await listerTables(); } catch (e) { /* ignoré */ }
   // [table, domaine(s) qui ouvrent la lecture] ; « soi » = chacun lit au moins sa propre ligne ; '' = lisible par tous
-  const aTester = [[tableDS(), 'Eleves'], [T_COR, ''], [T_JOU, 'Journal|Administration'], ['Fregata_import', 'Fregata'], [T_DEC, 'Fregata'], ['Pension_parametres', 'Intendance'], [T_AJU, 'Intendance'],
+  const aTester = [[tableDS(), 'Eleves'], [T_COR, 'Eleves'], [T_JOU, 'Journal|Administration'], ['Fregata_import', 'Fregata'], [T_DEC, 'Fregata'], ['Pension_parametres', 'Intendance'], [T_AJU, 'Intendance'],
     [T_INT, 'Intendance'], [T_VER, 'Intendance'], [T_AVO, 'Intendance'], [T_VSC, 'Vie_scolaire'], [T_PVS, 'Vie_scolaire'], [T_PTMP, 'Vie_scolaire'], [T_WE, 'Vie_scolaire|Intendance'], [T_CAND, 'Vie_scolaire|Secretariat'], [T_TAB, 'Tableaux'], [T_VAL, 'Tableaux'],
     [T_DMEM, 'Discipline'], [T_DCON, 'Discipline'], [T_PSEC, 'Discipline'], [T_INF, 'Infirmerie'], [T_SANTE, 'Infirmerie'], [T_PGEN, ''], [T_MOD, ''], [T_DSC, ''], [T_USR, 'soi'], [T_DRT, 'Administration'], [T_CNX, 'soi'], [T_CORB, 'soi'], [T_JACC, 'soi'], [T_NOTES, '']];
   // Sous permissions avancées, Grist ne liste pas une table refusée : elle apparaît « masquée » (équivalent de « refusée »)
   const refus = r => r === 'refusée' || r === 'masquée';
   const res = [];
   for (const [t, d] of aTester) {
-    // « Fregata_import » n'est créée qu'au premier import : son absence n'est jamais une anomalie
-    if (!tables.includes(t)) { const cachee = S.profilsActifs && t !== 'Fregata_import'; res.push([t, d, cachee ? 'masquée' : 'absente', cachee ? 'non listée par Grist pour ce compte' : t === 'Fregata_import' ? 'créée au premier import FREGATA' : '']); continue; }
+    // « Fregata_import » est créée vide par l'installation : absente, elle est masquée ou attend « Compléter l'installation », comme les autres
+    if (!tables.includes(t)) { const cachee = S.profilsActifs; res.push([t, d, cachee ? 'masquée' : 'absente', cachee ? 'non listée par Grist pour ce compte' : '']); continue; }
     try { const x = await grist.docApi.fetchTable(t), n = (x.id || []).length; res.push([t, d, 'lisible', `${n} ligne(s)`, n]); }
     catch (e) { res.push([t, d, 'refusée', String(e.message || e).slice(0, 80)]); }
   }
@@ -429,7 +462,7 @@ async function vueAcces() {
       <div class="chiffre"><b style="font-size:16px">${moiLigne ? (moiLigne.Email === S.moiExact || !S.moiExact ? '✓ déclarée' : '✗ majuscules différentes') : '✗ non trouvée'}</b><span>ligne dans « Utilisateurs »</span></div>
     </div>
     ${!S.moiExact ? '<p class="motifs-cas">L’adresse n’a pas pu être détectée : le compte n’a peut-être que le rôle « Lecteur » sur le document, ou la table Connexions n’autorise pas la création de lignes.</p>' : ''}
-    ${moiLigne && S.moiExact && moiLigne.Email !== S.moiExact ? `<p class="motifs-cas" style="color:var(--rouge)">La ligne est enregistrée « ${esc(moiLigne.Email)} » alors que Grist connaît « ${esc(S.moiExact)} » : les règles comparent l’adresse exactement. L’administrateur doit la corriger (onglet Utilisateurs, « Dernières connexions »).</p>` : ''}
+    ${moiLigne && S.moiExact && moiLigne.Email !== S.moiExact ? `<p class="motifs-cas" style="color:var(--rouge)">La ligne est enregistrée « ${esc(moiLigne.Email)} » alors que Grist connaît « ${esc(S.moiExact)} » : Grist applique les droits du profil (il ignore les majuscules), mais la règle « chacun voit sa propre ligne » compare l’adresse exactement : sans le droit d’administration, la ligne resterait invisible et le widget n’ouvrirait aucun chapitre. Corrige l’adresse (onglet Utilisateurs, « Dernières connexions »).</p>` : ''}
     <h2 class="section">Droits de mon profil</h2>
     <div class="conteneur-table"><table class="travail"><thead><tr><th>Domaine</th><th>Niveau</th></tr></thead><tbody>${DOMAINES.map(([d, l]) => `<tr><td class="s">${esc(l)}</td><td class="s niv-${({ Aucun: 'non', Lecture: 'lecture', Modification: 'oui' })[niveau(d)]}">${esc(niveau(d))}</td></tr>`).join('')}</tbody></table></div>
     <h2 class="section">Ce que Grist me laisse lire</h2>
@@ -437,7 +470,7 @@ async function vueAcces() {
       <td class="s"><code>${esc(t)}</code></td><td class="s">${esc(libDom(d))}</td>
       <td class="s" style="color:${r === 'lisible' ? 'var(--vert)' : refus(r) ? (attendu(d) === 'lisible' ? 'var(--rouge)' : 'var(--gris)') : 'var(--gris)'}">${esc(r)}</td><td class="s">${r === 'absente' ? '' : esc(attendu(d) === 'refusée' && r === 'masquée' ? 'masquée' : attendu(d))}</td><td class="s" style="white-space:normal;font-size:12px">${esc(x)}</td></tr>`).join('')}</tbody></table></div>
     ${res.some(([t, d, r]) => t === T_COR && refus(r)) ? `<p class="motifs-cas" style="color:var(--rouge);margin-top:10px"><strong>Corrections_DM n’est pas lisible :</strong> les démissions, non venus et corrections n’apparaissent pas pour ce profil.
-      Dans les permissions avancées, la ligne de la table Corrections_DM doit avoir <strong>seulement C, U et D en rouge</strong> ; R doit rester neutre (gris).</p>` : ''}
+      Dans les permissions avancées, seule la première ligne de la table Corrections_DM refuse R, et seulement aux profils sans droit « Élèves » ; les autres lignes laissent R neutre (gris).</p>` : ''}
     ${ecarts.length ? `<div class="motifs-cas" style="color:var(--rouge);margin-top:10px"><strong>${ecarts.length} table(s) ne se comportent pas comme prévu :</strong><ul style="margin:4px 0 0 18px;padding:0">${ecarts.map(x => `<li>${esc(explication(x))}</li>`).join('')}</ul>
       ${res.filter(x => refus(x[2])).length >= res.filter(x => x[2] !== 'absente').length - 2 ? '<p style="margin:6px 0 0">Presque tout est refusé : la propriété d’utilisateur « Acces » ne trouve sans doute pas ta ligne (adresse ou réglage de la propriété).</p>' : ''}</div>`
       : `<p class="note" style="margin-top:10px">✓ Les droits constatés correspondent au profil.${proprio ? ' Tu es propriétaire du document : Grist te laisse lire toutes les tables, y compris celles que ton profil n’ouvre pas dans le widget.' : ''}</p>`}

@@ -152,6 +152,9 @@ function nettoyerCorrespondance(f) {
     P.valeurs[cle] = Object.fromEntries(Object.entries(valeurs[cle]).filter(([, v]) => typeof v === 'boolean' || typeof v === 'string' || (typeof v === 'number' && Number.isFinite(v))).map(([k, v]) => [k, typeof v === 'boolean' ? v : chaine(v)])); });
   Object.keys(noms).forEach(k => { if (renommable(k) && typeof noms[k] === 'string') P.noms[k] = chaine(noms[k]); });
   ['protegees', 'sansProtection'].forEach(n => ['medicales', 'bancaires'].forEach(k => { P[n][k] = colonnes(objet(f[n]) ? f[n][k] : null); }));
+  // liste calculée à l'enregistrement (gardée pour les comptes qui ne reçoivent pas ces colonnes) et « aucune question de ce type » confirmé
+  if (objet(f.protegeesCalc)) P.protegeesCalc = Object.fromEntries(['medicales', 'bancaires'].map(k => [k, colonnes(f.protegeesCalc[k])]));
+  if (objet(f.sansQuestions)) { const q = ['medicales', 'bancaires'].filter(k => f.sansQuestions[k] === true); if (q.length) P.sansQuestions = Object.fromEntries(q.map(k => [k, true])); }
   P.ignorees = colonnes(f.ignorees);
   if (typeof f.modifie === 'string' && f.modifie.length <= 40 && !isNaN(new Date(f.modifie))) P.modifie = f.modifie;
   if ((typeof f.demarche === 'string' || typeof f.demarche === 'number') && /^\d{1,12}$/.test(String(f.demarche))) P.demarche = String(f.demarche);
@@ -172,14 +175,26 @@ function natureColonne(type, valeurs) {
   return 'texte';
 }
 const TECHNIQUES = new Set(['id', 'manualSort', 'champ_id', 'dossier_id']);
+// Structure de la table source (_grist_Tables_column) : toutes ses colonnes, même celles que le widget ne reçoit pas (masquées dans sa vue, ajoutées
+// par la synchronisation après l'installation : Grist ne les met que dans les vues de type tableau). Grist la donne à tout compte, mais vide (colId et
+// parentId effacés) chaque colonne que le compte ne peut pas lire (grist-core 1.7.23 : ActiveDoc.fetchQuery, puis GranularAccess.ts, CensorshipInfo) :
+// ces colonnes-là sont seulement comptées (« fermees »).
+async function chargerStructureSource() {
+  let st = null;
+  try {
+    const T = enLignes(await grist.docApi.fetchTable('_grist_Tables')), t = T.find(x => x.tableId === tableDS()), C = enLignes(await grist.docApi.fetchTable('_grist_Tables_column'));
+    if (t) st = { table: tableDS(), cols: C.filter(c => c.parentId === t.id && c.colId && !TECHNIQUES.has(c.colId) && !String(c.colId).startsWith('gristHelper')),
+      fermees: C.filter(c => !c.colId && !c.parentId).length };
+  } catch (e) { st = null; }
+  S.structureSource = st; return st;
+}
+const structureSource = () => (S.structureSource && S.structureSource.table === tableDS() ? S.structureSource : null);
+// Colonnes connues de la table source : celles que reçoit le widget, plus celles de sa structure
+const colonnesConnues = () => [...new Set([...Object.keys((S.source || [])[0] || {}), ...((structureSource() || {}).cols || []).map(c => c.colId)])];
 async function chargerColonnesForm(forcer = false) {
   if (S.formCols && !forcer && S.formColsSource === S.source) return S.formCols;
   const dispo = Object.keys((S.source || [])[0] || {}).filter(c => !TECHNIQUES.has(c) && !c.startsWith('gristHelper'));
-  let meta = null;
-  try {
-    const T = enLignes(await grist.docApi.fetchTable('_grist_Tables')), t = T.find(x => x.tableId === tableDS());
-    if (t) meta = enLignes(await grist.docApi.fetchTable('_grist_Tables_column')).filter(c => c.parentId === t.id);
-  } catch (e) { meta = null; }
+  const st = await chargerStructureSource(), meta = st ? st.cols : null;
   const M = new Map((meta || []).map(c => [c.colId, c]));
   const libelleDe = c => (M.get(c) && String(M.get(c).label || '').trim()) || c.replace(/_/g, ' ');
   const L = dispo.map((c, i) => { const m = M.get(c), vals = (S.source || []).slice(0, 400).map(r => r[c]);
@@ -291,10 +306,21 @@ function proposerFormulaire(P, cols) {
   cols.filter(c => !pris.has(c.id) && c.nature === 'bool' && RE_AUTORISATION.test(c.norm)).forEach(c => {
     const id = `a${Date.now().toString(36)}${n}`; P.autres.push({ id, libelle: libelleCourtAut(c.label), risque: 'Non', categorie: / image| photo| voix| video/.test(c.norm) ? 'image' : 'sorties', propose: true });
     P.liens[`autre_${id}`] = { mode: 'col', cols: [c.id], propose: true }; pris.add(c.id); n++; });
-  // colonnes protégées : santé et coordonnées bancaires
+  return n + detecterProtegees(P, cols);
+}
+// Colonnes protégées : questions de santé et coordonnées bancaires reconnues à leur texte (ajoutées à la liste, sauf celles laissées lisibles à dessein)
+function detecterProtegees(P, cols) {
+  let n = 0;
   ['medicales', 'bancaires'].forEach(k => { const re = k === 'medicales' ? RE_MEDICALE : RE_BANCAIRE, deja = new Set(colonnesProtegees(k, P, cols.map(c => c.id))), sauf = new Set(((P.sansProtection || {})[k]) || []);
     cols.filter(c => re.test(c.norm) && !deja.has(c.id) && !sauf.has(c.id) && !(P.protegees[k] || []).includes(c.id)).forEach(c => { (P.protegees[k] ||= []).push(c.id); n++; }); });
   return n;
+}
+// Questions de la table source (structure comprise) qui ressemblent à des données de santé ou bancaires et ne sont ni protégées ni laissées lisibles à dessein
+function colonnesSensiblesOubliees(k, P = S.formulaire) {
+  const re = { medicales: RE_MEDICALE, bancaires: RE_BANCAIRE }[k]; if (!re) return [];
+  const st = structureSource(), L = st ? st.cols.map(c => ({ id: c.colId, label: String(c.label || '').trim() || c.colId.replace(/_/g, ' ') })) : (S.formCols || []).map(c => ({ id: c.id, label: c.label }));
+  const prot = new Set(colonnesProtegees(k, P)), sauf = new Set((((P || {}).sansProtection || {})[k]) || []);
+  return L.filter(c => re.test(normF(c.label)) && !prot.has(c.id) && !sauf.has(c.id));
 }
 // « Autorisez-vous la diffusion de vos coordonnées… ? » → « La diffusion de vos coordonnées… » ; au-delà de 70 caractères, coupé à un mot
 const libelleCourtAut = l => { let t = String(l).replace(/^\s*(.{0,30}?,\s*)?(autorisez[- ]vous|j[’']autorise|je l[’']autorise|j[’']accepte que|acceptez[- ]vous que)\s*/i, '').replace(/\s*\?\s*$/, '').trim();
@@ -410,16 +436,21 @@ function majAutorisationsForm() {
 }
 const courtAut = l => { const t = String(l || '').trim(); return t.length <= 32 ? t : `${t.slice(0, 32).replace(/\s+\S*$/, '')}…`; };
 const minuscule = t => (t ? t.charAt(0).toLowerCase() + t.slice(1) : t);
-// Colonnes à protéger par les règles de colonnes de Grist : celles des informations de santé et bancaires, plus celles ajoutées
-function colonnesProtegees(k, P = S.formulaire, dispo = Object.keys((S.source || [])[0] || {})) {
+// Colonnes à protéger par les règles de colonnes de Grist : celles des informations de santé et bancaires, plus celles ajoutées.
+// Elles se cherchent parmi les colonnes connues de la table (structure comprise), et non parmi celles que reçoit la personne connectée : une colonne masquée
+// dans la vue du widget, ou fermée à ce compte, reste dans la liste. Quand la structure n'est pas entière pour ce compte (colonnes fermées, ou pas encore
+// lue), la liste calculée à l'enregistrement (protegeesCalc) garde aussi les colonnes qu'il ne voit pas.
+function colonnesProtegees(k, P = S.formulaire, dispo = colonnesConnues()) {
   const D = new Set(dispo), L = new Set(), sauf = new Set((((P || {}).sansProtection || {})[k]) || []);
   resoudreFormulaire(P, dispo).filter(x => x.prot === k && x.lien && x.lien.cols).forEach(x => x.lien.cols.forEach(c => L.add(c)));
   (((P || {}).protegees || {})[k] || []).forEach(c => L.add(c));
-  if (!dispo.length) return k === 'medicales' ? [...COLS_MEDICALES] : [...COLS_BANCAIRES];
-  return [...L].filter(c => D.has(c) && !sauf.has(c));
+  if (!dispo.length) return k === 'medicales' ? [...COLS_MEDICALES] : k === 'bancaires' ? [...COLS_BANCAIRES] : [];
+  const st = structureSource(), entiere = !!st && !st.fermees;
+  const gardees = entiere ? [] : ((((P || {}).protegeesCalc || {})[k]) || []).filter(c => !D.has(c) && !L.has(c));
+  return [...[...L].filter(c => D.has(c)), ...gardees].filter(c => !sauf.has(c));
 }
 function majProtectionsForm(dispo) {
-  if (!dispo.length) return;
+  if (!dispo.length && !colonnesConnues().length) return;
   REGLES.forEach(b => { if (!b.protege) return; const L = colonnesProtegees(b.protege); b.colonnes = L.length ? L : null; b.vide = !L.length; });
 }
 // Déposant du dossier (table « _demandeurs » de la synchronisation) : civilité, nom, prénom, courriel
@@ -439,7 +470,8 @@ const MODES_AVANCES = new Set(['premiere', 'assembler', 'rempli', 'contient', 'd
 const ETATS_FORM = { trouvée: ['ok', 'reliée'], détectée: ['ok', 'reliée (renommée)'], choisie: ['ok', 'reliée'], proposée: ['propose', 'proposée : à valider'], introuvable: ['ko', 'question introuvable'],
   manquante: ['ko', 'à relier'], ambiguë: ['propose', 'plusieurs possibles'], absente: ['nr', 'pas dans ce formulaire'], 'absente-choisie': ['nr', 'pas dans ce formulaire'] };
 const brouillonForm = () => S.formBrouillon || (S.formBrouillon = { ...profilVide(), ...cloner(S.formulaire || {}) });
-function libelleColForm(id) { const c = (S.formCols || []).find(x => x.id === id); return c ? `${c.label}${c.repete ? ` (n°${c.rang})` : ''}` : id; }
+function libelleColForm(id) { const c = (S.formCols || []).find(x => x.id === id); if (c) return `${c.label}${c.repete ? ` (n°${c.rang})` : ''}`;
+  const m = ((structureSource() || {}).cols || []).find(x => x.colId === id); return m ? `${String(m.label || '').trim() || id} (non reçue par le widget)` : id; }
 function apercuForm(v, type) {
   if (v == null || v === '') return '<span class="fm-vide">—</span>';
   if (type === 'bool') return v === true || v === 1 ? 'Oui' : v === false || v === 0 ? 'Non' : `<span class="fm-alerte" title="Réponse non comprise : précise-la dans « Réponses »">${esc(String(v).slice(0, 40))} ?</span>`;
@@ -541,7 +573,10 @@ function formulaireHTML() {
       <p class="note">« Exporter » télécharge un fichier qui ne contient que les réglages de cet écran : aucune réponse, aucune donnée d’élève. « Importer » reprend un tel fichier, par exemple dans un autre établissement qui utilise le même formulaire, ou dans le document de l’année suivante quand la démarche change de numéro (les questions sont retrouvées d’après leur texte). Rien n’est enregistré avant « Enregistrer ».</p>
       <div class="actions"><button class="bouton second" id="fm-exporter" title="Fichier à garder ou à transmettre à un établissement qui utilise le même formulaire">Exporter</button>
         <label class="bouton second f-importer" title="Reprendre la correspondance d’un autre document">Importer un fichier<input type="file" id="fm-importer" accept=".json,application/json" hidden></label></div></details>` : ''}
-    <div class="actions fm-pied"><button class="bouton" id="fm-enregistrer" ${modif ? '' : 'disabled'}>${assistant ? 'Enregistrer et continuer' : 'Enregistrer la correspondance'}</button><button class="bouton second" id="fm-annuler" ${modif ? '' : 'disabled'}>Annuler les changements</button>
+    ${S.formProtRetirees ? `<div class="import-zone" style="border-style:solid;background:#fdecea;display:block;margin-top:12px"><strong>Cet enregistrement retire ${S.formProtRetirees.length} colonne${S.formProtRetirees.length > 1 ? 's' : ''} de la liste des colonnes protégées :</strong>
+      ${S.formProtRetirees.map(x => `${esc(libelleColForm(x.c))} (${x.k === 'medicales' ? 'santé' : 'bancaire'})`).join(' · ')}.
+      <br>Le widget ne change pas les règles de Grist : tant que la règle de colonnes les nomme, elles restent fermées ; si tu les retires aussi de la règle (Administration › Règles Grist), tous les profils les liront. Clique de nouveau sur le bouton pour confirmer.</div>` : ''}
+    <div class="actions fm-pied"><button class="bouton" id="fm-enregistrer" ${modif ? '' : 'disabled'}>${S.formProtRetirees ? 'Confirmer l’enregistrement' : assistant ? 'Enregistrer et continuer' : 'Enregistrer la correspondance'}</button><button class="bouton second" id="fm-annuler" ${modif ? '' : 'disabled'}>Annuler les changements</button>
       <span class="note" style="margin:0">${modif ? 'Modifications non enregistrées.' : S.formulaire ? `Enregistrée${S.formulaire.modifie && !isNaN(new Date(S.formulaire.modifie)) ? ` le ${esc(dateSaisie(new Date(S.formulaire.modifie)))}` : ''}.` : 'Correspondance par défaut (aucun réglage enregistré).'}</span></div>
     ${S.formPicker ? pickerFormHTML() : ''}`;
 }
@@ -577,14 +612,20 @@ function libresHTML(P) {
     <button type="button" class="bouton second petit" id="fm-info-ajouter">+ Ajouter une information</button></div>`;
 }
 function protegeesHTML(P, cols) {
-  const dispo = cols.map(c => c.id);
-  const bloc = (k, titre, aide) => { const L = colonnesProtegees(k, P, dispo), ajout = new Set(P.protegees[k] || []), sauf = ((P.sansProtection || {})[k] || []).filter(c => dispo.includes(c));
+  // colonnes de la table que le widget ne reçoit pas (masquées dans sa vue, ou ajoutées depuis) : proposées aussi, d'après la structure
+  const st = structureSource(), recues = new Set(cols.map(c => c.id)), horsVue = st ? st.cols.filter(c => !recues.has(c.colId)) : [];
+  const dispo = [...recues, ...horsVue.map(c => c.colId)];
+  const bloc = (k, titre, aide, aucune) => { const L = colonnesProtegees(k, P, dispo), ajout = new Set(P.protegees[k] || []), sauf = ((P.sansProtection || {})[k] || []).filter(c => dispo.includes(c));
     return `<div class="fm-prot"><h4>${titre}</h4><p class="note">${aide}</p><div class="module-eleves">${L.map(c => `<span class="puce-eleve">${esc(libelleColForm(c))}${ajout.has(c) ? '' : ' <span class="note" style="margin:0">(information reliée)</span>'}<button type="button" class="retirer" data-fm-prot-retirer="${k}|${esc(c)}" aria-label="Ne plus protéger cette question">✕</button></span>`).join('') || '<span class="note" style="margin:0">aucune</span>'}</div>
+      ${L.length ? '' : `<p class="note" style="color:var(--rouge)">Aucune colonne protégée : la vérification des règles le signale tant que tu n’as pas confirmé.
+        <label style="display:block;margin-top:4px"><input type="checkbox" data-fm-prot-aucune="${k}" ${((P.sansQuestions || {})[k]) ? 'checked' : ''}> Ce formulaire ne contient aucune question ${aucune}</label></p>`}
       ${sauf.length ? `<p class="note">Lisibles par tous les profils, à ta demande : ${sauf.map(c => `${esc(libelleColForm(c))} <button type="button" class="lien-bouton" data-fm-prot-remettre="${k}|${esc(c)}">protéger de nouveau</button>`).join(' · ')}</p>` : ''}
-      <select data-fm-prot-ajouter="${k}" aria-label="Protéger une autre question"><option value="">+ protéger une autre question…</option>${cols.filter(c => !L.includes(c.id)).map(c => `<option value="${esc(c.id)}">${esc(c.label.slice(0, 90))}${c.repete ? ` (n°${c.rang})` : ''}</option>`).join('')}</select></div>`; };
+      <select data-fm-prot-ajouter="${k}" aria-label="Protéger une autre question"><option value="">+ protéger une autre question…</option>${cols.filter(c => !L.includes(c.id)).map(c => `<option value="${esc(c.id)}">${esc(c.label.slice(0, 90))}${c.repete ? ` (n°${c.rang})` : ''}</option>`).join('')}${horsVue.filter(c => !L.includes(c.colId)).map(c => `<option value="${esc(c.colId)}">${esc(String(c.label || c.colId).slice(0, 80))} (non reçue par le widget)</option>`).join('')}</select></div>`; };
   return `<details class="fm-groupe" data-fm-groupe="protegees" ${S.formOuverts && S.formOuverts.has('protegees') ? 'open' : ''}><summary><span class="fm-g-titre">Colonnes protégées</span><span class="fm-g-compte">${colonnesProtegees('medicales', P, dispo).length + colonnesProtegees('bancaires', P, dispo).length}</span></summary>
     <p class="note">Ces colonnes ne sont lues que par les profils qui ont les droits « Données médicales » ou « Données bancaires » : leur liste sert aux règles de colonnes de Grist (Administration › Règles Grist, à mettre à jour après un changement). ✕ rend une colonne lisible par tous.</p>
-    ${bloc('medicales', 'Données médicales', 'Santé, traitements, allergies, PAI, PPS, médecin, urgence…')}${bloc('bancaires', 'Données bancaires', 'IBAN, BIC, RIB, mandat de prélèvement…')}</details>`;
+    ${horsVue.length ? `<p class="note">${horsVue.length} colonne${horsVue.length > 1 ? 's' : ''} de la table ${horsVue.length > 1 ? 'ne sont' : 'n’est'} pas reçue${horsVue.length > 1 ? 's' : ''} par le widget (masquée${horsVue.length > 1 ? 's' : ''} dans sa vue, ou ajoutée${horsVue.length > 1 ? 's' : ''} depuis) : ${horsVue.length > 1 ? 'elles restent' : 'elle reste'} proposée${horsVue.length > 1 ? 's' : ''} ici à la protection.</p>` : ''}
+    ${st && st.fermees ? `<p class="note">${st.fermees} colonne${st.fermees > 1 ? 's' : ''} du document ${st.fermees > 1 ? 'te sont fermées' : 't’est fermée'} : la liste garde les colonnes protégées enregistrées par un compte qui les voit.</p>` : ''}
+    ${bloc('medicales', 'Données médicales', 'Santé, traitements, allergies, PAI, PPS, médecin, urgence…', 'de santé')}${bloc('bancaires', 'Données bancaires', 'IBAN, BIC, RIB, mandat de prélèvement…', 'bancaire')}</details>`;
 }
 // Choix d'une question : recherche dans tous les libellés, les plus ressemblantes en tête
 function pickerFormHTML() {
@@ -620,6 +661,10 @@ function brancherFormulaire() {
   const valider = cle => { sansProp(cle); if (cle.startsWith('autre_')) { const a = P().autres.find(x => `autre_${x.id}` === cle); if (a) delete a.propose; } };
   z.addEventListener('change', ev => {
     const t = ev.target, d = t.dataset;
+    S.formProtRetirees = null;   // tout changement relance la confirmation d'une liste de colonnes protégées réduite
+    if (d.fmProtAucune && ['medicales', 'bancaires'].includes(d.fmProtAucune)) { const Q = { ...(P().sansQuestions || {}) };
+      if (t.checked) Q[d.fmProtAucune] = true; else delete Q[d.fmProtAucune];
+      if (Object.keys(Q).length) P().sansQuestions = Q; else delete P().sansQuestions; return dessinerFormulaire(); }
     if (d.fmMode) { const cle = d.fmMode, m = t.value, avant = resoudreFormulaire(P()).find(x => x.cle === cle), cols = (avant && avant.lien && avant.lien.cols) || (P().liens[cle] || {}).cols || [];
       const info = infosFormulaire(P()).find(i => i.cle === cle) || {};
       fixer(cle, m === 'auto' ? null : m === 'aucune' ? { mode: 'aucune' } : m === 'fixe' ? { mode: 'fixe', valeur: info.type === 'bool' ? true : '' } : m === 'deposant' ? { mode: 'deposant', champ: info.dep || ({ civilite: 'civilite' })[info.type] || 'nom' }
@@ -656,6 +701,7 @@ function brancherFormulaire() {
   z.addEventListener('click', async ev => {
     const b = ev.target.closest('button, [data-fm-choisir]'); if (!b) return; const d = b.dataset;
     if (b.id !== 'fm-recommencer' && S.formConfReset) S.formConfReset = false;
+    if (b.id !== 'fm-enregistrer') S.formProtRetirees = null;
     if (d.fmChoisir) { S.formPicker = { cle: d.fmChoisir }; S.formPickerQ = ''; return dessinerFormulaire(); }
     if (d.fmPickerFermer !== undefined) { S.formPicker = null; S.formPickerQ = ''; return dessinerFormulaire(); }
     if (d.fmPick) { const cle = S.formPicker.cle, l = P().liens[cle];
@@ -722,12 +768,21 @@ async function enregistrerFormulaire() {
   Object.keys(P.noms || {}).forEach(k => { if (!String(P.noms[k] || '').trim()) delete P.noms[k]; });
   const ess = resoudreFormulaire(P).filter(x => ESSENTIELLES.has(x.cle) && !x.lien);
   if (ess.length) return erreur(`Relie d’abord ${ess.map(x => `« ${x.libelle} »`).join(', ')} : sans ${ess.length > 1 ? 'elles' : 'elle'}, le widget ne peut pas lire les dossiers.`);
+  // Colonnes protégées : la liste calculée ici est gardée avec la correspondance, pour qu'un compte qui ne reçoit pas ces colonnes ne la voie pas se vider ;
+  // une liste réduite par rapport à celle enregistrée demande une confirmation, dans la page
+  const KP = ['medicales', 'bancaires'], avant = S.formulaire ? Object.fromEntries(KP.map(k => [k, colonnesProtegees(k, S.formulaire)])) : null;
+  P.protegeesCalc = Object.fromEntries(KP.map(k => [k, colonnesProtegees(k, P)]));
+  if (P.sansQuestions) { KP.forEach(k => { if (P.protegeesCalc[k].length) delete P.sansQuestions[k]; }); if (!Object.keys(P.sansQuestions).length) delete P.sansQuestions; }
+  const retirees = avant ? KP.flatMap(k => avant[k].filter(c => !P.protegeesCalc[k].includes(c)).map(c => ({ k, c }))) : [];
+  const changees = !!avant && (retirees.length > 0 || KP.some(k => P.protegeesCalc[k].some(c => !avant[k].includes(c))));
+  if (retirees.length && JSON.stringify(S.formProtRetirees) !== JSON.stringify(retirees)) { S.formProtRetirees = retirees; S.formOuverts = new Set([...(S.formOuverts || []), 'protegees']); return dessinerFormulaire('#fm-enregistrer'); }
+  S.formProtRetirees = null;
   P.modifie = new Date().toISOString(); P.demarche = NUM_DEMARCHE;
   try { erreur(''); await paramEcrire('formulaire', JSON.stringify(P), S.formLigne); S.formLigne = (await paramLire('formulaire')).ligne; }
   catch (e) { return erreur('Enregistrement impossible : ' + e.message); }
   S.formulaire = P; S.formBrouillon = null; S.formAuto = 0; S.formFiltre = null; S.formMontrer = null; S.formAvance = null; S.formRenomme = null;
   if (utiliseDeposant(P) && !S.deposantsDispo) await chargerDeposants();
-  appliquerAnnee(); recalculer(); etat('Correspondance du formulaire enregistrée');
+  appliquerAnnee(); recalculer(); etat(changees ? 'Correspondance du formulaire enregistrée. La liste des colonnes protégées a changé : mets à jour la règle de colonnes dans Grist (Administration › Règles Grist).' : 'Correspondance du formulaire enregistrée');
   if (S.page === 'premiers' && typeof apresFormulairePremiersPas === 'function') return apresFormulairePremiersPas();
   dessinerFormulaire();
 }
@@ -735,6 +790,7 @@ async function enregistrerFormulaire() {
 // pour être retrouvée dans un autre document même si la synchronisation a nommé les colonnes autrement
 function exporterFormulaire() {
   const P = cloner(brouillonForm()), cols = S.formCols || [], decrire = id => { const c = cols.find(x => x.id === id); return c ? { id, label: c.label, occ: c.occ } : { id }; };
+  delete P.protegeesCalc;   // propre à ce document : recalculée à l'enregistrement
   Object.values(P.liens).forEach(l => { if (l.cols) l.questions = l.cols.map(decrire); });
   ['medicales', 'bancaires'].forEach(k => { P.protegees[k] = (P.protegees[k] || []).map(decrire); if (P.sansProtection) P.sansProtection[k] = (P.sansProtection[k] || []).map(decrire); });
   P.ignorees = (P.ignorees || []).map(decrire);
@@ -750,11 +806,17 @@ function importerFormulaire(texte) {
     if (compter) perdues.push(typeof q === 'string' ? q : q.label || q.id); return null; };
   const P = { ...profilVide(), valeurs: o.valeurs || {}, autres: o.autres || [], libres: o.libres || [], noms: o.noms || {}, liens: {} };
   Object.entries(o.liens).forEach(([cle, l]) => { if (!l || typeof l !== 'object' || cle === '__proto__') return; const { questions, ...L } = l; if (L.cols) L.cols = (Array.isArray(questions) ? questions : liste(L.cols)).map(q => retrouver(q)).filter(Boolean); if (L.cols && !L.cols.length && L.mode !== 'fixe' && L.mode !== 'deposant' && L.mode !== 'aucune') return; P.liens[cle] = L; });
-  ['medicales', 'bancaires'].forEach(k => { P.protegees[k] = liste((o.protegees || {})[k]).map(q => retrouver(q)).filter(Boolean); P.sansProtection[k] = liste((o.sansProtection || {})[k]).map(q => retrouver(q, false)).filter(Boolean); });
+  // les colonnes laissées lisibles par l'autre document (sansProtection) ne sont pas reprises : la protection d'une colonne se décide ici
+  const sansProt = ['medicales', 'bancaires'].reduce((n, k) => n + liste((o.sansProtection || {})[k]).length, 0);
+  ['medicales', 'bancaires'].forEach(k => { P.protegees[k] = liste((o.protegees || {})[k]).map(q => retrouver(q)).filter(Boolean); });
   P.ignorees = liste(o.ignorees).map(q => retrouver(q, false)).filter(Boolean);
   // un fichier reçu d'ailleurs n'entre dans le brouillon (puis dans le document) qu'une fois nettoyé : identifiants, modes et listes conformes
   S.formBrouillon = nettoyerCorrespondance(P); S.formAuto = 0; S.formFiltre = 'tout';
-  etat(`Correspondance importée${o.demarche && o.demarche !== NUM_DEMARCHE ? ` (démarche n°${o.demarche})` : ''} : vérifie-la puis enregistre.`);
+  // questions de santé et bancaires de ce document reconnues à leur texte, comme pour une proposition automatique ; la rubrique est ouverte pour les vérifier
+  const nDet = S.formBrouillon ? detecterProtegees(S.formBrouillon, S.formCols || []) : 0;
+  S.formOuverts = new Set([...(S.formOuverts || []), 'protegees']);
+  const nProt = S.formBrouillon ? ['medicales', 'bancaires'].reduce((n, k) => n + colonnesProtegees(k, S.formBrouillon, (S.formCols || []).map(c => c.id)).length, 0) : 0;
+  etat(`Correspondance importée${o.demarche && o.demarche !== NUM_DEMARCHE ? ` (démarche n°${o.demarche})` : ''} : vérifie-la puis enregistre. ${nProt} colonne${nProt > 1 ? 's' : ''} protégée${nProt > 1 ? 's' : ''}${nDet ? `, dont ${nDet} reconnue${nDet > 1 ? 's' : ''} à leur texte` : ''}${sansProt ? ` ; le fichier laissait ${sansProt} colonne${sansProt > 1 ? 's' : ''} lisible${sansProt > 1 ? 's' : ''} par tous : ce choix n’est pas repris, fais-le ici si besoin` : ''} (rubrique « Colonnes protégées »).`);
   if (perdues.length) erreur(`${perdues.length} question${perdues.length > 1 ? 's' : ''} du fichier introuvable${perdues.length > 1 ? 's' : ''} dans ce formulaire : ${perdues.slice(0, 5).join(' ; ')}${perdues.length > 5 ? '…' : ''}`);
   dessinerFormulaire();
 }

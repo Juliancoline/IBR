@@ -16,6 +16,33 @@ window.addEventListener('unhandledrejection', ev => {
   console.error('Action non aboutie', ev.reason);
   try { etat(''); erreur(`Action non aboutie${/access rules|Blocked/i.test(m) ? ' (droits insuffisants pour ton profil)' : ''} : ${m.slice(0, 200)}`); } catch (e) { /* page non prête */ }
 });
+// Refus de Grist sur la structure (import FREGATA qui crée sa table ou une colonne, « Unifier les données »…) : le message dit pourquoi et qui peut le faire,
+// au lieu du seul texte de Grist. Le message d'installation, qui nomme déjà le propriétaire, reste tel quel.
+const erreurModule2 = erreur;
+erreur = msg => erreurModule2(msg && RE_REFUS_STRUCTURE.test(msg) && !/propriétaire/.test(msg) ? `${msg} — ${EXPLICATION_STRUCTURE}` : msg);
+
+// Profil fermé par défaut : chargerProfil (module 18) laisse S.droits nul quand il ne trouve pas de profil, et niveau() ouvre alors tous les chapitres.
+// Ce n'est voulu que pour un document vierge (aucune table du widget : premiers pas, installation) et pendant l'installation (Utilisateurs encore vide,
+// Droits_profils lisible). Ailleurs, aucun droit. De même, le profil du seul utilisateur déclaré ne revient qu'à un compte dont l'adresse n'a pas pu être
+// lue (rôle Lecteur) ; le propriétaire du document, qui lit les règles, garde l'accès complet pour se déclarer.
+const chargerProfilModule18 = chargerProfil;
+chargerProfil = async function () {
+  await chargerProfilModule18();
+  if (S.installation) return;
+  const fermer = profil => { S.droits = tous('Aucun'); S.profil = profil; S.profilsActifs = true; };
+  const proprietaire = async () => (await lireRegles()).lisible;
+  if (!S.droits) {
+    let tables = null; try { tables = await listerTables(); } catch (e) { tables = null; }
+    if (!tables) return fermer('tables illisibles');
+    // Connexions est créée après Utilisateurs : si elle est listée et pas Utilisateurs, celle-ci est masquée à ce compte par les règles
+    if (!tables.includes(T_USR) && tables.includes(T_CNX) && !(await proprietaire())) fermer('compte non déclaré');
+    return;
+  }
+  const u = S.utilisateurs || [];
+  if (S.proprio || !S.moi || u.length !== 1 || String(u[0].Email || '').trim().toLowerCase() === S.moi) return;
+  if (await proprietaire()) { S.proprio = true; S.droits = { ...PROFILS_DEFAUT['Administrateur'] }; S.profil = 'propriétaire (à déclarer dans Utilisateurs)'; }
+  else fermer('compte non déclaré');
+};
 
 // Message affiché quand le widget ne reçoit pas les dossiers (table source non choisie, vide ou mauvaise)
 function aideSource(cause) {

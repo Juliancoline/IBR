@@ -44,15 +44,23 @@ function creer({ js, html, utilisateur = { email: 'proprietaire@educagri.fr', no
     return Object.fromEntries(Object.keys(U).map(k => [k, U[k][i]]));
   };
   const jsCondition = c => c.replace(/([\w.]+) not in (\[[^\]]*\])/g, '!$2.includes($1)').replace(/([\w.]+) in (\[[^\]]*\])/g, '$2.includes($1)').replace(/\bnot \(/g, '!(').replace(/ and /g, ' && ').replace(/ or /g, ' || ').replace(/ == /g, ' === ').replace(/ != /g, ' !== ');
-  const evalCond = (c, rec) => { const user = { Email: utilisateur.email, Name: utilisateur.nom, Access: utilisateur.acces, Acces: new Proxy(accesUtilisateur(), { get: (o, k) => o[k] ?? '' }) };
-    return Function('user', 'rec', 'OWNER', 'EDITOR', 'VIEWER', `return (${jsCondition(c)});`)(user, rec || {}, 'owners', 'editors', 'viewers'); };
+  // newRec (comme dans Grist) : pour C, la ligne créée (= rec) ; pour U, la ligne après la modification ; pour D et R, la ligne telle qu'elle est (= rec)
+  const evalCond = (c, rec, newRec = rec) => { const user = { Email: utilisateur.email, Name: utilisateur.nom, Access: utilisateur.acces, Acces: new Proxy(accesUtilisateur(), { get: (o, k) => o[k] ?? '' }) };
+    return Function('user', 'rec', 'newRec', 'OWNER', 'EDITOR', 'VIEWER', `return (${jsCondition(c)});`)(user, rec || {}, newRec || rec || {}, 'owners', 'editors', 'viewers'); };
+  // décision d'une règle de colonnes : true (vert), false (rouge), null (aucune ligne ne tranche : la règle de table décide)
+  const droitColonne = (t, bit, rec, colonne, newRec = rec) => {
+    if (!acl || !REGLES) return null;
+    for (const b of REGLES.filter(b => !b.vide && b.tables.includes(t) && (b.colonnes || []).includes(colonne))) for (const [cond, perms, type] of b.regles) {
+      if (!perms.split(' ').includes(bit)) continue; let ok; try { ok = evalCond(cond, rec, newRec); } catch (e) { ok = false; } if (ok) return type === 'autoriser'; }
+    return null;
+  };
   // droit (R, C, U, D) sur une table pour une ligne donnée ; colonnes = règle de colonnes éventuelle
-  const droit = (t, bit, rec, colonne = null) => {
+  const droit = (t, bit, rec, colonne = null, newRec = rec) => {
     if (!acl || !REGLES) return true;
-    const blocs = REGLES.filter(b => !b.vide && b.tables.includes(t) && (colonne ? (b.colonnes || []).includes(colonne) : !b.colonnes));
-    if (!colonne && blocs.length && utilisateur.acces === 'owners') return true;   // règle du propriétaire ajoutée par Grist (case « seed rules ») en tête de chaque table
-    for (const b of blocs) for (const [cond, perms, type] of b.regles) { if (!perms.split(' ').includes(bit)) continue; let ok; try { ok = evalCond(cond, rec); } catch (e) { ok = false; } if (ok) return type === 'autoriser'; }
-    if (colonne) return true;   // pas de règle de colonne : c'est la règle de table (ligne) qui décide
+    if (colonne) { const c = droitColonne(t, bit, rec, colonne, newRec); return c === null ? true : c; }   // pas de règle de colonne : c'est la règle de table (ligne) qui décide
+    const blocs = REGLES.filter(b => !b.vide && b.tables.includes(t) && !b.colonnes);
+    if (blocs.length && utilisateur.acces === 'owners') return true;   // règle du propriétaire ajoutée par Grist (case « seed rules ») en tête de chaque table
+    for (const b of blocs) for (const [cond, perms, type] of b.regles) { if (!perms.split(' ').includes(bit)) continue; let ok; try { ok = evalCond(cond, rec, newRec); } catch (e) { ok = false; } if (ok) return type === 'autoriser'; }
     return utilisateur.acces === 'owners' || utilisateur.acces === 'editors' || (utilisateur.acces === 'viewers' && bit === 'R');
   };
   // visibilité d'une table : refusée seulement si une règle sans « rec. » refuse R avant toute autre
@@ -88,8 +96,10 @@ function creer({ js, html, utilisateur = { email: 'proprietaire@educagri.fr', no
     if (op === 'AddRecord') return ajouter(t, r[1], r[0]);
     if (op === 'BulkAddRecord') return r[0].map((idv, i) => ajouter(t, Object.fromEntries(Object.entries(r[1]).map(([k, v]) => [k, v[i]])), idv));
     if (op === 'UpdateRecord') { const i = db[t].id.indexOf(r[0]); if (i < 0) throw new Error(`Invalid row id ${r[0]} in ${t}`);
-      if (!droit(t, 'U', ligne(t, i))) refuser('table update', t);
-      for (const [k, v] of Object.entries(r[1])) { if (!(k in db[t])) throw new Error(`Invalid column id ${t}.${k}`); if (!droit(t, 'U', ligne(t, i), k)) refuser('column update', t); db[t][k][i] = v; }
+      // comme Grist : pour chaque colonne modifiée, la règle de colonnes décide d'abord (vert ou rouge), sinon la règle de table ; rec = avant, newRec = après
+      const avant = ligne(t, i), apres = { ...avant, ...r[1] }, cols = Object.keys(r[1]), parCol = Object.fromEntries(cols.map(k => [k, droitColonne(t, 'U', avant, k, apres)]));
+      if (!cols.length || cols.some(k => parCol[k] !== true)) { if (!droit(t, 'U', avant, null, apres)) refuser('table update', t); }
+      for (const [k, v] of Object.entries(r[1])) { if (!(k in db[t])) throw new Error(`Invalid column id ${t}.${k}`); if (parCol[k] === false) refuser('column update', t); db[t][k][i] = v; }
       declencher(t, i, false, r[1]); calculer(t); return; }
     if (op === 'BulkUpdateRecord') { r[0].forEach((id, j) => act(['UpdateRecord', t, id, Object.fromEntries(Object.entries(r[1]).map(([k, v]) => [k, v[j]]))])); return; }
     if (op === 'RemoveRecord' || op === 'BulkRemoveRecord') { const ids = op === 'RemoveRecord' ? [r[0]] : r[0];
@@ -145,8 +155,11 @@ function creer({ js, html, utilisateur = { email: 'proprietaire@educagri.fr', no
     get S() { return w.__W.S; }, aller: p => w.__W.aller(p), ouvrir: p => w.__W.ouvrir(p), evalJS: s => w.eval(s),
     activerACL() { REGLES = JSON.parse(JSON.stringify(w.__W.REGLES)); acl = true;
       // les règles « saisies dans Grist » : visibles du propriétaire dans les tables de métadonnées
-      const res = { id: [1], tableId: ['*'], colIds: ['*'] }, reg = { id: [1, 2, 3], resource: [1, 1, 1], aclFormula: ['user.Access in [EDITOR, OWNER]', 'user.Access in [VIEWER]', ''], userAttributes: ['', '', '{"name": "Acces", "tableId": "Utilisateurs", "charId": "Email", "lookupColId": "Email"}'], rulePos: [10, 11, 12], permissionsText: ['all', '+R', ''] };
-      REGLES.forEach(b => b.vide || b.tables.forEach(t => { const rid = res.id.length + 1; res.id.push(rid); res.tableId.push(t); res.colIds.push(b.colonnes ? b.colonnes.join(',') : '*'); b.regles.forEach(([c, p, ty], j) => { reg.id.push(reg.id.length + 1); reg.resource.push(rid); reg.aclFormula.push(c); reg.userAttributes.push(''); reg.rulePos.push(j + 1); reg.permissionsText.push((ty === 'autoriser' ? '+' : '-') + p.replace(/ /g, '')); }); }));
+      // ressource par défaut : la case « structure » décochée (ligne « user.Access != OWNER » / « -S », rangée là par Grist), puis les deux lignes d'origine
+      const res = { id: [1], tableId: ['*'], colIds: ['*'] }, reg = { id: [1, 2, 3, 4], resource: [1, 1, 1, 1], aclFormula: ['user.Access != OWNER', 'user.Access in [EDITOR, OWNER]', 'user.Access in [VIEWER]', ''], userAttributes: ['', '', '', '{"name": "Acces", "tableId": "Utilisateurs", "charId": "Email", "lookupColId": "Email"}'], rulePos: [1, 10, 11, 12], permissionsText: ['-S', 'all', '+R', ''] };
+      const ligneACL = (rid, c, p, pos) => { reg.id.push(reg.id.length + 1); reg.resource.push(rid); reg.aclFormula.push(c); reg.userAttributes.push(''); reg.rulePos.push(pos); reg.permissionsText.push(p); };
+      // chaque bloc commence par la ligne du propriétaire que Grist ajoute (case « règles préconfigurées ») : « +CRUD » pour une table, « +RU » pour des colonnes
+      REGLES.forEach(b => b.vide || b.tables.forEach(t => { const rid = res.id.length + 1; res.id.push(rid); res.tableId.push(t); res.colIds.push(b.colonnes ? b.colonnes.join(',') : '*'); ligneACL(rid, 'user.Access in [OWNER]', b.colonnes ? '+RU' : '+CRUD', 0); b.regles.forEach(([c, p, ty], j) => ligneACL(rid, c, (ty === 'autoriser' ? '+' : '-') + p.replace(/ /g, ''), j + 1)); }));
       db._grist_ACLResources = res; db._grist_ACLRules = reg; }, desactiverACL() { acl = false; },
     changerUtilisateur(u) { Object.assign(utilisateur, u); },
     async demarrer() { let recs = [];
