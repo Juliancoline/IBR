@@ -360,7 +360,7 @@ async function ongletAnnee() {
   else if (sy && String(S.syncMeta.demarche_number) !== NUM_DEMARCHE) verifs.push(`La synchronisation porte sur la démarche n°${S.syncMeta.demarche_number}, le widget sur la n°${NUM_DEMARCHE}.`);
   // une démarche nouvelle a des tables nouvelles, que les règles Grist posées ne couvrent pas (alerte vue par le propriétaire, seul à lire les règles)
   const vr = S.alerteProtection && S.alerteProtection.v;
-  if (vr && vr.blocs.some(x => /^Demarche_/.test(x.table) && x.etat === 'absente')) verifs.push(`Les tables de la démarche n°${NUM_DEMARCHE} (${tableDS()}…) n’ont pas encore de règles Grist : leurs réponses, santé et IBAN compris, sont lisibles et modifiables par tous les Éditeurs. Saisis-les (onglet Règles Grist).`);
+  if (vr && vr.blocs.some(x => /^Demarche_/.test(x.table) && x.etat === 'absente' && !x.nonCreee)) verifs.push(`Les tables de la démarche n°${NUM_DEMARCHE} (${tableDS()}…) n’ont pas encore de règles Grist : leurs réponses, santé et IBAN compris, sont lisibles et modifiables par tous les Éditeurs. Saisis-les (onglet Règles Grist).`);
   return `<p class="intro">Ces réglages permettent de passer d’une année scolaire à la suivante sans modifier le code : date de rentrée et démarche suivie (la correspondance des colonnes est dans l’onglet Formulaire).</p>
     <fieldset><legend>Année scolaire ${esc(anneeScolaire())}</legend><div class="actions" style="flex-wrap:wrap;gap:14px">
       <label class="champ"><div class="lbl">Date de rentrée</div><input type="date" id="an-rentree" value="${rentree.toISOString().slice(0, 10)}"></label>
@@ -693,7 +693,9 @@ function oublierFiltres() { try { localStorage.removeItem(cleFiltres()); } catch
 // ----- 21.8 Annulation de la dernière action et corbeille -----
 const HORS_SUIVI = new Set([T_CNX, T_JACC, T_CORB]), HORS_CORBEILLE = new Set([T_COR, T_JOU, T_CNX, T_JACC, T_CORB]);
 const OPS_LIGNES = new Set(['AddRecord', 'BulkAddRecord', 'UpdateRecord', 'BulkUpdateRecord', 'RemoveRecord', 'BulkRemoveRecord']);
-const FORMULES_CONNUES = () => ({ [T_USR]: DOMAINES.map(d => d[0]), [T_AJU]: ['Eleve'], [T_INT]: ['Eleve'] });
+// Colonnes calculées par formule, jamais réécrites par une annulation ou une restauration (Grist refuse une valeur dans une colonne de formule :
+// « Can't save value to formula column », sandbox/grist/useractions.py, _ensure_column_accepts_data). « Eleve » est mise en formule par colonneEleveCalculee.
+const FORMULES_CONNUES = () => ({ [T_USR]: DOMAINES.map(d => d[0]), ...Object.fromEntries([T_AJU, T_INT, T_VSC, T_WE, T_DCON, T_CAND, T_SANTE, T_INF, T_DSC].map(t => [t, ['Eleve']])) });
 const LIB_TABLE = { [T_HORS]: 'élève sans dossier', [T_COR]: 'fiche élève', [T_JOU]: 'journal', [T_TAB]: 'tableau de travail', [T_VAL]: 'tableau de travail', [T_AJU]: 'pension', [T_VER]: 'lot de facturation', [T_AVO]: 'avoir', [T_MOD]: 'modèle de document', [T_INT]: 'intendance',
   [T_VSC]: 'vie scolaire', [T_WE]: 'week-ends BTS', [T_PTMP]: 'plan temporaire', [T_PVS]: 'réglages de la vie scolaire', [T_PGEN]: 'réglages généraux', [T_PSEC]: 'réglages du secrétariat',
   [T_DMEM]: 'membre du conseil de discipline', [T_DCON]: 'conseil de discipline', [T_CAND]: 'candidature', [T_INF]: 'carnet de l’infirmerie', [T_SANTE]: 'fiche santé',
@@ -925,7 +927,7 @@ async function verifierRegles() {
     });
     return meilleure;
   };
-  const LIB_PROT = { medicales: 'médicale', bancaires: 'bancaire' };
+  const LIB_PROT = { medicales: 'médicale', bancaires: 'bancaire' }, tables = await listerTables().catch(() => null);
   REGLES.forEach((b, i) => b.tables.forEach(t => {
     // bloc de colonnes protégées vide : il reste dans la vérification, en écart, sauf si l'administration a confirmé que le formulaire n'a aucune question de ce type
     if (b.vide) { const conf = !!(((S.formulaire || {}).sansQuestions || {})[b.protege]), lib = LIB_PROT[b.protege] || `« ${b.protege} »`;
@@ -941,9 +943,14 @@ async function verifierRegles() {
     }
     // questions qui ressemblent à des données de santé ou bancaires et ne sont pas dans la liste (simple remarque : les mots-clés se trompent parfois)
     if (b.protege && typeof colonnesSensiblesOubliees === 'function') colonnesSensiblesOubliees(b.protege).slice(0, 8).forEach(q => remarques.push(`question qui ressemble à une donnée ${LIB_PROT[b.protege] || b.protege}, non protégée : ${q.label || q.id}`));
-    blocs.push({ bloc: i, table: t, colonnes: !!b.colonnes, etat: !trouvees.length ? 'absente' : null, ecarts: trouvees.length ? [...ecartsCol, ...comparer(b.regles, trouvees)] : [], remarques });
+    // table pas encore créée (Fregata_import avant le premier import, tables d'une démarche pas encore synchronisée) : Grist ne permet pas encore d'y poser
+    // une règle ; elle n'est pas comptée en écart (le propriétaire voit toutes les tables)
+    const nonCreee = !trouvees.length && !!tables && !tables.includes(t);
+    if (nonCreee) remarques.push('table pas encore créée dans le document : ses règles se saisiront après sa création');
+    blocs.push({ bloc: i, table: t, colonnes: !!b.colonnes, etat: !trouvees.length ? 'absente' : null, nonCreee, ecarts: trouvees.length ? [...ecartsCol, ...comparer(b.regles, trouvees)] : [], remarques });
   }));
   blocs.forEach(x => { if (!x.etat) x.etat = x.ecarts.length ? 'différente' : 'conforme'; });
+  const enEcart = x => x.etat !== 'conforme' && !x.nonCreee;
   // Règles hors des blocs : structure, copies complètes, lecture des règles, lignes ajoutées aux règles par défaut, règles de colonnes non prévues
   const speciaux = [], ajout = (texte, ecart = true, bloquant = false) => speciaux.push({ texte, ecart, bloquant });
   const defaut = reglesDe(resDe('*', '*'));
@@ -963,28 +970,27 @@ async function verifierRegles() {
   });
   const attr = regles.map(r => { try { return JSON.parse(r.userAttributes || 'null'); } catch (e) { return null; } }).find(a => a && a.name === 'Acces');
   const attributOk = !!attr && attr.tableId === T_USR && /Email/.test(attr.charId || '') && attr.lookupColId === 'Email';
-  const tables = await listerTables().catch(() => []);
-  const v = { lisible: true, blocs, attribut: !!attr, attributOk, speciaux, structureFermee: !structureOuverte, fregataAbsente: !tables.includes(T_FREG),
+  const v = { lisible: true, blocs, attribut: !!attr, attributOk, speciaux, structureFermee: !structureOuverte, fregataAbsente: !(tables || []).includes(T_FREG),
     aucune: !attr && !regles.some(r => String(r.aclFormula || '').trim() && donnees(r) && !estRegleProprietaire(r)),
-    ecarts: blocs.filter(x => x.etat !== 'conforme').length + (attributOk ? 0 : 1) + speciaux.filter(x => x.ecart).length };
+    ecarts: blocs.filter(enEcart).length + (attributOk ? 0 : 1) + speciaux.filter(x => x.ecart).length };
   // alerte de l'accueil (propriétaire) : remise à jour à chaque vérification
   S.alerteProtection = v.ecarts ? { proprio: true, v } : null;
   return v;
 }
 function rapportRegles(v) {
   if (!v.lisible) return '<p class="note">La vérification automatique des règles est réservée au propriétaire du document (Grist ne montre le contenu des règles qu’à lui).</p>';
-  const pb = v.blocs.filter(x => x.etat !== 'conforme' || (x.remarques || []).length), nbKo = v.blocs.filter(x => x.etat !== 'conforme').length, sp = v.speciaux || [];
+  const pb = v.blocs.filter(x => x.etat !== 'conforme' || (x.remarques || []).length), nbKo = v.blocs.filter(x => x.etat !== 'conforme' && !x.nonCreee).length, sp = v.speciaux || [];
   return `<section class="graphe regle" style="border-color:${v.ecarts ? 'var(--rouge)' : 'var(--vert)'}"><h2>Vérification automatique des règles installées</h2>
     ${v.ecarts ? `<p class="motifs-cas" style="margin-top:0">${v.ecarts} écart${v.ecarts > 1 ? 's' : ''} avec les règles attendues : corrige-les dans les permissions avancées, puis rouvre cet onglet.${v.aucune ? ' Aucune règle n’est encore posée : tout compte invité sur le document lit et modifie toutes les tables.' : ''} Ne partage pas le document tant que cette vérification n’est pas au vert.</p>` : '<p class="note" style="margin-top:0">✓ Toutes les règles installées correspondent aux règles attendues.</p>'}
     ${sp.filter(x => x.bloquant).map(x => `<p class="motifs-cas" style="color:var(--rouge);margin:6px 0 0"><strong>Bloquant :</strong> ${esc(x.texte)}</p>`).join('')}
     <ul style="margin:6px 0 0 18px;padding:0">
       <li>${v.structureFermee ? '✓ Structure réservée au propriétaire (case décochée)' : '✗ Les Éditeurs peuvent modifier la structure'}</li>
       <li>${v.attributOk ? '✓' : '✗'} Propriété d’utilisateur « Acces »${v.attribut && !v.attributOk ? ' : réglage différent de celui attendu (table Utilisateurs, attribut user.Email, colonne Email)' : !v.attribut ? ' absente' : ''}</li>
-      <li>${v.blocs.length - nbKo} règle${v.blocs.length - nbKo > 1 ? 's' : ''} de table conforme${v.blocs.length - nbKo > 1 ? 's' : ''} sur ${v.blocs.length}</li>
+      <li>${v.blocs.length - nbKo} règle${v.blocs.length - nbKo > 1 ? 's' : ''} de table conforme${v.blocs.length - nbKo > 1 ? 's' : ''} sur ${v.blocs.length}${v.blocs.some(x => x.nonCreee) ? ' (tables pas encore créées comprises, sans écart)' : ''}</li>
       ${sp.filter(x => !x.bloquant).map(x => `<li${x.ecart ? ' style="color:var(--rouge)"' : ''}>${x.ecart ? '✗' : '·'} ${esc(x.texte)}</li>`).join('')}</ul>
     ${v.structureFermee ? `<p class="note">La structure étant fermée aux Éditeurs, seul le propriétaire peut créer une table ou une colonne : ${v.fregataAbsente ? 'le premier import FREGATA (il crée la table « Fregata_import »), ' : ''}un import FREGATA qui apporte une nouvelle colonne et « Unifier les données » (Pensions) sont à faire depuis son compte. Ne recoche jamais la case pour faire passer un import.</p>` : ''}
     ${pb.length ? `<table class="travail" style="margin-top:8px"><thead><tr><th>Table</th><th>État</th><th class="t">Écarts</th></tr></thead><tbody>${pb.map(x => `<tr><td class="s">${esc(x.table)}${x.colonnes ? ' (colonnes)' : ''}</td>
-      <td class="s" style="color:${x.etat === 'absente' ? 'var(--ocre)' : x.etat === 'conforme' ? 'var(--vert)' : 'var(--rouge)'}">${esc(x.etat)}</td><td class="t" style="white-space:normal">${[...x.ecarts.map(esc), ...(x.remarques || []).map(r => `<span class="note" style="margin:0">${esc(r)}</span>`)].join('<br>') || 'aucune règle pour cette table'}</td></tr>`).join('')}</tbody></table>` : ''}</section>`;
+      <td class="s" style="color:${x.nonCreee ? 'var(--gris)' : x.etat === 'absente' ? 'var(--ocre)' : x.etat === 'conforme' ? 'var(--vert)' : 'var(--rouge)'}">${esc(x.nonCreee ? 'table à venir' : x.etat)}</td><td class="t" style="white-space:normal">${[...x.ecarts.map(esc), ...(x.remarques || []).map(r => `<span class="note" style="margin:0">${esc(r)}</span>`)].join('<br>') || 'aucune règle pour cette table'}</td></tr>`).join('')}</tbody></table>` : ''}</section>`;
 }
 // Refus de Grist sur la structure (création de table ou de colonne) : « Blocked by … structure access rules » (GranularAccess.ts, AccessCheck._throwError)
 const RE_REFUS_STRUCTURE = /structure access rules|access rules: structure/i;
@@ -994,17 +1000,19 @@ const EXPLICATION_STRUCTURE = 'Cette action crée une table ou une colonne : dep
 // Propriétaire : la vérification ci-dessus, refaite à chaque ouverture (alerte posée par verifierRegles). Autres comptes, qui ne lisent pas les règles :
 // une table témoin de l'infirmerie lisible alors que le profil n'ouvre pas l'infirmerie montre que les règles ne sont pas (ou plus) posées.
 // Lancé avec le préchargement des chapitres, une fois l'accueil affiché.
-const TEMOINS_PROTECTION = () => [[T_SANTE, 'Infirmerie'], [T_INF, 'Infirmerie']];
+const TEMOINS_PROTECTION = () => [[T_SANTE, 'Infirmerie', 'données de santé'], [T_INF, 'Infirmerie', 'carnet de l’infirmerie'], [T_DCON, 'Discipline', 'conseils de discipline']];
 async function controlerProtection() {
   const v = await verifierRegles().catch(() => ({ lisible: false }));
   if (v.lisible) return S.alerteProtection;
   S.alerteProtection = null;
   if (!S.droits || S.proprio) return null;   // profils pas encore installés : l'accueil le dit déjà
+  // Droits_profils est déjà lue au chargement du profil : tous les profils lisibles sans le droit Administration, c'est que sa règle manque
+  if ((S.droitsProfils || []).length > 1 && niveau('Administration') === 'Aucun') return (S.alerteProtection = { table: T_DRT, domaine: 'Administration', quoi: 'droits de chaque profil' });
   const tables = await listerTables().catch(() => []);
-  for (const [t, d] of TEMOINS_PROTECTION()) {
-    if (niveau(d) !== 'Aucun' || !tables.includes(t)) continue;
+  for (const [t, d, quoi] of TEMOINS_PROTECTION()) {
+    if (niveau(d) !== 'Aucun' || !tables.includes(t)) continue;   // table masquée par Grist : protégée
     // seul le nombre de lignes sert : rien n'est gardé ni affiché
-    try { const n = ((await grist.docApi.fetchTable(t)).id || []).length; if (n) { S.alerteProtection = { table: t, domaine: d }; break; } } catch (e) { /* refusée : protégée */ }
+    try { const n = ((await grist.docApi.fetchTable(t)).id || []).length; if (n) { S.alerteProtection = { table: t, domaine: d, quoi }; break; } } catch (e) { /* refusée : protégée */ }
   }
   return S.alerteProtection;
 }
