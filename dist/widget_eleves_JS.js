@@ -1,4 +1,4 @@
-// Onglet JavaScript du Custom widget builder : Gestion des élèves alpha 0.72 (Interface Beau Regard : premiers pas guidés, formulaire simplifié, chaque information reliée utilisée)
+// Onglet JavaScript du widget : Gestion des élèves alpha 0.73.1 (Interface Beau Regard : sécurité renforcée, installation par URL)
 // Source du widget : table Demarche_143979_champs (synchronisée depuis Démarches Simplifiées, jamais modifiée ici)
 // Niveau d'accès requis : « Accès complet » (pour créer et remplir les tableaux de travail)
 
@@ -48,7 +48,7 @@ let NUM_DEMARCHE = '143979';        // lu dans Sync_metadata ou réglé dans Adm
 let ETAB = { nom: '', ville: '', adresse: '', titre: '', termine: false };
 const nomEtab = () => ETAB.nom || '';
 const titreEtab = () => (ETAB.titre || ETAB.nom || 'Gestion des élèves').toUpperCase();
-const VERSION_WIDGET = 'alpha 0.72';   // nom de la mise à jour, affiché dans la barre et sur l'accueil (historique : document « Versions et tests »)
+const VERSION_WIDGET = 'alpha 0.73.1';   // nom de la mise à jour, affiché dans la barre et sur l'accueil (historique : document « Versions et tests »)
 // Identité « Interface Beau Regard » (alpha 0.65, espaces complétés en alpha 0.66) : une couleur de pastille par espace, le monogramme reste en bleu France
 const COULEURS_ESPACE = { accueil: '#6A6AF4', eleves: '#CF96A5', stats: '#868696', tableaux: '#A3876A', intendance: '#B5830A', viesco: '#00877A', secretariat: '#6B3D96', infirmerie: '#A3305A', admin: '#6A6AF4' };
 const SANS_OBJET = 'sans objet';
