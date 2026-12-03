@@ -108,7 +108,7 @@ let A; const I = s => A.w.__W.evalInterne(s);
 
   titre('Points 2 et 6 · navigation, nom de la mise à jour, aide');
   A.ouvrir('menu'); await sleep(200);
-  verifier(A.d.querySelector('#barre').classList.contains('visible') && /^alpha 0\.\d+$/.test(A.T('#barre-version')) && A.T('.version-accueil') === A.T('#barre-version'), 'barre visible dès l’accueil, nom de la mise à jour dans la barre et sur l’accueil');
+  verifier(A.d.querySelector('#barre').classList.contains('visible') && /^alpha 0\.\d+(\.\d+)?$/.test(A.T('#barre-version')) && A.T('.version-accueil') === A.T('#barre-version'), 'barre visible dès l’accueil, nom de la mise à jour dans la barre et sur l’accueil');
   const onglets = [...A.d.querySelectorAll('#barre-services button')].map(b => b.textContent.trim());
   // alpha 0.66 : la barre donne tous les espaces (Élèves, Statistiques, Tableaux de travail, puis les services), et l'Administration
   verifier(JSON.stringify(onglets) === JSON.stringify(['Élèves', 'Statistiques', 'Tableaux', 'Intendance', 'Vie scolaire', 'Secrétariat', 'Infirmerie', 'Admin']) && !A.d.querySelector('#barre [data-aller="tarifs"]'), 'barre : Accueil, un onglet par espace, Admin', onglets.join(', '));

@@ -800,6 +800,11 @@ function examinerLot(o) {
     if (!d || typeof d !== 'object' || Array.isArray(d)) { illisibles.push(l); return; }
     if (!groupes.has(l.Table)) groupes.set(l.Table, []); groupes.get(l.Table).push(d);
   });
+  // Une note se recrée avec l'adresse et le nom qu'elle porte : seule une suppression faite par l'administration (qui efface les notes des autres)
+  // peut en contenir une d'une autre personne. Sinon, le lot a été écrit hors du widget pour faire parler quelqu'un d'autre.
+  const deposant = String(o.email || (o.lignes[0] || {}).Email || '').trim().toLowerCase();
+  const adminDeposant = (S.utilisateurs || []).some(u => String(u.Email || '').trim().toLowerCase() === deposant && u.Administration === 'Modification');
+  if (!adminDeposant && (groupes.get(T_NOTES) || []).some(n => String(n.Email || '').trim().toLowerCase() !== deposant)) refus.add('il recréerait une note sous l’adresse d’une autre personne que celle qui l’a supprimée');
   const usr = groupes.get(T_USR) || [], adresses = [...new Set(usr.map(x => String(x.Email || '').trim()))];
   if (adresses.length > 1) refus.add('il rétablirait plusieurs adresses dans Utilisateurs : déclare-les une par une (onglet Utilisateurs)');
   const deja = adresses.filter(a => (S.utilisateurs || []).some(u => String(u.Email || '').trim().toLowerCase() === a.toLowerCase()));
@@ -917,7 +922,7 @@ async function verifierRegles() {
   };
   const blocs = [], retenues = new Set();   // ressources de colonnes rapprochées d'un bloc (exactes ou approchées)
   // Règle de colonnes dont la liste ne correspond pas exactement : on la retrouve par les colonnes qu'elle partage avec la liste attendue,
-  // et on signale les colonnes oubliées (une colonne protégée en plus n'est pas une erreur, elle est seulement mentionnée)
+  // et on signale les colonnes oubliées (une colonne en plus n'est mentionnée que pour un bloc qui ne fait que refuser ; ailleurs, c'est un écart)
   const exactes = new Set(REGLES.filter(b => b.colonnes && !b.vide).flatMap(b => b.tables.map(t => `${t}|${[...b.colonnes].sort().join(',')}`)));
   const approchee = (t, attendues) => {
     let meilleure = null;
@@ -938,8 +943,16 @@ async function verifierRegles() {
     if (!trouvees.length && b.colonnes) {
       const m = approchee(t, b.colonnes);
       if (m) { trouvees = lignesDe(t, cols(m.r.colIds)); retenues.add(m.r.id);
-        ecartsCol = b.colonnes.filter(x => !m.l.includes(x)).map(x => `colonne à ajouter à la règle : ${x}`);
-        remarques = m.l.filter(x => !b.colonnes.includes(x)).map(x => `colonne protégée en plus (accepté) : ${x}`); }
+        // colonnes du bloc saisies dans une seconde règle de colonnes aux lignes identiques (au lieu de compléter la première) : elles comptent aussi
+        const couvertes = [...m.l];
+        res.filter(r => r.tableId === t && r.id !== m.r.id && cols(r.colIds) !== '*' && !exactes.has(`${t}|${cols(r.colIds)}`) && !retenues.has(r.id)
+          && cols(r.colIds).split(',').some(x => b.colonnes.includes(x)) && !comparer(b.regles, lignesDe(t, cols(r.colIds))).length)
+          .forEach(r => { retenues.add(r.id); couvertes.push(...cols(r.colIds).split(',')); });
+        ecartsCol = b.colonnes.filter(x => !couvertes.includes(x)).map(x => `colonne à ajouter à la règle : ${x}`);
+        // une colonne en plus est protégée en plus si le bloc ne fait que refuser, mais OUVERTE en trop si une de ses lignes autorise (vert)
+        const enPlus = couvertes.filter(x => !b.colonnes.includes(x));
+        if (b.regles.some(r => r[2] === 'autoriser')) ecartsCol.push(...enPlus.map(x => `colonne ouverte en trop (la règle en vert ne doit viser que les colonnes de la liste) : ${x}`));
+        else remarques = enPlus.map(x => `colonne protégée en plus (accepté) : ${x}`); }
     }
     // questions qui ressemblent à des données de santé ou bancaires et ne sont pas dans la liste (simple remarque : les mots-clés se trompent parfois)
     if (b.protege && typeof colonnesSensiblesOubliees === 'function') colonnesSensiblesOubliees(b.protege).slice(0, 8).forEach(q => remarques.push(`question qui ressemble à une donnée ${LIB_PROT[b.protege] || b.protege}, non protégée : ${q.label || q.id}`));
@@ -957,10 +970,10 @@ async function verifierRegles() {
   // structure : la première ligne qui règle S et vise les Éditeurs décide (une ligne réservée au propriétaire ne les concerne pas)
   const ligneS = defaut.find(r => droitsTexte(r.permissionsText).S && formuleNorm(r.aclFormula) !== 'user.Access==OWNER');
   const structureOuverte = !ligneS || droitsTexte(ligneS.permissionsText).S !== '-' || !FORMULES_EDITEURS.has(formuleNorm(ligneS.aclFormula));
-  if (structureOuverte) ajout('Les Éditeurs peuvent modifier la structure du document : avec une simple formule, n’importe quel compte lit toutes les données (santé et IBAN compris) et peut modifier le widget. Dans Permissions avancées, rubrique « Règles avancées », décoche « Droits d’édition de la structure » (Permission to edit document structure), puis enregistre.', true, true);
+  if (structureOuverte) ajout('Les Éditeurs peuvent modifier la structure du document : avec une simple formule, n’importe quel compte lit toutes les données (santé et IBAN compris) et peut modifier le widget. Dans Permissions avancées, rubrique « Règles spéciales », décoche « Droits d’édition de la structure » (Permission to edit document structure), puis enregistre.', true, true);
   const ouverte = nom => reglesDe(resDe('*SPECIAL', nom)).some(r => droitsTexte(r.permissionsText).R === '+' && formuleNorm(r.aclFormula) !== 'user.Access==OWNER');
-  if (ouverte('FullCopies')) ajout('La case « Permission d’accéder à l’entièreté du document pour tous » (Règles avancées) est cochée : tout compte peut copier ou télécharger le document complet, sans aucune règle de lecture. Décoche-la.', true, true);
-  if (ouverte('AccessRules')) ajout('La case « Permission de voir les règles d’accès » (Règles avancées) est cochée : tout compte lit les règles, et le widget le prend alors pour le propriétaire du document. Décoche-la.');
+  if (ouverte('FullCopies')) ajout('La case « Permission d’accéder à l’entièreté du document pour tous » (Règles spéciales) est cochée : tout compte peut copier ou télécharger le document complet, sans aucune règle de lecture. Décoche-la.', true, true);
+  if (ouverte('AccessRules')) ajout('La case « Permission de voir les règles d’accès » (Règles spéciales) est cochée : tout compte lit les règles, et le widget le prend alors pour le propriétaire du document. Décoche-la.');
   if (!REGLES.some(b => b.tables.includes('*'))) defaut.filter(r => donnees(r) && !estRegleProprietaire(r) && !LIGNES_DEFAUT_GRIST.has(`${formuleNorm(r.aclFormula)}|${String(r.permissionsText || '').trim()}`))
     .forEach(r => ajout(`Règles par défaut (« Toutes ») : ligne ajoutée « ${r.aclFormula || 'tous les autres'} » (${decrireDroits(droitsTexte(r.permissionsText))}) ; garde seulement les lignes d’origine.`));
   const tablesRegles = new Set(REGLES.flatMap(b => b.tables));

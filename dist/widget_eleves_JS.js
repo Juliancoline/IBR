@@ -500,7 +500,7 @@ function appliquerProfil() {
   if (d && niveau(d) === 'Lecture' && S.page !== 'eleves') verrouillerLecture(v);   // la fiche élève mêle plusieurs domaines : traitée ci-dessous
   preparerTris(v); memoriserFiltres(); tracerAffichage(); majBoutonAnnuler(); proposerVisite(); bandeauPremiersPas();
   if (S.page === 'eleves' && !peutModifier('Eleves')) {
-    ['#fi-modifier', '#fi-supprimer', '#fi-reintegrer'].forEach(id => { const b = v.querySelector(id); if (b) b.remove(); });
+    ['#fi-modifier', '#fi-supprimer', '#fi-reintegrer', '#fi-retirer-hors'].forEach(id => { const b = v.querySelector(id); if (b) b.remove(); });
     if (!peutModifier('Vie_scolaire')) { v.querySelectorAll('[data-aut], [data-lv-fiche], [data-opt-fiche]').forEach(x => { x.disabled = true; }); const b = v.querySelector('#vie-enregistrer'); if (b) b.remove(); }
     if (!peutModifier('Intendance')) v.querySelectorAll('[data-boursier]').forEach(x => { x.disabled = true; x.title = 'Ton profil ne permet pas de modifier cette information'; });
   }
@@ -5172,9 +5172,14 @@ async function chargerWeekends() {
   try {
     const tables = await listerTables();
     if (!tables.includes(T_WE)) return;
-    enLignes(await grist.docApi.fetchTable(T_WE)).forEach(r => {
+    // Plusieurs lignes pour un même élève (créées hors du widget) : elles se fusionnent, sur la plus ancienne, au lieu de se remplacer ;
+    // une nuit déjà intégrée aux pensions ne redevient donc jamais « à facturer » parce qu'une ligne vide a été ajoutée.
+    enLignes(await grist.docApi.fetchTable(T_WE)).sort((a, b) => a.id - b.id).forEach(r => {
       let n = [], i = []; try { n = JSON.parse(r.Nuits || '[]'); } catch (e) { /* ignoré */ } try { i = JSON.parse(r.Integre || '[]'); } catch (e) { /* ignoré */ }
-      S.we.set(String(r.Dossier), { id: r.id, nuits: new Set(n), annee: r.Annee === 'Oui', integre: new Set(i) });
+      if (!Array.isArray(n)) n = []; if (!Array.isArray(i)) i = [];
+      const d = String(r.Dossier), w = S.we.get(d);
+      if (w) { n.forEach(x => w.nuits.add(x)); i.forEach(x => w.integre.add(x)); w.annee = w.annee || r.Annee === 'Oui'; }
+      else S.we.set(d, { id: r.id, nuits: new Set(n), annee: r.Annee === 'Oui', integre: new Set(i) });
     });
   } catch (e) { /* facultatif */ }
 }
@@ -5720,7 +5725,7 @@ const REGLES = [
   { tables: ['Pension_parametres', T_AJU, T_VER, T_INT, T_AVO], regles: [[R_('Intendance'), 'R'], [M_('Intendance'), 'C U D']] },
   { tables: [T_INT], colonnes: ['IBAN', 'BIC', 'Banque', 'Bureau', 'RIB', 'Lien_RIB', 'Mandat', 'Lien_mandat'], regles: [[R_('Donnees_bancaires'), 'R']], note: 'Règle de colonnes : coordonnées bancaires, et RIB et mandat des anciennes saisies (état et lien du fichier).' },
   { tables: [T_VSC, T_PTMP, T_PVS], regles: [[R_('Vie_scolaire'), 'R'], [M_('Vie_scolaire'), 'C U D']] },
-  { tables: [T_WE], colonnes: ['Integre'], regles: [[M_('Intendance'), 'U']], note: 'Règle de colonnes : seule l’intendance marque les nuits comme intégrées aux pensions.' },
+  { tables: [T_WE], colonnes: ['Integre', 'Dossier'], regles: [[M_('Intendance'), 'U']], note: 'Règle de colonnes : seule l’intendance marque les nuits comme intégrées aux pensions, et une ligne ne passe pas d’un élève à un autre.' },
   { tables: [T_WE], regles: [[`${R_('Vie_scolaire')} and ${R_('Intendance')}`, 'R'], [`${M_('Vie_scolaire')} and ${M_('Intendance')}`, 'C U D'], [`${M_('Intendance')} and rec.Integre and rec.Integre != "[]"`, 'C D']],
     note: 'La vie scolaire coche les nuits, l’intendance les intègre aux pensions ; une ligne déjà intégrée ne se supprime ni ne se crée qu’à l’intendance.' },
   { tables: [T_TAB, T_VAL], regles: [[R_('Tableaux'), 'R'], [M_('Tableaux'), 'C U D']] },
@@ -5831,9 +5836,9 @@ async function vueAdmin() {
     const verif = await verifierRegles(), etatBloc = (i, t) => verif.lisible ? (verif.blocs.find(x => x.bloc === i && x.table === t) || {}).etat : null;
     const ok = t => etatR.tables.has(t);
     corps = `<p class="intro">Ces règles sont à saisir <strong>une seule fois</strong> dans Grist (menu Permissions avancées). Ensuite, tout se règle depuis les onglets Utilisateurs et Profils.</p>
-      ${etatR.lisible ? `<p class="${etatR.attribut ? 'note' : 'motifs-cas'}">${etatR.attribut ? '✓ La propriété d’utilisateur « Acces » est installée.' : '✗ La propriété d’utilisateur « Acces » n’est pas encore créée (étape 1).'}</p>` : '<p class="note">État des règles non vérifiable depuis le widget.</p>'}
+      ${etatR.lisible ? `<p class="${etatR.attribut ? 'note' : 'motifs-cas'}">${etatR.attribut ? '✓ La propriété d’utilisateur « Acces » est installée.' : '✗ La propriété d’utilisateur « Acces » n’est pas encore créée (étape 4).'}</p>` : '<p class="note">État des règles non vérifiable depuis le widget.</p>'}
       <ol class="etapes">
-        <li>Dans Permissions avancées, rubrique <strong>Règles spéciales</strong>, ouvre « Droits d’édition de la structure » et <strong>décoche la case qui autorise les Éditeurs à modifier la structure</strong>. Si elle est cochée, un Éditeur peut écrire des formules qui lisent toutes les tables et modifier les règles du document : toutes les règles ci-dessous seraient contournables. Ensuite, seul un propriétaire crée des tables ou des colonnes (installation, premier import FREGATA).</li>
+        <li>Dans Permissions avancées, rubrique <strong>Règles spéciales</strong>, ouvre « Droits d’édition de la structure » et <strong>décoche la case qui autorise les Éditeurs à modifier la structure</strong>. Si elle est cochée, un Éditeur peut écrire des formules qui lisent toutes les tables, et modifier le widget et la structure du document : toutes les règles ci-dessous seraient contournables. Ensuite, seul un propriétaire crée des tables ou des colonnes (installation, premier import FREGATA).</li>
         <li>Dans <strong>Gérer les utilisateurs</strong> (menu de partage du document), mets « Hériter des droits d’accès » sur <strong>Aucun</strong> et contrôle la liste : les propriétaires et membres de l’espace d’équipe ont sinon accès au document sans y avoir été invités, et <strong>tout propriétaire du document voit toutes les données</strong>, quel que soit son profil dans le widget. Garde une ou deux personnes nommées comme propriétaires et n’active pas l’accès public.</li>
         <li><strong>Vérifie</strong> que ta propre adresse figure dans l’onglet Utilisateurs avec le profil Administrateur (sinon tu te bloquerais l’accès).</li>
         <li>Dans Permissions avancées, clique sur <strong>Ajouter des propriétés d’utilisateur</strong> : Nom <code>Acces</code>, Table <code>Utilisateurs</code>, Attribut <code>user.Email</code>, Colonne <code>Email</code>.</li>
@@ -7617,6 +7622,11 @@ function examinerLot(o) {
     if (!d || typeof d !== 'object' || Array.isArray(d)) { illisibles.push(l); return; }
     if (!groupes.has(l.Table)) groupes.set(l.Table, []); groupes.get(l.Table).push(d);
   });
+  // Une note se recrée avec l'adresse et le nom qu'elle porte : seule une suppression faite par l'administration (qui efface les notes des autres)
+  // peut en contenir une d'une autre personne. Sinon, le lot a été écrit hors du widget pour faire parler quelqu'un d'autre.
+  const deposant = String(o.email || (o.lignes[0] || {}).Email || '').trim().toLowerCase();
+  const adminDeposant = (S.utilisateurs || []).some(u => String(u.Email || '').trim().toLowerCase() === deposant && u.Administration === 'Modification');
+  if (!adminDeposant && (groupes.get(T_NOTES) || []).some(n => String(n.Email || '').trim().toLowerCase() !== deposant)) refus.add('il recréerait une note sous l’adresse d’une autre personne que celle qui l’a supprimée');
   const usr = groupes.get(T_USR) || [], adresses = [...new Set(usr.map(x => String(x.Email || '').trim()))];
   if (adresses.length > 1) refus.add('il rétablirait plusieurs adresses dans Utilisateurs : déclare-les une par une (onglet Utilisateurs)');
   const deja = adresses.filter(a => (S.utilisateurs || []).some(u => String(u.Email || '').trim().toLowerCase() === a.toLowerCase()));
@@ -7734,7 +7744,7 @@ async function verifierRegles() {
   };
   const blocs = [], retenues = new Set();   // ressources de colonnes rapprochées d'un bloc (exactes ou approchées)
   // Règle de colonnes dont la liste ne correspond pas exactement : on la retrouve par les colonnes qu'elle partage avec la liste attendue,
-  // et on signale les colonnes oubliées (une colonne protégée en plus n'est pas une erreur, elle est seulement mentionnée)
+  // et on signale les colonnes oubliées (une colonne en plus n'est mentionnée que pour un bloc qui ne fait que refuser ; ailleurs, c'est un écart)
   const exactes = new Set(REGLES.filter(b => b.colonnes && !b.vide).flatMap(b => b.tables.map(t => `${t}|${[...b.colonnes].sort().join(',')}`)));
   const approchee = (t, attendues) => {
     let meilleure = null;
@@ -7755,8 +7765,16 @@ async function verifierRegles() {
     if (!trouvees.length && b.colonnes) {
       const m = approchee(t, b.colonnes);
       if (m) { trouvees = lignesDe(t, cols(m.r.colIds)); retenues.add(m.r.id);
-        ecartsCol = b.colonnes.filter(x => !m.l.includes(x)).map(x => `colonne à ajouter à la règle : ${x}`);
-        remarques = m.l.filter(x => !b.colonnes.includes(x)).map(x => `colonne protégée en plus (accepté) : ${x}`); }
+        // colonnes du bloc saisies dans une seconde règle de colonnes aux lignes identiques (au lieu de compléter la première) : elles comptent aussi
+        const couvertes = [...m.l];
+        res.filter(r => r.tableId === t && r.id !== m.r.id && cols(r.colIds) !== '*' && !exactes.has(`${t}|${cols(r.colIds)}`) && !retenues.has(r.id)
+          && cols(r.colIds).split(',').some(x => b.colonnes.includes(x)) && !comparer(b.regles, lignesDe(t, cols(r.colIds))).length)
+          .forEach(r => { retenues.add(r.id); couvertes.push(...cols(r.colIds).split(',')); });
+        ecartsCol = b.colonnes.filter(x => !couvertes.includes(x)).map(x => `colonne à ajouter à la règle : ${x}`);
+        // une colonne en plus est protégée en plus si le bloc ne fait que refuser, mais OUVERTE en trop si une de ses lignes autorise (vert)
+        const enPlus = couvertes.filter(x => !b.colonnes.includes(x));
+        if (b.regles.some(r => r[2] === 'autoriser')) ecartsCol.push(...enPlus.map(x => `colonne ouverte en trop (la règle en vert ne doit viser que les colonnes de la liste) : ${x}`));
+        else remarques = enPlus.map(x => `colonne protégée en plus (accepté) : ${x}`); }
     }
     // questions qui ressemblent à des données de santé ou bancaires et ne sont pas dans la liste (simple remarque : les mots-clés se trompent parfois)
     if (b.protege && typeof colonnesSensiblesOubliees === 'function') colonnesSensiblesOubliees(b.protege).slice(0, 8).forEach(q => remarques.push(`question qui ressemble à une donnée ${LIB_PROT[b.protege] || b.protege}, non protégée : ${q.label || q.id}`));
@@ -7774,10 +7792,10 @@ async function verifierRegles() {
   // structure : la première ligne qui règle S et vise les Éditeurs décide (une ligne réservée au propriétaire ne les concerne pas)
   const ligneS = defaut.find(r => droitsTexte(r.permissionsText).S && formuleNorm(r.aclFormula) !== 'user.Access==OWNER');
   const structureOuverte = !ligneS || droitsTexte(ligneS.permissionsText).S !== '-' || !FORMULES_EDITEURS.has(formuleNorm(ligneS.aclFormula));
-  if (structureOuverte) ajout('Les Éditeurs peuvent modifier la structure du document : avec une simple formule, n’importe quel compte lit toutes les données (santé et IBAN compris) et peut modifier le widget. Dans Permissions avancées, rubrique « Règles avancées », décoche « Droits d’édition de la structure » (Permission to edit document structure), puis enregistre.', true, true);
+  if (structureOuverte) ajout('Les Éditeurs peuvent modifier la structure du document : avec une simple formule, n’importe quel compte lit toutes les données (santé et IBAN compris) et peut modifier le widget. Dans Permissions avancées, rubrique « Règles spéciales », décoche « Droits d’édition de la structure » (Permission to edit document structure), puis enregistre.', true, true);
   const ouverte = nom => reglesDe(resDe('*SPECIAL', nom)).some(r => droitsTexte(r.permissionsText).R === '+' && formuleNorm(r.aclFormula) !== 'user.Access==OWNER');
-  if (ouverte('FullCopies')) ajout('La case « Permission d’accéder à l’entièreté du document pour tous » (Règles avancées) est cochée : tout compte peut copier ou télécharger le document complet, sans aucune règle de lecture. Décoche-la.', true, true);
-  if (ouverte('AccessRules')) ajout('La case « Permission de voir les règles d’accès » (Règles avancées) est cochée : tout compte lit les règles, et le widget le prend alors pour le propriétaire du document. Décoche-la.');
+  if (ouverte('FullCopies')) ajout('La case « Permission d’accéder à l’entièreté du document pour tous » (Règles spéciales) est cochée : tout compte peut copier ou télécharger le document complet, sans aucune règle de lecture. Décoche-la.', true, true);
+  if (ouverte('AccessRules')) ajout('La case « Permission de voir les règles d’accès » (Règles spéciales) est cochée : tout compte lit les règles, et le widget le prend alors pour le propriétaire du document. Décoche-la.');
   if (!REGLES.some(b => b.tables.includes('*'))) defaut.filter(r => donnees(r) && !estRegleProprietaire(r) && !LIGNES_DEFAUT_GRIST.has(`${formuleNorm(r.aclFormula)}|${String(r.permissionsText || '').trim()}`))
     .forEach(r => ajout(`Règles par défaut (« Toutes ») : ligne ajoutée « ${r.aclFormula || 'tous les autres'} » (${decrireDroits(droitsTexte(r.permissionsText))}) ; garde seulement les lignes d’origine.`));
   const tablesRegles = new Set(REGLES.flatMap(b => b.tables));
@@ -9358,11 +9376,19 @@ async function chargerDossierScolaire() {
   S.dsc = new Map(); S.dscAnnexes = new Map(); S.dscRefLigne = null; S.dscRefSauve = null; S.exaRefLigne = null; S.exaRef = null;
   try {
     const tables = await listerTables(); if (!tables.includes(T_DSC)) return;
-    enLignes(await grist.docApi.fetchTable(T_DSC)).forEach(r => {
-      if (r.Dossier === '_referentiel') { S.dscRefLigne = r; try { S.dscRefSauve = nettoyerRefDossier(JSON.parse(r.Donnees || 'null')); } catch (e) { S.dscRefSauve = null; } return; }
-      if (r.Dossier === '_examens') { S.exaRefLigne = r; try { S.exaRef = JSON.parse(r.Donnees || 'null'); } catch (e) { S.exaRef = null; } return; }
+    // Chaque service peut créer des lignes à son propre service (règles Grist) : seules comptent la liste des pièces et les dates d'examen à Service
+    // vide (réservées au dossier scolaire et à l'administration), et pour une pièce, la ligne rangée au service attendu ; une autre ligne ne remplace rien.
+    const L = enLignes(await grist.docApi.fetchTable(T_DSC));
+    L.forEach(r => {
+      if (r.Dossier === '_referentiel' && !r.Service) { S.dscRefLigne = r; try { S.dscRefSauve = nettoyerRefDossier(JSON.parse(r.Donnees || 'null')); } catch (e) { S.dscRefSauve = null; } }
+      if (r.Dossier === '_examens' && !r.Service) { S.exaRefLigne = r; try { S.exaRef = JSON.parse(r.Donnees || 'null'); } catch (e) { S.exaRef = null; } }
+    });
+    const R = refDossier(), attendu = Object.fromEntries([...R.pieces.map(p => [p.id, servicePiece(R, p)]), ...Object.entries(SERVICE_EXAMEN)]);
+    L.forEach(r => {
+      if (r.Dossier === '_referentiel' || r.Dossier === '_examens') return;
       const k = String(r.Dossier);
       if (String(r.Piece || '').startsWith('annexe:')) { if (!S.dscAnnexes.has(k)) S.dscAnnexes.set(k, []); S.dscAnnexes.get(k).push(r); return; }
+      if (attendu[r.Piece] && r.Service !== attendu[r.Piece]) return;
       S.dsc.set(`${k}|${r.Piece}`, r);
     });
   } catch (e) { /* table non lisible avec ce profil : les raccourcis restent vides */ }
@@ -9737,7 +9763,7 @@ function vueDossier() {
       `<button role="tab" data-dsc-vue="${k}" aria-selected="${onglet === k}">${l}</button>`).join('')}</div>`;
   const anciennes = piecesAnciennesAReprendre().length;
   const bandeaux = `${R.type && onglet === 'dossiers' ? `<div class="import-zone dsc-bandeau"><span><strong>Liste type de pièces :</strong> ${R.pieces.length} pièces en ${R.rubriques.length} rubriques, à adapter à l’établissement (onglet « Pièces et rubriques »). Elle sert telle quelle tant qu’elle n’est pas enregistrée.</span></div>` : ''}
-    ${anciennes && peutCompleterDossier() ? `<div class="import-zone dsc-bandeau ancien"><span><strong>${anciennes} pièce${anciennes > 1 ? 's' : ''} saisie${anciennes > 1 ? 's' : ''} avant l’alpha 0.63</strong> (suivi comptable des pensions, documents de l’infirmerie) : elles s’affichent déjà, range-les dans le dossier scolaire pour que tous les services les voient au même endroit.</span>
+    ${anciennes && peutCompleterDossier() ? `<div class="import-zone dsc-bandeau ancien"><span><strong>${anciennes} pièce${anciennes > 1 ? 's' : ''} saisie${anciennes > 1 ? 's' : ''} avant l’alpha 0.63</strong> (suivi comptable des pensions, documents de l’infirmerie) : elles s’affichent déjà, range-les dans le dossier scolaire pour que tous les services les voient au même endroit.${niveau('Donnees_bancaires') === 'Aucun' ? ' Le RIB et le mandat saisis avant ne sont pas comptés : ton profil ne lit pas les données bancaires, leur reprise se fait depuis un profil qui les lit (intendance, administration).' : ''}</span>
       <button class="bouton" id="dsc-reprendre">Ranger ces pièces dans le dossier</button></div>` : ''}`;
   if (onglet === 'reglages') { $('#vue').innerHTML = `<div class="page page-dossier" style="max-width:1250px">${tete}${bandeaux}${reglagesDossier()}</div>`; brancherDossierCommun(); brancherReglagesDossier(); return; }
   // Élèves visibles, classes en intercalaires
@@ -10208,6 +10234,10 @@ const libServiceNote = k => (SERVICES_NOTES.find(s => s[0] === k) || [k, k])[1];
 const couleurServiceNote = k => (SERVICES_NOTES.find(s => s[0] === k) || [0, 0, '#666'])[2];
 const lireJSON = (t, defaut) => { try { const v = JSON.parse(t || ''); return v ?? defaut; } catch (e) { return defaut; } };
 const auteurCourt = a => String(a || '').replace(/\s*\(.*$/, '').trim() || 'Quelqu’un';
+// Auteur d'une note : la colonne Auteur peut être choisie librement à la création (une valeur envoyée remplace la formule), seule l'adresse (Email,
+// vérifiée par les règles) fait foi. Elle s'affiche donc toujours, précédée du nom seulement si Auteur porte bien cette adresse.
+const auteurNote = r => { const em = String(r.Email || '').trim(), a = String(r.Auteur || ''); if (!em) return 'Quelqu’un';
+  const nom = a.endsWith(` (${em})`) ? auteurCourt(a) : ''; return nom && nom !== 'Quelqu’un' ? `${nom} (${em})` : em; };
 // Tout profil qui voit les élèves peut réécrire une ligne de Notes_services dans Grist : une cellule abîmée (Lu_par, services suivis, préférences
 // des visites) ne doit vider le panneau de personne. Liste de textes relue d'une cellule JSON ; autre chose qu'une liste : null.
 const listeNotes = t => { const v = lireJSON(t, []); return Array.isArray(v) ? v.filter(x => typeof x === 'string' || typeof x === 'number').map(String) : null; };
@@ -10228,7 +10258,7 @@ async function chargerNotes() {
     const L = enLignes(await grist.docApi.fetchTable(T_NOTES));
     S.notesAbos = new Map(L.filter(r => r.Service === '_abonnement').map(r => [String(r.Email || '').toLowerCase(), { id: r.id, services: listeNotes(r.Texte) }]));
     try { majPrefsVisites(L.filter(r => r.Service === '_visites')); } catch (e) { /* préférences des visites illisibles : les notes sont rangées quand même */ }   // visites guidées vues ou faites (alpha 0.70)
-    S.notes = L.filter(r => !String(r.Service || '').startsWith('_')).map(r => ({ id: r.id, le: r.Le, auteur: auteurCourt(r.Auteur), email: String(r.Email || '').toLowerCase(), service: String(r.Service || 'tous'),
+    S.notes = L.filter(r => !String(r.Service || '').startsWith('_')).map(r => ({ id: r.id, le: r.Le, auteur: auteurNote(r), email: String(r.Email || '').toLowerCase(), service: String(r.Service || 'tous'),
       texte: String(r.Texte || ''), dossier: r.Dossier ? String(r.Dossier) : '', lu: (listeNotes(r.Lu_par) || []).map(x => x.toLowerCase()), supprimeLe: r.Supprime_le || '', supprimePar: r.Supprime_par || '' }))
       .sort((a, b) => (Number(b.le) || 0) - (Number(a.le) || 0) || b.id - a.id);
   } catch (e) { S.notes = S.notes || []; S.notesAbos = S.notesAbos || new Map(); majPrefsVisites(null); }

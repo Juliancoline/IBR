@@ -602,9 +602,14 @@ async function chargerWeekends() {
   try {
     const tables = await listerTables();
     if (!tables.includes(T_WE)) return;
-    enLignes(await grist.docApi.fetchTable(T_WE)).forEach(r => {
+    // Plusieurs lignes pour un même élève (créées hors du widget) : elles se fusionnent, sur la plus ancienne, au lieu de se remplacer ;
+    // une nuit déjà intégrée aux pensions ne redevient donc jamais « à facturer » parce qu'une ligne vide a été ajoutée.
+    enLignes(await grist.docApi.fetchTable(T_WE)).sort((a, b) => a.id - b.id).forEach(r => {
       let n = [], i = []; try { n = JSON.parse(r.Nuits || '[]'); } catch (e) { /* ignoré */ } try { i = JSON.parse(r.Integre || '[]'); } catch (e) { /* ignoré */ }
-      S.we.set(String(r.Dossier), { id: r.id, nuits: new Set(n), annee: r.Annee === 'Oui', integre: new Set(i) });
+      if (!Array.isArray(n)) n = []; if (!Array.isArray(i)) i = [];
+      const d = String(r.Dossier), w = S.we.get(d);
+      if (w) { n.forEach(x => w.nuits.add(x)); i.forEach(x => w.integre.add(x)); w.annee = w.annee || r.Annee === 'Oui'; }
+      else S.we.set(d, { id: r.id, nuits: new Set(n), annee: r.Annee === 'Oui', integre: new Set(i) });
     });
   } catch (e) { /* facultatif */ }
 }

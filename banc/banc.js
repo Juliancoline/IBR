@@ -50,7 +50,9 @@ function creer({ js, html, utilisateur = { email: 'proprietaire@educagri.fr', no
   // décision d'une règle de colonnes : true (vert), false (rouge), null (aucune ligne ne tranche : la règle de table décide)
   const droitColonne = (t, bit, rec, colonne, newRec = rec) => {
     if (!acl || !REGLES) return null;
-    for (const b of REGLES.filter(b => !b.vide && b.tables.includes(t) && (b.colonnes || []).includes(colonne))) for (const [cond, perms, type] of b.regles) {
+    const blocsCol = REGLES.filter(b => !b.vide && b.tables.includes(t) && (b.colonnes || []).includes(colonne));
+    if (blocsCol.length && utilisateur.acces === 'owners' && (bit === 'R' || bit === 'U')) return true;   // ligne du propriétaire « +RU » ajoutée par Grist en tête de la règle de colonnes
+    for (const b of blocsCol) for (const [cond, perms, type] of b.regles) {
       if (!perms.split(' ').includes(bit)) continue; let ok; try { ok = evalCond(cond, rec, newRec); } catch (e) { ok = false; } if (ok) return type === 'autoriser'; }
     return null;
   };

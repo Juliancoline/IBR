@@ -15,6 +15,10 @@ const libServiceNote = k => (SERVICES_NOTES.find(s => s[0] === k) || [k, k])[1];
 const couleurServiceNote = k => (SERVICES_NOTES.find(s => s[0] === k) || [0, 0, '#666'])[2];
 const lireJSON = (t, defaut) => { try { const v = JSON.parse(t || ''); return v ?? defaut; } catch (e) { return defaut; } };
 const auteurCourt = a => String(a || '').replace(/\s*\(.*$/, '').trim() || 'Quelqu’un';
+// Auteur d'une note : la colonne Auteur peut être choisie librement à la création (une valeur envoyée remplace la formule), seule l'adresse (Email,
+// vérifiée par les règles) fait foi. Elle s'affiche donc toujours, précédée du nom seulement si Auteur porte bien cette adresse.
+const auteurNote = r => { const em = String(r.Email || '').trim(), a = String(r.Auteur || ''); if (!em) return 'Quelqu’un';
+  const nom = a.endsWith(` (${em})`) ? auteurCourt(a) : ''; return nom && nom !== 'Quelqu’un' ? `${nom} (${em})` : em; };
 // Tout profil qui voit les élèves peut réécrire une ligne de Notes_services dans Grist : une cellule abîmée (Lu_par, services suivis, préférences
 // des visites) ne doit vider le panneau de personne. Liste de textes relue d'une cellule JSON ; autre chose qu'une liste : null.
 const listeNotes = t => { const v = lireJSON(t, []); return Array.isArray(v) ? v.filter(x => typeof x === 'string' || typeof x === 'number').map(String) : null; };
@@ -35,7 +39,7 @@ async function chargerNotes() {
     const L = enLignes(await grist.docApi.fetchTable(T_NOTES));
     S.notesAbos = new Map(L.filter(r => r.Service === '_abonnement').map(r => [String(r.Email || '').toLowerCase(), { id: r.id, services: listeNotes(r.Texte) }]));
     try { majPrefsVisites(L.filter(r => r.Service === '_visites')); } catch (e) { /* préférences des visites illisibles : les notes sont rangées quand même */ }   // visites guidées vues ou faites (alpha 0.70)
-    S.notes = L.filter(r => !String(r.Service || '').startsWith('_')).map(r => ({ id: r.id, le: r.Le, auteur: auteurCourt(r.Auteur), email: String(r.Email || '').toLowerCase(), service: String(r.Service || 'tous'),
+    S.notes = L.filter(r => !String(r.Service || '').startsWith('_')).map(r => ({ id: r.id, le: r.Le, auteur: auteurNote(r), email: String(r.Email || '').toLowerCase(), service: String(r.Service || 'tous'),
       texte: String(r.Texte || ''), dossier: r.Dossier ? String(r.Dossier) : '', lu: (listeNotes(r.Lu_par) || []).map(x => x.toLowerCase()), supprimeLe: r.Supprime_le || '', supprimePar: r.Supprime_par || '' }))
       .sort((a, b) => (Number(b.le) || 0) - (Number(a.le) || 0) || b.id - a.id);
   } catch (e) { S.notes = S.notes || []; S.notesAbos = S.notesAbos || new Map(); majPrefsVisites(null); }

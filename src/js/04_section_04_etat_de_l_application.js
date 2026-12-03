@@ -190,7 +190,7 @@ function appliquerProfil() {
   if (d && niveau(d) === 'Lecture' && S.page !== 'eleves') verrouillerLecture(v);   // la fiche élève mêle plusieurs domaines : traitée ci-dessous
   preparerTris(v); memoriserFiltres(); tracerAffichage(); majBoutonAnnuler(); proposerVisite(); bandeauPremiersPas();
   if (S.page === 'eleves' && !peutModifier('Eleves')) {
-    ['#fi-modifier', '#fi-supprimer', '#fi-reintegrer'].forEach(id => { const b = v.querySelector(id); if (b) b.remove(); });
+    ['#fi-modifier', '#fi-supprimer', '#fi-reintegrer', '#fi-retirer-hors'].forEach(id => { const b = v.querySelector(id); if (b) b.remove(); });
     if (!peutModifier('Vie_scolaire')) { v.querySelectorAll('[data-aut], [data-lv-fiche], [data-opt-fiche]').forEach(x => { x.disabled = true; }); const b = v.querySelector('#vie-enregistrer'); if (b) b.remove(); }
     if (!peutModifier('Intendance')) v.querySelectorAll('[data-boursier]').forEach(x => { x.disabled = true; x.title = 'Ton profil ne permet pas de modifier cette information'; });
   }

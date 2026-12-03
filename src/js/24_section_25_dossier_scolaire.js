@@ -52,11 +52,19 @@ async function chargerDossierScolaire() {
   S.dsc = new Map(); S.dscAnnexes = new Map(); S.dscRefLigne = null; S.dscRefSauve = null; S.exaRefLigne = null; S.exaRef = null;
   try {
     const tables = await listerTables(); if (!tables.includes(T_DSC)) return;
-    enLignes(await grist.docApi.fetchTable(T_DSC)).forEach(r => {
-      if (r.Dossier === '_referentiel') { S.dscRefLigne = r; try { S.dscRefSauve = nettoyerRefDossier(JSON.parse(r.Donnees || 'null')); } catch (e) { S.dscRefSauve = null; } return; }
-      if (r.Dossier === '_examens') { S.exaRefLigne = r; try { S.exaRef = JSON.parse(r.Donnees || 'null'); } catch (e) { S.exaRef = null; } return; }
+    // Chaque service peut créer des lignes à son propre service (règles Grist) : seules comptent la liste des pièces et les dates d'examen à Service
+    // vide (réservées au dossier scolaire et à l'administration), et pour une pièce, la ligne rangée au service attendu ; une autre ligne ne remplace rien.
+    const L = enLignes(await grist.docApi.fetchTable(T_DSC));
+    L.forEach(r => {
+      if (r.Dossier === '_referentiel' && !r.Service) { S.dscRefLigne = r; try { S.dscRefSauve = nettoyerRefDossier(JSON.parse(r.Donnees || 'null')); } catch (e) { S.dscRefSauve = null; } }
+      if (r.Dossier === '_examens' && !r.Service) { S.exaRefLigne = r; try { S.exaRef = JSON.parse(r.Donnees || 'null'); } catch (e) { S.exaRef = null; } }
+    });
+    const R = refDossier(), attendu = Object.fromEntries([...R.pieces.map(p => [p.id, servicePiece(R, p)]), ...Object.entries(SERVICE_EXAMEN)]);
+    L.forEach(r => {
+      if (r.Dossier === '_referentiel' || r.Dossier === '_examens') return;
       const k = String(r.Dossier);
       if (String(r.Piece || '').startsWith('annexe:')) { if (!S.dscAnnexes.has(k)) S.dscAnnexes.set(k, []); S.dscAnnexes.get(k).push(r); return; }
+      if (attendu[r.Piece] && r.Service !== attendu[r.Piece]) return;
       S.dsc.set(`${k}|${r.Piece}`, r);
     });
   } catch (e) { /* table non lisible avec ce profil : les raccourcis restent vides */ }
@@ -431,7 +439,7 @@ function vueDossier() {
       `<button role="tab" data-dsc-vue="${k}" aria-selected="${onglet === k}">${l}</button>`).join('')}</div>`;
   const anciennes = piecesAnciennesAReprendre().length;
   const bandeaux = `${R.type && onglet === 'dossiers' ? `<div class="import-zone dsc-bandeau"><span><strong>Liste type de pièces :</strong> ${R.pieces.length} pièces en ${R.rubriques.length} rubriques, à adapter à l’établissement (onglet « Pièces et rubriques »). Elle sert telle quelle tant qu’elle n’est pas enregistrée.</span></div>` : ''}
-    ${anciennes && peutCompleterDossier() ? `<div class="import-zone dsc-bandeau ancien"><span><strong>${anciennes} pièce${anciennes > 1 ? 's' : ''} saisie${anciennes > 1 ? 's' : ''} avant l’alpha 0.63</strong> (suivi comptable des pensions, documents de l’infirmerie) : elles s’affichent déjà, range-les dans le dossier scolaire pour que tous les services les voient au même endroit.</span>
+    ${anciennes && peutCompleterDossier() ? `<div class="import-zone dsc-bandeau ancien"><span><strong>${anciennes} pièce${anciennes > 1 ? 's' : ''} saisie${anciennes > 1 ? 's' : ''} avant l’alpha 0.63</strong> (suivi comptable des pensions, documents de l’infirmerie) : elles s’affichent déjà, range-les dans le dossier scolaire pour que tous les services les voient au même endroit.${niveau('Donnees_bancaires') === 'Aucun' ? ' Le RIB et le mandat saisis avant ne sont pas comptés : ton profil ne lit pas les données bancaires, leur reprise se fait depuis un profil qui les lit (intendance, administration).' : ''}</span>
       <button class="bouton" id="dsc-reprendre">Ranger ces pièces dans le dossier</button></div>` : ''}`;
   if (onglet === 'reglages') { $('#vue').innerHTML = `<div class="page page-dossier" style="max-width:1250px">${tete}${bandeaux}${reglagesDossier()}</div>`; brancherDossierCommun(); brancherReglagesDossier(); return; }
   // Élèves visibles, classes en intercalaires
