@@ -65,7 +65,22 @@ function champ(label, valeur, html = false) {
   return `<div class="champ"><div class="lbl">${esc(label)}</div><div class="val ${ok ? '' : 'manque'}">${ok ? (html ? valeur : esc(valeur)) : 'Non renseigné'}</div></div>`;
 }
 const lienTel = t => vide(t) ? '' : `<a href="tel:${esc(String(t).replace(/\s/g, ''))}">${esc(t)}</a>`;
-const lienMail = m => vide(m) ? '' : `<a href="mailto:${esc(m)}">${esc(m)}</a>`;
+// Adresse électronique venue des données (famille, responsable, réglage) : posée dans un lien mailto ou dans le webmail seulement si elle a la forme
+// d'une adresse, sans espace ni retour à la ligne, sans ? & # , ; (qui ajouteraient un destinataire caché ou un objet) et de longueur raisonnable ; sinon '' (alpha 0.73.5)
+const adresseMailSure = m => { const t = String(m ?? '').trim();
+  return t.length <= 254 && /^[^\s@?&#,;:%<>"'()[\]\\\u0000-\u001f\u007f]{1,64}@[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$/i.test(t) ? t : ''; };
+// Liste saisie (« a@x.fr, b@y.fr ») : { ok: adresses sûres, ko: morceaux refusés }
+const listeMailsSures = s => { const L = String(s ?? '').split(/[,;\n]+/).map(x => x.trim()).filter(Boolean); return { ok: L.map(adresseMailSure).filter(Boolean), ko: L.filter(x => !adresseMailSure(x)) }; };
+const hrefMailto = m => `mailto:${encodeURIComponent(m).replace(/%40/g, '@')}`;
+// Lien cliquable seulement pour une adresse sûre ; sinon l'adresse est affichée en texte, sans lien
+const lienMail = m => { if (vide(m)) return ''; const a = adresseMailSure(m); return a ? `<a href="${esc(hrefMailto(a))}">${esc(m)}</a>` : esc(m); };
+// Cellule de CSV : entre guillemets, guillemets doublés. Un texte qui commence par = + - @ (même après des espaces), par une tabulation ou un retour chariot
+// reçoit une apostrophe devant : le tableur ne le lit jamais comme une formule (alpha 0.73.5). Un nombre pur (« -12,50 », « -3 », « -1 234,50 € ») reste tel quel ;
+// un tiret seul (case sans valeur) aussi ; un téléphone « +33 … » est neutralisé (il s'affiche avec l'apostrophe).
+const NOMBRE_CSV = /^-?\d[\d \u00a0\u202f]*(?:[.,]\d+)?(?:[ \u00a0\u202f]?[€%])?$/;
+const celluleCSV = v => { let t = String(v ?? ''); if (/^(?:\s*[=+\-@]|[\t\r\n])/.test(t) && !NOMBRE_CSV.test(t.trim()) && t.trim() !== '-') t = `'${t}`; return `"${t.replace(/"/g, '""')}"`; };
+// Texte d'un fichier CSV : marque d'ordre UTF-8, point-virgule, fins de ligne Windows, chaque cellule par celluleCSV
+const texteCSV = (entetes, lignes) => '\ufeff' + [entetes, ...lignes].map(l => l.map(celluleCSV).join(';')).join('\r\n');
 // ----- Accès à Grist -----
 // La liste des tables est demandée une seule fois pour une rafale d'appels (démarrage, enregistrement) : elle est gardée 10 secondes
 // et oubliée dès qu'une table est créée. Sous permissions avancées, Grist ne liste PAS les tables masquées au profil connecté.

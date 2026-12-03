@@ -195,7 +195,22 @@ function champ(label, valeur, html = false) {
   return `<div class="champ"><div class="lbl">${esc(label)}</div><div class="val ${ok ? '' : 'manque'}">${ok ? (html ? valeur : esc(valeur)) : 'Non renseigné'}</div></div>`;
 }
 const lienTel = t => vide(t) ? '' : `<a href="tel:${esc(String(t).replace(/\s/g, ''))}">${esc(t)}</a>`;
-const lienMail = m => vide(m) ? '' : `<a href="mailto:${esc(m)}">${esc(m)}</a>`;
+// Adresse électronique venue des données (famille, responsable, réglage) : posée dans un lien mailto ou dans le webmail seulement si elle a la forme
+// d'une adresse, sans espace ni retour à la ligne, sans ? & # , ; (qui ajouteraient un destinataire caché ou un objet) et de longueur raisonnable ; sinon '' (alpha 0.73.5)
+const adresseMailSure = m => { const t = String(m ?? '').trim();
+  return t.length <= 254 && /^[^\s@?&#,;:%<>"'()[\]\\\u0000-\u001f\u007f]{1,64}@[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$/i.test(t) ? t : ''; };
+// Liste saisie (« a@x.fr, b@y.fr ») : { ok: adresses sûres, ko: morceaux refusés }
+const listeMailsSures = s => { const L = String(s ?? '').split(/[,;\n]+/).map(x => x.trim()).filter(Boolean); return { ok: L.map(adresseMailSure).filter(Boolean), ko: L.filter(x => !adresseMailSure(x)) }; };
+const hrefMailto = m => `mailto:${encodeURIComponent(m).replace(/%40/g, '@')}`;
+// Lien cliquable seulement pour une adresse sûre ; sinon l'adresse est affichée en texte, sans lien
+const lienMail = m => { if (vide(m)) return ''; const a = adresseMailSure(m); return a ? `<a href="${esc(hrefMailto(a))}">${esc(m)}</a>` : esc(m); };
+// Cellule de CSV : entre guillemets, guillemets doublés. Un texte qui commence par = + - @ (même après des espaces), par une tabulation ou un retour chariot
+// reçoit une apostrophe devant : le tableur ne le lit jamais comme une formule (alpha 0.73.5). Un nombre pur (« -12,50 », « -3 », « -1 234,50 € ») reste tel quel ;
+// un tiret seul (case sans valeur) aussi ; un téléphone « +33 … » est neutralisé (il s'affiche avec l'apostrophe).
+const NOMBRE_CSV = /^-?\d[\d \u00a0\u202f]*(?:[.,]\d+)?(?:[ \u00a0\u202f]?[€%])?$/;
+const celluleCSV = v => { let t = String(v ?? ''); if (/^(?:\s*[=+\-@]|[\t\r\n])/.test(t) && !NOMBRE_CSV.test(t.trim()) && t.trim() !== '-') t = `'${t}`; return `"${t.replace(/"/g, '""')}"`; };
+// Texte d'un fichier CSV : marque d'ordre UTF-8, point-virgule, fins de ligne Windows, chaque cellule par celluleCSV
+const texteCSV = (entetes, lignes) => '\ufeff' + [entetes, ...lignes].map(l => l.map(celluleCSV).join(';')).join('\r\n');
 // ----- Accès à Grist -----
 // La liste des tables est demandée une seule fois pour une rafale d'appels (démarrage, enregistrement) : elle est gardée 10 secondes
 // et oubliée dès qu'une table est créée. Sous permissions avancées, Grist ne liste PAS les tables masquées au profil connecté.
@@ -2075,7 +2090,9 @@ async function pdfTableau(t, parPage) {
 async function excelTableau(t) {
   try {
     etat('Préparation du classeur…');
-    if (!window.XLSX) await chargerScript('https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js');
+    // SheetJS 0.18.5 (lib/xlsx, alpha 0.73.5) : écriture seule. Ses failles connues touchent la LECTURE d'un classeur : ne jamais ajouter
+    // XLSX.read ou readFile avec cette version (passer d'abord à 0.20.3 ou plus, voir lib/LISEZ-MOI.txt)
+    if (!window.XLSX) await chargerLib('xlsx/xlsx.full.min.js');
     const sources = t.sources.filter(sourceVue), entetes = [...sources.map(id => SOURCE[id].label), ...t.colonnes.map(c => c.nom)];
     const ligne = e => [...sources.map(id => SOURCE[id].get(e) ?? ''), ...t.colonnes.map(c => valeurTravail(t, e, c))];
     const wb = window.XLSX.utils.book_new(), noms = new Set();
@@ -2183,16 +2200,11 @@ function remplirCorps(t) {
     || `<tr><td colspan="${sources.length + t.colonnes.length}" class="vide">Aucun élève.</td></tr>`;
 }
 
+// Même fichier que les autres CSV (telechargerCSV, module 10 : cellules neutralisées, alpha 0.73.5)
 function exporterCSV(t) {
   const sources = t.sources.filter(sourceVue);
-  const cell = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
-  const lignes = [[...sources.map(id => SOURCE[id].label), ...t.colonnes.map(c => c.nom)].map(cell).join(';'),
-    ...lignesTableau(t).map(e => [...sources.map(id => SOURCE[id].get(e)), ...t.colonnes.map(c => (S.valeurs.get(cle(t.id, e[COL.dossier], c.id)) || {}).valeur || '')].map(cell).join(';'))];
-  try {
-    const url = URL.createObjectURL(new Blob(['\ufeff' + lignes.join('\r\n')], { type: 'text/csv;charset=utf-8' }));
-    const a = document.createElement('a'); a.href = url; a.download = `${t.nom.replace(/[\\/:*?"<>|]/g, '_')}.csv`;
-    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 2000);
-  } catch (e) { erreur('Le téléchargement est bloqué par le navigateur dans ce widget. ' + e.message); }
+  telechargerCSV(t.nom.replace(/[\\/:*?"<>|]/g, '_'), [...sources.map(id => SOURCE[id].label), ...t.colonnes.map(c => c.nom)],
+    lignesTableau(t).map(e => [...sources.map(id => SOURCE[id].get(e)), ...t.colonnes.map(c => (S.valeurs.get(cle(t.id, e[COL.dossier], c.id)) || {}).valeur || '')]));
 }
 
 // =====================================================================
@@ -2899,10 +2911,10 @@ function actionAnomalie(ev) {
 // =====================================================================
 const dateHeure = v => { if (vide(v)) return ''; const d = typeof v === 'number' ? new Date(v * 1000) : new Date(v); return isNaN(d) ? String(v) : d.toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }); };
 
+// Tous les CSV du widget passent par texteCSV (module 2) : cellules commençant par = + - @ neutralisées (alpha 0.73.5)
 function telechargerCSV(nom, entetes, lignes) {
-  const cell = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
   try {
-    const url = URL.createObjectURL(new Blob(['\ufeff' + [entetes, ...lignes].map(l => l.map(cell).join(';')).join('\r\n')], { type: 'text/csv;charset=utf-8' }));
+    const url = URL.createObjectURL(new Blob([texteCSV(entetes, lignes)], { type: 'text/csv;charset=utf-8' }));
     const lien = document.createElement('a'); lien.href = url; lien.download = `${nom}.csv`;
     document.body.appendChild(lien); lien.click(); lien.remove(); setTimeout(() => URL.revokeObjectURL(url), 2000);
   } catch (e) { erreur('Le téléchargement est bloqué par le navigateur dans ce widget. ' + e.message); }
@@ -2925,8 +2937,18 @@ async function annulerCorrection(entree) {
 // ----- Signalement d'un changement par mail (messagerie Mél / Bnum) -----
 // Adresse du Bnum (Mél) : à ajuster si celle affichée dans ton navigateur est différente
 const MESSAGERIE_DEFAUT = { url: 'https://mel.din.developpement-durable.gouv.fr/bureau/', a: '', cc: '', signature: '', mode: 'extwin' };
-// Adresse relue de Parametres_generaux ou saisie : seule une adresse web (http ou https) est posée dans un lien, jamais « javascript: »
-const urlBnum = u => (typeof u === 'string' && /^https?:\/\/[^\s]/i.test(u.trim()) ? u.trim() : MESSAGERIE_DEFAUT.url);
+// Adresse du webmail relue de Parametres_generaux ou saisie (alpha 0.73.5) : https obligatoire, nom d'hôte valide, sans identifiants (« x@hôte »),
+// sans paramètres ni ancre ; sinon l'adresse d'origine. Tous les liens vers le webmail passent par ici (lienBnum la rappelle), jamais « javascript: ».
+const urlBnumValide = u => { const t = typeof u === 'string' ? u.trim() : ''; let x = null; try { x = /^https:\/\/[^\s"'<>`\\]+$/i.test(t) ? new URL(t) : null; } catch (e) { x = null; }
+  return x && x.protocol === 'https:' && !x.username && !x.password && !x.search && !x.hash && t.length <= 300
+    && /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$/i.test(x.hostname) ? x.href : ''; };
+const urlBnum = u => urlBnumValide(u) || MESSAGERIE_DEFAUT.url;
+// Hôte réellement ouvert, affiché à côté des boutons ; une adresse saisie refusée est signalée
+const hoteBnum = u => `→ ${new URL(urlBnum(u)).host}${String(u ?? '').trim() && !urlBnumValide(u) ? ' (adresse saisie refusée : il faut une adresse https://…)' : ''}`;
+// Destinataires par défaut : propres à chaque personne (rangés sous son adresse de compte), plus communs à tous (alpha 0.73.5). Les anciens
+// destinataires communs ne servent plus qu'à un compte non reconnu ; chacun voit et corrige les destinataires avant d'ouvrir le message.
+const destinatairesDefaut = m => { const p = S.moi && m.parPersonne && typeof m.parPersonne === 'object' ? m.parPersonne[S.moi] : null;
+  return S.moi ? { a: String((p && p.a) || ''), cc: String((p && p.cc) || '') } : { a: String(m.a || ''), cc: String(m.cc || '') }; };
 async function chargerMessagerie() {
   S.messagerie = { ...MESSAGERIE_DEFAUT };
   try {
@@ -2951,8 +2973,13 @@ function redigerMail(lignes) {
   return { sujet, corps };
 }
 // « _extwin=1 » : fenêtre de rédaction autonome du webmail (avec sa propre barre d'outils et le bouton Envoyer)
-const lienBnum = (m, a, cc, sujet, corps) => `${m.url.replace(/\/?$/, '/')}?_task=mail&_action=compose${m.mode === 'extwin' ? '&_extwin=1' : ''}&_to=${encodeURIComponent(a)}${cc ? `&_cc=${encodeURIComponent(cc)}` : ''}&_subject=${encodeURIComponent(sujet)}&_body=${encodeURIComponent(corps)}`;
-const lienMailto = (a, cc, sujet, corps) => `mailto:${encodeURIComponent(a).replace(/%40/g, '@').replace(/%2C/gi, ',')}?${cc ? `cc=${encodeURIComponent(cc)}&` : ''}subject=${encodeURIComponent(sujet)}&body=${encodeURIComponent(corps)}`;
+// Destinataires (à, copie, copie cachée) : seules les adresses sûres (adresseMailSure, module 2) entrent dans le lien, séparées par des virgules.
+// L'objet et le texte restent dans l'adresse : le webmail (Roundcube) et la messagerie de l'ordinateur ne savent préremplir un message que par elle.
+const mailsLien = s => listeMailsSures(s).ok.join(',');
+const lienBnum = (m, a, cc, sujet, corps, bcc = '') => { const [to, c2, b2] = [a, cc, bcc].map(mailsLien);
+  return `${urlBnum(m.url).replace(/\/?$/, '/')}?_task=mail&_action=compose${m.mode === 'extwin' ? '&_extwin=1' : ''}&_to=${encodeURIComponent(to)}${c2 ? `&_cc=${encodeURIComponent(c2)}` : ''}&_subject=${encodeURIComponent(sujet)}&_body=${encodeURIComponent(corps)}${b2 ? `&_bcc=${encodeURIComponent(b2)}` : ''}`; };
+const lienMailto = (a, cc, sujet, corps, bcc = '') => { const [to, c2, b2] = [a, cc, bcc].map(s => listeMailsSures(s).ok);
+  return `mailto:${to.map(x => encodeURIComponent(x).replace(/%40/g, '@')).join(',')}?${c2.length ? `cc=${encodeURIComponent(c2.join(','))}&` : ''}subject=${encodeURIComponent(sujet)}&body=${encodeURIComponent(corps)}${b2.length ? `&bcc=${encodeURIComponent(b2.join(','))}` : ''}`; };
 
 // Lignes d'un même changement : même élève, même origine, enregistrées à moins de 2 minutes d'écart
 function groupeChangement(r, toutes) {
@@ -2974,7 +3001,7 @@ function vueModifs() {
   S.mSel = new Set([...(S.mSel || [])].filter(id => toutes.some(r => r.id === id)));
   const aSignaler = S.mMail ? toutes.filter(r => S.mMail.includes(r.id)) : [];
   const m = S.messagerie || MESSAGERIE_DEFAUT;
-  const brouillon = S.mMail ? (S.mBrouillon ||= { a: m.a, cc: m.cc, ...redigerMail(aSignaler) }) : null;
+  const brouillon = S.mMail ? (S.mBrouillon ||= { ...destinatairesDefaut(m), ...redigerMail(aSignaler) }) : null;
 
   $('#vue').innerHTML = `<div class="page" style="max-width:1300px">
     <h1>Modifications</h1>
@@ -3020,10 +3047,11 @@ function vueModifs() {
       <label class="champ" style="display:block;margin-top:10px"><div class="lbl">Objet</div><input type="text" data-mail="sujet" value="${esc(brouillon.sujet)}" style="width:100%"></label>
       <label class="champ" style="display:block;margin-top:10px"><div class="lbl">Message</div>
         <textarea data-mail="corps" rows="14" style="width:100%;font:inherit;padding:8px 10px;border:1px solid var(--trait);border-radius:6px">${esc(brouillon.corps)}</textarea></label>
-      <label class="note" style="display:flex;gap:6px;align-items:center;margin:8px 0 0"><input type="checkbox" id="mail-defaut">Mémoriser ces destinataires pour les prochains signalements</label>
+      <p class="motifs-cas" id="mail-refus" hidden></p>
+      <label class="note" style="display:flex;gap:6px;align-items:center;margin:8px 0 0"><input type="checkbox" id="mail-defaut">Mémoriser ces destinataires (pour toi seulement) et l’adresse du Bnum (pour tous) pour les prochains signalements</label>
       <fieldset style="margin-top:14px"><legend>1. Ouvrir le message prérempli</legend>
         <div class="actions">
-          <a class="bouton" id="mail-bnum" target="_blank" rel="noopener" href="#">Ouvrir dans Mél (Bnum)</a>
+          <a class="bouton" id="mail-bnum" target="_blank" rel="noopener noreferrer" href="#">Ouvrir dans Mél (Bnum)</a><span class="note" id="mail-hote" style="margin:0"></span>
           <a class="bouton second" id="mail-mailto" href="#">Ouvrir avec ma messagerie</a>
           <span style="flex:1"></span>
           <label class="note" style="margin:0;display:flex;gap:6px;align-items:center">Affichage
@@ -3034,7 +3062,7 @@ function vueModifs() {
       <fieldset><legend>Secours : créer le mail à la main dans le Bnum</legend>
         <p class="aide" style="margin:0 0 8px">Dans le Bnum, clique sur « Créer » puis « Courriel », et colle chaque élément à sa place.</p>
         <div class="actions">
-          <a class="bouton second" id="mail-bnum-accueil" target="_blank" rel="noopener" href="#">Ouvrir le Bnum</a>
+          <a class="bouton second" id="mail-bnum-accueil" target="_blank" rel="noopener noreferrer" href="#">Ouvrir le Bnum</a>
           <button class="bouton second" data-copier="a">Copier les destinataires</button>
           <button class="bouton second" data-copier="sujet">Copier l’objet</button>
           <button class="bouton second" data-copier="corps">Copier le message</button></div></fieldset>
@@ -3068,10 +3096,13 @@ function vueModifs() {
     const fermer = () => { S.mMail = null; S.mBrouillon = null; vueModifs(); };
     $('#mail-fermer').addEventListener('click', fermer);
     const majLiens = () => {
-      const url = urlBnum($('#mail-url').value);
+      const url = urlBnum($('#mail-url').value), refus = [...listeMailsSures(brouillon.a).ko, ...listeMailsSures(brouillon.cc).ko];
       $('#mail-bnum').href = lienBnum({ url, mode: $('#mail-mode').value }, brouillon.a, brouillon.cc, brouillon.sujet, brouillon.corps);
       $('#mail-bnum-accueil').href = url;
       $('#mail-mailto').href = lienMailto(brouillon.a, brouillon.cc, brouillon.sujet, brouillon.corps);
+      // Une adresse refusée (http, javascript:…) est remplacée par celle d'origine : l'hôte ouvert est affiché
+      $('#mail-hote').textContent = hoteBnum($('#mail-url').value);
+      $('#mail-refus').hidden = !refus.length; $('#mail-refus').textContent = refus.length ? `Adresse${refus.length > 1 ? 's' : ''} non reconnue${refus.length > 1 ? 's' : ''}, laissée${refus.length > 1 ? 's' : ''} hors du message : ${refus.join(', ')}` : '';
     };
     $('#vue').querySelectorAll('[data-mail]').forEach(el => el.addEventListener('input', () => { brouillon[el.dataset.mail] = el.value; majLiens(); }));
     $('#mail-url').addEventListener('input', majLiens);
@@ -3079,12 +3110,16 @@ function vueModifs() {
     majLiens();
     const marquer = async () => {
       try {
-        if (!brouillon.a.trim()) { erreur('Indique au moins un destinataire.'); return false; }
+        if (!listeMailsSures(brouillon.a).ok.length) { erreur('Indique au moins un destinataire, avec une adresse valide.'); return false; }
         await assurerTablesSuivi();
         const ids = S.mMail, qd = new Date().toISOString();
         await appliquerActions([['BulkUpdateRecord', T_JOU, ids, { Signale_le: ids.map(() => qd), Signale_a: ids.map(() => [brouillon.a, brouillon.cc].filter(Boolean).join(' ; ')) }]]);
-        const url = $('#mail-url').value.trim() || MESSAGERIE_DEFAUT.url, mode = $('#mail-mode').value;
-        if ($('#mail-defaut').checked || url !== m.url || mode !== (m.mode ?? 'extwin')) await enregistrerMessagerie({ ...m, url, mode, ...($('#mail-defaut').checked ? { a: brouillon.a, cc: brouillon.cc } : {}) });
+        // Réglage commun : l'affichage seul se mémorise d'office ; l'adresse du Bnum (contrôlée) et les destinataires seulement si « Mémoriser » est coché
+        // (alpha 0.73.5) ; les destinataires sont rangés sous l'adresse de la personne (destinatairesDefaut), un compte non reconnu garde l'ancien réglage commun
+        const garder = $('#mail-defaut').checked, url = garder ? urlBnum($('#mail-url').value) : m.url, mode = $('#mail-mode').value;
+        const dest = { a: listeMailsSures(brouillon.a).ok.join(', '), cc: listeMailsSures(brouillon.cc).ok.join(', ') };
+        const perso = garder && S.moi ? { parPersonne: { ...(m.parPersonne && typeof m.parPersonne === 'object' ? m.parPersonne : {}), [S.moi]: dest } } : garder ? dest : {};
+        if (garder || mode !== (m.mode ?? 'extwin')) await enregistrerMessagerie({ ...m, url, mode, ...perso });
         await chargerSuivi();
         S.mSel = new Set(); S.mMail = null; S.mBrouillon = null; etat(`${ids.length} ligne${ids.length > 1 ? 's' : ''} signalée${ids.length > 1 ? 's' : ''}`);
         vueModifs();
@@ -3092,7 +3127,7 @@ function vueModifs() {
       } catch (err) { erreur('Signalement impossible : ' + err.message); return false; }
     };
     ['#mail-bnum', '#mail-mailto'].forEach(id => $(id).addEventListener('click', ev => {
-      if (!brouillon.a.trim()) { ev.preventDefault(); erreur('Indique au moins un destinataire.'); return; }
+      if (!listeMailsSures(brouillon.a).ok.length) { ev.preventDefault(); erreur('Indique au moins un destinataire, avec une adresse valide.'); return; }
       erreur(''); etat('Message ouvert : relis-le, envoie-le, puis clique sur « Marquer comme signalé ».');
     }));
     $('#mail-marquer').addEventListener('click', marquer);
@@ -4542,8 +4577,8 @@ function planUnification() {
 }
 // CSV des anciennes colonnes, lignes remplies seulement ; rend faux si le navigateur bloque le téléchargement
 function csvIntendanceObsolete() {
-  const L = [...S.intendance.values()].filter(I => COLS_INT_OBSOLETES.some(c => !vide(I[c]))), cell = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
-  const texte = '\ufeff' + [['Dossier', 'Élève', ...COLS_INT_OBSOLETES], ...L.map(I => [I.Dossier, I.Eleve, ...COLS_INT_OBSOLETES.map(c => valeurObsolete(I[c]))])].map(l => l.map(cell).join(';')).join('\r\n');
+  const L = [...S.intendance.values()].filter(I => COLS_INT_OBSOLETES.some(c => !vide(I[c])));
+  const texte = texteCSV(['Dossier', 'Élève', ...COLS_INT_OBSOLETES], L.map(I => [I.Dossier, I.Eleve, ...COLS_INT_OBSOLETES.map(c => valeurObsolete(I[c]))]));   // cellules neutralisées (alpha 0.73.5)
   return telechargerTexte(`Intendance anciennes colonnes ${new Date().toISOString().slice(0, 10)}.csv`, texte, 'text/csv;charset=utf-8');
 }
 async function unifierIntendance() {
@@ -4567,19 +4602,50 @@ async function unifierIntendance() {
   } catch (err) { etat(''); erreur('Unification impossible : ' + err.message); }
 }
 // =====================================================================
-// 15. Export PDF (jsPDF chargé à la demande depuis cdnjs)
+// 15. Export PDF (jsPDF chargé à la demande depuis le dossier lib/ du widget)
 // =====================================================================
-function chargerScript(src, delai = 20000) {
-  return new Promise((ok, ko) => {
-    const s = document.createElement('script'); s.src = src;
+// Bibliothèques (alpha 0.73.5) : copies des paquets npm rangées dans le dossier lib/ du dépôt et publiées avec le widget ; plus aucune
+// requête vers cdnjs ni jsDelivr. Chaque fichier est vérifié par le navigateur avec son empreinte sha384 (EMPREINTES_LIB), calculée par
+// construire.js sur les fichiers de lib/ et écrite dans dist/widget_eleves_JS.js : un fichier modifié sur le serveur ou en chemin est refusé.
+// Adresse : servi par une adresse (index.html), le widget prend lib/ à côté de son propre script (dist/widget_eleves_JS.js → ../lib/) ;
+// collé dans le Custom Widget Builder (code sans adresse), il prend la copie publiée sur GitHub Pages : même fichier, même empreinte.
+const ADRESSE_PUBLIQUE_LIB = 'https://juliancoline.github.io/IBR/lib/';
+const EMPREINTES_LIB = { // empreintes calculées par construire.js sur les fichiers de lib/
+  'jspdf-autotable/jspdf.plugin.autotable.min.js': 'sha384-A77YsHWitrPuAj8E0AuB033EXzymUxIajnWKPzrrzqFoYYSCEpFennDUjMG2R1L3',
+  'jspdf/jspdf.umd.min.js': 'sha384-qovJwSBbRDPP5cEjCp8S0UP66wrvnjaa60XMOGzTNanrThcrGfXfnZkvgY8N1KT3',
+  'pdfjs/pdf.min.js': 'sha384-8Nzt4NtLKsO5Ksqwrdc+JzLh0297H8590bi0lcBPKcMRxReio/DNZsRsiBMZydqe',
+  'pdfjs/pdf.worker.min.js': 'sha384-h2OX4gf3I6e1sZFfB/7wpAKzqaygzUba1e7GWT5x1gZqWrNDRIrSERQHlEFPSfu+',
+  'xlsx/xlsx.full.min.js': 'sha384-vtjasyidUo0kW94K5MXDXntzOJpQgBKXmE7e2Ga4LG0skTTLeBi97eFAXsqewJjw',
+};
+const ADRESSE_LIB = (() => { try { const s = document.currentScript && document.currentScript.src; if (s && /^https?:/i.test(s)) return new URL('../lib/', s).href; } catch (e) { /* adresse illisible */ } return ADRESSE_PUBLIQUE_LIB; })();
+const urlLib = chemin => new URL(chemin, ADRESSE_LIB).href;
+const empreinteLib = chemin => { const e = EMPREINTES_LIB[chemin]; if (!e) throw new Error(`empreinte de ${chemin} absente (widget mal construit : relance construire.js)`); return e; };
+// Charge une bibliothèque de lib/ par une balise <script> (module ES si module) ; une seule fois par chemin et par session
+const _libChargees = new Map();
+function chargerLib(chemin, { module = false, delai = 30000 } = {}) {
+  if (_libChargees.has(chemin)) return _libChargees.get(chemin);
+  const p = new Promise((ok, ko) => {
+    const s = document.createElement('script'); if (module) s.type = 'module';
+    s.integrity = empreinteLib(chemin); s.crossOrigin = 'anonymous'; s.referrerPolicy = 'no-referrer'; s.src = urlLib(chemin);
     const minuterie = setTimeout(() => ko(new Error('bibliothèque inaccessible (délai dépassé)')), delai);
-    s.onload = () => { clearTimeout(minuterie); ok(); }; s.onerror = () => { clearTimeout(minuterie); ko(new Error('bibliothèque PDF inaccessible')); };
+    s.onload = () => { clearTimeout(minuterie); ok(); };
+    s.onerror = () => { clearTimeout(minuterie); s.remove(); ko(new Error(`bibliothèque ${chemin} inaccessible ou refusée (empreinte différente)`)); };
     document.head.appendChild(s);
   });
+  _libChargees.set(chemin, p); p.catch(() => _libChargees.delete(chemin));   // un échec (réseau coupé) pourra être retenté
+  return p;
+}
+// Contenu d'un fichier de lib/ vérifié par son empreinte (worker de pdf.js : l'attribut integrity ne s'applique pas à un worker)
+async function fichierLibVerifie(chemin) {
+  const r = await fetch(urlLib(chemin), { integrity: empreinteLib(chemin), credentials: 'omit', referrerPolicy: 'no-referrer' });
+  if (!r.ok) throw new Error(`bibliothèque ${chemin} inaccessible (${r.status})`);
+  return r.blob();
 }
 async function chargerJsPDF() {
-  if (!(window.jspdf && window.jspdf.jsPDF)) await chargerScript('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js');
-  if (!window.jspdf.jsPDF.API.autoTable) await chargerScript('https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js');
+  if (!(window.jspdf && window.jspdf.jsPDF)) await chargerLib('jspdf/jspdf.umd.min.js');
+  if (!window.jspdf.jsPDF.API.autoTable) await chargerLib('jspdf-autotable/jspdf.plugin.autotable.min.js');
+  // jsPDF va chercher par une requête toute « image » qui n'est pas une donnée encodée (adresse web) : neutralisé (constat 68)
+  const A = window.jspdf.jsPDF.API; A.loadFile = A.loadImageFile = () => undefined;
 }
 // Les polices standard du PDF ne connaissent que l'alphabet latin : on remplace les caractères spéciaux
 const pdfTexte = v => String(v ?? '').replace(/œ/g, 'oe').replace(/Œ/g, 'OE').replace(/[’‘]/g, "'").replace(/[“”]/g, '"').replace(/…/g, '...').replace(/—/g, '-').replace(/[   ]/g, ' ').replace(/[−–]/g, '-').replace(/→/g, '>').replace(/[✓]/g, 'Oui').replace(/[✗]/g, 'Non')
@@ -6247,11 +6313,14 @@ const paramDiscDefaut = () => ({ ville: ETAB.ville || '', references: '', etabli
   signataireFonction: 'Le chef d’établissement', signataireNom: '', cpe: '', salles: ['Salle du conseil'], chapitres: [],
   pied: [ETAB.nom, ...String(ETAB.adresse || '').split('\n')].map(x => String(x || '').trim()).filter(Boolean), logos: {}, suiviPar: '' });
 // Logos relus de Grist (paramètres de discipline, réglages communs des modèles) : seule une image « data:…;base64,… », celle que produit
-// le choix d'un fichier, est gardée (ni adresse web, ni guillemet) ; largeur et hauteur forcées en nombres
-const DATA_IMAGE = /^data:[a-z0-9.+/-]*;base64,[a-z0-9+/=]+$/i;
+// le choix d'un fichier, est gardée (ni adresse web, ni guillemet) ; largeur et hauteur forcées en nombres.
+// alpha 0.73.5 (constat 68) : PNG, JPEG, GIF ou WebP seulement (ni SVG ni autre type), 600 000 caractères au plus ; une adresse http(s)
+// ne doit jamais atteindre jsPDF (qui irait la chercher) ni une balise <img>. Une image déjà vérifiée n'est pas relue (publipostage).
+const DATA_IMAGE = /^data:image\/(?:png|jpeg|gif|webp);base64,[A-Za-z0-9+/]+={0,2}$/, LOGO_MAX = 600000, _imagesVerifiees = new Set();
+const imageSure = v => typeof v === 'string' && v.length <= LOGO_MAX && (_imagesVerifiees.has(v) || (DATA_IMAGE.test(v) && !!_imagesVerifiees.add(v)));
 function logosSurs(l) {
   const out = {}, dim = v => { const n = Number(v); return Number.isFinite(n) && n > 0 ? n : 0; };
-  if (estDicoJSON(l)) ['entete', 'piedGauche', 'piedDroit'].forEach(k => { const x = l[k]; if (estDicoJSON(x) && typeof x.data === 'string' && DATA_IMAGE.test(x.data)) out[k] = { data: x.data, w: dim(x.w), h: dim(x.h) }; });
+  if (estDicoJSON(l)) ['entete', 'piedGauche', 'piedDroit'].forEach(k => { const x = l[k]; if (estDicoJSON(x) && imageSure(x.data)) out[k] = { data: x.data, w: dim(x.w), h: dim(x.h) }; });
   return out;
 }
 async function chargerDiscipline() {
@@ -6348,7 +6417,7 @@ function lettreDiscipline(doc, c, d, t = 10.5) {
   const nomEleve = `${maj(e[COL.nom])} ${e[COL.prenom] || ''}`.trim(), classe = c.classeLib || e[COL.classe] || '';
   const W = 210, mg = 15, larg = W - 2 * mg, droite = W - mg;
   // En-tête : logo, références, date, objet
-  const logo = (P.logos || {}).entete;
+  const logo = logosSurs(P.logos).entete;
   if (logo && logo.data) { const h = 22, w = Math.min(45, h * (logo.w / logo.h || 1.5)); try { doc.addImage(logo.data, 18, 8, w, h); } catch (err) { /* image illisible */ } }
   doc.setFont('times', 'normal'); doc.setFontSize(11); doc.setTextColor(20);
   doc.text(pdfTexte(`${P.ville}, le ${dateLettre(c.dateLettre)}`), droite, 36, { align: 'right' });
@@ -6382,7 +6451,7 @@ function lettreDiscipline(doc, c, d, t = 10.5) {
   const sig = signataire(c); doc.text(pdfTexte(sig.fonction), droite, y, { align: 'right' }); doc.text(pdfTexte(sig.nom), droite, y + 5.5, { align: 'right' });
   const fin = y + 7;
   // Pied de page : logos et coordonnées
-  const pg = (P.logos || {}).piedGauche, pdr = (P.logos || {}).piedDroit;
+  const LP = logosSurs(P.logos), pg = LP.piedGauche, pdr = LP.piedDroit;
   if (pg && pg.data) { const h = 20, w = Math.min(40, h * (pg.w / pg.h || 1.8)); try { doc.addImage(pg.data, 14, 271, w, h); } catch (err) { /* ignoré */ } }
   if (pdr && pdr.data) { const h = 20, w = Math.min(28, h * (pdr.w / pdr.h || 1)); try { doc.addImage(pdr.data, W - 14 - w, 271, w, h); } catch (err) { /* ignoré */ } }
   doc.setFont('times', 'normal'); let yp = 276;
@@ -6420,7 +6489,7 @@ function lettreNotification(doc, c, d, t = 11) {
   const P = S.disc.param, e = S.eleves.find(x => String(x[COL.dossier]) === String(c.dossier)), dec = c.decision || {}, k = t / 11;
   const nomEleve = `${maj(e[COL.nom])} ${e[COL.prenom] || ''}`.trim(), classe = c.classeLib || e[COL.classe] || '';
   const W = 210, mg = 15, larg = W - 2 * mg, droite = W - mg, F = 'times';
-  const logo = (P.logos || {}).entete;
+  const logo = logosSurs(P.logos).entete;
   if (logo && logo.data) { const h = 22, w = Math.min(45, h * (logo.w / logo.h || 1.5)); try { doc.addImage(logo.data, 18, 8, w, h); } catch (err) { /* ignoré */ } }
   doc.setFont(F, 'normal'); doc.setFontSize(11); doc.setTextColor(20);
   doc.text(pdfTexte(`${P.ville}, le ${dateLettre(dec.date || c.date)}`), droite, 40, { align: 'right' });
@@ -6454,7 +6523,7 @@ function lettreNotification(doc, c, d, t = 11) {
   return fin;
 }
 function piedDiscipline(doc) {
-  const P = S.disc.param, W = 210, pg = (P.logos || {}).piedGauche, pdr = (P.logos || {}).piedDroit;
+  const P = S.disc.param, W = 210, LP = logosSurs(P.logos), pg = LP.piedGauche, pdr = LP.piedDroit;
   if (pg && pg.data) { const h = 20, w = Math.min(40, h * (pg.w / pg.h || 1.8)); try { doc.addImage(pg.data, 14, 271, w, h); } catch (err) { /* ignoré */ } }
   if (pdr && pdr.data) { const h = 20, w = Math.min(28, h * (pdr.w / pdr.h || 1)); try { doc.addImage(pdr.data, W - 14 - w, 271, w, h); } catch (err) { /* ignoré */ } }
   doc.setFont('times', 'normal'); let yp = 276;
@@ -6536,7 +6605,7 @@ function vueDiscipline() {
   } else {
     const P = D.param;
     const champ = (k, l, w = '100%') => `<label class="champ"><div class="lbl">${esc(l)}</div><input type="text" data-dp="${k}" value="${esc(P[k] || '')}" style="width:${w}"></label>`;
-    const logo = (k, l) => `<div class="champ"><div class="lbl">${esc(l)}</div>${(P.logos || {})[k] ? `<img src="${esc((P.logos || {})[k].data)}" alt="" style="max-height:60px;max-width:160px;display:block;margin:4px 0">` : '<p class="note" style="margin:4px 0">aucune image</p>'}
+    const logo = (k, l) => `<div class="champ"><div class="lbl">${esc(l)}</div>${logosSurs(P.logos)[k] ? `<img src="${esc(logosSurs(P.logos)[k].data)}" alt="" style="max-height:60px;max-width:160px;display:block;margin:4px 0">` : '<p class="note" style="margin:4px 0">aucune image</p>'}
       <input type="file" accept="image/png,image/jpeg" data-logo="${k}">${(P.logos || {})[k] ? ` <button class="lien-bouton" data-logo-suppr="${k}">retirer</button>` : ''}</div>`;
     corps = `<p class="intro">Ces éléments sont communs à toutes les convocations. Ils rendent le module utilisable par n’importe quel établissement.</p>
       <p class="note">Le <strong>texte</strong> des convocations et des notifications (paragraphes, formules) se modifie dans ${peutVoir('modeles') ? '<a href="#" id="dp-vers-modeles">Modèles de documents</a>' : 'Modèles de documents (Secrétariat)'}.</p>
@@ -6589,7 +6658,9 @@ function vueDiscipline() {
     $('#vue').querySelectorAll('[data-logo]').forEach(inp => inp.addEventListener('change', () => {
       const f = inp.files[0]; if (!f) return;
       if (f.size > 400000) return erreur('Image trop lourde (plus de 400 Ko) : réduis-la avant de l’importer.');
-      const r = new FileReader(); r.onload = () => { const img = new Image(); img.onload = () => { P.logos = { ...(P.logos || {}), [inp.dataset.logo]: { data: r.result, w: img.width, h: img.height } }; sauver('Logo enregistré'); }; img.src = r.result; };
+      const r = new FileReader(); r.onload = () => { if (!imageSure(r.result)) return erreur('Image non reconnue : choisis un fichier PNG ou JPEG.');
+        const img = new Image(); img.onerror = () => erreur('Image illisible : choisis un autre fichier PNG ou JPEG.');
+        img.onload = () => { P.logos = { ...(P.logos || {}), [inp.dataset.logo]: { data: r.result, w: img.width, h: img.height } }; sauver('Logo enregistré'); }; img.src = r.result; };
       r.readAsDataURL(f);
     }));
     $('#vue').querySelectorAll('[data-logo-suppr]').forEach(b => b.addEventListener('click', () => { const l = { ...(P.logos || {}) }; delete l[b.dataset.logoSuppr]; P.logos = l; sauver('Logo retiré'); }));
@@ -8886,7 +8957,9 @@ function texteLettre(modele, cle, vars) {
 // Couleur des en-têtes : celle du document s'il en a une, sinon celle des réglages communs
 const couleurModele = M => { const c = (M && M.couleur) || ((M && M.commun) || communModeles()).couleur || '#000091'; const m = /^#?([0-9a-f]{6})$/i.exec(String(c).trim()); const h = m ? m[1] : '000091'; return [0, 2, 4].map(i => parseInt(h.slice(i, i + 2), 16)); };
 // Logos et pied des courriers : réglages communs, sinon ceux du conseil de discipline s'ils sont chargés
-const logosCourrier = C => Object.keys(C.logos || {}).length ? C.logos : ((S.disc || {}).param || {}).logos || {};
+// Logos des courriers : ceux des réglages communs, sinon ceux du conseil de discipline ; toujours repassés par logosSurs (alpha 0.73.5),
+// pour qu'aucune valeur autre qu'une image « data:image/… » n'atteigne jsPDF ou une balise <img>, d'où qu'elle vienne
+const logosCourrier = C => logosSurs(Object.keys((C || {}).logos || {}).length ? C.logos : ((S.disc || {}).param || {}).logos);
 const piedLignes = C => (C.pied && C.pied.length ? C.pied : ((S.disc || {}).param || {}).pied) || paramDiscDefaut().pied;
 function enteteCourrier(doc, M) {
   const C = M.commun || communModeles(), logo = logosCourrier(C).entete;
@@ -9006,25 +9079,38 @@ async function pdfExemple(cle, d, telecharger = false) {
   return exporterPDF({ modele: cle, nom: `Exemple ${nom}`, apercu: !telecharger, modeleForce: d, ...ex });
 }
 const apercuPossible = () => !/jsdom/i.test((navigator || {}).userAgent || '') && !window.SANS_APERCU_PDF;
+// pdf.js (alpha 0.73.5 : version 6, hébergée dans lib/) : module ES chargé avec son empreinte ; son worker est téléchargé avec vérification
+// d'empreinte puis lancé depuis la mémoire (blob), une seule fois par session et partagé par tous les aperçus
+let _workerPdfJs = null;
 async function chargerPdfJs() {
-  if (!window.pdfjsLib) await chargerScript('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js');
-  window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+  if (!window.pdfjsLib) await chargerLib('pdfjs/pdf.min.js', { module: true });
+  if (!window.pdfjsLib) throw new Error('bibliothèque d’aperçu illisible');
+  if (!_workerPdfJs) _workerPdfJs = (async () => {
+    const u = URL.createObjectURL(new Blob([await fichierLibVerifie('pdfjs/pdf.worker.min.js')], { type: 'text/javascript' }));
+    window.pdfjsLib.GlobalWorkerOptions.workerSrc = u; return new window.pdfjsLib.PDFWorker({ name: 'apercus' });   // donné à getDocument : jamais détruit avec un document
+  })();
+  try { return await _workerPdfJs; } catch (e) { _workerPdfJs = null; throw e; }
 }
 // Dessine les premières pages d'un PDF (pdf.js) dans une zone ; s'arrête si un aperçu plus récent est demandé (alpha 0.67 : partagé avec le publipostage)
 async function pagesPDFDans(zone, buffer, { max = 8, encore = () => true, legende = i => `Page ${i}` } = {}) {
-  await chargerPdfJs();
-  const pdf = await window.pdfjsLib.getDocument({ data: new Uint8Array(buffer) }).promise;
-  const n = Math.min(pdf.numPages, max), r = window.devicePixelRatio || 1, figures = [];
-  for (let i = 1; i <= n; i++) {
-    const page = await pdf.getPage(i), v1 = page.getViewport({ scale: 1 }), largeur = Math.min(Math.max(zone.clientWidth - 24, 220), 520);
-    const vp = page.getViewport({ scale: largeur / v1.width * r }), c = document.createElement('canvas');
-    c.width = Math.round(vp.width); c.height = Math.round(vp.height); c.style.width = `${Math.round(vp.width / r)}px`;
-    await page.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise;
-    if (!encore()) return null;
-    const f = document.createElement('figure'); f.className = 'mod-page'; f.appendChild(c); const cap = document.createElement('figcaption'); cap.textContent = legende(i); f.appendChild(cap); figures.push(f);
-  }
-  zone.innerHTML = ''; figures.forEach(f => zone.appendChild(f));
-  return { n, total: pdf.numPages };
+  const worker = await chargerPdfJs();
+  // PDF fabriqué sur place par jsPDF ; ni WebAssembly ni formulaires XFA (rien à télécharger en plus, surface réduite) ;
+  // isEvalSupported : sans effet en version 6, protège (CVE-2024-4367) si l'on revenait à une version 3 ou 4
+  const tache = window.pdfjsLib.getDocument({ data: new Uint8Array(buffer).slice(), worker, isEvalSupported: false, enableXfa: false, useWasm: false });   // copie : pdf.js cède les octets au worker
+  try {
+    const pdf = await tache.promise;
+    const n = Math.min(pdf.numPages, max), r = window.devicePixelRatio || 1, figures = [];
+    for (let i = 1; i <= n; i++) {
+      const page = await pdf.getPage(i), v1 = page.getViewport({ scale: 1 }), largeur = Math.min(Math.max(zone.clientWidth - 24, 220), 520);
+      const vp = page.getViewport({ scale: largeur / v1.width * r }), c = document.createElement('canvas');
+      c.width = Math.round(vp.width); c.height = Math.round(vp.height); c.style.width = `${Math.round(vp.width / r)}px`;
+      await page.render({ canvas: c, viewport: vp }).promise;
+      if (!encore()) return null;
+      const f = document.createElement('figure'); f.className = 'mod-page'; f.appendChild(c); const cap = document.createElement('figcaption'); cap.textContent = legende(i); f.appendChild(cap); figures.push(f);
+    }
+    zone.innerHTML = ''; figures.forEach(f => zone.appendChild(f));
+    return { n, total: pdf.numPages };
+  } finally { tache.destroy(); }   // libère le document dans le worker partagé, qui reste ouvert pour l'aperçu suivant
 }
 let _apercuJeton = 0, _apercuMinuterie = null;
 function planifierApercu(delai = 450) { clearTimeout(_apercuMinuterie); _apercuMinuterie = setTimeout(rendreApercuModele, delai); }
@@ -9264,7 +9350,10 @@ function brancherCommun(peut) {
   $('#vue').querySelectorAll('[data-var][data-cible]').forEach(b => b.addEventListener('click', () => { const el = $(`[data-modc="${b.dataset.cible}"]`); if (el) { el.value += ` {${b.dataset.var}}`; el.focus(); } }));
   $('#vue').querySelectorAll('[data-mod-logo]').forEach(inp => inp.addEventListener('change', () => {
     const f = inp.files[0]; if (!f) return;
-    const r = new FileReader(); r.onload = () => { const img = new Image(); img.onload = () => { const C = lire(); C.logos = { ...(C.logos || {}), [inp.dataset.modLogo]: { data: r.result, w: img.width, h: img.height } }; sauver(C, 'Logo enregistré'); }; img.src = r.result; };
+    if (f.size > 400000) return erreur('Image trop lourde (plus de 400 Ko) : réduis-la avant de l’importer.');
+    const r = new FileReader(); r.onload = () => { if (!imageSure(r.result)) return erreur('Image non reconnue : choisis un fichier PNG ou JPEG.');
+      const img = new Image(); img.onerror = () => erreur('Image illisible : choisis un autre fichier PNG ou JPEG.');
+      img.onload = () => { const C = lire(); C.logos = { ...(C.logos || {}), [inp.dataset.modLogo]: { data: r.result, w: img.width, h: img.height } }; sauver(C, 'Logo enregistré'); }; img.src = r.result; };
     r.readAsDataURL(f);
   }));
   $('#vue').querySelectorAll('[data-mod-logo-suppr]').forEach(b => b.addEventListener('click', () => { const C = lire(); const l = { ...(C.logos || {}) }; delete l[b.dataset.modLogoSuppr]; C.logos = l; sauver(C, 'Logo retiré'); }));
@@ -9451,7 +9540,7 @@ function selectionPubli(mode) {
   const L = trierEleves(S.eleves.filter(e => (statut === 'inscrits' ? estInscrit(e) : statut === 'demissions' ? e[P.statut] === DEMISSION : e[P.statut] !== NON_VENU)
     && (!S.ppClasse || e[COL.classe] === S.ppClasse) && (!S.ppRegime || e[COL.regime] === S.ppRegime) && (!q || norm(`${e[COL.nom]} ${e[COL.prenom]}`).includes(q))));
   const choisis = L.filter(e => !S.ppExclus.has(e.id)), dests = choisis.flatMap(e => destinatairesPubli(e, mode));
-  return { L, choisis, dests, sansAdr: dests.filter(x => !x.adresse).length, sansMail: dests.filter(x => !x.email).length };
+  return { L, choisis, dests, sansAdr: dests.filter(x => !x.adresse).length, sansMail: dests.filter(x => !adresseMailSure(x.email)).length };   // adresse mal formée : comptée sans adresse (alpha 0.73.5)
 }
 // Destinataire d'exemple quand aucun élève n'est coché
 const destExemplePubli = () => { const e = { id: -9999, [COL.dossier]: '000', [COL.nom]: 'EXEMPLE', [COL.prenom]: 'Camille', [COL.classe]: classesEx()[0], [COL.civilite]: 'Mme', [COL.regime]: 'Externe', [COL.naissance]: '2010-05-14' };
@@ -9544,7 +9633,7 @@ function vuePublipostage() {
     <div class="conteneur-table" style="max-height:360px;margin-top:10px"><table class="travail sans-tri"><thead><tr><th><input type="checkbox" id="pp-tout" ${choisis.length === L.length && L.length ? 'checked' : ''} aria-label="Tout cocher"></th><th>Élève</th><th>Classe</th><th>Destinataire(s)</th></tr></thead>
       <tbody>${L.map(e => { const ds = destinatairesPubli(e, mode);
         return `<tr><td><input type="checkbox" data-pp-el="${idSur(e.id)}" ${S.ppExclus.has(e.id) ? '' : 'checked'}></td><td class="s"><strong>${esc(maj(e[COL.nom]))}</strong> ${esc(e[COL.prenom] || '')}</td><td class="s">${esc(courtClasse(e[COL.classe] || ''))}</td>
-          <td class="s" style="white-space:normal">${ds.map(x => `${esc(x.nom)} <span class="note" style="margin:0">${x.email ? esc(x.email) : '<span style="color:var(--rouge)">pas d’adresse mail</span>'}${!x.adresse && d.type === 'lettre' ? ' · <span style="color:var(--rouge)">pas d’adresse postale</span>' : ''}</span>`).join('<br>') || '<span class="note" style="margin:0">aucun responsable renseigné</span>'}</td></tr>`; }).join('')
+          <td class="s" style="white-space:normal">${ds.map(x => `${esc(x.nom)} <span class="note" style="margin:0">${x.email ? `${esc(x.email)}${adresseMailSure(x.email) ? '' : ' <span style="color:var(--rouge)">(adresse non valable : pas de courriel)</span>'}` : '<span style="color:var(--rouge)">pas d’adresse mail</span>'}${!x.adresse && d.type === 'lettre' ? ' · <span style="color:var(--rouge)">pas d’adresse postale</span>' : ''}</span>`).join('<br>') || '<span class="note" style="margin:0">aucun responsable renseigné</span>'}</td></tr>`; }).join('')
         || '<tr><td colspan="4" class="vide">Aucun élève.</td></tr>'}</tbody></table></div>
     <p class="note" id="pp-compte">${compte}</p>`;
   const blocTexte = `<div class="grille" style="grid-template-columns:minmax(0,1.4fr) minmax(0,1fr)">${ligne('nom', 'Nom du courrier')}
@@ -9591,7 +9680,7 @@ function vuePublipostage() {
           <button class="bouton second" id="pp-liste">Liste (PDF)</button><button class="bouton second" id="pp-csv">CSV</button></footer>
       </section>
     </div>
-    ${S.ppMail ? modaleMailsPubli(c, dests.filter(x => x.email)) : ''}</div>`;
+    ${S.ppMail ? modaleMailsPubli(c, dests.filter(x => adresseMailSure(x.email))) : ''}</div>`;
   brancherPublipostage(c, peut);
   planifierApercuPP(60);
 }
@@ -9666,7 +9755,7 @@ function brancherPublipostage(c, peut) {
       largeurs: { 0: 48, 1: 30, 2: 44, 3: 22 } }] }); });
   $('#pp-csv').addEventListener('click', () => telechargerCSV(`Publipostage_${c.nom}`.replace(/[^\p{L}\d]+/gu, '_'), ['Destinataire', 'Qualité', 'Formule d’appel', 'Nom élève', 'Prénom élève', 'Classe', 'Régime', 'Adresse', 'Courriel'],
     sel().dests.map(x => [x.nom, x.qui, salutation(x.civ), maj(x.e[COL.nom]), x.e[COL.prenom], x.e[COL.classe], x.e[COL.regime], String(x.adresse || '').replace(/\n/g, ', '), x.email])));
-  if (S.ppMail) brancherMailsPubli(c, sel().dests.filter(x => x.email));
+  if (S.ppMail) brancherMailsPubli(c, sel().dests.filter(x => adresseMailSure(x.email)));
 }
 
 // ----- Courriels : un par destinataire (texte personnalisé) ou groupés en copie cachée -----
@@ -9678,7 +9767,7 @@ const corpsMailDe = d => (d.mailLettre ? `${d.corps || ''}\n\n{Signature des cou
 function mailPubli(c, dst) { const V = varsPubli(c, dst); return { sujet: remplirPubli(c.d.sujetMail || c.d.objet || c.d.titre || c.nom, V), corps: texteBrut(remplirPubli(corpsMailDe(c.d), V)) }; }
 function modaleMailsPubli(c, dests) {
   const m = S.messagerie || MESSAGERIE_DEFAUT, mode = S.ppMail.mode, perso = champsPersonnels(`${c.d.sujetMail || ''} ${corpsMailDe(c.d)}`);
-  const lots = []; const adr = [...new Set(dests.map(x => x.email.toLowerCase()))]; for (let i = 0; i < adr.length; i += TAILLE_LOT_MAILS) lots.push(adr.slice(i, i + TAILLE_LOT_MAILS));
+  const lots = []; const adr = [...new Set(dests.map(x => adresseMailSure(x.email).toLowerCase()).filter(Boolean))]; for (let i = 0; i < adr.length; i += TAILLE_LOT_MAILS) lots.push(adr.slice(i, i + TAILLE_LOT_MAILS));
   const Vg = { ...varsModele({ signature: m.signature || '' }) }; indexChamps().tous.filter(ch => ch.g === 'document').forEach(ch => { try { Vg[ch.k] = String(ch.v({ c, V0: varsModele(), dst: {}, e: {} }) ?? ''); } catch (e) { Vg[ch.k] = ''; } });
   Vg.appel = 'Madame, Monsieur'; Vg.politesse = 'Je vous prie d’agréer, Madame, Monsieur, l’expression de mes salutations distinguées.';
   const general = { sujet: remplirPubli(c.d.sujetMail || c.d.objet || c.d.titre || c.nom, Vg), corps: texteBrut(remplirPubli(corpsMailDe(c.d), Vg)) };
@@ -9688,17 +9777,17 @@ function modaleMailsPubli(c, dests) {
       <div class="bascule" role="group" aria-label="Envoi">${[['individuel', 'Un courriel par destinataire (texte personnalisé)'], ['groupe', `Courriel groupé en copie cachée (lots de ${TAILLE_LOT_MAILS})`]].map(([k, l]) => `<button data-ppm-mode="${k}" aria-pressed="${mode === k}">${l}</button>`).join('')}</div>
       <div class="actions" style="margin-top:10px"><label class="note" style="margin:0;display:flex;gap:6px;align-items:center">Ouvrir avec
         <select id="ppm-outil"><option value="bnum" ${(S.ppOutil || 'bnum') === 'bnum' ? 'selected' : ''}>Mél (Bnum)</option><option value="mailto" ${S.ppOutil === 'mailto' ? 'selected' : ''}>Ma messagerie</option></select></label>
-        <label class="note" style="margin:0;display:flex;gap:6px;align-items:center">Adresse du Bnum <input type="text" id="ppm-url" value="${esc(m.url)}" style="width:240px"></label>
+        <label class="note" style="margin:0;display:flex;gap:6px;align-items:center">Adresse du Bnum <input type="text" id="ppm-url" value="${esc(m.url)}" style="width:240px"></label><span class="note" id="ppm-hote" style="margin:0"></span>
         <span class="note" style="margin:0">L’objet et le texte se modifient dans le bloc « Courriel » de la page.</span></div>
       ${mode === 'groupe' ? `${perso.length ? `<p class="motifs-cas">Le texte contient des champs propres à chaque élève (${perso.map(k => `{${esc(k)}}`).join(', ')}) : dans un courriel groupé ils restent vides ou génériques. Préfère « un courriel par destinataire », ou retire ces champs.</p>` : ''}
         <label class="champ" style="display:block;margin-top:10px"><div class="lbl">Objet</div><input type="text" id="ppm-sujet" value="${esc(general.sujet)}" style="width:100%"></label>
         <label class="champ" style="display:block;margin-top:8px"><div class="lbl">Message</div><textarea id="ppm-corps" rows="8" style="width:100%">${esc(general.corps.replace(RE_JETON, ''))}</textarea></label>
-        <label class="champ" style="display:block;margin-top:8px"><div class="lbl">À (ton adresse, pour recevoir une copie ; les familles sont en copie cachée)</div><input type="text" id="ppm-a" value="${esc(m.a || '')}" style="width:100%"></label>
+        <label class="champ" style="display:block;margin-top:8px"><div class="lbl">À (ton adresse, pour recevoir une copie ; les familles sont en copie cachée)</div><input type="text" id="ppm-a" value="${esc(destinatairesDefaut(m).a)}" style="width:100%"></label>
         <div class="conteneur-table" style="margin-top:10px"><table class="travail sans-tri"><thead><tr><th>Lot</th><th>Destinataires</th><th></th></tr></thead><tbody>${lots.map((l, i) => `<tr><td class="s">n°${i + 1}</td><td class="s note" style="white-space:normal;margin:0">${l.length} adresses</td>
-          <td style="white-space:nowrap"><a class="bouton petit" data-ppm-lot="${i}" target="_blank" rel="noopener" href="#">Ouvrir le courriel</a> <button class="bouton second petit" data-ppm-copier-lot="${i}">Copier les adresses</button></td></tr>`).join('')}</tbody></table></div>`
+          <td style="white-space:nowrap"><a class="bouton petit" data-ppm-lot="${i}" target="_blank" rel="noopener noreferrer" href="#">Ouvrir le courriel</a> <button class="bouton second petit" data-ppm-copier-lot="${i}">Copier les adresses</button></td></tr>`).join('')}</tbody></table></div>`
       : `<div class="conteneur-table" style="margin-top:10px;max-height:52vh"><table class="travail sans-tri"><thead><tr><th>Destinataire</th><th>Élève</th><th>Objet</th><th></th></tr></thead><tbody>${dests.map((x, i) => { const ml = mailPubli(c, x);
           return `<tr><td class="s">${esc(x.nom)}<div class="note" style="margin:0">${esc(x.email)}</div></td><td class="s">${esc(maj(x.e[COL.nom]))} ${esc(x.e[COL.prenom] || '')}</td><td class="s" style="white-space:normal">${esc(ml.sujet)}</td>
-            <td style="white-space:nowrap"><a class="bouton petit" data-ppm-ind="${i}" target="_blank" rel="noopener" href="#">Ouvrir</a>${(S.ppOuverts || new Set()).has(i) ? ' <span class="statut-pastille corrige">ouvert</span>' : ''}</td></tr>`; }).join('')}</tbody></table></div>
+            <td style="white-space:nowrap"><a class="bouton petit" data-ppm-ind="${i}" target="_blank" rel="noopener noreferrer" href="#">Ouvrir</a>${(S.ppOuverts || new Set()).has(i) ? ' <span class="statut-pastille corrige">ouvert</span>' : ''}</td></tr>`; }).join('')}</tbody></table></div>
         <p class="note">Chaque bouton ouvre un courriel prérempli pour une famille : relis-le, ajoute la pièce jointe si besoin (le PDF du courrier), puis envoie-le.</p>`}
     </div></div></div>`;
 }
@@ -9707,11 +9796,11 @@ function brancherMailsPubli(c, dests) {
   $('#ppm-fermer').addEventListener('click', () => { S.ppMail = null; S.ppOuverts = null; re(); });
   $('#vue').querySelectorAll('[data-ppm-mode]').forEach(b => b.addEventListener('click', () => { S.ppMail.mode = b.dataset.ppmMode; re(); }));
   const outil = () => $('#ppm-outil').value, url = () => urlBnum($('#ppm-url').value);
-  const lien = (a, bcc, sujet, corps) => outil() === 'mailto'
-    ? `${lienMailto(a, '', sujet, corps)}${bcc ? `&bcc=${encodeURIComponent(bcc).replace(/%40/g, '@').replace(/%2C/gi, ',')}` : ''}`
-    : `${lienBnum({ url: url(), mode: m.mode ?? 'extwin' }, a, '', sujet, corps)}${bcc ? `&_bcc=${encodeURIComponent(bcc)}` : ''}`;
-  const adr = [...new Set(dests.map(x => x.email.toLowerCase()))], lots = []; for (let i = 0; i < adr.length; i += TAILLE_LOT_MAILS) lots.push(adr.slice(i, i + TAILLE_LOT_MAILS));
+  // Adresses contrôlées par lienMailto / lienBnum (module 10) : une adresse mal formée n'entre dans aucun lien (alpha 0.73.5)
+  const lien = (a, bcc, sujet, corps) => outil() === 'mailto' ? lienMailto(a, '', sujet, corps, bcc) : lienBnum({ url: url(), mode: m.mode ?? 'extwin' }, a, '', sujet, corps, bcc);
+  const adr = [...new Set(dests.map(x => adresseMailSure(x.email).toLowerCase()).filter(Boolean))], lots = []; for (let i = 0; i < adr.length; i += TAILLE_LOT_MAILS) lots.push(adr.slice(i, i + TAILLE_LOT_MAILS));
   const majLiens = () => {
+    if ($('#ppm-hote')) $('#ppm-hote').textContent = outil() === 'mailto' ? '' : hoteBnum($('#ppm-url').value);
     $('#vue').querySelectorAll('[data-ppm-ind]').forEach(a => { const x = dests[Number(a.dataset.ppmInd)], ml = mailPubli(c, x); a.href = lien(x.email, '', ml.sujet, ml.corps); if (outil() === 'mailto') a.removeAttribute('target'); else a.target = '_blank'; });
     $('#vue').querySelectorAll('[data-ppm-lot]').forEach(a => { a.href = lien(($('#ppm-a') || {}).value || '', lots[Number(a.dataset.ppmLot)].join(','), $('#ppm-sujet').value, $('#ppm-corps').value); if (outil() === 'mailto') a.removeAttribute('target'); else a.target = '_blank'; });
   };

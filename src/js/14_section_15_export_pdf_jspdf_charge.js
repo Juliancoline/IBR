@@ -1,17 +1,42 @@
 // =====================================================================
-// 15. Export PDF (jsPDF chargé à la demande depuis cdnjs)
+// 15. Export PDF (jsPDF chargé à la demande depuis le dossier lib/ du widget)
 // =====================================================================
-function chargerScript(src, delai = 20000) {
-  return new Promise((ok, ko) => {
-    const s = document.createElement('script'); s.src = src;
+// Bibliothèques (alpha 0.73.5) : copies des paquets npm rangées dans le dossier lib/ du dépôt et publiées avec le widget ; plus aucune
+// requête vers cdnjs ni jsDelivr. Chaque fichier est vérifié par le navigateur avec son empreinte sha384 (EMPREINTES_LIB), calculée par
+// construire.js sur les fichiers de lib/ et écrite dans dist/widget_eleves_JS.js : un fichier modifié sur le serveur ou en chemin est refusé.
+// Adresse : servi par une adresse (index.html), le widget prend lib/ à côté de son propre script (dist/widget_eleves_JS.js → ../lib/) ;
+// collé dans le Custom Widget Builder (code sans adresse), il prend la copie publiée sur GitHub Pages : même fichier, même empreinte.
+const ADRESSE_PUBLIQUE_LIB = 'https://juliancoline.github.io/IBR/lib/';
+const EMPREINTES_LIB = {/* EMPREINTES_LIB : rempli par construire.js */};
+const ADRESSE_LIB = (() => { try { const s = document.currentScript && document.currentScript.src; if (s && /^https?:/i.test(s)) return new URL('../lib/', s).href; } catch (e) { /* adresse illisible */ } return ADRESSE_PUBLIQUE_LIB; })();
+const urlLib = chemin => new URL(chemin, ADRESSE_LIB).href;
+const empreinteLib = chemin => { const e = EMPREINTES_LIB[chemin]; if (!e) throw new Error(`empreinte de ${chemin} absente (widget mal construit : relance construire.js)`); return e; };
+// Charge une bibliothèque de lib/ par une balise <script> (module ES si module) ; une seule fois par chemin et par session
+const _libChargees = new Map();
+function chargerLib(chemin, { module = false, delai = 30000 } = {}) {
+  if (_libChargees.has(chemin)) return _libChargees.get(chemin);
+  const p = new Promise((ok, ko) => {
+    const s = document.createElement('script'); if (module) s.type = 'module';
+    s.integrity = empreinteLib(chemin); s.crossOrigin = 'anonymous'; s.referrerPolicy = 'no-referrer'; s.src = urlLib(chemin);
     const minuterie = setTimeout(() => ko(new Error('bibliothèque inaccessible (délai dépassé)')), delai);
-    s.onload = () => { clearTimeout(minuterie); ok(); }; s.onerror = () => { clearTimeout(minuterie); ko(new Error('bibliothèque PDF inaccessible')); };
+    s.onload = () => { clearTimeout(minuterie); ok(); };
+    s.onerror = () => { clearTimeout(minuterie); s.remove(); ko(new Error(`bibliothèque ${chemin} inaccessible ou refusée (empreinte différente)`)); };
     document.head.appendChild(s);
   });
+  _libChargees.set(chemin, p); p.catch(() => _libChargees.delete(chemin));   // un échec (réseau coupé) pourra être retenté
+  return p;
+}
+// Contenu d'un fichier de lib/ vérifié par son empreinte (worker de pdf.js : l'attribut integrity ne s'applique pas à un worker)
+async function fichierLibVerifie(chemin) {
+  const r = await fetch(urlLib(chemin), { integrity: empreinteLib(chemin), credentials: 'omit', referrerPolicy: 'no-referrer' });
+  if (!r.ok) throw new Error(`bibliothèque ${chemin} inaccessible (${r.status})`);
+  return r.blob();
 }
 async function chargerJsPDF() {
-  if (!(window.jspdf && window.jspdf.jsPDF)) await chargerScript('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js');
-  if (!window.jspdf.jsPDF.API.autoTable) await chargerScript('https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js');
+  if (!(window.jspdf && window.jspdf.jsPDF)) await chargerLib('jspdf/jspdf.umd.min.js');
+  if (!window.jspdf.jsPDF.API.autoTable) await chargerLib('jspdf-autotable/jspdf.plugin.autotable.min.js');
+  // jsPDF va chercher par une requête toute « image » qui n'est pas une donnée encodée (adresse web) : neutralisé (constat 68)
+  const A = window.jspdf.jsPDF.API; A.loadFile = A.loadImageFile = () => undefined;
 }
 // Les polices standard du PDF ne connaissent que l'alphabet latin : on remplace les caractères spéciaux
 const pdfTexte = v => String(v ?? '').replace(/œ/g, 'oe').replace(/Œ/g, 'OE').replace(/[’‘]/g, "'").replace(/[“”]/g, '"').replace(/…/g, '...').replace(/—/g, '-').replace(/[   ]/g, ' ').replace(/[−–]/g, '-').replace(/→/g, '>').replace(/[✓]/g, 'Oui').replace(/[✗]/g, 'Non')

@@ -1,0 +1,56 @@
+Bibliothèques et polices hébergées avec le widget (depuis l'alpha 0.73.5)
+=========================================================================
+
+Ce dossier est publié par GitHub Pages avec le widget (https://juliancoline.github.io/IBR/lib/).
+Le widget n'appelle plus cdnjs.cloudflare.com ni cdn.jsdelivr.net : il charge ces fichiers-ci.
+
+Chaque fichier JavaScript est vérifié par le navigateur avant d'être exécuté : construire.js calcule son
+empreinte (sha384) et l'écrit dans dist/widget_eleves_JS.js (constante EMPREINTES_LIB). Un fichier modifié,
+même d'un octet, est refusé ; il faut alors relancer « node construire.js ». Ne modifie jamais ces fichiers
+à la main : remplace-les par la copie du paquet npm, puis reconstruis.
+
+Les fichiers sont des copies à l'identique des paquets npm (seul le nom change pour pdf.js : .mjs → .js,
+pour que tout serveur les envoie avec le bon type) ; « npm run verifier » les compare à node_modules.
+
+Fichier                                   Paquet npm et fichier d'origine                              Licence
+----------------------------------------  -----------------------------------------------------------  -------------------------------
+jspdf/jspdf.umd.min.js                    jspdf@4.2.1 · dist/jspdf.umd.min.js                           MIT (jspdf/LICENSE)
+jspdf-autotable/jspdf.plugin.autotable.min.js  jspdf-autotable@5.0.9 · dist/jspdf.plugin.autotable.min.js  MIT (jspdf-autotable/LICENSE.txt)
+pdfjs/pdf.min.js                          pdfjs-dist@6.5.438 · legacy/build/pdf.min.mjs                 Apache 2.0 (pdfjs/LICENSE)
+pdfjs/pdf.worker.min.js                   pdfjs-dist@6.5.438 · legacy/build/pdf.worker.min.mjs          Apache 2.0 (pdfjs/LICENSE)
+xlsx/xlsx.full.min.js                     xlsx@0.18.5 · dist/xlsx.full.min.js                           Apache 2.0 (xlsx/LICENSE)
+polices/Marianne-*.woff2 (5 fichiers)     @gouvfr/dsfr@1.12.1 · dist/fonts/                             voir ci-dessous
+polices/albert-sans-latin-*-normal.woff2  @fontsource/albert-sans@5.1.0 · files/                        SIL OFL 1.1 (polices/LICENCE-Albert-Sans-OFL.txt)
+
+Empreintes des paquets (champ « integrity » du registre npm) :
+  jspdf@4.2.1                   sha512-YyAXyvnmjTbR4bHQRLzex3CuINCDlQnBqoSYyjJwTP2x9jDLuKDzy7aKUl0hgx3uhcl7xzg32agn5vlie6HIlQ==
+  jspdf-autotable@5.0.9         sha512-wIOG2ggjG6Y7qvqjgFACZZeu+oHxoxrhwCn1lTMxjPhojLVVvu2U2yS2srVCYl0CXe6pqiG/jQMIIS0CFn1ssw==
+  pdfjs-dist@6.5.438            sha512-vg8Pw1x+AFKy4AMDvhuWl5cOYV8d698UoEANoFFhc79hqXDnZQqnOXoxw3HG907WHOg1JYOvLhP756boddFxpA==
+  xlsx@0.18.5                   sha512-dmg3LCjBPHZnQp5/F/+nnTa+miPJxUXB6vtk42YjBBKayDNagxGEeIdWApkYPOf3Z3pm3k62Knjzp7lMeTEtFQ==
+  @gouvfr/dsfr@1.12.1           sha512-2zXBHSDjjlaNcxGtqbPQN/vyjJQKIRUP3CKOYoodj2/45pAWM1AXo3kCwXFLUo5kQOltShZUquQ7hSeVg4RRtA==
+  @fontsource/albert-sans@5.1.0 sha512-PhlOjlb8JpFQucVyajeXVV6jyqzGJbUHJ9udsPcfHof9f3+82JL9jCn0QijdSascoeSnA0RehX38bNj28cY1aQ==
+
+Police Marianne : le code du DSFR est sous licence MIT, « à l'exception de la fonte Marianne »
+(polices/LICENCE-Marianne-DSFR.md). Ses conditions d'utilisation (polices/CGU-DSFR.md) réservent les
+éléments d'identité de la marque de l'État, typographie comprise, aux « Entités Autorisées ». Si
+l'établissement n'en fait pas partie, retire les fichiers Marianne et les @font-face correspondants de
+src/widget.html : le widget retombe sur les polices du poste (prévu dans la feuille de style).
+
+Choix des versions (décembre 2026) :
+- jsPDF 4.2.1 corrige les failles publiées sur 2.5.1 (expression régulière qui fige l'onglet, décodeurs
+  PNG, BMP et GIF). Il sait encore charger une image par une adresse web : le widget n'accepte que des
+  images « data:image/… » (logosSurs, module 18) et neutralise ce chargement (chargerJsPDF, module 14).
+- pdf.js 6.5.438 (version « legacy », pour les navigateurs un peu anciens) corrige l'exécution de script par
+  une police piégée (CVE-2024-4367). Elle n'existe qu'en module ES : chargée par une balise
+  <script type="module"> avec empreinte ; son worker est téléchargé avec vérification d'empreinte (fetch)
+  puis lancé depuis la mémoire (blob), une seule fois par session.
+- xlsx (SheetJS) : la dernière version publiée sur npm est 0.18.5 ; les versions corrigées (0.19.3 et plus)
+  ne sont publiées que sur cdn.sheetjs.com, injoignable lors de la mise à jour. Les failles de 0.18.5
+  (CVE-2023-30533, pollution de prototype ; CVE-2024-22363, expression régulière lente) ne touchent que la
+  lecture d'un classeur (XLSX.read / readFile) : le widget ne fait qu'écrire (book_new, aoa_to_sheet,
+  book_append_sheet, writeFile) et n'importe aucun fichier Excel. Ne jamais ajouter de lecture de classeur
+  avec cette version : passer d'abord à xlsx 0.20.3 ou plus récent (https://cdn.sheetjs.com).
+
+Mettre à jour une bibliothèque : « npm pack <paquet>@<version> », extraire, recopier le fichier ici (même
+nom), mettre la même version dans package.json (devDependencies) et « npm install », puis
+« node construire.js » et « npm run verifier ». Vérifier les appels du widget (API de jsPDF et d'autoTable).

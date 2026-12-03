@@ -402,7 +402,9 @@ async function pdfTableau(t, parPage) {
 async function excelTableau(t) {
   try {
     etat('Préparation du classeur…');
-    if (!window.XLSX) await chargerScript('https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js');
+    // SheetJS 0.18.5 (lib/xlsx, alpha 0.73.5) : écriture seule. Ses failles connues touchent la LECTURE d'un classeur : ne jamais ajouter
+    // XLSX.read ou readFile avec cette version (passer d'abord à 0.20.3 ou plus, voir lib/LISEZ-MOI.txt)
+    if (!window.XLSX) await chargerLib('xlsx/xlsx.full.min.js');
     const sources = t.sources.filter(sourceVue), entetes = [...sources.map(id => SOURCE[id].label), ...t.colonnes.map(c => c.nom)];
     const ligne = e => [...sources.map(id => SOURCE[id].get(e) ?? ''), ...t.colonnes.map(c => valeurTravail(t, e, c))];
     const wb = window.XLSX.utils.book_new(), noms = new Set();
@@ -510,15 +512,10 @@ function remplirCorps(t) {
     || `<tr><td colspan="${sources.length + t.colonnes.length}" class="vide">Aucun élève.</td></tr>`;
 }
 
+// Même fichier que les autres CSV (telechargerCSV, module 10 : cellules neutralisées, alpha 0.73.5)
 function exporterCSV(t) {
   const sources = t.sources.filter(sourceVue);
-  const cell = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
-  const lignes = [[...sources.map(id => SOURCE[id].label), ...t.colonnes.map(c => c.nom)].map(cell).join(';'),
-    ...lignesTableau(t).map(e => [...sources.map(id => SOURCE[id].get(e)), ...t.colonnes.map(c => (S.valeurs.get(cle(t.id, e[COL.dossier], c.id)) || {}).valeur || '')].map(cell).join(';'))];
-  try {
-    const url = URL.createObjectURL(new Blob(['\ufeff' + lignes.join('\r\n')], { type: 'text/csv;charset=utf-8' }));
-    const a = document.createElement('a'); a.href = url; a.download = `${t.nom.replace(/[\\/:*?"<>|]/g, '_')}.csv`;
-    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 2000);
-  } catch (e) { erreur('Le téléchargement est bloqué par le navigateur dans ce widget. ' + e.message); }
+  telechargerCSV(t.nom.replace(/[\\/:*?"<>|]/g, '_'), [...sources.map(id => SOURCE[id].label), ...t.colonnes.map(c => c.nom)],
+    lignesTableau(t).map(e => [...sources.map(id => SOURCE[id].get(e)), ...t.colonnes.map(c => (S.valeurs.get(cle(t.id, e[COL.dossier], c.id)) || {}).valeur || '')]));
 }
 

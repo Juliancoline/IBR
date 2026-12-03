@@ -76,7 +76,7 @@ D'après `README.md`, `construire.js`, `package.json`, `eslint.config.js`, `LISE
 | `npm install` | installe les outils de développement (eslint 9.39.5, globals, jsdom 24.1.3, jspdf, jspdf-autotable, xlsx 0.18.5). Node.js 18 ou plus récent et Python 3 sont demandés. |
 | `npm run construire` (ou `node construire.js`) | assemble `dist/`, vérifie la syntaxe et écrit `index.html` (racine) et `dist/index.html`. |
 | `npm run verifier` | `eslint` sur `dist/widget_eleves_JS.js` (règles dans `eslint.config.js` : script de navigateur, `grist` en lecture seule, variables non définies et clés en double refusées). |
-| `npm test` | construit, puis lance les tests rapides `t1`, `t7`, `t6`, `t9`, `t10`, `t11`, `t12`, `t14` à `t23`. |
+| `npm test` | construit, puis lance les tests rapides `t1`, `t7`, `t6`, `t9`, `t10`, `t11`, `t12`, `t14` à `t24`. |
 | `npm run test:complet` | `npm test`, puis `t3` (profils sous permissions simulées), `t4` (import FREGATA réel), `t5`, `t8`, `t2` (3 000 actions au hasard) et `singe_par_page.sh`. Une vingtaine de minutes selon le README. |
 | `node banc/releve_tests.js avant.json [t1 t9 …]` | lance chaque test (ou ceux nommés) contre `dist/` sans reconstruire et écrit un relevé JSON (commande, code de sortie, vérifications réussies et en échec) ; `DELAI=600` porte la limite par test à 600 secondes (420 par défaut) ; `--comparer avant.json apres.json` montre les vérifications qui ont changé de résultat. Sorties complètes dans `banc/resultats/releve/`. |
 
@@ -137,7 +137,7 @@ D'après le README (« Modifier le widget ») et les décisions du 3 décembre 2
 
 Installation de secours : coller `dist/widget_eleves_HTML.html` et `dist/widget_eleves_JS.js` dans les deux onglets du Custom Widget Builder, puis « Preview » et « Enregistrer » ; une installation faite ainsi ne suit pas les publications.
 
-Constats : chaque version récente a ajouté un test au banc (`t14_alpha060.js` … `t23_alpha072.js`, inscrit dans le script `test` de `package.json` et dans `banc/releve_tests.js`) ; les publications d'essai de l'alpha 0.73 complètent les tests existants (`t17`, `t21`, `t22`, `t23`, `t4`) plutôt que d'en ajouter. `package.json` porte un numéro à part (`0.73.0-alpha`) que les publications d'essai ne changent pas. À compléter : où se trouve le document « Versions et tests » cité par le commentaire de `VERSION_WIDGET` ?
+Constats : chaque version récente a ajouté un test au banc (`t14_alpha060.js` … `t24_alpha073.js`, inscrit dans le script `test` de `package.json` et dans `banc/releve_tests.js`) ; les publications d'essai de l'alpha 0.73 complètent les tests existants (`t17`, `t21`, `t22`, `t23`, `t4`) plutôt que d'en ajouter. `package.json` porte un numéro à part (`0.73.0-alpha`) que les publications d'essai ne changent pas. À compléter : où se trouve le document « Versions et tests » cité par le commentaire de `VERSION_WIDGET` ?
 
 ## Modèle de sécurité
 
@@ -481,7 +481,9 @@ Aucune table n'est lue ni écrite ici. Le module nomme les colonnes de `Demarche
 **Petits morceaux de HTML**
 
 - `champ(label, valeur, html)` : bloc « libellé / valeur », « Non renseigné » si vide.
-- `lienTel(t)`, `lienMail(m)` : liens `tel:` et `mailto:`.
+- `lienTel(t)`, `lienMail(m)` : liens `tel:` et `mailto:`. Depuis l'alpha 0.73.5, `lienMail` ne pose un lien que pour une adresse acceptée par `adresseMailSure` ; sinon l'adresse est affichée en texte, sans lien.
+- `adresseMailSure(m)` (alpha 0.73.5) : rend l'adresse nettoyée des espaces de bord si elle a la forme `x@domaine.tld` (domaine en lettres, chiffres et tirets), sans espace, retour à la ligne, caractère de contrôle, ni `? & # , ; : % < > " ' ( ) [ ] \`, 64 caractères au plus avant `@` et 254 en tout ; sinon `''`. `listeMailsSures(s)` découpe une liste (virgules, points-virgules, retours à la ligne) en `{ ok, ko }` ; `hrefMailto(m)` écrit le `mailto:` encodé. Toute adresse venue des données (famille, élève, réglage) passe par là avant un lien `mailto:` ou webmail (`lienMail`, `lienMailto`, `lienBnum`, publipostage).
+- `celluleCSV(v)`, `texteCSV(entetes, lignes)` (alpha 0.73.5) : la seule fonction de cellule CSV du widget. Cellule entre guillemets, guillemets doublés ; un texte qui commence par `=`, `+`, `-`, `@` (même après des espaces), une tabulation ou un retour chariot reçoit une apostrophe devant, pour qu'un tableur ne le lise jamais comme une formule. Restent tels quels : un nombre pur, éventuellement négatif (`-12,50`, `-3`, `-1 234,50 €`, motif `NOMBRE_CSV`), et un tiret seul. Un téléphone `+33 …` est neutralisé (il s'affiche avec l'apostrophe). `texteCSV` ajoute la marque d'ordre UTF-8, le point-virgule et les fins de ligne Windows ; il sert à `telechargerCSV` (module 10) et à `csvIntendanceObsolete` (module 13).
 
 **Accès à Grist**
 
@@ -987,7 +989,7 @@ Champs de `S` :
 
 - `pdfTableau(t, parPage)` : sections par classe (`sectionsTravail`, module 22), options du modèle `tableau-travail` (une classe par page, lignes et colonnes vides), `exporterPDF`. Ne sort que la classe affichée si un onglet de classe est choisi.
 - `excelTableau(t)` : charge SheetJS depuis cdnjs (`chargerScript`, module 14), un onglet « Toutes les classes » puis un par classe, filtre automatique.
-- `exporterCSV(t)` : CSV point-virgule avec BOM, toutes les classes.
+- `exporterCSV(t)` : CSV point-virgule avec BOM, toutes les classes. Depuis l'alpha 0.73.5, passe par `telechargerCSV` (module 10) : cellules neutralisées par `celluleCSV`.
 - `valeurTravail(t, e, c)` : valeur pour l'impression ; une case cochée devient « X ».
 
 ### Tables Grist
@@ -1041,7 +1043,7 @@ Toutes les écritures passent par `appliquerActions` (module 02) : chaque action
 - Seuls les élèves inscrits apparaissent (`estInscrit`). Les valeurs d'un élève retiré d'un tableau, ou sorti de l'établissement, restent dans `Tableaux_valeurs`.
 - Retirer une colonne de travail supprime ses valeurs à l'enregistrement. Depuis l'alpha 0.73 (lot 3), l'éditeur l'annonce avec le nombre de valeurs (`colonnesRetirees`), `enregistrerTableau` relit le tableau et ses valeurs juste avant d'écrire, s'arrête sur un message (valeurs qui partiront, ou tableau modifié par une autre personne depuis l'ouverture : `Modifie_le` comparé à `B.modifie`) et attend un second clic (`B.confirme`) ; un nom de colonne vidé pour une colonne déjà enregistrée est refusé.
 - `exporterCSV` écrit la valeur brute (« Oui ») et toutes les classes ; `pdfTableau` et `excelTableau` écrivent « X » ; seul le PDF suit l'onglet de classe affiché. Aucun export ne suit le filtre des lignes.
-- `exporterCSV` refait ce que fait `telechargerCSV` (module 10), avec un autre nettoyage du nom de fichier.
+- `exporterCSV` nettoie le nom de fichier (`\ / : * ? " < > |`) puis appelle `telechargerCSV` (module 10). L'export Excel (`excelTableau`, `aoa_to_sheet`) écrit chaque texte en chaîne (type `s`), jamais en formule, même s'il commence par `=` (vérifié par le banc t24).
 - `creerTablesSiBesoin` ne fait rien si la structure n'est pas modifiable par le compte : l'écriture suivante échoue alors et `erreur()` (module 02) ajoute la consigne « Compléter l'installation ».
 - Reprises : tableaux d'avant l'alpha 0.62 sans `proprietaire` (partage réglable par tout profil qui modifie les tableaux), d'avant l'alpha 0.70 sans `cible` (lus comme `classes`).
 - `S.brouillon` est partagé avec la visite guidée (module 27), qui crée un brouillon de démonstration puis le nettoie.
@@ -1217,7 +1219,7 @@ Ce module dessine la page « Modifications » (`modifs`) : le journal en cours e
 **Outils communs**
 
 - `dateHeure(v)` : date et heure courtes à partir d’un nombre de secondes (format des dates Grist) ou d’un texte de date. Utilisée dans de nombreux modules.
-- `telechargerCSV(nom, entetes, lignes)` : fait télécharger `<nom>.csv` (UTF-8 avec marque d’ordre, point-virgule, cellules entre guillemets, fins de ligne Windows). Utilisée par une quinzaine de modules.
+- `telechargerCSV(nom, entetes, lignes)` : fait télécharger `<nom>.csv` (UTF-8 avec marque d’ordre, point-virgule, cellules entre guillemets, fins de ligne Windows), texte écrit par `texteCSV` (module 02 : cellules commençant par `= + - @` neutralisées depuis l'alpha 0.73.5). Utilisée par une quinzaine de modules, et par `exporterCSV` (module 08).
 
 **Annulation**
 
@@ -1225,12 +1227,14 @@ Ce module dessine la page « Modifications » (`modifs`) : le journal en cours e
 
 **Messagerie**
 
-- `chargerMessagerie()` : lit la clé `messagerie` de `Parametres_generaux` par `paramLire` et la fusionne avec les valeurs par défaut ; l’adresse du webmail relue passe par `urlBnum` (seule une adresse `http://` ou `https://` est gardée, sinon `MESSAGERIE_DEFAUT.url`). Appelée à l’ouverture des pages `modifs` et `publipostage` (`PAGE_CHARGE`, module 20), par `rechargerTables` (module 20) après une annulation ou une restauration qui touche `Parametres_generaux`, et après l’installation (module 17).
-- `urlBnum(u)` : contrôle de l’adresse du webmail décrit ci-dessus ; utilisé aussi pour l’adresse saisie dans la fenêtre de signalement et par le publipostage (module 23).
-- `enregistrerMessagerie(m)` : écrit la clé par `paramEcrire`, puis relit.
+- `chargerMessagerie()` : lit la clé `messagerie` de `Parametres_generaux` par `paramLire` et la fusionne avec les valeurs par défaut ; l’adresse du webmail relue passe par `urlBnum` (contrôle décrit ci-dessous, sinon `MESSAGERIE_DEFAUT.url`). Appelée à l’ouverture des pages `modifs` et `publipostage` (`PAGE_CHARGE`, module 20), par `rechargerTables` (module 20) après une annulation ou une restauration qui touche `Parametres_generaux`, et après l’installation (module 17).
+- `urlBnumValide(u)`, `urlBnum(u)` (contrôle renforcé à l'alpha 0.73.5) : l'adresse du webmail n'est gardée que si elle commence par `https://`, a un nom d'hôte valide (au moins un point, lettres, chiffres, tirets), sans identifiants (`x:y@hôte`), sans paramètres ni ancre, sans espace ni guillemet ni chevron, 300 caractères au plus. `urlBnumValide` rend l'adresse normalisée ou `''`, `urlBnum` rend sinon `MESSAGERIE_DEFAUT.url` (« javascript: », « http:// » ou « data: » ne passent donc jamais). Utilisé à la relecture du réglage, pour l'adresse saisie dans la fenêtre de signalement et par le publipostage (module 23), et par `lienBnum` lui-même.
+- `hoteBnum(u)` : texte « → hôte » affiché à côté des boutons d'ouverture du webmail (`#mail-hote`, `#ppm-hote`), avec « adresse saisie refusée » si l'adresse tapée n'est pas acceptée.
+- `destinatairesDefaut(m)` (alpha 0.73.5) : destinataires proposés à l'ouverture d'un signalement ou d'un courriel groupé. Pour un compte reconnu (`S.moi`), ceux rangés sous son adresse dans `m.parPersonne` (rien sinon) ; pour un compte non reconnu, l'ancien réglage commun `m.a` / `m.cc`.
+- `enregistrerMessagerie(m)` : écrit la clé par `paramEcrire`, puis relit. « Marquer comme signalé » n'enregistre l'adresse du webmail (contrôlée par `urlBnum`) et les destinataires (adresses sûres seulement, sous `parPersonne[S.moi]`) que si « Mémoriser » est coché ; le mode d'affichage seul est toujours retenu (alpha 0.73.5).
 - `redigerMail(lignes)` : renvoie `{ sujet, corps }`. Le sujet porte le nom de l’établissement entre crochets, l’élève (ou le nombre d’élèves) et jusqu’à trois champs. Le corps regroupe les lignes par élève : champ, ancienne valeur → nouvelle valeur, date d’effet, date, auteur et origine.
-- `lienBnum(m, a, cc, sujet, corps)` : adresse d’ouverture d’un message prérempli dans le webmail (`?_task=mail&_action=compose`, `&_extwin=1` en mode fenêtre autonome). Tout le message est dans l’adresse.
-- `lienMailto(a, cc, sujet, corps)` : lien `mailto:`. Ces deux fonctions servent aussi au publipostage (module 23).
+- `lienBnum(m, a, cc, sujet, corps, bcc)` : adresse d’ouverture d’un message prérempli dans le webmail (`?_task=mail&_action=compose`, `&_extwin=1` en mode fenêtre autonome, `&_bcc=` en dernier si `bcc`). L'adresse de base repasse par `urlBnum` ; les destinataires (listes séparées par des virgules) ne gardent que les adresses sûres (`listeMailsSures`, module 02). L'objet et le texte restent dans l'adresse : le webmail ne sait préremplir un message que par elle, et c'est ce même serveur qui reçoit le message.
+- `lienMailto(a, cc, sujet, corps, bcc)` : lien `mailto:`, mêmes contrôles des destinataires. Ces deux fonctions servent aussi au publipostage (module 23), où une adresse de famille mal formée est comptée « sans adresse mail » et n'entre dans aucun lien.
 - `groupeChangement(ligne, toutes)` : identifiants des lignes du même changement (même dossier, même origine, moins de deux minutes d’écart).
 
 **Page**

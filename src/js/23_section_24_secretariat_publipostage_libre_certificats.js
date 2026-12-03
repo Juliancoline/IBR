@@ -180,7 +180,7 @@ function selectionPubli(mode) {
   const L = trierEleves(S.eleves.filter(e => (statut === 'inscrits' ? estInscrit(e) : statut === 'demissions' ? e[P.statut] === DEMISSION : e[P.statut] !== NON_VENU)
     && (!S.ppClasse || e[COL.classe] === S.ppClasse) && (!S.ppRegime || e[COL.regime] === S.ppRegime) && (!q || norm(`${e[COL.nom]} ${e[COL.prenom]}`).includes(q))));
   const choisis = L.filter(e => !S.ppExclus.has(e.id)), dests = choisis.flatMap(e => destinatairesPubli(e, mode));
-  return { L, choisis, dests, sansAdr: dests.filter(x => !x.adresse).length, sansMail: dests.filter(x => !x.email).length };
+  return { L, choisis, dests, sansAdr: dests.filter(x => !x.adresse).length, sansMail: dests.filter(x => !adresseMailSure(x.email)).length };   // adresse mal formée : comptée sans adresse (alpha 0.73.5)
 }
 // Destinataire d'exemple quand aucun élève n'est coché
 const destExemplePubli = () => { const e = { id: -9999, [COL.dossier]: '000', [COL.nom]: 'EXEMPLE', [COL.prenom]: 'Camille', [COL.classe]: classesEx()[0], [COL.civilite]: 'Mme', [COL.regime]: 'Externe', [COL.naissance]: '2010-05-14' };
@@ -273,7 +273,7 @@ function vuePublipostage() {
     <div class="conteneur-table" style="max-height:360px;margin-top:10px"><table class="travail sans-tri"><thead><tr><th><input type="checkbox" id="pp-tout" ${choisis.length === L.length && L.length ? 'checked' : ''} aria-label="Tout cocher"></th><th>Élève</th><th>Classe</th><th>Destinataire(s)</th></tr></thead>
       <tbody>${L.map(e => { const ds = destinatairesPubli(e, mode);
         return `<tr><td><input type="checkbox" data-pp-el="${idSur(e.id)}" ${S.ppExclus.has(e.id) ? '' : 'checked'}></td><td class="s"><strong>${esc(maj(e[COL.nom]))}</strong> ${esc(e[COL.prenom] || '')}</td><td class="s">${esc(courtClasse(e[COL.classe] || ''))}</td>
-          <td class="s" style="white-space:normal">${ds.map(x => `${esc(x.nom)} <span class="note" style="margin:0">${x.email ? esc(x.email) : '<span style="color:var(--rouge)">pas d’adresse mail</span>'}${!x.adresse && d.type === 'lettre' ? ' · <span style="color:var(--rouge)">pas d’adresse postale</span>' : ''}</span>`).join('<br>') || '<span class="note" style="margin:0">aucun responsable renseigné</span>'}</td></tr>`; }).join('')
+          <td class="s" style="white-space:normal">${ds.map(x => `${esc(x.nom)} <span class="note" style="margin:0">${x.email ? `${esc(x.email)}${adresseMailSure(x.email) ? '' : ' <span style="color:var(--rouge)">(adresse non valable : pas de courriel)</span>'}` : '<span style="color:var(--rouge)">pas d’adresse mail</span>'}${!x.adresse && d.type === 'lettre' ? ' · <span style="color:var(--rouge)">pas d’adresse postale</span>' : ''}</span>`).join('<br>') || '<span class="note" style="margin:0">aucun responsable renseigné</span>'}</td></tr>`; }).join('')
         || '<tr><td colspan="4" class="vide">Aucun élève.</td></tr>'}</tbody></table></div>
     <p class="note" id="pp-compte">${compte}</p>`;
   const blocTexte = `<div class="grille" style="grid-template-columns:minmax(0,1.4fr) minmax(0,1fr)">${ligne('nom', 'Nom du courrier')}
@@ -320,7 +320,7 @@ function vuePublipostage() {
           <button class="bouton second" id="pp-liste">Liste (PDF)</button><button class="bouton second" id="pp-csv">CSV</button></footer>
       </section>
     </div>
-    ${S.ppMail ? modaleMailsPubli(c, dests.filter(x => x.email)) : ''}</div>`;
+    ${S.ppMail ? modaleMailsPubli(c, dests.filter(x => adresseMailSure(x.email))) : ''}</div>`;
   brancherPublipostage(c, peut);
   planifierApercuPP(60);
 }
@@ -395,7 +395,7 @@ function brancherPublipostage(c, peut) {
       largeurs: { 0: 48, 1: 30, 2: 44, 3: 22 } }] }); });
   $('#pp-csv').addEventListener('click', () => telechargerCSV(`Publipostage_${c.nom}`.replace(/[^\p{L}\d]+/gu, '_'), ['Destinataire', 'Qualité', 'Formule d’appel', 'Nom élève', 'Prénom élève', 'Classe', 'Régime', 'Adresse', 'Courriel'],
     sel().dests.map(x => [x.nom, x.qui, salutation(x.civ), maj(x.e[COL.nom]), x.e[COL.prenom], x.e[COL.classe], x.e[COL.regime], String(x.adresse || '').replace(/\n/g, ', '), x.email])));
-  if (S.ppMail) brancherMailsPubli(c, sel().dests.filter(x => x.email));
+  if (S.ppMail) brancherMailsPubli(c, sel().dests.filter(x => adresseMailSure(x.email)));
 }
 
 // ----- Courriels : un par destinataire (texte personnalisé) ou groupés en copie cachée -----
@@ -407,7 +407,7 @@ const corpsMailDe = d => (d.mailLettre ? `${d.corps || ''}\n\n{Signature des cou
 function mailPubli(c, dst) { const V = varsPubli(c, dst); return { sujet: remplirPubli(c.d.sujetMail || c.d.objet || c.d.titre || c.nom, V), corps: texteBrut(remplirPubli(corpsMailDe(c.d), V)) }; }
 function modaleMailsPubli(c, dests) {
   const m = S.messagerie || MESSAGERIE_DEFAUT, mode = S.ppMail.mode, perso = champsPersonnels(`${c.d.sujetMail || ''} ${corpsMailDe(c.d)}`);
-  const lots = []; const adr = [...new Set(dests.map(x => x.email.toLowerCase()))]; for (let i = 0; i < adr.length; i += TAILLE_LOT_MAILS) lots.push(adr.slice(i, i + TAILLE_LOT_MAILS));
+  const lots = []; const adr = [...new Set(dests.map(x => adresseMailSure(x.email).toLowerCase()).filter(Boolean))]; for (let i = 0; i < adr.length; i += TAILLE_LOT_MAILS) lots.push(adr.slice(i, i + TAILLE_LOT_MAILS));
   const Vg = { ...varsModele({ signature: m.signature || '' }) }; indexChamps().tous.filter(ch => ch.g === 'document').forEach(ch => { try { Vg[ch.k] = String(ch.v({ c, V0: varsModele(), dst: {}, e: {} }) ?? ''); } catch (e) { Vg[ch.k] = ''; } });
   Vg.appel = 'Madame, Monsieur'; Vg.politesse = 'Je vous prie d’agréer, Madame, Monsieur, l’expression de mes salutations distinguées.';
   const general = { sujet: remplirPubli(c.d.sujetMail || c.d.objet || c.d.titre || c.nom, Vg), corps: texteBrut(remplirPubli(corpsMailDe(c.d), Vg)) };
@@ -417,17 +417,17 @@ function modaleMailsPubli(c, dests) {
       <div class="bascule" role="group" aria-label="Envoi">${[['individuel', 'Un courriel par destinataire (texte personnalisé)'], ['groupe', `Courriel groupé en copie cachée (lots de ${TAILLE_LOT_MAILS})`]].map(([k, l]) => `<button data-ppm-mode="${k}" aria-pressed="${mode === k}">${l}</button>`).join('')}</div>
       <div class="actions" style="margin-top:10px"><label class="note" style="margin:0;display:flex;gap:6px;align-items:center">Ouvrir avec
         <select id="ppm-outil"><option value="bnum" ${(S.ppOutil || 'bnum') === 'bnum' ? 'selected' : ''}>Mél (Bnum)</option><option value="mailto" ${S.ppOutil === 'mailto' ? 'selected' : ''}>Ma messagerie</option></select></label>
-        <label class="note" style="margin:0;display:flex;gap:6px;align-items:center">Adresse du Bnum <input type="text" id="ppm-url" value="${esc(m.url)}" style="width:240px"></label>
+        <label class="note" style="margin:0;display:flex;gap:6px;align-items:center">Adresse du Bnum <input type="text" id="ppm-url" value="${esc(m.url)}" style="width:240px"></label><span class="note" id="ppm-hote" style="margin:0"></span>
         <span class="note" style="margin:0">L’objet et le texte se modifient dans le bloc « Courriel » de la page.</span></div>
       ${mode === 'groupe' ? `${perso.length ? `<p class="motifs-cas">Le texte contient des champs propres à chaque élève (${perso.map(k => `{${esc(k)}}`).join(', ')}) : dans un courriel groupé ils restent vides ou génériques. Préfère « un courriel par destinataire », ou retire ces champs.</p>` : ''}
         <label class="champ" style="display:block;margin-top:10px"><div class="lbl">Objet</div><input type="text" id="ppm-sujet" value="${esc(general.sujet)}" style="width:100%"></label>
         <label class="champ" style="display:block;margin-top:8px"><div class="lbl">Message</div><textarea id="ppm-corps" rows="8" style="width:100%">${esc(general.corps.replace(RE_JETON, ''))}</textarea></label>
-        <label class="champ" style="display:block;margin-top:8px"><div class="lbl">À (ton adresse, pour recevoir une copie ; les familles sont en copie cachée)</div><input type="text" id="ppm-a" value="${esc(m.a || '')}" style="width:100%"></label>
+        <label class="champ" style="display:block;margin-top:8px"><div class="lbl">À (ton adresse, pour recevoir une copie ; les familles sont en copie cachée)</div><input type="text" id="ppm-a" value="${esc(destinatairesDefaut(m).a)}" style="width:100%"></label>
         <div class="conteneur-table" style="margin-top:10px"><table class="travail sans-tri"><thead><tr><th>Lot</th><th>Destinataires</th><th></th></tr></thead><tbody>${lots.map((l, i) => `<tr><td class="s">n°${i + 1}</td><td class="s note" style="white-space:normal;margin:0">${l.length} adresses</td>
-          <td style="white-space:nowrap"><a class="bouton petit" data-ppm-lot="${i}" target="_blank" rel="noopener" href="#">Ouvrir le courriel</a> <button class="bouton second petit" data-ppm-copier-lot="${i}">Copier les adresses</button></td></tr>`).join('')}</tbody></table></div>`
+          <td style="white-space:nowrap"><a class="bouton petit" data-ppm-lot="${i}" target="_blank" rel="noopener noreferrer" href="#">Ouvrir le courriel</a> <button class="bouton second petit" data-ppm-copier-lot="${i}">Copier les adresses</button></td></tr>`).join('')}</tbody></table></div>`
       : `<div class="conteneur-table" style="margin-top:10px;max-height:52vh"><table class="travail sans-tri"><thead><tr><th>Destinataire</th><th>Élève</th><th>Objet</th><th></th></tr></thead><tbody>${dests.map((x, i) => { const ml = mailPubli(c, x);
           return `<tr><td class="s">${esc(x.nom)}<div class="note" style="margin:0">${esc(x.email)}</div></td><td class="s">${esc(maj(x.e[COL.nom]))} ${esc(x.e[COL.prenom] || '')}</td><td class="s" style="white-space:normal">${esc(ml.sujet)}</td>
-            <td style="white-space:nowrap"><a class="bouton petit" data-ppm-ind="${i}" target="_blank" rel="noopener" href="#">Ouvrir</a>${(S.ppOuverts || new Set()).has(i) ? ' <span class="statut-pastille corrige">ouvert</span>' : ''}</td></tr>`; }).join('')}</tbody></table></div>
+            <td style="white-space:nowrap"><a class="bouton petit" data-ppm-ind="${i}" target="_blank" rel="noopener noreferrer" href="#">Ouvrir</a>${(S.ppOuverts || new Set()).has(i) ? ' <span class="statut-pastille corrige">ouvert</span>' : ''}</td></tr>`; }).join('')}</tbody></table></div>
         <p class="note">Chaque bouton ouvre un courriel prérempli pour une famille : relis-le, ajoute la pièce jointe si besoin (le PDF du courrier), puis envoie-le.</p>`}
     </div></div></div>`;
 }
@@ -436,11 +436,11 @@ function brancherMailsPubli(c, dests) {
   $('#ppm-fermer').addEventListener('click', () => { S.ppMail = null; S.ppOuverts = null; re(); });
   $('#vue').querySelectorAll('[data-ppm-mode]').forEach(b => b.addEventListener('click', () => { S.ppMail.mode = b.dataset.ppmMode; re(); }));
   const outil = () => $('#ppm-outil').value, url = () => urlBnum($('#ppm-url').value);
-  const lien = (a, bcc, sujet, corps) => outil() === 'mailto'
-    ? `${lienMailto(a, '', sujet, corps)}${bcc ? `&bcc=${encodeURIComponent(bcc).replace(/%40/g, '@').replace(/%2C/gi, ',')}` : ''}`
-    : `${lienBnum({ url: url(), mode: m.mode ?? 'extwin' }, a, '', sujet, corps)}${bcc ? `&_bcc=${encodeURIComponent(bcc)}` : ''}`;
-  const adr = [...new Set(dests.map(x => x.email.toLowerCase()))], lots = []; for (let i = 0; i < adr.length; i += TAILLE_LOT_MAILS) lots.push(adr.slice(i, i + TAILLE_LOT_MAILS));
+  // Adresses contrôlées par lienMailto / lienBnum (module 10) : une adresse mal formée n'entre dans aucun lien (alpha 0.73.5)
+  const lien = (a, bcc, sujet, corps) => outil() === 'mailto' ? lienMailto(a, '', sujet, corps, bcc) : lienBnum({ url: url(), mode: m.mode ?? 'extwin' }, a, '', sujet, corps, bcc);
+  const adr = [...new Set(dests.map(x => adresseMailSure(x.email).toLowerCase()).filter(Boolean))], lots = []; for (let i = 0; i < adr.length; i += TAILLE_LOT_MAILS) lots.push(adr.slice(i, i + TAILLE_LOT_MAILS));
   const majLiens = () => {
+    if ($('#ppm-hote')) $('#ppm-hote').textContent = outil() === 'mailto' ? '' : hoteBnum($('#ppm-url').value);
     $('#vue').querySelectorAll('[data-ppm-ind]').forEach(a => { const x = dests[Number(a.dataset.ppmInd)], ml = mailPubli(c, x); a.href = lien(x.email, '', ml.sujet, ml.corps); if (outil() === 'mailto') a.removeAttribute('target'); else a.target = '_blank'; });
     $('#vue').querySelectorAll('[data-ppm-lot]').forEach(a => { a.href = lien(($('#ppm-a') || {}).value || '', lots[Number(a.dataset.ppmLot)].join(','), $('#ppm-sujet').value, $('#ppm-corps').value); if (outil() === 'mailto') a.removeAttribute('target'); else a.target = '_blank'; });
   };

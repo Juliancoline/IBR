@@ -206,7 +206,9 @@ function texteLettre(modele, cle, vars) {
 // Couleur des en-têtes : celle du document s'il en a une, sinon celle des réglages communs
 const couleurModele = M => { const c = (M && M.couleur) || ((M && M.commun) || communModeles()).couleur || '#000091'; const m = /^#?([0-9a-f]{6})$/i.exec(String(c).trim()); const h = m ? m[1] : '000091'; return [0, 2, 4].map(i => parseInt(h.slice(i, i + 2), 16)); };
 // Logos et pied des courriers : réglages communs, sinon ceux du conseil de discipline s'ils sont chargés
-const logosCourrier = C => Object.keys(C.logos || {}).length ? C.logos : ((S.disc || {}).param || {}).logos || {};
+// Logos des courriers : ceux des réglages communs, sinon ceux du conseil de discipline ; toujours repassés par logosSurs (alpha 0.73.5),
+// pour qu'aucune valeur autre qu'une image « data:image/… » n'atteigne jsPDF ou une balise <img>, d'où qu'elle vienne
+const logosCourrier = C => logosSurs(Object.keys((C || {}).logos || {}).length ? C.logos : ((S.disc || {}).param || {}).logos);
 const piedLignes = C => (C.pied && C.pied.length ? C.pied : ((S.disc || {}).param || {}).pied) || paramDiscDefaut().pied;
 function enteteCourrier(doc, M) {
   const C = M.commun || communModeles(), logo = logosCourrier(C).entete;
@@ -326,25 +328,38 @@ async function pdfExemple(cle, d, telecharger = false) {
   return exporterPDF({ modele: cle, nom: `Exemple ${nom}`, apercu: !telecharger, modeleForce: d, ...ex });
 }
 const apercuPossible = () => !/jsdom/i.test((navigator || {}).userAgent || '') && !window.SANS_APERCU_PDF;
+// pdf.js (alpha 0.73.5 : version 6, hébergée dans lib/) : module ES chargé avec son empreinte ; son worker est téléchargé avec vérification
+// d'empreinte puis lancé depuis la mémoire (blob), une seule fois par session et partagé par tous les aperçus
+let _workerPdfJs = null;
 async function chargerPdfJs() {
-  if (!window.pdfjsLib) await chargerScript('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js');
-  window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+  if (!window.pdfjsLib) await chargerLib('pdfjs/pdf.min.js', { module: true });
+  if (!window.pdfjsLib) throw new Error('bibliothèque d’aperçu illisible');
+  if (!_workerPdfJs) _workerPdfJs = (async () => {
+    const u = URL.createObjectURL(new Blob([await fichierLibVerifie('pdfjs/pdf.worker.min.js')], { type: 'text/javascript' }));
+    window.pdfjsLib.GlobalWorkerOptions.workerSrc = u; return new window.pdfjsLib.PDFWorker({ name: 'apercus' });   // donné à getDocument : jamais détruit avec un document
+  })();
+  try { return await _workerPdfJs; } catch (e) { _workerPdfJs = null; throw e; }
 }
 // Dessine les premières pages d'un PDF (pdf.js) dans une zone ; s'arrête si un aperçu plus récent est demandé (alpha 0.67 : partagé avec le publipostage)
 async function pagesPDFDans(zone, buffer, { max = 8, encore = () => true, legende = i => `Page ${i}` } = {}) {
-  await chargerPdfJs();
-  const pdf = await window.pdfjsLib.getDocument({ data: new Uint8Array(buffer) }).promise;
-  const n = Math.min(pdf.numPages, max), r = window.devicePixelRatio || 1, figures = [];
-  for (let i = 1; i <= n; i++) {
-    const page = await pdf.getPage(i), v1 = page.getViewport({ scale: 1 }), largeur = Math.min(Math.max(zone.clientWidth - 24, 220), 520);
-    const vp = page.getViewport({ scale: largeur / v1.width * r }), c = document.createElement('canvas');
-    c.width = Math.round(vp.width); c.height = Math.round(vp.height); c.style.width = `${Math.round(vp.width / r)}px`;
-    await page.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise;
-    if (!encore()) return null;
-    const f = document.createElement('figure'); f.className = 'mod-page'; f.appendChild(c); const cap = document.createElement('figcaption'); cap.textContent = legende(i); f.appendChild(cap); figures.push(f);
-  }
-  zone.innerHTML = ''; figures.forEach(f => zone.appendChild(f));
-  return { n, total: pdf.numPages };
+  const worker = await chargerPdfJs();
+  // PDF fabriqué sur place par jsPDF ; ni WebAssembly ni formulaires XFA (rien à télécharger en plus, surface réduite) ;
+  // isEvalSupported : sans effet en version 6, protège (CVE-2024-4367) si l'on revenait à une version 3 ou 4
+  const tache = window.pdfjsLib.getDocument({ data: new Uint8Array(buffer).slice(), worker, isEvalSupported: false, enableXfa: false, useWasm: false });   // copie : pdf.js cède les octets au worker
+  try {
+    const pdf = await tache.promise;
+    const n = Math.min(pdf.numPages, max), r = window.devicePixelRatio || 1, figures = [];
+    for (let i = 1; i <= n; i++) {
+      const page = await pdf.getPage(i), v1 = page.getViewport({ scale: 1 }), largeur = Math.min(Math.max(zone.clientWidth - 24, 220), 520);
+      const vp = page.getViewport({ scale: largeur / v1.width * r }), c = document.createElement('canvas');
+      c.width = Math.round(vp.width); c.height = Math.round(vp.height); c.style.width = `${Math.round(vp.width / r)}px`;
+      await page.render({ canvas: c, viewport: vp }).promise;
+      if (!encore()) return null;
+      const f = document.createElement('figure'); f.className = 'mod-page'; f.appendChild(c); const cap = document.createElement('figcaption'); cap.textContent = legende(i); f.appendChild(cap); figures.push(f);
+    }
+    zone.innerHTML = ''; figures.forEach(f => zone.appendChild(f));
+    return { n, total: pdf.numPages };
+  } finally { tache.destroy(); }   // libère le document dans le worker partagé, qui reste ouvert pour l'aperçu suivant
 }
 let _apercuJeton = 0, _apercuMinuterie = null;
 function planifierApercu(delai = 450) { clearTimeout(_apercuMinuterie); _apercuMinuterie = setTimeout(rendreApercuModele, delai); }
@@ -584,7 +599,10 @@ function brancherCommun(peut) {
   $('#vue').querySelectorAll('[data-var][data-cible]').forEach(b => b.addEventListener('click', () => { const el = $(`[data-modc="${b.dataset.cible}"]`); if (el) { el.value += ` {${b.dataset.var}}`; el.focus(); } }));
   $('#vue').querySelectorAll('[data-mod-logo]').forEach(inp => inp.addEventListener('change', () => {
     const f = inp.files[0]; if (!f) return;
-    const r = new FileReader(); r.onload = () => { const img = new Image(); img.onload = () => { const C = lire(); C.logos = { ...(C.logos || {}), [inp.dataset.modLogo]: { data: r.result, w: img.width, h: img.height } }; sauver(C, 'Logo enregistré'); }; img.src = r.result; };
+    if (f.size > 400000) return erreur('Image trop lourde (plus de 400 Ko) : réduis-la avant de l’importer.');
+    const r = new FileReader(); r.onload = () => { if (!imageSure(r.result)) return erreur('Image non reconnue : choisis un fichier PNG ou JPEG.');
+      const img = new Image(); img.onerror = () => erreur('Image illisible : choisis un autre fichier PNG ou JPEG.');
+      img.onload = () => { const C = lire(); C.logos = { ...(C.logos || {}), [inp.dataset.modLogo]: { data: r.result, w: img.width, h: img.height } }; sauver(C, 'Logo enregistré'); }; img.src = r.result; };
     r.readAsDataURL(f);
   }));
   $('#vue').querySelectorAll('[data-mod-logo-suppr]').forEach(b => b.addEventListener('click', () => { const C = lire(); const l = { ...(C.logos || {}) }; delete l[b.dataset.modLogoSuppr]; C.logos = l; sauver(C, 'Logo retiré'); }));

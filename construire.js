@@ -5,27 +5,62 @@
 //                                                            (https://juliancoline.github.io/IBR/), adresse à donner à Grist (« URL personnalisée »)
 //                                                         →  dist/index.html : même page, pour un essai local
 // puis vérifie la syntaxe. Usage : node construire.js
-const fs = require('fs'), path = require('path');
-const ici = __dirname, srcJs = path.join(ici, 'src', 'js'), dist = path.join(ici, 'dist');
+//
+// Bibliothèques (alpha 0.73.5) : le widget charge jsPDF, autoTable, pdf.js et SheetJS depuis le dossier lib/ du dépôt (publié avec lui),
+// chacune vérifiée par son empreinte sha384. Les fichiers demandés sont ceux que le code nomme dans chargerLib('…') et
+// fichierLibVerifie('…') ; leurs empreintes sont calculées ici, sur les fichiers de lib/, et écrites dans la constante EMPREINTES_LIB.
+// Il ne faut donc jamais les taper à la main : après avoir remplacé un fichier de lib/, relancer cette construction.
+// Polices : src/widget.html les cite en « url(lib/polices/…) » (page index.html à la racine) ; dist/index.html les prend en ../lib/,
+// et l'onglet HTML de secours (sans adresse de base) à l'adresse publique du dossier lib/ (ADRESSE_PUBLIQUE_LIB du module 14).
+const fs = require('fs'), path = require('path'), crypto = require('crypto');
+const ici = __dirname, srcJs = path.join(ici, 'src', 'js'), dist = path.join(ici, 'dist'), lib = path.join(ici, 'lib');
+const echec = m => { console.error(`Construction impossible : ${m}`); process.exit(1); };
 const modules = fs.readdirSync(srcJs).filter(f => /^\d{2}_.*\.js$/.test(f)).sort();
-const js = modules.map(f => fs.readFileSync(path.join(srcJs, f), 'utf8')).join('');
+let js = modules.map(f => fs.readFileSync(path.join(srcJs, f), 'utf8')).join('');
 try { new Function(js); } catch (e) { console.error('Erreur de syntaxe dans les sources :', e.message); process.exit(1); }
 const version = (/Gestion des élèves (v\d+(?:\.\d+)?|alpha \d+\.\d+(?:\.\d+)?)/.exec(js) || [])[1] || '?';
-const html = fs.readFileSync(path.join(ici, 'src', 'widget.html'), 'utf8');
+let html = fs.readFileSync(path.join(ici, 'src', 'widget.html'), 'utf8');
+
+// ----- Bibliothèques de lib/ : présence, licence, empreinte -----
+const licence = dossier => fs.existsSync(dossier) && fs.readdirSync(dossier).some(f => /^LICEN[CS]E/i.test(f));
+const verifierFichierLib = (chemin, qui) => {
+  if (!/^[\w.-]+(\/[\w.-]+)*$/.test(chemin) || chemin.split('/').includes('..')) echec(`chemin de bibliothèque invalide « ${chemin} » (${qui})`);
+  const f = path.join(lib, chemin);
+  if (!fs.existsSync(f)) echec(`le fichier lib/${chemin} manque (${qui}). Recopie-le depuis le paquet npm (voir lib/LISEZ-MOI.txt).`);
+  if (!licence(path.dirname(f))) echec(`pas de fichier de licence (LICENSE ou LICENCE…) à côté de lib/${chemin}`);
+  return f;
+};
+const demandes = [...new Set([...js.matchAll(/\b(?:chargerLib|fichierLibVerifie)\(\s*'([^']+)'/g)].map(m => m[1]))].sort();
+if (!demandes.length) echec('aucune bibliothèque demandée par chargerLib / fichierLibVerifie : code inattendu');
+const empreintes = Object.fromEntries(demandes.map(c => [c, 'sha384-' + crypto.createHash('sha384').update(fs.readFileSync(verifierFichierLib(c, 'demandé par le widget'))).digest('base64')]));
+const MARQUE = '{/* EMPREINTES_LIB : rempli par construire.js */}';
+if (js.split(MARQUE).length !== 2) echec(`la marque ${MARQUE} doit figurer une fois et une seule dans les sources (module 14)`);
+js = js.replace(MARQUE, () => `{ // empreintes calculées par construire.js sur les fichiers de lib/\n${Object.entries(empreintes).map(([c, e]) => `  '${c}': '${e}',`).join('\n')}\n}`);
+const adressePublique = (/const ADRESSE_PUBLIQUE_LIB = '(https:\/\/[^']+\/lib\/)'/.exec(js) || [])[1];
+if (!adressePublique) echec('constante ADRESSE_PUBLIQUE_LIB introuvable dans les sources (module 14)');
+// Polices citées par la feuille de style
+const polices = [...new Set([...html.matchAll(/url\(\s*["']?lib\/([^"')\s]+)/g)].map(m => m[1]))];
+polices.forEach(c => verifierFichierLib(c, 'cité par src/widget.html'));
+// Plus aucun chargement chez cdnjs ou jsDelivr (constats 67, 102, 115)
+for (const [nom, t] of [['src/js', js], ['src/widget.html', html]]) { const m = /cdnjs\.cloudflare\.com|cdn\.jsdelivr\.net/.exec(t); if (m) echec(`${nom} cite encore ${m[0]} : les bibliothèques et polices doivent venir de lib/`); }
+try { new Function(js); } catch (e) { echec(`erreur de syntaxe après l'écriture des empreintes : ${e.message}`); }
+
+const policesVers = base => html.replace(/url\(\s*(["']?)lib\//g, (_, q) => `url(${q}${base}`);
 fs.mkdirSync(dist, { recursive: true });
 fs.writeFileSync(path.join(dist, 'widget_eleves_JS.js'), js);
-fs.writeFileSync(path.join(dist, 'widget_eleves_HTML.html'), html);
+fs.writeFileSync(path.join(dist, 'widget_eleves_HTML.html'), policesVers(adressePublique));
 // Page complète pour installer le widget par une URL. Le numéro de version est ajouté à l'adresse du script (?v=…) :
 // à chaque nouvelle version, le navigateur recharge le code au lieu de garder l'ancien en cache.
-const page = scriptSrc => `<!DOCTYPE html>
+const page = (scriptSrc, h) => `<!DOCTYPE html>
 <html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Gestion des élèves (Interface Beau Regard) · ${version}</title>
 <script src="https://docs.getgrist.com/grist-plugin-api.js"></script></head>
 <body>
-${html}
+${h}
 <script src="${scriptSrc}?v=${encodeURIComponent(version.replace(/\s+/g, '-'))}"></script>
 </body></html>
 `;
-fs.writeFileSync(path.join(dist, 'index.html'), page('widget_eleves_JS.js'));
-fs.writeFileSync(path.join(ici, 'index.html'), page('dist/widget_eleves_JS.js'));
+fs.writeFileSync(path.join(dist, 'index.html'), page('widget_eleves_JS.js', policesVers('../lib/')));
+fs.writeFileSync(path.join(ici, 'index.html'), page('dist/widget_eleves_JS.js', html));
 console.log(`Widget ${version} construit : ${modules.length} modules, ${js.split('\n').length} lignes, ${Math.round(js.length / 1024)} Ko → dist/ et index.html`);
+console.log(`Bibliothèques de lib/ : ${demandes.length} fichiers avec empreinte (${demandes.join(', ')}), ${polices.length} polices`);
