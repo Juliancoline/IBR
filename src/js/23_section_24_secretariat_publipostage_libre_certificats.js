@@ -432,7 +432,7 @@ function brancherMailsPubli(c, dests) {
   const m = S.messagerie || MESSAGERIE_DEFAUT, re = () => vuePublipostage();
   $('#ppm-fermer').addEventListener('click', () => { S.ppMail = null; S.ppOuverts = null; re(); });
   $('#vue').querySelectorAll('[data-ppm-mode]').forEach(b => b.addEventListener('click', () => { S.ppMail.mode = b.dataset.ppmMode; re(); }));
-  const outil = () => $('#ppm-outil').value, url = () => $('#ppm-url').value.trim() || MESSAGERIE_DEFAUT.url;
+  const outil = () => $('#ppm-outil').value, url = () => urlBnum($('#ppm-url').value);
   const lien = (a, bcc, sujet, corps) => outil() === 'mailto'
     ? `${lienMailto(a, '', sujet, corps)}${bcc ? `&bcc=${encodeURIComponent(bcc).replace(/%40/g, '@').replace(/%2C/gi, ',')}` : ''}`
     : `${lienBnum({ url: url(), mode: m.mode ?? 'extwin' }, a, '', sujet, corps)}${bcc ? `&_bcc=${encodeURIComponent(bcc)}` : ''}`;

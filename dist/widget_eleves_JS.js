@@ -2817,11 +2817,14 @@ async function annulerCorrection(entree) {
 // ----- Signalement d'un changement par mail (messagerie Mél / Bnum) -----
 // Adresse du Bnum (Mél) : à ajuster si celle affichée dans ton navigateur est différente
 const MESSAGERIE_DEFAUT = { url: 'https://mel.din.developpement-durable.gouv.fr/bureau/', a: '', cc: '', signature: '', mode: 'extwin' };
+// Adresse relue de Parametres_generaux ou saisie : seule une adresse web (http ou https) est posée dans un lien, jamais « javascript: »
+const urlBnum = u => (typeof u === 'string' && /^https?:\/\/[^\s]/i.test(u.trim()) ? u.trim() : MESSAGERIE_DEFAUT.url);
 async function chargerMessagerie() {
   S.messagerie = { ...MESSAGERIE_DEFAUT };
   try {
     const { ligne, valeur } = await paramLire('messagerie');
     S.messagerieLigne = ligne; if (valeur) { try { Object.assign(S.messagerie, JSON.parse(valeur || '{}')); } catch (e) { /* ignoré */ } }
+    S.messagerie.url = urlBnum(S.messagerie.url);
   } catch (e) { /* facultatif */ }
 }
 async function enregistrerMessagerie(m) {
@@ -2957,7 +2960,7 @@ function vueModifs() {
     const fermer = () => { S.mMail = null; S.mBrouillon = null; vueModifs(); };
     $('#mail-fermer').addEventListener('click', fermer);
     const majLiens = () => {
-      const url = $('#mail-url').value.trim() || MESSAGERIE_DEFAUT.url;
+      const url = urlBnum($('#mail-url').value);
       $('#mail-bnum').href = lienBnum({ url, mode: $('#mail-mode').value }, brouillon.a, brouillon.cc, brouillon.sujet, brouillon.corps);
       $('#mail-bnum-accueil').href = url;
       $('#mail-mailto').href = lienMailto(brouillon.a, brouillon.cc, brouillon.sujet, brouillon.corps);
@@ -5526,7 +5529,9 @@ function erreurSi(domaine, msg) { if (niveau(domaine) !== 'Aucun') erreur(msg); 
 
 // ----- Paramètres : chaque service a sa table (les anciennes valeurs de Pension_parametres restent lues en secours) -----
 const TABLE_PARAM = { annee: T_PGEN, formulaire: T_PGEN, classes: T_PGEN, regimes: T_PGEN, etablissement: T_PGEN, options: T_PGEN, sauvegarde: T_PGEN, tarifs: 'Pension_parametres', effectifs_historiques: T_PGEN, messagerie: T_PGEN, plans_internat: T_PVS, plans_icones: T_PVS, effectifs_octobre_classes: T_PGEN, vie_scolaire: T_PVS, discipline: 'Parametres_secretariat' };
-const ANCIENNES_CLES_PARAM = ['effectifs_historiques', 'messagerie', 'plans_internat', 'plans_icones'];
+// Vide depuis l'alpha 0.73 : le document pilote n'a plus que « tarifs » dans Pension_parametres. Un document plus ancien retrouve ses réglages
+// après « Compléter l'installation », qui les déplace dans leur table (preparerDocument).
+const ANCIENNES_CLES_PARAM = [];
 async function paramLire(cle) {
   const tables = await listerTables(), cible = TABLE_PARAM[cle];
   let lignes = [];
@@ -5952,7 +5957,9 @@ async function chargerDiscipline() {
       .sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
     const p = await paramLire('discipline');
     let sauve = null; S.disc.paramLigne = p.ligne; if (p.valeur) { try { sauve = JSON.parse(p.valeur); } catch (e) { /* ignoré */ } }
-    Object.assign(S.disc.param, estDicoJSON(sauve) ? sauve : {});
+    const D0 = S.disc.param; S.disc.param = { ...D0, ...(estDicoJSON(sauve) ? sauve : {}) };
+    // chaque réglage connu ramené à son type : texte, ou liste de textes (un objet à la place ferait lever esc() à l'affichage)
+    Object.keys(D0).forEach(k => { const v = S.disc.param[k]; if (k !== 'logos' && (Array.isArray(D0[k]) ? !Array.isArray(v) : typeof v !== 'string')) S.disc.param[k] = D0[k]; else if (Array.isArray(v)) S.disc.param[k] = v.filter(x => typeof x === 'string'); });
     S.disc.param.logos = logosSurs(S.disc.param.logos);
   } catch (e) { /* non autorisé */ }
 }
@@ -6860,10 +6867,16 @@ function appliquerAnnee() {
   S.brut = brutComplet();
   appliquerEtab();
 }
+// Champs du réglage « annee » ramenés à leur type (un objet à la place d'un texte ferait lever String() dans appliquerAnnee, au démarrage)
+function anneeSure(A, d) {
+  const j = typeof A.alerteJours === 'number' || typeof A.alerteJours === 'string' ? Number(A.alerteJours) : NaN;
+  return { ...A, rentree: typeof A.rentree === 'string' ? A.rentree : d.rentree, demarche: typeof A.demarche === 'string' ? A.demarche : typeof A.demarche === 'number' && Number.isFinite(A.demarche) ? String(A.demarche) : '',
+    alerteJours: Number.isFinite(j) && j > 0 ? j : 7, colonnes: objetRef(A.colonnes) ? A.colonnes : {}, ...(A.attendus === undefined ? {} : { attendus: objetRef(A.attendus) ? A.attendus : {} }) };
+}
 async function chargerAnnee() {
   try {
     const { ligne, valeur, lignes } = await paramLire('annee'); S.anneeLigne = ligne;
-    if (valeur) { let a = null; try { a = JSON.parse(valeur); } catch (e) { a = null; } if (objetRef(a)) ANNEE = { ...ANNEE, ...a }; }   // réglage illisible : ceux par défaut, et la suite est lue quand même
+    if (valeur) { let a = null; try { a = JSON.parse(valeur); } catch (e) { a = null; } if (objetRef(a)) ANNEE = anneeSure({ ...ANNEE, ...a }, ANNEE); }   // réglage illisible : ceux par défaut, et la suite est lue quand même
     // le référentiel des classes est rangé dans la même table : lu sans nouvelle lecture
     const lire = cle => { const l = (lignes || []).find(r => r.Cle === cle) || null; let v = null; try { v = l && l.Valeur ? JSON.parse(l.Valeur) : null; } catch (e) { v = null; } return [l, v]; };
     [S.etabLigne, S.etabSauve] = lire('etablissement'); [S.optionsLigne, S.optionsSauve] = lire('options'); [S.formLigne, S.formulaire] = lire('formulaire');
@@ -9100,7 +9113,7 @@ function brancherMailsPubli(c, dests) {
   const m = S.messagerie || MESSAGERIE_DEFAUT, re = () => vuePublipostage();
   $('#ppm-fermer').addEventListener('click', () => { S.ppMail = null; S.ppOuverts = null; re(); });
   $('#vue').querySelectorAll('[data-ppm-mode]').forEach(b => b.addEventListener('click', () => { S.ppMail.mode = b.dataset.ppmMode; re(); }));
-  const outil = () => $('#ppm-outil').value, url = () => $('#ppm-url').value.trim() || MESSAGERIE_DEFAUT.url;
+  const outil = () => $('#ppm-outil').value, url = () => urlBnum($('#ppm-url').value);
   const lien = (a, bcc, sujet, corps) => outil() === 'mailto'
     ? `${lienMailto(a, '', sujet, corps)}${bcc ? `&bcc=${encodeURIComponent(bcc).replace(/%40/g, '@').replace(/%2C/gi, ',')}` : ''}`
     : `${lienBnum({ url: url(), mode: m.mode ?? 'extwin' }, a, '', sujet, corps)}${bcc ? `&_bcc=${encodeURIComponent(bcc)}` : ''}`;

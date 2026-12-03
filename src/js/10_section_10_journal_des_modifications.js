@@ -29,11 +29,14 @@ async function annulerCorrection(entree) {
 // ----- Signalement d'un changement par mail (messagerie Mél / Bnum) -----
 // Adresse du Bnum (Mél) : à ajuster si celle affichée dans ton navigateur est différente
 const MESSAGERIE_DEFAUT = { url: 'https://mel.din.developpement-durable.gouv.fr/bureau/', a: '', cc: '', signature: '', mode: 'extwin' };
+// Adresse relue de Parametres_generaux ou saisie : seule une adresse web (http ou https) est posée dans un lien, jamais « javascript: »
+const urlBnum = u => (typeof u === 'string' && /^https?:\/\/[^\s]/i.test(u.trim()) ? u.trim() : MESSAGERIE_DEFAUT.url);
 async function chargerMessagerie() {
   S.messagerie = { ...MESSAGERIE_DEFAUT };
   try {
     const { ligne, valeur } = await paramLire('messagerie');
     S.messagerieLigne = ligne; if (valeur) { try { Object.assign(S.messagerie, JSON.parse(valeur || '{}')); } catch (e) { /* ignoré */ } }
+    S.messagerie.url = urlBnum(S.messagerie.url);
   } catch (e) { /* facultatif */ }
 }
 async function enregistrerMessagerie(m) {
@@ -169,7 +172,7 @@ function vueModifs() {
     const fermer = () => { S.mMail = null; S.mBrouillon = null; vueModifs(); };
     $('#mail-fermer').addEventListener('click', fermer);
     const majLiens = () => {
-      const url = $('#mail-url').value.trim() || MESSAGERIE_DEFAUT.url;
+      const url = urlBnum($('#mail-url').value);
       $('#mail-bnum').href = lienBnum({ url, mode: $('#mail-mode').value }, brouillon.a, brouillon.cc, brouillon.sujet, brouillon.corps);
       $('#mail-bnum-accueil').href = url;
       $('#mail-mailto').href = lienMailto(brouillon.a, brouillon.cc, brouillon.sujet, brouillon.corps);

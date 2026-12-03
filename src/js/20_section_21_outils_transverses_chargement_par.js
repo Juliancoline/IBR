@@ -92,10 +92,16 @@ function appliquerAnnee() {
   S.brut = brutComplet();
   appliquerEtab();
 }
+// Champs du réglage « annee » ramenés à leur type (un objet à la place d'un texte ferait lever String() dans appliquerAnnee, au démarrage)
+function anneeSure(A, d) {
+  const j = typeof A.alerteJours === 'number' || typeof A.alerteJours === 'string' ? Number(A.alerteJours) : NaN;
+  return { ...A, rentree: typeof A.rentree === 'string' ? A.rentree : d.rentree, demarche: typeof A.demarche === 'string' ? A.demarche : typeof A.demarche === 'number' && Number.isFinite(A.demarche) ? String(A.demarche) : '',
+    alerteJours: Number.isFinite(j) && j > 0 ? j : 7, colonnes: objetRef(A.colonnes) ? A.colonnes : {}, ...(A.attendus === undefined ? {} : { attendus: objetRef(A.attendus) ? A.attendus : {} }) };
+}
 async function chargerAnnee() {
   try {
     const { ligne, valeur, lignes } = await paramLire('annee'); S.anneeLigne = ligne;
-    if (valeur) { let a = null; try { a = JSON.parse(valeur); } catch (e) { a = null; } if (objetRef(a)) ANNEE = { ...ANNEE, ...a }; }   // réglage illisible : ceux par défaut, et la suite est lue quand même
+    if (valeur) { let a = null; try { a = JSON.parse(valeur); } catch (e) { a = null; } if (objetRef(a)) ANNEE = anneeSure({ ...ANNEE, ...a }, ANNEE); }   // réglage illisible : ceux par défaut, et la suite est lue quand même
     // le référentiel des classes est rangé dans la même table : lu sans nouvelle lecture
     const lire = cle => { const l = (lignes || []).find(r => r.Cle === cle) || null; let v = null; try { v = l && l.Valeur ? JSON.parse(l.Valeur) : null; } catch (e) { v = null; } return [l, v]; };
     [S.etabLigne, S.etabSauve] = lire('etablissement'); [S.optionsLigne, S.optionsSauve] = lire('options'); [S.formLigne, S.formulaire] = lire('formulaire');

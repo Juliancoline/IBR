@@ -26,7 +26,9 @@ async function chargerDiscipline() {
       .sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
     const p = await paramLire('discipline');
     let sauve = null; S.disc.paramLigne = p.ligne; if (p.valeur) { try { sauve = JSON.parse(p.valeur); } catch (e) { /* ignoré */ } }
-    Object.assign(S.disc.param, estDicoJSON(sauve) ? sauve : {});
+    const D0 = S.disc.param; S.disc.param = { ...D0, ...(estDicoJSON(sauve) ? sauve : {}) };
+    // chaque réglage connu ramené à son type : texte, ou liste de textes (un objet à la place ferait lever esc() à l'affichage)
+    Object.keys(D0).forEach(k => { const v = S.disc.param[k]; if (k !== 'logos' && (Array.isArray(D0[k]) ? !Array.isArray(v) : typeof v !== 'string')) S.disc.param[k] = D0[k]; else if (Array.isArray(v)) S.disc.param[k] = v.filter(x => typeof x === 'string'); });
     S.disc.param.logos = logosSurs(S.disc.param.logos);
   } catch (e) { /* non autorisé */ }
 }
