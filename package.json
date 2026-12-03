@@ -1,6 +1,6 @@
 {
   "name": "widget-gestion-eleves",
-  "version": "0.72.0-alpha",
+  "version": "0.73.0-alpha",
   "private": true,
   "description": "Widget Grist de gestion des élèves (conçu pour l’EPLEFPA Beauregard, utilisable par tout établissement) : sources découpées en modules et banc d'essai",
   "scripts": {
