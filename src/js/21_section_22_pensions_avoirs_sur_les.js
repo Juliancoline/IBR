@@ -97,7 +97,7 @@ function vueAvoirs(base, ongletsP) {
         `<button data-av-filtre="${k}" aria-pressed="${filtre === k}">${l}</button>`).join('')}</div></div>
       <div class="conteneur-table"><table class="travail"><thead><tr><th>Élève</th><th>Trimestre et lot</th><th class="montant">Facturé</th><th class="montant">Dû aujourd’hui</th><th>Bourse recalculée</th><th class="montant">Avoirs émis</th><th>Avoir et régularisation</th><th>Motif et décision</th></tr></thead>
       <tbody>${visibles.map((p, i) => `<tr>
-        <td class="s"><button class="lien-eleve" data-fiche-av="${p.x.e.id}"><strong>${esc(maj(p.x.e[COL.nom]))}</strong>&nbsp;${esc(p.x.e[COL.prenom] || '')}</button>
+        <td class="s"><button class="lien-eleve" data-fiche-av="${idSur(p.x.e.id)}"><strong>${esc(maj(p.x.e[COL.nom]))}</strong>&nbsp;${esc(p.x.e[COL.prenom] || '')}</button>
           <div class="note" style="margin:0">${esc(courtClasse(p.x.e[COL.classe] || ''))}${p.demission ? ' · démissionnaire' : ''}</div></td>
         <td class="s">${esc(p.periode)}<div class="note" style="margin:0">🔒 ${esc(libLotAvoir(p.lot))}</div></td>
         <td class="montant">${eur(p.facture)}${p.bourseFact ? `<div class="note" style="margin:0">dont bourse − ${eur(p.bourseFact)}</div>` : ''}</td>
@@ -108,7 +108,7 @@ function vueAvoirs(base, ongletsP) {
         <td class="s" style="white-space:normal;min-width:120px;max-width:150px">${p.ignore ? `<span class="note" style="margin:0">ignorée${p.ignore.Cree_par ? ` par ${esc(String(p.ignore.Cree_par).replace(/\s*\(.*$/, ''))}` : ''}</span>` : `<input type="text" data-av-montant="${i}" value="${esc(String(p.z0.avoir).replace('.', ','))}" style="width:80px;text-align:right" aria-label="Montant de l’avoir"> €
           <div class="motifs-cas" data-av-regul="${i}" style="margin:4px 0 0">${lignesRegul(p.z0).map(esc).join('<br>')}</div>`}</td>
         <td class="s" style="white-space:normal;min-width:200px">${p.ignore ? esc(p.ignore.Motif || '') : `<textarea data-av-motif="${i}" rows="3" style="width:100%;min-width:190px">${esc(p.motif)}</textarea>`}
-          <div class="actions" style="margin-top:6px;gap:6px">${!peut ? '' : p.ignore ? `<button class="bouton second petit" data-av-retablir="${p.ignore.id}">Rétablir</button>`
+          <div class="actions" style="margin-top:6px;gap:6px">${!peut ? '' : p.ignore ? `<button class="bouton second petit" data-av-retablir="${idSur(p.ignore.id)}">Rétablir</button>`
           : `<button class="bouton petit" data-av-creer="${i}">Enregistrer</button><button class="bouton second petit" data-av-ignorer="${i}">Ignorer</button>`}</div></td></tr>`).join('')
         || `<tr><td colspan="8" class="vide">${filtre === 'ignorees' ? 'Aucune proposition ignorée.' : filtre === 'demissions' ? 'Aucune démission dans un lot verrouillé qui appelle un avoir.' : 'Aucun montant verrouillé à rendre.'}</td></tr>`}</tbody></table></div>
       ${filtre === 'demissions' && nb.baisses > nb.demissions ? `<p class="note">${nb.baisses - nb.demissions} autre${nb.baisses - nb.demissions > 1 ? 's' : ''} baisse${nb.baisses - nb.demissions > 1 ? 's' : ''} (changement de régime, bourse, remise…) dans « Toutes les baisses ».</p>` : ''}
@@ -122,14 +122,14 @@ function vueAvoirs(base, ongletsP) {
         <td class="s">${esc(a.Eleve || '')}<div class="note" style="margin:0">${esc(courtClasse(a.Classe || ''))}</div></td><td class="s">${esc(a.Periode || '')}<div class="note" style="margin:0">${esc(libLotAvoir(a.Lot || ''))}</div></td>
         <td class="s">${esc(a.Tiers || '')}<div class="note" style="margin:0">${esc(libMode(a.Mode || ''))}</div></td><td class="montant"><strong>${nombre(a.Montant) ? eur(nombre(a.Montant)) : '–'}</strong></td>
         <td class="s" style="white-space:normal;min-width:180px;max-width:280px">${esc(a.Motif || '')}${a.Bourse_recalculee !== undefined && a.Bourse_recalculee !== null && a.Bourse_recalculee !== '' ? `<div class="note" style="margin:0">bourse : ${eur(nombre(a.Bourse_facturee))} facturée → ${eur(nombre(a.Bourse_recalculee))} recalculée</div>` : ''}${lignesRegul({ reliquat: nombre(a.Reliquat_bourse), reversement: nombre(a.Reversement_bourse), complement: nombre(a.Complement_pension) }).map(t => `<div class="motifs-cas" style="margin:2px 0 0">${esc(t)}</div>`).join('')}</td>
-        <td class="s">${peut ? `<select data-av-statut="${a.id}">${STATUTS_AVOIR.map(s => `<option ${(a.Statut || 'À transmettre') === s ? 'selected' : ''}>${s}</option>`).join('')}</select>` : esc(a.Statut || 'À transmettre')}
+        <td class="s">${peut ? `<select data-av-statut="${idSur(a.id)}">${STATUTS_AVOIR.map(s => `<option ${(a.Statut || 'À transmettre') === s ? 'selected' : ''}>${s}</option>`).join('')}</select>` : esc(a.Statut || 'À transmettre')}
           ${a.Transmis_le ? `<div class="note" style="margin:0">le ${esc(a.Transmis_le)}</div>` : ''}</td>
-        <td style="white-space:nowrap"><button class="bouton second petit" data-av-pdf="${a.id}">PDF</button>${peut && a.Statut !== 'Transmis' ? ` <button class="retirer" data-av-suppr="${a.id}" title="Supprimer cet avoir">✕</button>` : ''}</td></tr>`).join('')
+        <td style="white-space:nowrap"><button class="bouton second petit" data-av-pdf="${idSur(a.id)}">PDF</button>${peut && a.Statut !== 'Transmis' ? ` <button class="retirer" data-av-suppr="${idSur(a.id)}" title="Supprimer cet avoir">✕</button>` : ''}</td></tr>`).join('')
         || '<tr><td colspan="8" class="vide">Aucun avoir émis.</td></tr>'}</tbody></table></div>
       ${peut ? `<details style="margin-top:12px"><summary>Créer un avoir à la main</summary>
         <div class="actions" style="margin-top:8px;align-items:flex-end">
           <label class="champ"><div class="lbl">Élève et trimestre verrouillé</div><select id="av-m-sel" style="min-width:320px"><option value="">Choisir…</option>${figes.map(({ x, k, t }) =>
-            `<option value="${x.e.id}|${k}">${esc(nomX(x))} · ${esc(t.nom)} (${esc(libLotAvoir(x.figes[k].v.Lot))}, ${eur(x.figes[k].l.total)})</option>`).join('')}</select></label>
+            `<option value="${idSur(x.e.id)}|${k}">${esc(nomX(x))} · ${esc(t.nom)} (${esc(libLotAvoir(x.figes[k].v.Lot))}, ${eur(x.figes[k].l.total)})</option>`).join('')}</select></label>
           <label class="champ"><div class="lbl">Montant (€)</div><input type="text" id="av-m-montant" style="width:100px"></label>
           <label class="champ"><div class="lbl">Bourse recalculée (€, boursiers)</div><input type="text" id="av-m-bourse" style="width:110px" placeholder="facultatif"></label>
           <label class="champ"><div class="lbl">Reliquat de bourse à verser (€)</div><input type="text" id="av-m-reliquat" style="width:110px" placeholder="facultatif"></label>

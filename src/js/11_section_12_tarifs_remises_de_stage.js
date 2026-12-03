@@ -74,21 +74,45 @@ function tarifsNeutres() {
   return T;
 }
 const tarifsDefaut = () => tarifsNeutres();
+// Pension_parametres et Pension_ajustements peuvent être modifiées hors du widget : ce qui en est relu reprend la forme que le widget
+// enregistre lui-même (noms et dates en texte, semaines en nombre, listes en tableaux) ; les noms restent libres, ils sont échappés à l'affichage
+const objetPension = x => !!x && typeof x === 'object' && !Array.isArray(x);
+const simplePension = v => v === null || typeof v !== 'object';   // texte, nombre, booléen
+const textesPension = x => Array.isArray(x) ? x.filter(v => v !== null && typeof v !== 'object').map(String) : [];
+// Un objet glissé à la place d'un texte ou d'un nombre ferait échouer le calcul ou l'affichage : il est retiré (hors listes attendues)
+const sansObjets = (o, listes = []) => { Object.keys(o).forEach(k => { if (!simplePension(o[k]) && !listes.includes(k)) delete o[k]; }); return o; };
+const entreesPension = o => Object.entries(objetPension(o) ? o : {}).filter(([k, v]) => k !== '__proto__' && objetPension(v));
 function fusionTarifs(sauve) {
   const T = tarifsDefaut();
-  if (!sauve) return T;
-  if (Array.isArray(sauve.trimestres)) T.trimestres = sauve.trimestres;
-  if (Array.isArray(sauve.vacances)) T.vacances = sauve.vacances;
-  Object.assign(T.regimes, sauve.regimes || {});
-  Object.assign(T.classes, sauve.classes || {});
-  ['semainesProlongation', 'dateProlongation', 'repasTicket', 'nuiteeWE', 'modules'].forEach(k => { if (sauve[k] !== undefined) T[k] = sauve[k]; });
-  T.modules = Array.isArray(T.modules) ? T.modules : [];
-  T.modules.forEach(m => { if (Number(m.montant) < 0) m.aide = true; if (m.cible === 'eleves') m.eleves = (m.eleves || []).map(String); });
+  if (!objetPension(sauve)) return T;
+  if (Array.isArray(sauve.trimestres)) {   // sans trimestre exploitable, le calendrier type reste en place
+    const L = sauve.trimestres.filter(objetPension).map(t => ({ ...sansObjets(t), nom: String(t.nom ?? ''), debut: String(t.debut ?? ''), fin: String(t.fin ?? ''), semaines: Number(t.semaines) || 0 }));
+    if (L.length) T.trimestres = L;
+  }
+  if (Array.isArray(sauve.vacances)) T.vacances = sauve.vacances.filter(objetPension).map(v => sansObjets(v));
+  entreesPension(sauve.regimes).forEach(([r, v]) => { T.regimes[r] = sansObjets(v); });
+  entreesPension(sauve.classes).forEach(([c, v]) => { T.classes[c] = { ...sansObjets(v, ['stage']), stage: Array.isArray(v.stage) ? v.stage.map(n => simplePension(n) ? Number(n) || 0 : 0) : [0, 0, 0] }; });
+  ['semainesProlongation', 'dateProlongation', 'repasTicket', 'nuiteeWE'].forEach(k => { if (sauve[k] !== undefined && simplePension(sauve[k])) T[k] = sauve[k]; });
+  T.modules = (Array.isArray(sauve.modules) ? sauve.modules : []).filter(objetPension);
+  T.modules.forEach(m => { sansObjets(m, ['trimestres', 'classes', 'regimes', 'eleves']);
+    if (Number(m.montant) < 0) m.aide = true; if (m.cible === 'eleves' || m.eleves !== undefined) m.eleves = textesPension(m.eleves);
+    m.nom = String(m.nom ?? ''); if (m.id) m.id = String(m.id);
+    if (m.trimestres !== undefined) m.trimestres = Array.isArray(m.trimestres) ? m.trimestres.filter(k => Number.isInteger(k) && k >= 0) : [];
+    ['classes', 'regimes'].forEach(c => { if (m[c] !== undefined) m[c] = textesPension(m[c]); }); });
   // alpha 0.67 : l'ancienne popinette (montant et classes en dur) devient un module facultatif, que l'on peut modifier ou supprimer
-  const pop = sauve.popinette;
-  if (pop && (Number(pop.montant) || (pop.classes || []).length) && !T.modules.some(m => m.id === 'popinette'))
-    T.modules.push({ id: 'popinette', nom: 'Popinette', montant: Number(pop.montant) || 0, trimestres: T.trimestres.map((t, k) => k), classes: [...(pop.classes || [])], regimes: [], nouveaux: true, premier: true });
+  const pop = objetPension(sauve.popinette) ? sansObjets(sauve.popinette, ['classes']) : null;
+  if (pop && (Number(pop.montant) || textesPension(pop.classes).length) && !T.modules.some(m => m.id === 'popinette'))
+    T.modules.push({ id: 'popinette', nom: 'Popinette', montant: Number(pop.montant) || 0, trimestres: T.trimestres.map((t, k) => k), classes: textesPension(pop.classes), regimes: [], nouveaux: true, premier: true });
   return T;
+}
+// Saisies manuelles relues de Pension_ajustements : un objet par trimestre (et « _annuel »), des valeurs simples, les nuitées de week-end en liste de dates
+function ajustementsSurs(d) {
+  if (!objetPension(d)) return {};
+  Object.keys(d).forEach(t => { const o = d[t];
+    if (!objetPension(o)) { delete d[t]; return; }
+    sansObjets(o, ['weekendNuits']);
+    if (o.weekendNuits !== undefined) { if (Array.isArray(o.weekendNuits)) o.weekendNuits = o.weekendNuits.filter(n => typeof n === 'string'); else delete o.weekendNuits; } });
+  return d;
 }
 
 async function assurerTablesPension() {
@@ -119,7 +143,7 @@ async function chargerPension() {
     } else S.tarifs = fusionTarifs((null));
     if (tables.includes(T_AJU)) enLignes(await grist.docApi.fetchTable(T_AJU)).forEach(r => {
       let d = {}; try { d = JSON.parse(r.Donnees || '{}'); } catch (e) { /* ignoré */ }
-      S.ajust.set(String(r.Dossier), { id: r.id, d, par: r.Modifie_par, le: r.Modifie_le });
+      S.ajust.set(String(r.Dossier), { id: r.id, d: ajustementsSurs(d), par: r.Modifie_par, le: r.Modifie_le });
     });
   } catch (e) { erreurSi('Intendance', 'Lecture des paramètres de pension impossible : ' + e.message); }
 }
@@ -186,7 +210,7 @@ function vueTarifs() {
   const champNum = (k, val, largeur = 90) => `<input type="text" inputmode="decimal" class="num" data-k="${esc(k)}" value="${esc(String(val ?? '').replace('.', ','))}" style="width:${largeur}px">`;
   const enTeteT = tri.map(t => `<th colspan="${1 + RG.length}">${esc(t.nom)} (${esc(t.debut)} au ${esc(t.fin)})<br>${calc(`sem-${tri.indexOf(t)}`)}</th>`).join('');
   const classes = classesTarif(T);
-  const modif = S.tarifsLigne ? `Dernière modification : ${esc(S.tarifsLigne.Modifie_par || '')}${S.tarifsLigne.Modifie_le ? `, ${dateHeure(S.tarifsLigne.Modifie_le)}` : ''}` : 'Valeurs par défaut (jamais enregistrées)';
+  const modif = S.tarifsLigne ? `Dernière modification : ${esc(S.tarifsLigne.Modifie_par || '')}${S.tarifsLigne.Modifie_le ? `, ${esc(dateHeure(S.tarifsLigne.Modifie_le))}` : ''}` : 'Valeurs par défaut (jamais enregistrées)';
 
   const panneaux = {
     remises: `
@@ -247,7 +271,7 @@ function vueTarifs() {
             ${m.cible === 'eleves' ? choixElevesModule(m, i) : `<h4>Classes</h4>${classes.map(c => `<label><input type="checkbox" data-mod="${i}|classes|${esc(c)}" ${(m.classes || []).includes(c) ? 'checked' : ''}>${esc(courtClasse(c))}</label>`).join('')}
             <h4>Régimes</h4>${REF_REGIMES.map(r => `<label><input type="checkbox" data-mod="${i}|regimes|${esc(r.nom)}" ${(m.regimes || []).includes(r.nom) ? 'checked' : ''}>${esc(r.nom)}</label>`).join('')}
             <label class="note" style="margin:6px 0 0;display:block"><input type="checkbox" data-mod="${i}|nouveaux" ${m.nouveaux ? 'checked' : ''}> nouveaux inscrits seulement</label>`}</div>
-          <p class="note module-resume" style="margin:4px 0 0">${moduleResume(T, m)}</p></div>`).join('')}
+          <p class="note module-resume" style="margin:4px 0 0">${esc(moduleResume(T, m))}</p></div>`).join('')}
         <button class="bouton second" id="mod-ajouter">Ajouter un module</button></fieldset>`,
     bilan: `
       <p class="aide">Bilan annuel par classe. Seuls les frais de photocopie se saisissent ici (facturés au premier trimestre de présence) ; le reste provient des onglets Tarifs et Remises de stage.</p>

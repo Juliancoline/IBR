@@ -54,7 +54,7 @@ function calculPension(e, T = S.tarifs) {
     new Set([...Object.keys(modulesAuto), ...Object.keys(o).filter(c => /^m:/.test(c) && o[c] !== '').map(c => c.slice(2))]).forEach(id => { const v = force(`m:${id}`) ?? modulesAuto[id]; if (v !== undefined && v !== null) modules[id] = v; });
     const modulesTotal = r2(Object.values(modules).reduce((a, b) => a + b, 0));
     const maladie = force('maladie') ?? 0;   // remise maladie accordée sur justificatif
-    const weekend = r2(nombre(o.weekend) || 0), weekendNuits = o.weekendNuits || [];   // nuitées de week-end intégrées (BTS)
+    const weekend = r2(nombre(o.weekend) || 0), weekendNuits = Array.isArray(o.weekendNuits) ? o.weekendNuits : [];   // nuitées de week-end intégrées (BTS)
     // Présence partielle : la remise de stage n'est pas appliquée d'office (la date du stage n'est pas connue) ; apprentis : jamais de remise de stage
     const stagePrevu = !app && dues === t.semaines ? (cfg.stage[k] || 0) : 0;
     if (!app && dues > 0 && dues < t.semaines && (cfg.stage[k] || 0) && (o.semainesStage === undefined || o.semainesStage === ''))
@@ -130,9 +130,13 @@ async function chargerVerrous() {
   S.verrous = [];
   try {
     const tables = await listerTables();
-    if (tables.includes(T_VER)) S.verrous = enLignes(await grist.docApi.fetchTable(T_VER)).map(r => { let d = []; try { d = JSON.parse(r.Donnees || '[]'); } catch (e) { /* ignoré */ } return { ...r, lignes: d.map(ligneVerrou) }; });
+    // Une cellule mal formée (Donnees qui n'est pas une liste, ligne vide, objet à la place d'un montant, Lot non textuel) ne doit pas faire disparaître
+    // tous les verrous ni bloquer la page : lignes figées en objets de valeurs simples (plus la liste des modules), période et lot en texte
+    if (tables.includes(T_VER)) S.verrous = enLignes(await grist.docApi.fetchTable(T_VER)).map(r => { let d = []; try { d = JSON.parse(r.Donnees || '[]'); } catch (e) { /* ignoré */ }
+      return { ...r, Periode: String(r.Periode ?? ''), Lot: String(r.Lot ?? ''), lignes: (Array.isArray(d) ? d : []).filter(objetPension).map(ligneFigeeSure).map(ligneVerrou) }; });
   } catch (e) { erreurSi('Intendance', 'Lecture des verrous impossible : ' + e.message); }
 }
+const ligneFigeeSure = z => { sansObjets(z, ['modules']); if (z.modules !== undefined) z.modules = objetPension(z.modules) ? sansObjets(z.modules) : {}; return z; };
 // alpha 0.67 : la popinette des factures verrouillées avant qu'elle devienne un module rejoint les modules (« Autres frais »)
 function ligneVerrou(z) {
   if (!z || !Number(z.popinette)) return z;
@@ -445,15 +449,15 @@ function vuePension() {
   const colMode = lot === 'tous' || lot === 'anomalies';
 
   // Tuiles : période, puis lots
-  const tuilePeriode = (cle, titre, sous, valeur, actif) => `<button class="lot periode" data-periode="${cle}" aria-pressed="${actif}"><strong>${esc(titre)}</strong><b>${valeur}</b><span>${esc(sous)}</span></button>`;
+  const tuilePeriode = (cle, titre, sous, valeur, actif) => `<button class="lot periode" data-periode="${esc(cle)}" aria-pressed="${actif}"><strong>${esc(titre)}</strong><b>${valeur}</b><span>${esc(sous)}</span></button>`;
   const tuileLot = (cle, titre, l, extra) => {
     const v = !annuel && (LOTS_FACTURATION.includes(cle) || /^comp[PF]?\d/.test(cle)) ? verrouDe(periode, cle) : null;
-    return `<button class="lot ${cle === 'anomalies' ? 'lot-anomalies' : ''} ${v ? 'lot-verrouille' : ''}" data-lot="${cle}" aria-pressed="${lot === cle}">
+    return `<button class="lot ${cle === 'anomalies' ? 'lot-anomalies' : ''} ${v ? 'lot-verrouille' : ''}" data-lot="${esc(cle)}" aria-pressed="${lot === cle}">
       <strong>${v ? '🔒 ' : ''}${esc(titre)}</strong><b>${l.length}</b><span>${extra ?? eur(somme(l, montant))}</span></button>`;
   };
 
   // Cellules élève et tiers payeur (communes aux vues)
-  const celluleEleve = (e, calc) => `<td><button class="lien-eleve" data-fiche="${e.id}"><strong>${esc(maj(e[COL.nom]))}</strong>&nbsp;${esc(e[COL.prenom] || '')}</button>
+  const celluleEleve = (e, calc) => `<td><button class="lien-eleve" data-fiche="${idSur(e.id)}"><strong>${esc(maj(e[COL.nom]))}</strong>&nbsp;${esc(e[COL.prenom] || '')}</button>
     <div class="note" style="margin:0">${esc(courtClasse(e[COL.classe] || ''))}${e[P.statut] === DEMISSION ? ' · démissionnaire' : ''}</div>
     ${cas(e).length ? `<div class="motifs-cas">Cas particulier : ${esc(cas(e).join(' ; '))}</div>` : ''}
     ${avoirsDe(e[COL.dossier]).length ? `<div class="motifs-cas">Régularisation : ${esc(avoirsDe(e[COL.dossier]).map(a => `${a.Numero} (${a.Periode}${nombre(a.Montant) ? `, avoir ${eur(nombre(a.Montant))}` : ''}${lignesRegul({ reliquat: nombre(a.Reliquat_bourse), reversement: nombre(a.Reversement_bourse), complement: nombre(a.Complement_pension) }).map(t => `, ${t.toLowerCase()}`).join('')})`).join(' ; '))}</div>` : ''}
@@ -463,11 +467,11 @@ function vuePension() {
     ${pay.tiers.iban ? `<div class="note" style="margin:0">${esc(masquerIBAN(pay.tiers.iban))}${pay.tiers.banque ? ` · ${esc(pay.tiers.banque)}` : ''}</div>` : ''}
     ${pastillesPieces(e)}
     ${pay.alerte ? `<div class="motifs-cas" style="color:var(--rouge)">${esc(pay.alerte.texte)}
-      <span class="mini-actions">${pay.alerte.kF ? `<button data-tiers-set="${e.id}" data-k="${pay.alerte.kF}">En faire le tiers payeur</button>` : ''}
-      <button data-ignorer="${e.id}" data-nom="${esc(pay.alerte.nom)}">Ignorer</button></span></div>` : ''}
+      <span class="mini-actions">${pay.alerte.kF ? `<button data-tiers-set="${idSur(e.id)}" data-k="${pay.alerte.kF}">En faire le tiers payeur</button>` : ''}
+      <button data-ignorer="${idSur(e.id)}" data-nom="${esc(pay.alerte.nom)}">Ignorer</button></span></div>` : ''}
     ${pay.suivi.map(a => `<div class="motifs-cas" style="color:var(--rouge)">${esc(a)}</div>`).join('')}
     ${pay.commentaire ? `<div class="motifs-cas">« ${esc(pay.commentaire)} »</div>` : ''}</td>`;
-  const celluleMode = (e, pay, fixe) => `<td>${fixe ? esc(libMode(codeMode(pay))) : `<select class="select-mode" data-mode="${e.id}" aria-label="Mode de paiement">${MODES.map(([c, l]) => `<option value="${c}" ${codeMode(pay) === c ? 'selected' : ''}>${l}</option>`).join('')}</select>`}
+  const celluleMode = (e, pay, fixe) => `<td>${fixe ? esc(libMode(codeMode(pay))) : `<select class="select-mode" data-mode="${idSur(e.id)}" aria-label="Mode de paiement">${MODES.map(([c, l]) => `<option value="${c}" ${codeMode(pay) === c ? 'selected' : ''}>${l}</option>`).join('')}</select>`}
     ${pay.source === 'FREGATA' && !fixe ? '<div class="note" style="margin:0">repris de FREGATA</div>' : ''}${colMode && boursier(e) ? '<div class="note" style="margin:0">boursier</div>' : ''}</td>`;
   const eurOuTiret = n => n ? eur(n) : '–';
 
@@ -481,7 +485,7 @@ function vuePension() {
       <td class="montant">${v.remise ? `− ${eur(v.remise)}` : '–'}</td>${colBourse ? `<td class="montant">${v.bourse ? `− ${eur(v.bourse)}` : '<span class="note">à venir</span>'}</td>` : ''}
       <td class="montant">${v.maladie ? `− ${eur(v.maladie)}` : '–'}</td><td class="montant">${v.ajustement ? eur(v.ajustement) : '–'}</td>
       <td class="montant fort ${!f && l.force ? 'force' : ''}">${f ? '🔒 ' : ''}${eur(v.total)}${f && r2(l.total) !== r2(f.l.total) ? `<div class="motifs-cas">calcul actuel : ${eur(l.total)}</div>` : ''}</td>
-      <td><button class="bouton second petit" data-detail="${e.id}">Détail</button></td></tr>`;
+      <td><button class="bouton second petit" data-detail="${idSur(e.id)}">Détail</button></td></tr>`;
   };
   // Vue annuelle : T1, T2, T3 et estimation
   const enteteA = `<th>Élève</th><th>Régime</th><th class="tiers">Tiers payeur</th><th>Mode de paiement</th>${colBourse ? '<th class="montant">Bourse annuelle</th>' : ''}
@@ -489,10 +493,10 @@ function vuePension() {
   const ligneA = x => {
     const { e, calc, pay } = x;
     return `<tr class="${cas(e).length ? 'cas' : ''}">${celluleEleve(e, calc)}<td>${esc(e[COL.regime] || '?')}</td>${celluleTiers(e, pay)}${celluleMode(e, pay, false)}
-      ${colBourse ? `<td class="montant">${boursier(e) ? `<input type="text" inputmode="decimal" class="num" data-bourse-an="${e.id}" value="${x.bA !== null ? String(x.bA).replace('.', ',') : ''}" placeholder="montant annuel" style="width:95px" aria-label="Bourse annuelle"> €
+      ${colBourse ? `<td class="montant">${boursier(e) ? `<input type="text" inputmode="decimal" class="num" data-bourse-an="${idSur(e.id)}" value="${x.bA !== null ? String(x.bA).replace('.', ',') : ''}" placeholder="montant annuel" style="width:95px" aria-label="Bourse annuelle"> €
         ${x.bT ? `<div class="note" style="margin:0">dont ${eur(x.bT)} déjà saisis aux trimestres</div>` : ''}` : '<span class="note">non boursier</span>'}</td>` : ''}
       ${tri.map((t, i) => `<td class="montant ${!x.figes[i] && calc.lignes[i].force ? 'force' : ''}" title="${x.figes[i] ? `Verrouillé (${esc(/^comp/.test(x.figes[i].v.Lot) ? titreComp(x.figes[i].v.Lot) : LOTS.find(z => z[0] === x.figes[i].v.Lot)?.[1] || '')})` : ''}">${x.figes[i] ? '🔒 ' : ''}${eur(x.totalT(i))}</td>`).join('')}
-      <td class="montant fort">${eur(x.annuelAff)}${x.bourseReste ? `<div class="note" style="margin:0;font-weight:400">bourse déduite : − ${eur(x.bourseReste)}</div>` : ''}${x.weEstime ? `<div class="note" style="margin:0;font-weight:400">dont ${eur(x.weEstime)} de week-ends non intégrés</div>` : ''}</td><td><button class="bouton second petit" data-detail="${e.id}">Détail</button></td></tr>`;
+      <td class="montant fort">${eur(x.annuelAff)}${x.bourseReste ? `<div class="note" style="margin:0;font-weight:400">bourse déduite : − ${eur(x.bourseReste)}</div>` : ''}${x.weEstime ? `<div class="note" style="margin:0;font-weight:400">dont ${eur(x.weEstime)} de week-ends non intégrés</div>` : ''}</td><td><button class="bouton second petit" data-detail="${idSur(e.id)}">Détail</button></td></tr>`;
   };
   const nbCol = annuel ? 6 + tri.length + (colBourse ? 1 : 0) : 13 + (colBourse ? 1 : 0);
   const pied = l => annuel
@@ -523,14 +527,14 @@ function vuePension() {
         <td class="montant">${eur(z.montant)}</td><td class="montant">${eurOuTiret(z.supplement)}</td><td class="montant">${eurOuTiret(z.photocopie)}</td><td class="montant" title="${esc(Object.keys(z.modules || {}).map(nomModule).join(', '))}">${eurOuTiret(z.modulesTotal)}</td><td class="montant">${eurOuTiret(z.weekend)}</td>
         <td class="montant">${z.remise ? `− ${eur(z.remise)}` : '–'}</td><td class="montant">${z.bourse ? `− ${eur(z.bourse)}` : '–'}</td><td class="montant">${z.maladie ? `− ${eur(z.maladie)}` : '–'}</td><td class="montant">${z.ajustement ? eur(z.ajustement) : '–'}</td>
         <td class="montant fort">🔒 ${eur(z.total)}${x && r2(x.calc.lignes[k].total) !== r2(z.total) ? `<div class="motifs-cas">calcul actuel : ${eur(x.calc.lignes[k].total)}</div>` : ''}</td>
-        <td>${x ? `<button class="bouton second petit" data-detail="${x.e.id}">Détail</button>` : ''}</td></tr>`; }).join('')}</tbody>
+        <td>${x ? `<button class="bouton second petit" data-detail="${idSur(x.e.id)}">Détail</button>` : ''}</td></tr>`; }).join('')}</tbody>
     <tfoot><tr><td colspan="12">Total ${esc(periode)} validé (${lignes.length} élève${lignes.length > 1 ? 's' : ''})</td><td class="montant">${eur(lignes.reduce((s, z) => s + z.total, 0))}</td><td></td></tr></tfoot></table></div>`;
   };
 
   const anomaliesLot = membres.filter(aVerifier).length;
   const barreVerrou = annuel || !estLotFact(lot) ? (annuel && LOTS_FACTURATION.includes(lot) ? '<p class="note">Choisis T1, T2 ou T3 pour établir et verrouiller la facturation d’un trimestre.</p>' : '') : verrou
     ? `<div class="bandeau-verrou">🔒 <span><strong>Lot validé et verrouillé</strong>${verrou.Verrouille_le ? ` le ${esc(dateHeure(verrou.Verrouille_le))}` : ''}${verrou.Verrouille_par ? ` par ${esc(verrou.Verrouille_par)}` : ''} :
-        ${verrou.Nb} élèves, ${eur(nombre(verrou.Total))}. Les montants ${esc(periode)} de ces élèves ne sont plus modifiables.</span><span style="flex:1"></span>
+        ${esc(verrou.Nb)} élèves, ${eur(nombre(verrou.Total))}. Les montants ${esc(periode)} de ces élèves ne sont plus modifiables.</span><span style="flex:1"></span>
         <button class="bouton ${S.pConfDever ? 'danger' : 'second'}" id="p-deverrouiller">${S.pConfDever ? 'Confirmer le déverrouillage' : 'Déverrouiller'}</button></div>`
     : `<div class="bandeau-verrou ouvert"><span>${lot === 'compP' || lot === 'compF' ? `Élèves arrivés dans un lot ${esc(periode)} après son verrouillage (bourse refusée, changement de mode de paiement…). Ils ne sont facturés que dans ce lot pour le ${esc(periode)} ; aux trimestres suivants, ils retrouvent leur lot normal. ` : ''}Lot ${esc(periode)} en préparation : ${membres.length} élèves, ${eur(somme(membres, x => x.totalT(k)))}.
         ${anomaliesLot ? `<strong style="color:var(--rouge)">${anomaliesLot} élève${anomaliesLot > 1 ? 's' : ''} avec une anomalie à vérifier.</strong>` : ''}</span><span style="flex:1"></span>
@@ -542,12 +546,12 @@ function vuePension() {
       S’il s’agissait seulement d’une erreur de saisie corrigée (pas d’un vrai changement), indique-le : l’élève ne sera plus compté comme cas particulier pour ce motif.</p>
     <div class="conteneur-table"><table class="pension"><thead><tr><th>Élève</th><th>Changement</th><th>Enregistré</th><th>Date d’effet</th><th></th></tr></thead><tbody>
     ${sansDate.flatMap(x => changementsSansDate(x.e).map(c => `<tr>
-      <td><button class="lien-eleve" data-fiche="${x.e.id}"><strong>${esc(maj(x.e[COL.nom]))}</strong>&nbsp;${esc(x.e[COL.prenom] || '')}</button><div class="note" style="margin:0">${esc(courtClasse(x.e[COL.classe] || ''))}</div></td>
+      <td><button class="lien-eleve" data-fiche="${idSur(x.e.id)}"><strong>${esc(maj(x.e[COL.nom]))}</strong>&nbsp;${esc(x.e[COL.prenom] || '')}</button><div class="note" style="margin:0">${esc(courtClasse(x.e[COL.classe] || ''))}</div></td>
       <td>${c.Colonne === COL.regime ? 'Régime' : 'Classe'} : ${esc(c.Valeur_origine || '?')} → <strong>${esc(c.Valeur)}</strong></td>
       <td class="note">${esc(c.Auteur || '')}${c.Cree_le ? `<br>${esc(dateHeure(c.Cree_le))}` : ''}</td>
-      <td><input type="text" placeholder="jj/mm/aaaa" data-date-effet="${c.id}" style="width:110px"></td>
-      <td><div class="actions-anomalie"><button class="principal" data-valider-effet="${c.id}">Enregistrer</button>
-        <button data-sans-objet="${c.id}">Erreur de saisie, pas un changement</button></div></td></tr>`)).join('')}
+      <td><input type="text" placeholder="jj/mm/aaaa" data-date-effet="${idSur(c.id)}" style="width:110px"></td>
+      <td><div class="actions-anomalie"><button class="principal" data-valider-effet="${idSur(c.id)}">Enregistrer</button>
+        <button data-sans-objet="${idSur(c.id)}">Erreur de saisie, pas un changement</button></div></td></tr>`)).join('')}
     </tbody></table></div></section>`;
 
   const ouvert = S.pOuvert ? base.find(x => x.e.id === S.pOuvert) : null;
@@ -802,7 +806,7 @@ function detailPension({ e, calc, pay }) {
   const tri = S.tarifs.trimestres, A = (S.ajust.get(String(e[COL.dossier])) || { d: {} }).d, I = S.intendance.get(String(e[COL.dossier])) || {};
   const val = (t, c) => ajTrimestre(A[t])[c] ?? '';
   const figes = new Map(tri.map(t => [t.nom, fige(String(e[COL.dossier]), t.nom)]).filter(([, f]) => f));
-  const saisie = (t, c, ph, largeur = 80) => `<input type="text" inputmode="decimal" class="num ${val(t, c) !== '' ? 'force' : ''}" data-aj="${t}.${c}" value="${esc(String(val(t, c)).replace('.', ','))}" placeholder="${esc(ph ?? '')}" style="width:${largeur}px" ${figes.has(t) ? 'disabled title="Trimestre verrouillé"' : ''}>`;
+  const saisie = (t, c, ph, largeur = 80) => `<input type="text" inputmode="decimal" class="num ${val(t, c) !== '' ? 'force' : ''}" data-aj="${esc(t)}.${esc(c)}" value="${esc(String(val(t, c)).replace('.', ','))}" placeholder="${esc(ph ?? '')}" style="width:${largeur}px" ${figes.has(t) ? 'disabled title="Trimestre verrouillé"' : ''}>`;
   const auto = n => n ? String(r2(n)).replace('.', ',') : '0';
   return `<div class="detail-pension">
     <div class="actions" style="margin-bottom:10px"><strong>Détail du calcul</strong>
@@ -812,7 +816,7 @@ function detailPension({ e, calc, pay }) {
     ${[COL.regime, COL.classe].map(cc => correctionDe(e, cc)).filter(Boolean).map(c => `<div class="actions" style="margin-bottom:10px;padding:8px 12px;border-radius:8px;background:${dmy(c.Date_effet) || c.Date_effet === SANS_OBJET ? '#fff' : '#fdecea'}">
       <span>Changement de ${c.Colonne === COL.regime ? 'régime' : 'classe'} : ${esc(c.Valeur_origine || '?')} → <strong>${esc(c.Valeur)}</strong></span>
       <label class="note" style="margin:0;display:flex;gap:6px;align-items:center">Date d’effet
-        <input type="text" data-effet-detail="${c.id}" value="${esc(c.Date_effet === SANS_OBJET ? '' : c.Date_effet || '')}" placeholder="${c.Date_effet === SANS_OBJET ? 'sans objet' : 'jj/mm/aaaa'}" style="width:110px"></label>
+        <input type="text" data-effet-detail="${idSur(c.id)}" value="${esc(c.Date_effet === SANS_OBJET ? '' : c.Date_effet || '')}" placeholder="${c.Date_effet === SANS_OBJET ? 'sans objet' : 'jj/mm/aaaa'}" style="width:110px"></label>
       ${dmy(c.Date_effet) || c.Date_effet === SANS_OBJET ? '' : '<span class="motifs-cas" style="color:var(--rouge);margin:0">date manquante</span>'}</div>`).join('')}
     <fieldset><legend>Suivi comptable</legend>
       <div class="actions" style="margin-bottom:4px"><strong style="font-size:13.5px">Pièces du dossier scolaire</strong><span class="note" style="margin:0">rangées avec le secrétariat : un clic sur une gommette ouvre le document, « Modifier » change son état ou son lien</span></div>
@@ -825,24 +829,24 @@ function detailPension({ e, calc, pay }) {
     <table class="travail"><thead><tr><th></th>${tri.map(t => `<th class="montant">${figes.has(t.nom) ? '🔒 ' : ''}${esc(t.nom)} <span class="note" style="font-weight:400">(${esc(t.debut)} au ${esc(t.fin)})</span>
       ${figes.has(t.nom) ? `<div class="note" style="font-weight:400;margin:0">verrouillé${figes.get(t.nom).v.Verrouille_le ? ` le ${esc(dateHeure(figes.get(t.nom).v.Verrouille_le))}` : ''} : ${eur(figes.get(t.nom).l.total)}</div>` : ''}</th>`).join('')}</tr></thead>
     <tbody>
-      <tr><td class="s">Semaines dues</td>${calc.lignes.map(l => `<td>${saisie(l.t.nom, 'semainesDues', l.calculees, 60)} <span class="note">${l.app ? `sur ${l.semLycee} au lycée (apprentissage)` : `sur ${l.t.semaines}`}</span></td>`).join('')}</tr>
+      <tr><td class="s">Semaines dues</td>${calc.lignes.map(l => `<td>${saisie(l.t.nom, 'semainesDues', l.calculees, 60)} <span class="note">${l.app ? `sur ${l.semLycee} au lycée (apprentissage)` : `sur ${esc(l.t.semaines)}`}</span></td>`).join('')}</tr>
       <tr><td class="s">Régime facturé</td>${calc.lignes.map(l => `<td class="montant">${esc(l.parts.map(p => `${p.regime || '?'} (${p.semaines} sem.)`).join(' + ') || '–')}</td>`).join('')}</tr>
       <tr><td class="s">Pension / demi-pension (€)</td>${calc.lignes.map(l => `<td>${saisie(l.t.nom, 'montant', auto(l.montantAuto))}</td>`).join('')}</tr>
       <tr><td class="s">Prolongation fin d’année (€)</td>${calc.lignes.map(l => `<td>${saisie(l.t.nom, 'supplement', auto(l.supplementAuto))}</td>`).join('')}</tr>
       <tr><td class="s">Photocopie (€)</td>${calc.lignes.map(l => `<td>${saisie(l.t.nom, 'photocopie', auto(l.photocopieAuto))}</td>`).join('')}</tr>
       ${[...new Set(calc.lignes.flatMap(l => [...Object.keys(l.modulesAuto || {}), ...Object.keys(l.modules || {})]))].map(id => `<tr><td class="s">${esc(nomModule(id))} (€) <span class="note">${((S.tarifs && S.tarifs.modules) || []).some(m => (m.id || m.nom) === id && estAide(m)) ? 'aide déduite' : 'module'}</span></td>${calc.lignes.map(l => `<td>${saisie(l.t.nom, `m:${segK(id)}`, auto((l.modulesAuto || {})[id]))}</td>`).join('')}</tr>`).join('')}
       ${estBTS(e) || calc.lignes.some(l => l.weekend) ? `<tr><td class="s">Nuitées de week-end (BTS)</td>${calc.lignes.map(l => `<td class="montant">${l.weekend ? `${eur(l.weekend)}<div class="note" style="margin:2px 0;white-space:normal;text-align:left">${l.weekendNuits.length} nuit${l.weekendNuits.length > 1 ? 's' : ''} : ${esc(l.weekendNuits.map(jourFr).join(', '))}</div>
-        ${figes.has(l.t.nom) ? '' : `<button class="lien-bouton" style="font-size:12px" data-we-annuler="${l.t.nom}">Annuler l’intégration</button>`}` : '–'}</td>`).join('')}</tr>` : ''}
+        ${figes.has(l.t.nom) ? '' : `<button class="lien-bouton" style="font-size:12px" data-we-annuler="${esc(l.t.nom)}">Annuler l’intégration</button>`}` : '–'}</td>`).join('')}</tr>` : ''}
       <tr><td class="s">Semaines de stage</td>${calc.lignes.map(l => `<td>${saisie(l.t.nom, 'semainesStage', l.stagePrevu, 60)}</td>`).join('')}</tr>
       <tr><td class="s">Remise de stage (€, déduite)</td>${calc.lignes.map(l => `<td>${saisie(l.t.nom, 'remise', auto(l.remiseAuto))}</td>`).join('')}</tr>
       ${boursier(e) ? `<tr><td class="s">Remise de bourse (€, déduite)</td>${calc.lignes.map(l => `<td>${saisie(l.t.nom, 'bourse', 'à venir')}</td>`).join('')}</tr>` : ''}
       <tr><td class="s">Remise maladie (€, déduite, sur justificatif)</td>${calc.lignes.map(l => `<td>${saisie(l.t.nom, 'maladie', '0')}</td>`).join('')}</tr>
       <tr><td class="s">Ajustement (+/− €)</td>${calc.lignes.map(l => `<td>${saisie(l.t.nom, 'ajustement', '0')}</td>`).join('')}</tr>
-      <tr><td class="s">Commentaire</td>${calc.lignes.map(l => `<td><input type="text" data-aj="${l.t.nom}.note" value="${esc(l.note)}" style="width:100%" ${figes.has(l.t.nom) ? 'disabled' : ''}></td>`).join('')}</tr>
+      <tr><td class="s">Commentaire</td>${calc.lignes.map(l => `<td><input type="text" data-aj="${esc(l.t.nom)}.note" value="${esc(l.note)}" style="width:100%" ${figes.has(l.t.nom) ? 'disabled' : ''}></td>`).join('')}</tr>
       <tr class="total"><td class="s">Total</td>${calc.lignes.map(l => `<td class="montant fort">${eur(l.total)}</td>`).join('')}</tr>
     </tbody></table>
     <p class="note">Chaque ligne est modifiable. Un champ vide reprend le calcul automatique (valeur grisée) ; une valeur saisie le remplace et apparaît en orange.
-      ${(S.ajust.get(String(e[COL.dossier])) || {}).par ? `Dernière modification : ${esc(S.ajust.get(String(e[COL.dossier])).par)}, ${dateHeure(S.ajust.get(String(e[COL.dossier])).le)}.` : ''}</p>
+      ${(S.ajust.get(String(e[COL.dossier])) || {}).par ? `Dernière modification : ${esc(S.ajust.get(String(e[COL.dossier])).par)}, ${esc(dateHeure(S.ajust.get(String(e[COL.dossier])).le))}.` : ''}</p>
     <div class="actions"><button class="bouton" id="dp-enregistrer">Enregistrer</button><button class="bouton second" id="dp-reinit">Revenir au calcul automatique</button></div></div>`;
 }
 
