@@ -14,7 +14,9 @@ Les propositions sont rangées en quatre parties : ce qui change la vie des util
 - **Risque** : ce qui pourrait casser, donc ce qu'il faudra tester ;
 - l'endroit du code concerné, en petit à la fin, pour la personne qui fera le travail.
 
-Les défauts de sécurité ne figurent pas ici : ils sont traités à part. Les relevés portent sur l'accueil, l'aide, la visite guidée, les premiers pas, les élèves, les statistiques, les tableaux de travail, FREGATA, le journal des modifications, le formulaire et l'administration. À compléter : relevés pour les autres chapitres (intendance, pensions, vie scolaire, secrétariat, infirmerie, dossier scolaire, examens, notes entre services), qui ne figurent pas dans cette liste.
+Les défauts de sécurité ne figurent pas ici : ils sont traités à part. Les relevés portent sur tous les chapitres du widget : accueil, aide, visite guidée, premiers pas, élèves, statistiques, tableaux de travail, FREGATA, journal des modifications, formulaire, administration, intendance (tarifs, pensions, avoirs), vie scolaire (autorisations, options, cahiers, plans, week-ends), infirmerie, candidatures et élections, notes entre services, PDF, secrétariat (conseil de discipline, modèles de documents, publipostage), dossier scolaire et examens. Quand plusieurs relevés décrivaient le même défaut, ils ont été réunis en une seule proposition.
+
+Le document compte 119 propositions : 51 pour les utilisateurs, 24 pour la souplesse, 19 pour la rapidité et 25 pour la réorganisation du code.
 
 ## Tableau récapitulatif
 
@@ -24,71 +26,121 @@ Les défauts de sécurité ne figurent pas ici : ils sont traités à part. Les 
 | P2 | Boutons d'enregistrement laissés actifs en consultation seule | Utilisateurs | petit |
 | P3 | Garde-fou avant la purge des « élèves partis » | Utilisateurs | petit |
 | P4 | Numéro d'un élève sans dossier réutilisé après un retrait | Utilisateurs | petit |
-| P5 | Effectifs d'octobre : la saisie au clavier se perd à chaque case | Utilisateurs | petit |
-| P6 | « Supprimer (élève non venu) » ne supprime rien | Utilisateurs | petit |
-| P7 | « Suppression définitive » d'un tableau pourtant récupérable | Utilisateurs | petit |
-| P8 | Nombre refusé dans un tableau : bord rouge sans explication | Utilisateurs | petit |
-| P9 | Alertes bloquantes en haut de l'accueil | Utilisateurs | petit |
-| P10 | L'installation ne devrait pas remplir « ↶ Annuler » | Utilisateurs | petit |
-| P11 | Messages d'état et d'erreur : durée, fermeture, lecteurs d'écran | Utilisateurs | petit |
-| P12 | Premiers pas : reprendre là où on s'était arrêté | Utilisateurs | petit |
-| P13 | Rendre utile le bouton « Vérifier de nouveau » | Utilisateurs | petit |
-| P14 | Trois choses s'appellent « Premiers pas » | Utilisateurs | petit |
-| P15 | Signalement d'un changement : message d'échec après un succès partiel | Utilisateurs | petit |
-| P16 | Adresse modifiée dans la liste des utilisateurs non contrôlée | Utilisateurs | petit |
-| P17 | Corbeille annoncée « 30 jours » mais jamais vidée seule | Utilisateurs | petit |
-| P18 | Les trois exports d'un tableau ne donnent pas le même contenu | Utilisateurs | petit |
-| P19 | L'espace Élèves s'ouvre toujours sur les effectifs | Utilisateurs | petit |
-| P20 | Retirer une colonne efface ses saisies sans prévenir ; ordre des colonnes figé | Utilisateurs | moyen |
-| P21 | Archivage du journal : tout ou rien, sans retour | Utilisateurs | petit |
-| P22 | Total d'octobre des années passées saisi dans un autre onglet | Utilisateurs | petit |
-| P23 | Liste par classe : sexe donné par la seule couleur, date toujours celle du jour | Utilisateurs | petit |
-| P24 | Libellés à préciser dans les statistiques et le catalogue des PDF | Utilisateurs | petit |
-| P25 | Éditeur de tableau : le curseur n'arrive pas dans la colonne ajoutée | Utilisateurs | petit |
-| P26 | Tableaux : le tri « Récents » ignore la saisie, rien ne se met à jour seul | Utilisateurs | petit |
-| P27 | Récapitulatif des sorties et arrivées appliquées à l'import FREGATA | Utilisateurs | moyen |
-| P28 | Saisie des boursiers : une relecture complète par élève | Utilisateurs | moyen |
-| P29 | « ← Retour » ne ramène pas à l'endroit quitté | Utilisateurs | moyen |
-| P30 | Dupliquer un tableau de travail | Utilisateurs | petit |
-| P31 | Vue d'ensemble des statistiques : regrouper les graphiques | Utilisateurs | moyen |
-| P32 | Visite guidée : attente de 4 secondes sur chaque élément absent | Utilisateurs | moyen |
-| P33 | Chiffre « internes » de l'accueil calculé sur le nom exact du régime | Établissements | petit |
-| P34 | Retirer du code le numéro de démarche et la date de rentrée de Beauregard | Établissements | moyen |
-| P35 | Désigner les autorisations par une clé, pas par leur rang | Établissements | petit |
-| P36 | Champs manquants dans les tableaux de travail | Établissements | petit |
-| P37 | Messagerie : webmail et exemple de destinataire en dur, signature sans écran | Établissements | moyen |
-| P38 | Libellés des autorisations et champs propres à Beauregard | Établissements | moyen |
-| P39 | Codes de régime INT, DP, E, MAP figés dans la légende et les couleurs | Établissements | moyen |
-| P40 | Fiche, onglet Vie scolaire : langues, options et limite écrites en dur | Établissements | moyen |
-| P41 | Renommer une classe coupe la série des effectifs d'octobre | Établissements | moyen |
-| P42 | En-têtes de l'export FREGATA dispersés dans le code | Établissements | moyen |
-| P43 | Effectif pluriannuel : cinq années imposées ; tranches d'âge fixes | Établissements | petit |
-| P44 | Une aide propre à l'établissement | Établissements | moyen |
-| P45 | Recherches qui redessinent toute la page à chaque frappe | Rapidité | petit |
-| P46 | Rapprochement FREGATA recalculé à chaque affichage | Rapidité | petit |
-| P47 | La liste des tableaux relit Grist à chaque frappe, tri ou dossier | Rapidité | petit |
-| P48 | Enregistrer les effectifs d'octobre réécrit aussi l'historique mensuel | Rapidité | petit |
-| P49 | Ancien import FREGATA copié dans la corbeille, mais pas toujours | Rapidité | petit |
-| P50 | Chiffres des tuiles recalculés à chaque affichage de l'accueil | Rapidité | moyen |
-| P51 | Effectif à une date : corrections recherchées une à une | Rapidité | moyen |
-| P52 | Chaque enregistrement relit des tables entières | Rapidité | moyen |
-| P53 | Vue d'ensemble des statistiques : tout est recalculé pour ouvrir une liste | Rapidité | moyen |
-| P54 | Formulaire : correspondance recalculée plusieurs fois par affichage | Rapidité | moyen |
-| P55 | Surveillance de la page relancée à chaque petite modification | Rapidité | moyen |
-| P56 | Numéro de version écrit à cinq endroits | Code | petit |
-| P57 | Petits restes à nettoyer dans le module 01 | Code | petit |
-| P58 | Fabrication des fichiers CSV écrite deux fois | Code | petit |
-| P59 | Le PDF des statistiques repose sur un collecteur global | Code | petit |
-| P60 | L'effectif de fin de mois est calculé à deux endroits | Code | petit |
-| P61 | Noms qui se recouvrent : P et col | Code | petit |
-| P62 | Sortir les dessins des logos du module d'état | Code | petit |
-| P63 | Déclarer toutes les informations d'état au même endroit | Code | moyen |
-| P64 | Séparer l'accueil et l'aide | Code | petit |
-| P65 | Réunir les petites copies d'une même opération | Code | moyen |
-| P66 | Ranger les outils communs dans le module des utilitaires | Code | moyen |
-| P67 | Module 09 fourre-tout : FREGATA, moteur de correction et formulaire de fiche | Code | moyen |
-| P68 | Fin du module 28 : usages dispersés | Code | moyen |
-| P69 | Déclarer une page à un seul endroit | Code | grand |
+| P5 | La sauvegarde oublie les élèves ajoutés sans dossier | Utilisateurs | petit |
+| P6 | Pensions : un montant mal tapé est enregistré comme 0 € | Utilisateurs | petit |
+| P7 | Conseil de discipline : retirer un délégué décale les convocations | Utilisateurs | petit |
+| P8 | Effectifs d'octobre : la saisie au clavier se perd à chaque case | Utilisateurs | petit |
+| P9 | « Supprimer (élève non venu) » ne supprime rien | Utilisateurs | petit |
+| P10 | « Revenir au calcul automatique » efface tout en un clic | Utilisateurs | petit |
+| P11 | « Suppression définitive » d'un tableau pourtant récupérable | Utilisateurs | petit |
+| P12 | Nombre refusé dans un tableau : bord rouge sans explication | Utilisateurs | petit |
+| P13 | Consultation seule : éléments de navigation grisés à tort, bandeau qui disparaît | Utilisateurs | petit |
+| P14 | Alertes bloquantes en haut de l'accueil | Utilisateurs | petit |
+| P15 | L'installation ne devrait pas remplir « ↶ Annuler » | Utilisateurs | petit |
+| P16 | Conseil de discipline : quitter une fiche sans enregistrer perd les changements | Utilisateurs | petit |
+| P17 | Convocations : « Lettre recommandée » pour tous, « Dossier suivi par » vide | Utilisateurs | petit |
+| P18 | Messages d'état et d'erreur : durée, fermeture, lecteurs d'écran | Utilisateurs | petit |
+| P19 | Premiers pas : reprendre là où on s'était arrêté | Utilisateurs | petit |
+| P20 | Rendre utile le bouton « Vérifier de nouveau » | Utilisateurs | petit |
+| P21 | Trois choses s'appellent « Premiers pas » | Utilisateurs | petit |
+| P22 | Signalement d'un changement : message d'échec après un succès partiel | Utilisateurs | petit |
+| P23 | Adresse modifiée dans la liste des utilisateurs non contrôlée | Utilisateurs | petit |
+| P24 | Réglages communs des courriers : nom et adresse de l'établissement figés | Utilisateurs | petit |
+| P25 | Corbeille annoncée « 30 jours » mais jamais vidée seule | Utilisateurs | petit |
+| P26 | Les trois exports d'un tableau ne donnent pas le même contenu | Utilisateurs | petit |
+| P27 | L'espace Élèves s'ouvre toujours sur les effectifs | Utilisateurs | petit |
+| P28 | Récapitulatif des autorisations : deux réponses n'apparaissent nulle part | Utilisateurs | petit |
+| P29 | Étude du soir : impossible d'ajouter ou de supprimer une salle | Utilisateurs | petit |
+| P30 | Retirer une colonne efface ses saisies sans prévenir ; ordre des colonnes figé | Utilisateurs | moyen |
+| P31 | Archivage du journal : tout ou rien, sans retour | Utilisateurs | petit |
+| P32 | Total d'octobre des années passées saisi dans un autre onglet | Utilisateurs | petit |
+| P33 | Liste par classe : sexe donné par la seule couleur, date toujours celle du jour | Utilisateurs | petit |
+| P34 | Libellés à préciser : statistiques, catalogue des PDF, infirmerie, notes | Utilisateurs | petit |
+| P35 | Éditeur de tableau : le curseur n'arrive pas dans la colonne ajoutée | Utilisateurs | petit |
+| P36 | Tableaux : le tri « Récents » ignore la saisie, rien ne se met à jour seul | Utilisateurs | petit |
+| P37 | Aménagements d'examen : dates de demande et de décision à taper à la main | Utilisateurs | petit |
+| P38 | Fiche santé : pas de suggestions pour les repères | Utilisateurs | petit |
+| P39 | Pensions : deux tuiles de filtre rangées sous « Période » | Utilisateurs | petit |
+| P40 | Deux avoirs peuvent recevoir le même numéro | Utilisateurs | moyen |
+| P41 | Pensions : le CSV, le PDF et l'écran ne donnent pas les mêmes montants | Utilisateurs | moyen |
+| P42 | Transfert des aménagements d'épreuve : un échec peut créer des doublons | Utilisateurs | moyen |
+| P43 | Récapitulatif des sorties et arrivées appliquées à l'import FREGATA | Utilisateurs | moyen |
+| P44 | Saisie des boursiers : une relecture complète par élève | Utilisateurs | moyen |
+| P45 | Logos et pied des courriers réglés à deux endroits | Utilisateurs | moyen |
+| P46 | PDF : lettres étrangères effacées des noms sans prévenir | Utilisateurs | moyen |
+| P47 | « ← Retour » ne ramène pas à l'endroit quitté | Utilisateurs | moyen |
+| P48 | Dupliquer un tableau de travail | Utilisateurs | petit |
+| P49 | Publipostage : « + Nouveau courrier » laisse une ligne même si l'on abandonne | Utilisateurs | moyen |
+| P50 | Vue d'ensemble des statistiques : regrouper les graphiques | Utilisateurs | moyen |
+| P51 | Visite guidée : attente de 4 secondes sur chaque élément absent | Utilisateurs | moyen |
+| P52 | Chiffre « internes » de l'accueil calculé sur le nom exact du régime | Établissements | petit |
+| P53 | Tarifs : une classe dont le nom contient un point | Établissements | petit |
+| P54 | Colonne « Élève » des tables de suivi calculée avec les colonnes de Beauregard | Établissements | petit |
+| P55 | Retirer du code le numéro de démarche et la date de rentrée de Beauregard | Établissements | moyen |
+| P56 | Désigner les autorisations par une clé, pas par leur rang | Établissements | petit |
+| P57 | Champs manquants dans les tableaux de travail | Établissements | petit |
+| P58 | Voies de recours par défaut : celles de l'Occitanie | Établissements | petit |
+| P59 | Signataire par défaut différent selon le courrier | Établissements | petit |
+| P60 | Pensions : seuil d'avoir et mentions « BTS » fixes | Établissements | petit |
+| P61 | Prélèvement : seulement « le 5 » ou « le 10 » | Établissements | petit |
+| P62 | Notification à la famille : mention d'effacement réécrite par remplacements de texte | Établissements | petit |
+| P63 | Messagerie et exemples d'adresses propres à l'établissement pilote | Établissements | moyen |
+| P64 | Autorisations, cahiers et champs : horaires et règles de Beauregard | Établissements | moyen |
+| P65 | Codes de régime INT, DP, E, MAP figés dans la légende et les couleurs | Établissements | moyen |
+| P66 | Fiche, onglet Vie scolaire : langues, options et limite écrites en dur | Établissements | moyen |
+| P67 | Notes entre services : service déduit du nom du profil | Établissements | moyen |
+| P68 | Élections : sièges et descriptions des instances écrits dans le code | Établissements | moyen |
+| P69 | Renommer une classe coupe la série des effectifs d'octobre | Établissements | moyen |
+| P70 | En-têtes de l'export FREGATA dispersés dans le code | Établissements | moyen |
+| P71 | Effectif pluriannuel : cinq années imposées ; tranches d'âge fixes | Établissements | petit |
+| P72 | Pensions : trois trimestres aux dates de Beauregard | Établissements | moyen |
+| P73 | Catalogue des modèles : documents de Beauregard toujours listés | Établissements | moyen |
+| P74 | Une aide propre à l'établissement | Établissements | moyen |
+| P75 | Week-ends : réservés aux internes post-bac, nuits du vendredi et du samedi | Établissements | grand |
+| P76 | Recherches qui redessinent toute la page à chaque frappe | Rapidité | petit |
+| P77 | Rapprochement FREGATA recalculé à chaque affichage | Rapidité | petit |
+| P78 | Données chargées pour rien à l'ouverture de certaines pages | Rapidité | petit |
+| P79 | Administration et « Mon accès » : tables lues une à une et relues | Rapidité | petit |
+| P80 | La liste des tableaux relit Grist à chaque frappe, tri ou dossier | Rapidité | petit |
+| P81 | Enregistrer les effectifs d'octobre réécrit aussi l'historique mensuel | Rapidité | petit |
+| P82 | Ancien import FREGATA copié dans la corbeille, mais pas toujours | Rapidité | petit |
+| P83 | Cahiers, week-ends, infirmerie : mêmes calculs refaits pour chaque élève | Rapidité | petit |
+| P84 | Publipostage : mêmes calculs refaits à chaque champ et à chaque lien | Rapidité | petit |
+| P85 | Pensions : tous les calculs refaits à chaque frappe ou clic | Rapidité | moyen |
+| P86 | Saisie en série : toute la table relue après chaque case | Rapidité | moyen |
+| P87 | Chiffres des tuiles recalculés à chaque affichage de l'accueil | Rapidité | moyen |
+| P88 | Effectif à une date : corrections recherchées une à une | Rapidité | moyen |
+| P89 | Chaque enregistrement relit des tables entières | Rapidité | moyen |
+| P90 | Dossier scolaire : état de chaque pièce calculé plusieurs fois | Rapidité | moyen |
+| P91 | Vue d'ensemble des statistiques : tout est recalculé pour ouvrir une liste | Rapidité | moyen |
+| P92 | Formulaire : correspondance recalculée plusieurs fois par affichage | Rapidité | moyen |
+| P93 | Courriers : la taille du texte cherchée par essais coûteux | Rapidité | moyen |
+| P94 | Surveillance de la page relancée à chaque petite modification | Rapidité | moyen |
+| P95 | Numéro de version écrit à cinq endroits | Code | petit |
+| P96 | Petits restes à nettoyer dans le module 01 | Code | petit |
+| P97 | Code mort et petites incohérences dans l'administration, la vie scolaire et le secrétariat | Code | petit |
+| P98 | Fabrication des fichiers CSV écrite deux fois | Code | petit |
+| P99 | Le PDF des statistiques repose sur un collecteur global | Code | petit |
+| P100 | L'effectif de fin de mois est calculé à deux endroits | Code | petit |
+| P101 | Année scolaire des titres recalculée à la main, à partir de deux sources | Code | petit |
+| P102 | Noms qui se recouvrent : P et col | Code | petit |
+| P103 | Sortir les dessins des logos du module d'état | Code | petit |
+| P104 | Lettres PDF : en-tête, pied et ajustement de taille recopiés | Code | petit |
+| P105 | Création des tables de suivi recopiée cinq fois | Code | petit |
+| P106 | Pensions : ordre des lots et petits doublons de noms | Code | petit |
+| P107 | Module 13 : nom trompeur et ancienne migration à isoler | Code | petit |
+| P108 | Déclarer toutes les informations d'état au même endroit | Code | moyen |
+| P109 | Séparer l'accueil et l'aide | Code | petit |
+| P110 | Réunir les petites copies d'une même opération | Code | moyen |
+| P111 | Lignes du journal écrites à la main une dizaine de fois | Code | moyen |
+| P112 | Ranger les outils communs dans le module des utilitaires | Code | moyen |
+| P113 | Un registre unique des tables du widget | Code | moyen |
+| P114 | Module 09 fourre-tout : FREGATA, moteur de correction et formulaire de fiche | Code | moyen |
+| P115 | Scinder le module 19 (maîtres au pair, candidatures, infirmerie) | Code | moyen |
+| P116 | Scinder le module 22 (modèles de documents) | Code | moyen |
+| P117 | Fin du module 28 : usages dispersés | Code | moyen |
+| P118 | Module 20 fourre-tout ; page Administration répartie sur trois modules | Code | grand |
+| P119 | Déclarer une page à un seul endroit | Code | grand |
 
 ---
 
@@ -98,15 +150,15 @@ Les défauts de sécurité ne figurent pas ici : ils sont traités à part. Les 
 
 - [ ] À faire
 
-**Constat.** Le service en ligne des inscriptions a changé de nom : il s'appelle aujourd'hui Démarche Numérique. Le widget emploie tour à tour « Démarches Simplifiées » (pied de l'accueil, alerte de synchronisation, une dizaine de réponses de l'aide, badge « Sans dossier Démarches Simplifiées », mention « Donnée Démarches Simplifiées, non modifiable » dans les tableaux), « DS » (« seulement dans DS », « demande de bourse sur DS ») et « DM » (« Corriger DM avec FREGATA », « Enregistrer dans DM », « Corrigée dans DM »). Seul l'écran des premiers pas dit « Démarche Numérique ». Un nouvel utilisateur lit trois noms pour la même chose ; « DM » n'est expliqué nulle part.
+**Constat.** Le service en ligne des inscriptions a changé de nom : il s'appelle aujourd'hui Démarche Numérique. Le widget emploie tour à tour « Démarches Simplifiées » (pied de l'accueil, alerte de synchronisation, une dizaine de réponses de l'aide, badge « Sans dossier Démarches Simplifiées », mention « Donnée Démarches Simplifiées, non modifiable » dans les tableaux), « DS » (« seulement dans DS », « demande de bourse sur DS ») et « DM » (« Corriger DM avec FREGATA », « Enregistrer dans DM », « Corrigée dans DM »). Seul l'écran des premiers pas dit « Démarche Numérique ». Un nouvel utilisateur lit trois noms pour la même chose ; « DM » n'est expliqué nulle part. Enfin, l'onglet Synchronisation fabrique le lien vers un dossier avec l'adresse du site demarches-simplifiees.fr écrite dans le code.
 
-**Proposition.** Ranger le nom affiché dans une constante unique (forme longue et forme courte), par exemple « Démarche Numérique » ou « dossier d'inscription », et l'utiliser dans tous les libellés ; plus tard, éventuellement, un réglage dans Administration › Année scolaire.
+**Proposition.** Ranger le nom affiché dans une constante unique (forme longue et forme courte), par exemple « Démarche Numérique » ou « dossier d'inscription », et l'utiliser dans tous les libellés ; ranger au même endroit l'adresse du site utilisée pour le lien vers un dossier ; plus tard, éventuellement, un réglage dans Administration › Année scolaire.
 
 **Effort.** Petit (beaucoup de lignes, mais de simples remplacements de texte, répartis sur une quinzaine de modules).
 
 **Risque.** Les origines déjà écrites dans le journal des modifications (par exemple « Annulation : retour à la valeur Démarches Simplifiées ») ne doivent pas être réécrites ; le code ne relit que leur préfixe « Annulation », qui ne change pas. Les tests du banc qui cherchent un libellé exact devront suivre.
 
-<sub>Emplacement : modules 00, 01, 02, 05 (vueMenu, FAQ), 06 (afficherFiche, vueEffectifs), 08 (vueTableaux, vueTableau), 09 (vueFregata, carteAnomalies, calculerAnomalies), 10, 12, 13, 15, 17, 18, 19, 20 (alerteSynchro) ; 29 (corpsEtapePP, étape bienvenue).</sub>
+<sub>Emplacement : modules 00, 01, 02, 05 (vueMenu, FAQ), 06 (afficherFiche, vueEffectifs), 08 (vueTableaux, vueTableau), 09 (vueFregata, carteAnomalies, calculerAnomalies), 10, 12, 13, 15, 17, 18, 19, 20 (alerteSynchro, ongletSynchro et son lien vers le dossier, libellés de la purge dans ongletDonnees) ; 29 (corpsEtapePP, étape bienvenue).</sub>
 
 ### P2. Boutons d'enregistrement laissés actifs en consultation seule
 
@@ -115,17 +167,19 @@ Les défauts de sécurité ne figurent pas ici : ils sont traités à part. Les 
 **Constat.** Quand un profil ne fait que consulter une page, le widget grise les boutons qui modifient des données. Il les reconnaît au premier mot de leur texte (« Enregistrer », « Ajouter », « Supprimer »…). Plusieurs boutons échappent à cette règle et restent cliquables : l'utilisateur croit pouvoir agir, et l'enregistrement est tenté quand même (selon les règles d'accès du document, il est refusé avec un message d'erreur) :
 - page FREGATA : « Les appliquer maintenant » (sorties et arrivées en attente) ;
 - administration : « J'ai terminé : masquer le rappel sur l'accueil », « Afficher de nouveau le rappel », « Installer les profils », « Compléter l'installation » ;
-- fiche élève consultée sans droit de modification : trois boutons sont retirés, mais pas « Retirer cet élève ajouté ».
+- fiche élève consultée sans droit de modification : trois boutons sont retirés, mais pas « Retirer cet élève ajouté » ;
+- pensions : « Revenir au calcul automatique », le lien « Annuler l'intégration » (week-ends) et « Unifier les données » ;
+- candidatures des maîtres au pair : « Classé sans suite » (la liste des exceptions cite un autre nom que celui que porte réellement le bouton).
 
 Par ailleurs, dans un tableau de travail, le message « Ce tableau t'est partagé en lecture seule. » s'affiche aussi quand la cause est le niveau « Lecture » du profil, et non le partage du tableau.
 
-**Proposition.** Renommer « Les appliquer maintenant » en « Appliquer les mouvements » ; n'afficher les boutons de l'administration que pour un profil qui peut modifier l'administration (comme « Enregistrer les classes ») ; ajouter « Retirer cet élève ajouté » à la liste des boutons retirés de la fiche. Dans les tableaux, deux messages distincts : « Ton profil consulte les tableaux sans les modifier » et « Ce tableau t'est partagé en lecture seule ».
+**Proposition.** Renommer « Les appliquer maintenant » en « Appliquer les mouvements » ; n'afficher les boutons de l'administration que pour un profil qui peut modifier l'administration (comme « Enregistrer les classes ») ; ajouter « Retirer cet élève ajouté » à la liste des boutons retirés de la fiche ; corriger le nom cité pour « Classé sans suite » ; masquer les trois boutons des pensions pour un profil qui ne peut pas modifier l'intendance, comme le fait déjà l'onglet Avoirs. À terme, marquer chaque bouton qui écrit par une étiquette explicite, plutôt que de le reconnaître au premier mot de son texte. Dans les tableaux, deux messages distincts : « Ton profil consulte les tableaux sans les modifier » et « Ce tableau t'est partagé en lecture seule ».
 
 **Effort.** Petit.
 
 **Risque.** Faible. Vérifier avec le banc des profils (test des profils sous permissions avancées) que le propriétaire et l'administrateur gardent ces boutons.
 
-<sub>Emplacement : 09 vueFregata (#f-mouvements) ; 20 ongletDemarrage, verrouillerLecture, BOUTON_ECRITURE ; 17 vueAdmin (#adm-installer) ; 04 appliquerProfil ; 06 afficherFiche (#fi-retirer-hors) ; 08 vueTableau.</sub>
+<sub>Emplacement : 09 vueFregata (#f-mouvements) ; 20 ongletDemarrage, verrouillerLecture, BOUTON_ECRITURE ; 17 vueAdmin (#adm-installer) ; 04 appliquerProfil ; 06 afficherFiche (#fi-retirer-hors) ; 08 vueTableau ; 12 detailPension (#dp-reinit, data-we-annuler), vuePension (#p-unifier) ; 19 vueMap (data-map-sans-suite, cité data-map-classer dans verrouillerLecture).</sub>
 
 ### P3. Garde-fou avant la purge des « élèves partis »
 
@@ -155,7 +209,49 @@ Par ailleurs, dans un tableau de travail, le message « Ce tableau t'est partag�
 
 <sub>Emplacement : 09 integrerEleve, retirerHors ; lus par evenementsImportants et vueModifs.</sub>
 
-### P5. Effectifs d'octobre : la saisie au clavier se perd à chaque case
+### P5. La sauvegarde oublie les élèves ajoutés sans dossier
+
+- [ ] À faire
+
+**Constat.** La sauvegarde complète (Administration › Données et RGPD) copie les tables du widget d'après une liste. La table des élèves intégrés depuis FREGATA sans dossier d'inscription n'y figure pas : après une restauration, ces élèves auraient disparu, et les lignes du journal qui les concernent ne se rattacheraient plus à personne. Cette table manque aussi à la page « Mon accès », qui montre ce que le profil peut lire.
+
+**Proposition.** Ajouter cette table à la liste des tables sauvegardées et à celle de « Mon accès ». Pour éviter que l'oubli se reproduise avec une future table, voir P113.
+
+**Effort.** Petit.
+
+**Risque.** Faible. Vérifier qu'une restauration à partir d'une sauvegarde plus ancienne, qui ne contient pas cette table, la laisse telle quelle.
+
+<sub>Emplacement : 20 TABLES_WIDGET ; 17 vueAcces (liste aTester) ; table Eleves_hors_demarche (T_HORS).</sub>
+
+### P6. Pensions : un montant mal tapé est enregistré comme 0 €
+
+- [ ] À faire
+
+**Constat.** Dans Pensions, une bourse annuelle saisie avec une faute de frappe (« 1 2OO », « abc ») est enregistrée comme une bourse de 0,00 €, sans aucun message : le contrôle prévu ne se déclenche jamais, car la lecture des montants transforme tout texte illisible en 0. Il en va de même dans la fenêtre « Détail » d'un élève (la valeur devient un 0 imposé, affiché en orange) et dans les montants de la page Tarifs.
+
+**Proposition.** Distinguer « case vide » et « saisie illisible ». Pour une saisie illisible : ne rien enregistrer, entourer la case en rouge et afficher « Écris un montant (la virgule est acceptée) ».
+
+**Effort.** Petit.
+
+**Risque.** Faible. Vérifier que les montants écrits avec une espace, le signe « € » ou une virgule restent acceptés.
+
+<sub>Emplacement : 12 vuePension (écouteur data-bourse-an), brancherDetail (#dp-enregistrer) ; 11 vueTarifs (écouteur data-k), nombre.</sub>
+
+### P7. Conseil de discipline : retirer un délégué décale les convocations
+
+- [ ] À faire
+
+**Constat.** Dans la fiche d'un conseil, chaque délégué de classe est repéré par son rang dans la liste (premier, deuxième…). Quand on retire un délégué, les suivants remontent d'un rang : la case « convoqué » et l'adresse saisies pour l'un passent au délégué suivant, sans que rien ne le montre.
+
+**Proposition.** Repérer chaque délégué par son numéro de dossier plutôt que par son rang ; à l'ouverture d'un conseil déjà enregistré, convertir une fois les anciens repères.
+
+**Effort.** Petit.
+
+**Risque.** Faible ; tester l'ouverture d'un conseil enregistré avant la correction.
+
+<sub>Emplacement : 18 destinataires (clé del + rang), vueConseil (data-del-suppr).</sub>
+
+### P8. Effectifs d'octobre : la saisie au clavier se perd à chaque case
 
 - [ ] À faire
 
@@ -169,7 +265,7 @@ Par ailleurs, dans un tableau de travail, le message « Ce tableau t'est partag�
 
 <sub>Emplacement : 07 vueOctobre (cases data-oct) ; modèle : fonction maj de vuePluriannuel.</sub>
 
-### P6. « Supprimer (élève non venu) » ne supprime rien
+### P9. « Supprimer (élève non venu) » ne supprime rien
 
 - [ ] À faire
 
@@ -183,7 +279,21 @@ Par ailleurs, dans un tableau de travail, le message « Ce tableau t'est partag�
 
 <sub>Emplacement : 06 afficherFiche (#fi-supprimer) ; 09 calculerAnomalies (anomalie absentF, special.label) ; 05 FAQ ; 20 BOUTON_ECRITURE.</sub>
 
-### P7. « Suppression définitive » d'un tableau pourtant récupérable
+### P10. « Revenir au calcul automatique » efface tout en un clic
+
+- [ ] À faire
+
+**Constat.** Dans la fenêtre « Détail » d'une pension, ce bouton efface d'un seul clic toutes les saisies manuelles de l'élève, pour tous les trimestres (sauf les week-ends et la bourse annuelle). Les autres actions lourdes de la page (verrouiller, déverrouiller, supprimer un avoir) demandent un second clic de confirmation.
+
+**Proposition.** Même confirmation en deux temps (« Confirmer : revenir au calcul automatique »), ou remise à zéro limitée au trimestre choisi.
+
+**Effort.** Petit.
+
+**Risque.** Aucun sur les données.
+
+<sub>Emplacement : 12 detailPension (#dp-reinit), brancherDetail.</sub>
+
+### P11. « Suppression définitive » d'un tableau pourtant récupérable
 
 - [ ] À faire
 
@@ -197,7 +307,7 @@ Par ailleurs, dans un tableau de travail, le message « Ce tableau t'est partag�
 
 <sub>Emplacement : 08 vueEditeur (#ed-supprimer) ; 20 executerSuivi.</sub>
 
-### P8. Nombre refusé dans un tableau : bord rouge sans explication
+### P12. Nombre refusé dans un tableau : bord rouge sans explication
 
 - [ ] À faire
 
@@ -211,7 +321,25 @@ Par ailleurs, dans un tableau de travail, le message « Ce tableau t'est partag�
 
 <sub>Emplacement : 08 vueTableau (fonction sauver).</sub>
 
-### P9. Alertes bloquantes en haut de l'accueil
+### P13. Consultation seule : éléments de navigation grisés à tort, bandeau qui disparaît
+
+- [ ] À faire
+
+**Constat.** Le dispositif qui grise les boutons d'écriture pour un profil en consultation seule (voir P2) grise aussi des éléments qui ne modifient rien :
+- un plan de classe créé sans titre s'appelle « Nouveau plan » ; sa tuile commence par « Nouveau », elle est donc grisée et le plan ne s'ouvre plus ;
+- dans le publipostage, les filtres (statut, classe, régime), « tout cocher » et les cases des élèves sont grisés : on ne peut faire le PDF que de toute la sélection.
+
+Par ailleurs, les pages des week-ends, d'un plan de classe et d'un plan temporaire perdent le bandeau « Consultation seule » quand elles se redessinent d'elles-mêmes.
+
+**Proposition.** Ajouter ces filtres et ces tuiles à la liste des éléments jamais grisés ; donner aux plans sans titre le nom « Plan sans titre » (déjà employé ailleurs) ; appliquer le profil à ces trois pages comme aux autres, pour que le bandeau reste.
+
+**Effort.** Petit.
+
+**Risque.** Faible. Repasser le test des profils.
+
+<sub>Emplacement : 20 verrouillerLecture, FILTRES_LECTURE ; 15 vuePlans (#np-creer, tuiles data-plan et data-plan-temp) ; 23 vuePublipostage (#pp-statut, #pp-classe, #pp-regime, #pp-tout, data-pp-el) ; 19 lignes avecProfil (vueWeekends, vuePlan, vuePlanTemp absentes) ; 30 MutationObserver.</sub>
+
+### P14. Alertes bloquantes en haut de l'accueil
 
 - [ ] À faire
 
@@ -225,7 +353,7 @@ Par ailleurs, dans un tableau de travail, le message « Ce tableau t'est partag�
 
 <sub>Emplacement : 05 vueMenu (variable alertes, bloc corps-accueil).</sub>
 
-### P10. L'installation ne devrait pas remplir « ↶ Annuler »
+### P15. L'installation ne devrait pas remplir « ↶ Annuler »
 
 - [ ] À faire
 
@@ -239,7 +367,35 @@ Par ailleurs, dans un tableau de travail, le message « Ce tableau t'est partag�
 
 <sub>Emplacement : 17 preparerDocument et bouton #adm-installer ; 29 appel à preparerDocument ; option { sansAnnulation, sansCorbeille } de appliquerActions (02).</sub>
 
-### P11. Messages d'état et d'erreur : durée, fermeture, lecteurs d'écran
+### P16. Conseil de discipline : quitter une fiche sans enregistrer perd les changements
+
+- [ ] À faire
+
+**Constat.** Dans la fiche d'un conseil, le bouton « ← Conseils de discipline » ferme la fiche sans vérifier s'il reste des changements non enregistrés : ils sont perdus sans avertissement. Les pages des modèles et du publipostage, elles, demandent un second clic dans ce cas.
+
+**Proposition.** Afficher « Modifications non enregistrées » près de « Enregistrer » dès qu'un champ change, et demander un second clic sur le retour, comme dans les modèles et le publipostage.
+
+**Effort.** Petit.
+
+**Risque.** Faible ; remettre l'indication à zéro après chaque enregistrement.
+
+<sub>Emplacement : 18 vueConseil (#dc-retour, écouteurs data-dc, data-dec, data-pp) ; modèles : 22 ouvrirDoc, 23 ouvrir.</sub>
+
+### P17. Convocations : « Lettre recommandée » pour tous, « Dossier suivi par » vide
+
+- [ ] À faire
+
+**Constat.** Toutes les convocations au conseil de discipline portent « Lettre recommandée avec A/R », y compris celles des membres, du professeur principal et des délégués, qui sont en général remises en main propre. La ligne « Dossier suivi par : » reste vide, alors que ce réglage existe et remplit déjà les notifications de décision.
+
+**Proposition.** N'écrire la mention recommandée que pour l'élève et sa famille, ou proposer un choix « Remise » pour les convocations comme pour la décision ; remplir « Dossier suivi par » avec le réglage existant.
+
+**Effort.** Petit.
+
+**Risque.** Aucun sur les données ; relire une convocation de chaque sorte.
+
+<sub>Emplacement : 18 lettreDiscipline (tableau refs), paramètre suiviPar.</sub>
+
+### P18. Messages d'état et d'erreur : durée, fermeture, lecteurs d'écran
 
 - [ ] À faire
 
@@ -253,7 +409,7 @@ Par ailleurs, dans un tableau de travail, le message « Ce tableau t'est partag�
 
 <sub>Emplacement : 02 etat, erreur ; src/widget.html : #erreur, #etat.</sub>
 
-### P12. Premiers pas : reprendre là où on s'était arrêté
+### P19. Premiers pas : reprendre là où on s'était arrêté
 
 - [ ] À faire
 
@@ -267,7 +423,7 @@ Par ailleurs, dans un tableau de travail, le message « Ce tableau t'est partag�
 
 <sub>Emplacement : 29 vuePremiersPas (calcul de cle), etatPremiersPas (ok.bienvenue, S.ppCommence).</sub>
 
-### P13. Rendre utile le bouton « Vérifier de nouveau »
+### P20. Rendre utile le bouton « Vérifier de nouveau »
 
 - [ ] À faire
 
@@ -281,21 +437,21 @@ Par ailleurs, dans un tableau de travail, le message « Ce tableau t'est partag�
 
 <sub>Emplacement : 29 brancherPremiersPas (#pp-verifier).</sub>
 
-### P14. Trois choses s'appellent « Premiers pas »
+### P21. Trois choses s'appellent « Premiers pas »
 
 - [ ] À faire
 
-**Constat.** La visite guidée de l'interface s'intitule « Premiers pas », comme l'écran de mise en place et comme l'onglet de l'administration. Dans l'aide, la carte « Premiers pas » lance la visite, pas la mise en place.
+**Constat.** La visite guidée de l'interface s'intitule « Premiers pas », comme l'écran de mise en place et comme l'onglet de l'administration. Dans l'aide, la carte « Premiers pas » lance la visite, pas la mise en place. L'onglet de l'administration (onze étapes à cocher) et l'écran de mise en place (sept étapes) enregistrent tous deux l'établissement et l'année, chacun avec son propre formulaire ; l'onglet présente « Régler les services utilisés » comme une étape facultative qui n'est jamais cochée.
 
-**Proposition.** Renommer la visite « Découverte de l'interface » et garder « Premiers pas » pour la mise en place.
+**Proposition.** Renommer la visite « Découverte de l'interface » et garder « Premiers pas » pour la mise en place ; renommer l'onglet de l'administration (par exemple « Liste de mise en place ») ; faire partager aux deux écrans le même formulaire de l'établissement ; ne plus présenter « Régler les services utilisés » comme une étape à cocher.
 
-**Effort.** Petit.
+**Effort.** Petit pour les renommages ; moyen si les deux écrans partagent le formulaire de l'établissement.
 
 **Risque.** Les préférences de visite déjà enregistrées sont rangées par identifiant (« accueil ») et non par titre : changer le titre seul ne les touche pas.
 
-<sub>Emplacement : 27 VISITES (première entrée, titre).</sub>
+<sub>Emplacement : 27 VISITES (première entrée, titre) ; 20 etapesDemarrage, ongletDemarrage, enregistrerEtab ; 17 libellés des onglets de vueAdmin ; 29 vuePremiersPas.</sub>
 
-### P15. Signalement d'un changement : message d'échec après un succès partiel
+### P22. Signalement d'un changement : message d'échec après un succès partiel
 
 - [ ] À faire
 
@@ -309,7 +465,7 @@ Par ailleurs, dans un tableau de travail, le message « Ce tableau t'est partag�
 
 <sub>Emplacement : 10 vueModifs, fonction locale marquer.</sub>
 
-### P16. Adresse modifiée dans la liste des utilisateurs non contrôlée
+### P23. Adresse modifiée dans la liste des utilisateurs non contrôlée
 
 - [ ] À faire
 
@@ -323,7 +479,21 @@ Par ailleurs, dans un tableau de travail, le message « Ce tableau t'est partag�
 
 <sub>Emplacement : 17 vueAdmin, gestionnaires [data-usr], #nv-ajouter, #nv-lot-ajouter.</sub>
 
-### P17. Corbeille annoncée « 30 jours » mais jamais vidée seule
+### P24. Réglages communs des courriers : nom et adresse de l'établissement figés
+
+- [ ] À faire
+
+**Constat.** Dans Modèles de documents › Réglages communs, le nom, la ville et l'adresse de l'établissement sont d'abord repris de la fiche établissement. Mais le premier enregistrement de ces réglages les copie, même si on ne les a pas touchés : ensuite, une correction de la fiche établissement n'arrive plus sur les courriers.
+
+**Proposition.** N'enregistrer ces trois champs que s'ils diffèrent de la fiche établissement, et écrire sous chacun « repris de la fiche établissement » tant qu'il n'est pas modifié.
+
+**Effort.** Petit.
+
+**Risque.** Faible. Les réglages déjà enregistrés gardent leur copie : proposer de la vider si elle est identique à la fiche.
+
+<sub>Emplacement : 22 brancherCommun (lecture du formulaire), communDefaut ; ETAB.</sub>
+
+### P25. Corbeille annoncée « 30 jours » mais jamais vidée seule
 
 - [ ] À faire
 
@@ -337,7 +507,7 @@ Par ailleurs, dans un tableau de travail, le message « Ce tableau t'est partag�
 
 <sub>Emplacement : 20 vueCorbeille, JOURS_CORBEILLE, DUREES.</sub>
 
-### P18. Les trois exports d'un tableau ne donnent pas le même contenu
+### P26. Les trois exports d'un tableau ne donnent pas le même contenu
 
 - [ ] À faire
 
@@ -351,7 +521,7 @@ Par ailleurs, dans un tableau de travail, le message « Ce tableau t'est partag�
 
 <sub>Emplacement : 08 exporterCSV, excelTableau, pdfTableau, valeurTravail, feuillesTableau.</sub>
 
-### P19. L'espace Élèves s'ouvre toujours sur les effectifs
+### P27. L'espace Élèves s'ouvre toujours sur les effectifs
 
 - [ ] À faire
 
@@ -365,7 +535,35 @@ Par ailleurs, dans un tableau de travail, le message « Ce tableau t'est partag�
 
 <sub>Emplacement : 04 ouvrir ; 20 FILTRES_MEMO ; 06 vueEffectifs.</sub>
 
-### P20. Retirer une colonne efface ses saisies sans prévenir ; ordre des colonnes figé
+### P28. Récapitulatif des autorisations : deux réponses n'apparaissent nulle part
+
+- [ ] À faire
+
+**Constat.** Le récapitulatif des autorisations (vie scolaire) montre les sept premières autorisations dans « Entrées et sorties » et les trois dernières dans l'onglet du droit à l'image. L'autorisation « Activités et sorties des associations du lycée » et la réponse « Véhiculé » ne figurent dans aucun onglet, ni dans les exports.
+
+**Proposition.** Les ajouter à « Entrées et sorties », ou ouvrir un troisième onglet « Autres autorisations ».
+
+**Effort.** Petit.
+
+**Risque.** Faible. Le même découpage est repris par la partie « formulaire » (module 28) : modifier les deux ensemble. Se combine bien avec P56.
+
+<sub>Emplacement : 15 AUTS_RECAP, AUTS_IMAGE, vueAutorisations ; 28 majAutorisationsForm ; 01 AUTORISATIONS, COL.vehicule.</sub>
+
+### P29. Étude du soir : impossible d'ajouter ou de supprimer une salle
+
+- [ ] À faire
+
+**Constat.** Dans les cahiers de la vie scolaire, l'onglet « Étude du soir » permet seulement de déplacer des classes entre les salles qui existent. Sans réglage déjà enregistré, il n'y a qu'une seule salle, et aucun écran ne permet d'en créer une deuxième. Le bouton s'appelle « PDF des 3 études » quel que soit le nombre de salles.
+
+**Proposition.** Ajouter « + Ajouter une salle » et « Supprimer la salle » ; écrire le libellé du bouton d'après le nombre réel de salles (« PDF des n études »).
+
+**Effort.** Petit.
+
+**Risque.** Supprimer une salle qui contient des classes : les renvoyer dans la première salle, après confirmation.
+
+<sub>Emplacement : 15 vueCahiers (branche etude-soir, majSalles, #c-pdf-tous), groupesEtudeSoir ; enregistrerParamVS.</sub>
+
+### P30. Retirer une colonne efface ses saisies sans prévenir ; ordre des colonnes figé
 
 - [ ] À faire
 
@@ -379,7 +577,7 @@ Par ailleurs, dans un tableau de travail, le message « Ce tableau t'est partag�
 
 <sub>Emplacement : 08 vueEditeur (ed-colonnes), enregistrerTableau (calcul de « retirees »).</sub>
 
-### P21. Archivage du journal : tout ou rien, sans retour
+### P31. Archivage du journal : tout ou rien, sans retour
 
 - [ ] À faire
 
@@ -393,7 +591,7 @@ Par ailleurs, dans un tableau de travail, le message « Ce tableau t'est partag�
 
 <sub>Emplacement : 10 vueModifs (#m-archiver, onglet Archives).</sub>
 
-### P22. Total d'octobre des années passées saisi dans un autre onglet
+### P32. Total d'octobre des années passées saisi dans un autre onglet
 
 - [ ] À faire
 
@@ -407,7 +605,7 @@ Par ailleurs, dans un tableau de travail, le message « Ce tableau t'est partag�
 
 <sub>Emplacement : 07 vueOctobre (totalOct, sommeClasses, effectifsMensuelsEnCours).</sub>
 
-### P23. Liste par classe : sexe donné par la seule couleur, date toujours celle du jour
+### P33. Liste par classe : sexe donné par la seule couleur, date toujours celle du jour
 
 - [ ] À faire
 
@@ -421,21 +619,21 @@ Par ailleurs, dans un tableau de travail, le message « Ce tableau t'est partag�
 
 <sub>Emplacement : 06 vueListeGenerale, pdfListeGenerale ; S.effDate.</sub>
 
-### P24. Libellés à préciser dans les statistiques et le catalogue des PDF
+### P34. Libellés à préciser : statistiques, catalogue des PDF, infirmerie, notes
 
 - [ ] À faire
 
-**Constat.** Le graphique « Civilité » affiche « Filles » et « Garçons » ; le graphique « Responsable n°1 » affiche en réalité le lien de parenté. Le catalogue des modèles PDF renvoie à des boutons « PDF de l'effectif » et « PDF par classe » qui s'appellent à l'écran « PDF du tableau » et « PDF (une page) ».
+**Constat.** Le graphique « Civilité » affiche « Filles » et « Garçons » ; le graphique « Responsable n°1 » affiche en réalité le lien de parenté. Le catalogue des modèles PDF renvoie à des boutons « PDF de l'effectif » et « PDF par classe » qui s'appellent à l'écran « PDF du tableau » et « PDF (une page) ». À l'infirmerie, le bandeau de transfert et la fiche santé parlent d'aménagements « saisis ici en alpha 0.67 » : un numéro de version ne dit rien à un agent. Dans « Listes par classe », la note rapide a une case « part. » et un bouton « + » ; dans le panneau des notes entre services, le chiffre de l'onglet « Pour moi » donne tantôt les non lues, tantôt le total.
 
-**Proposition.** Renommer les deux graphiques (« Filles et garçons », « Lien du responsable n°1 ») et aligner le catalogue sur les libellés réels des boutons.
+**Proposition.** Renommer les deux graphiques (« Filles et garçons », « Lien du responsable n°1 ») et aligner le catalogue sur les libellés réels des boutons ; écrire « saisis à l'infirmerie dans une ancienne version du widget » ; « Suivi particulier » et « Ajouter la note » pour la note rapide ; dans « Pour moi », afficher « n non lues » ou le total, sans passer de l'un à l'autre.
 
 **Effort.** Petit.
 
 **Risque.** Aucun.
 
-<sub>Emplacement : 07 vueStats ; 22 CATALOGUE_PDF ; 06 vueEffectifs, vueListeGenerale.</sub>
+<sub>Emplacement : 07 vueStats ; 22 CATALOGUE_PDF ; 06 vueEffectifs, vueListeGenerale ; 19 vueInfirmerie (bandeau #inf-transferer-am, onglet listes), ficheSante ; 26 dessinerNotes (filtres).</sub>
 
-### P25. Éditeur de tableau : le curseur n'arrive pas dans la colonne ajoutée
+### P35. Éditeur de tableau : le curseur n'arrive pas dans la colonne ajoutée
 
 - [ ] À faire
 
@@ -449,7 +647,7 @@ Par ailleurs, dans un tableau de travail, le message « Ce tableau t'est partag�
 
 <sub>Emplacement : 08 vueEditeur (ed-ajouter).</sub>
 
-### P26. Tableaux : le tri « Récents » ignore la saisie, rien ne se met à jour seul
+### P36. Tableaux : le tri « Récents » ignore la saisie, rien ne se met à jour seul
 
 - [ ] À faire
 
@@ -463,7 +661,91 @@ Par ailleurs, dans un tableau de travail, le message « Ce tableau t'est partag�
 
 <sub>Emplacement : 08 enregistrerValeur, vueTableau (tab-actualiser), chargerTableaux.</sub>
 
-### P27. Récapitulatif des sorties et arrivées appliquées à l'import FREGATA
+### P37. Aménagements d'examen : dates de demande et de décision à taper à la main
+
+- [ ] À faire
+
+**Constat.** Dans la page des aménagements d'examen, « Date de la demande » et « Date de la décision » sont des champs de texte à remplir sous la forme jj/mm/aaaa, contrôlés seulement à l'enregistrement. La date limite d'inscription, sur la même page, propose déjà un calendrier.
+
+**Proposition.** Proposer le même calendrier pour ces deux dates.
+
+**Effort.** Petit.
+
+**Risque.** Faible : la conversion entre les deux formats de date existe déjà pour la date limite.
+
+<sub>Emplacement : 25 vueAmenagementsExamens (#am-demande, #am-decision, #am-enregistrer) ; 24 isoDeFr, frDeIso.</sub>
+
+### P38. Fiche santé : pas de suggestions pour les repères
+
+- [ ] À faire
+
+**Constat.** À l'infirmerie, l'onglet « Listes par classe » propose, quand on tape un repère santé, les repères déjà employés. Le même champ dans la fiche santé d'un élève n'en propose aucun : un même repère finit écrit de plusieurs façons, et les listes par repère se dispersent.
+
+**Proposition.** Proposer la même liste de suggestions dans la fiche santé.
+
+**Effort.** Petit.
+
+**Risque.** Aucun.
+
+<sub>Emplacement : 19 vueInfirmerie (liste liste-reperes), ficheSante, reperesHTML.</sub>
+
+### P39. Pensions : deux tuiles de filtre rangées sous « Période »
+
+- [ ] À faire
+
+**Constat.** Dans Pensions, les tuiles « Élèves » et « Cas particuliers », qui choisissent les élèves affichés, sont placées dans la rangée intitulée « Période », à côté de T1, T2, T3 et de l'estimation annuelle. On s'attend à ce qu'elles choisissent une période.
+
+**Proposition.** Les placer dans une rangée à part (« Élèves affichés »), ou en faire une case à cocher « Cas particuliers seulement » dans la barre des filtres.
+
+**Effort.** Petit.
+
+**Risque.** Aucun.
+
+<sub>Emplacement : 12 vuePension (bloc « lots-titre Période », tuiles data-cas).</sub>
+
+### P40. Deux avoirs peuvent recevoir le même numéro
+
+- [ ] À faire
+
+**Constat.** Le numéro d'un nouvel avoir est calculé sur le poste de l'agent, d'après les avoirs que son widget a chargés. Deux agents qui créent un avoir en même temps obtiennent le même numéro. Et supprimer le dernier avoir libère son numéro, qui sera redonné au suivant. Or un numéro d'avoir est une pièce comptable : il devrait être unique et ne jamais resservir.
+
+**Proposition.** Relire la liste des avoirs juste avant l'ajout, calculer le numéro, l'écrire, puis vérifier qu'il n'existe qu'une fois. Garder le plus grand numéro attribué dans un compteur (un réglage), pour ne jamais redonner un numéro supprimé.
+
+**Effort.** Moyen.
+
+**Risque.** Les numéros déjà émis ne changent pas. Valider la règle de numérotation avec l'agence comptable.
+
+<sub>Emplacement : 21 prochainNumeroAvoir, ligneAvoir, agir.</sub>
+
+### P41. Pensions : le CSV, le PDF et l'écran ne donnent pas les mêmes montants
+
+- [ ] À faire
+
+**Constat.** Quand un lot en préparation contient des élèves déjà facturés dans un autre lot (vues « Tous les élèves » et « Anomalies »), le CSV prend le détail recalculé mais le total déjà facturé : les colonnes ne s'additionnent plus. La colonne annuelle « Remise de bourse » ignore aussi les montants facturés. Pour un lot verrouillé, le CSV ignore tous les filtres et le PDF n'applique que la classe et le régime, alors que l'écran applique aussi le filtre des démissionnaires et la recherche.
+
+**Proposition.** Préparer une seule fois les lignes exportées : pour chaque élève, le montant facturé s'il existe, sinon le calcul ; et la même liste filtrée qu'à l'écran. Le CSV et le PDF partagent cette préparation ; l'infobulle de chaque bouton dit ce qui sera exporté.
+
+**Effort.** Moyen.
+
+**Risque.** Un nouvel export d'un lot déjà transmis peut différer du premier : prévenir l'intendance. Comparer écran, CSV et PDF sur un lot verrouillé du banc.
+
+<sub>Emplacement : 12 vuePension (#p-csv, #p-pdf), tableauVerrouille (filtre des lignes).</sub>
+
+### P42. Transfert des aménagements d'épreuve : un échec peut créer des doublons
+
+- [ ] À faire
+
+**Constat.** Le transfert des aménagements d'épreuve saisis à l'infirmerie vers le dossier d'examen traite les élèves un par un : pour chacun, une écriture dans le dossier scolaire et sa relecture complète, puis une écriture dans la fiche santé et la relecture des tables de l'infirmerie. Si cette seconde écriture échoue, l'erreur n'est pas signalée : l'aménagement reste dans la fiche santé alors qu'il est déjà copié, et un nouveau transfert le copierait une seconde fois. Pour une grande classe, le transfert est aussi lent.
+
+**Proposition.** Préparer toutes les lignes, puis tout envoyer en un seul envoi (une écriture groupée par table), pour que l'ensemble réussisse ou échoue d'un bloc ; relire une seule fois à la fin et annoncer « n aménagements transférés ».
+
+**Effort.** Moyen.
+
+**Risque.** Faible ; tester un transfert réussi et un transfert refusé (profil sans droit sur l'infirmerie).
+
+<sub>Emplacement : 25 transfererAmenagementsSante ; 19 majSante, chargerCandidatures.</sub>
+
+### P43. Récapitulatif des sorties et arrivées appliquées à l'import FREGATA
 
 - [ ] À faire
 
@@ -477,7 +759,7 @@ Par ailleurs, dans un tableau de travail, le message « Ce tableau t'est partag�
 
 <sub>Emplacement : 09 importerFregata, appliquerMouvementsFregata.</sub>
 
-### P28. Saisie des boursiers : une relecture complète par élève
+### P44. Saisie des boursiers : une relecture complète par élève
 
 - [ ] À faire
 
@@ -491,7 +773,35 @@ Par ailleurs, dans un tableau de travail, le message « Ce tableau t'est partag�
 
 <sub>Emplacement : 06 vueListeClasse (listes data-boursier) ; 09 lancer, executer.</sub>
 
-### P29. « ← Retour » ne ramène pas à l'endroit quitté
+### P45. Logos et pied des courriers réglés à deux endroits
+
+- [ ] À faire
+
+**Constat.** Les logos et le pied de page des lettres se règlent à deux endroits : Conseil de discipline › Paramètres des courriers, et Modèles de documents › Réglages communs. Les convocations et notifications du conseil ne lisent que les premiers ; les courriers du publipostage lisent les seconds. Un logo changé dans les Réglages communs n'apparaît donc pas sur les convocations. Par ailleurs, le conseil refuse un logo de plus de 400 Ko, alors que les Réglages communs n'ont aucune limite, bien que l'image soit rangée dans une cellule de Grist et relue par chaque PDF.
+
+**Proposition.** Faire lire aux lettres du conseil les Réglages communs, et ne garder dans le conseil qu'un réglage facultatif clairement nommé (« logos propres au conseil »). Appliquer partout la même limite de poids, ou réduire l'image automatiquement.
+
+**Effort.** Moyen.
+
+**Risque.** À Beauregard, les convocations changeront d'aspect si les deux réglages diffèrent aujourd'hui : les comparer avant la mise à jour.
+
+<sub>Emplacement : 18 lettreDiscipline, lettreNotification, piedDiscipline, vueDiscipline (onglet Paramètres, data-logo) ; 22 logosCourrier, piedLignes, formulaireCommun, brancherCommun (data-mod-logo).</sub>
+
+### P46. PDF : lettres étrangères effacées des noms sans prévenir
+
+- [ ] À faire
+
+**Constat.** Les PDF utilisent une police qui ne connaît que les lettres d'Europe de l'Ouest. Le widget retire donc, sans rien dire, toute autre lettre : « Łukasz » devient « ukasz », « Yılmaz » devient « Ylmaz ». Les noms d'élèves ou de familles concernés sortent amputés de tous les PDF, lettres officielles comprises.
+
+**Proposition.** Dans un premier temps, remplacer les lettres courantes par leur forme simple (ł → l, ı → i, ş → s, ğ → g…) et signaler dans la barre d'état qu'un nom a été adapté. À terme, intégrer aux PDF une police complète, livrée avec le widget.
+
+**Effort.** Moyen (petit pour le remplacement des lettres seul).
+
+**Risque.** Une police intégrée alourdit chaque PDF et le chargement du widget.
+
+<sub>Emplacement : 14 pdfTexte, chargerJsPDF.</sub>
+
+### P47. « ← Retour » ne ramène pas à l'endroit quitté
 
 - [ ] À faire
 
@@ -505,7 +815,7 @@ Par ailleurs, dans un tableau de travail, le message « Ce tableau t'est partag�
 
 <sub>Emplacement : 04 memoriserPage, pousserIci, retourArriere, ouvrir, ouvrirFiche.</sub>
 
-### P30. Dupliquer un tableau de travail
+### P48. Dupliquer un tableau de travail
 
 - [ ] À faire
 
@@ -519,7 +829,21 @@ Par ailleurs, dans un tableau de travail, le message « Ce tableau t'est partag�
 
 <sub>Emplacement : 08 vueTableau (à côté de tab-modifier), vueEditeur, S.brouillon.</sub>
 
-### P31. Vue d'ensemble des statistiques : regrouper les graphiques
+### P49. Publipostage : « + Nouveau courrier » laisse une ligne même si l'on abandonne
+
+- [ ] À faire
+
+**Constat.** Dans le publipostage, « + Nouveau courrier » enregistre aussitôt un modèle « Nouveau courrier ». Chaque clic, même suivi d'un abandon, laisse un « Nouveau courrier » de plus dans la liste.
+
+**Proposition.** Ouvrir un brouillon non enregistré, et ne créer le modèle qu'au clic sur « Enregistrer le texte ».
+
+**Effort.** Moyen.
+
+**Risque.** Le brouillon doit être signalé comme non enregistré si l'on quitte la page.
+
+<sub>Emplacement : 23 brancherPublipostage (#pp-nouveau, sauver).</sub>
+
+### P50. Vue d'ensemble des statistiques : regrouper les graphiques
 
 - [ ] À faire
 
@@ -533,7 +857,7 @@ Par ailleurs, dans un tableau de travail, le message « Ce tableau t'est partag�
 
 <sub>Emplacement : 07 vueStats, barres, anneau.</sub>
 
-### P32. Visite guidée : attente de 4 secondes sur chaque élément absent
+### P51. Visite guidée : attente de 4 secondes sur chaque élément absent
 
 - [ ] À faire
 
@@ -551,7 +875,7 @@ Par ailleurs, dans un tableau de travail, le message « Ce tableau t'est partag�
 
 ## 2. Souplesse pour d'autres établissements
 
-### P33. Chiffre « internes » de l'accueil calculé sur le nom exact du régime
+### P52. Chiffre « internes » de l'accueil calculé sur le nom exact du régime
 
 - [ ] À faire
 
@@ -565,21 +889,49 @@ Par ailleurs, dans un tableau de travail, le message « Ce tableau t'est partag�
 
 <sub>Emplacement : 05 vueMenu, table T, entrée stats ; estInterne, estCategorie.</sub>
 
-### P34. Retirer du code le numéro de démarche et la date de rentrée de Beauregard
+### P53. Tarifs : une classe dont le nom contient un point
 
 - [ ] À faire
 
-**Constat.** Le numéro de démarche vaut « 143979 » et la date de rentrée « 01/09/2026 » tant que rien d'autre n'est lu. Dans un autre établissement, tant que la table de synchronisation n'est pas lue, l'écran « Aucun dossier reçu » et les étapes « Les dossiers » et « L'année scolaire » (« Démarche suivie n°143979 ») affichent la table et le numéro de Beauregard. Le commentaire voisin affirme pourtant qu'aucun réglage d'établissement n'est écrit dans le code, et l'en-tête du module 00 cite aussi la table de Beauregard.
+**Constat.** Dans la page Tarifs, chaque case est repérée par un chemin (classe, puis rubrique) dont les parties sont séparées par des points. Les noms de régimes et de modules sont protégés contre un point dans leur nom, pas les noms de classes : pour une classe nommée par exemple « 1re S.T.A.V. », les remises de stage, la prolongation et les photocopies seraient enregistrées au mauvais endroit.
 
-**Proposition.** Valeurs de départ vides ; écrire « Demarche_<numéro>_champs » quand le numéro est inconnu ; date de rentrée par défaut calculée (1er septembre de l'année scolaire en cours) ; à l'étape « L'année scolaire », permettre de saisir le numéro quand la synchronisation ne le donne pas. À compléter : la façon dont OTP remplit la table Sync_metadata, et dans quel cas le numéro peut manquer.
+**Proposition.** Protéger aussi les noms de classes, comme les régimes (la relecture sait déjà retirer cette protection).
+
+**Effort.** Petit.
+
+**Risque.** Très faible.
+
+<sub>Emplacement : 11 vueTarifs (champNum des classes, cases de prolongation et de photocopie), segK, deSegK.</sub>
+
+### P54. Colonne « Élève » des tables de suivi calculée avec les colonnes de Beauregard
+
+- [ ] À faire
+
+**Constat.** Les tables créées par le widget ont une colonne « Élève » que Grist calcule à partir de la table des dossiers. Sa formule cite les noms de colonnes du formulaire de Beauregard (nom de famille et prénom de l'élève) ; seul le nom de la table est adapté. Dans une démarche dont ces colonnes s'appellent autrement, la colonne « Élève » reste en erreur, alors que la correspondance des colonnes est réglable ailleurs.
+
+**Proposition.** Écrire la formule à partir de la correspondance des colonnes réglée dans l'administration, au moment où la colonne est créée.
+
+**Effort.** Petit.
+
+**Risque.** Faible ; les tables déjà créées gardent leur formule (proposer de la recalculer depuis l'administration).
+
+<sub>Emplacement : 13 FORMULE_ELEVE, colonneEleveCalculee ; 20 remplacement du nom de table.</sub>
+
+### P55. Retirer du code le numéro de démarche et la date de rentrée de Beauregard
+
+- [ ] À faire
+
+**Constat.** Le numéro de démarche vaut « 143979 » et la date de rentrée « 01/09/2026 » tant que rien d'autre n'est lu. Dans un autre établissement, tant que la table de synchronisation n'est pas lue, l'écran « Aucun dossier reçu » et les étapes « Les dossiers » et « L'année scolaire » (« Démarche suivie n°143979 ») affichent la table et le numéro de Beauregard. Le commentaire voisin affirme pourtant qu'aucun réglage d'établissement n'est écrit dans le code, et l'en-tête du module 00 cite aussi la table de Beauregard. De même, quand les filtres de la synchronisation ne donnent pas les statuts retenus, l'onglet Synchronisation suppose « accepté ».
+
+**Proposition.** Valeurs de départ vides ; écrire « Demarche_<numéro>_champs » quand le numéro est inconnu ; date de rentrée par défaut calculée (1er septembre de l'année scolaire en cours) ; à l'étape « L'année scolaire », permettre de saisir le numéro quand la synchronisation ne le donne pas ; afficher « statuts inconnus » plutôt que supposer « accepté ». À compléter : la façon dont OTP remplit la table Sync_metadata, et dans quel cas le numéro peut manquer.
 
 **Effort.** Moyen.
 
 **Risque.** Le banc reproduit le document de Beauregard avec ces valeurs : les tests du « widget neutre » et de la « reprise de Beauregard » devront passer tous les deux.
 
-<sub>Emplacement : 01 NUM_DEMARCHE, DATE_RENTREE ; 00 en-tête ; 30 aideSource ; 29 corpsEtapePP (source, annee) ; 20 tableDS.</sub>
+<sub>Emplacement : 01 NUM_DEMARCHE, DATE_RENTREE ; 00 en-tête ; 30 aideSource ; 29 corpsEtapePP (source, annee) ; 20 tableDS, ongletSynchro (statuts supposés).</sub>
 
-### P35. Désigner les autorisations par une clé, pas par leur rang
+### P56. Désigner les autorisations par une clé, pas par leur rang
 
 - [ ] À faire
 
@@ -593,7 +945,7 @@ Par ailleurs, dans un tableau de travail, le message « Ce tableau t'est partag�
 
 <sub>Emplacement : 01 AUTORISATIONS ; 03 SOURCES (groupe Vie scolaire) ; 06 afficherFiche (majEtat), PANNEAUX.vie.</sub>
 
-### P36. Champs manquants dans les tableaux de travail
+### P57. Champs manquants dans les tableaux de travail
 
 - [ ] À faire
 
@@ -607,35 +959,105 @@ Par ailleurs, dans un tableau de travail, le message « Ce tableau t'est partag�
 
 <sub>Emplacement : 03 SOURCES (groupe Contacts) ; 01 RESP(n).</sub>
 
-### P37. Messagerie : webmail et exemple de destinataire en dur, signature sans écran
+### P58. Voies de recours par défaut : celles de l'Occitanie
 
 - [ ] À faire
 
-**Constat.** Le bouton de la fenêtre « Signaler le changement » ouvre par défaut le webmail ministériel (adresse mel.din.developpement-durable.gouv.fr) et s'appelle « Ouvrir dans Mél (Bnum) ». Le champ « À » propose en exemple une adresse de fonction d'un service précis. La signature n'a aucun champ de saisie : elle ne se règle qu'en modifiant directement une cellule de la table des réglages.
+**Constat.** Le texte des voies de recours imprimé au verso de chaque notification de décision cite, tant que l'établissement n'a rien saisi, la DRAAF d'Occitanie et son adresse à Toulouse.
 
-**Proposition.** Un réglage « Messagerie » (adresse du webmail, nom affiché du bouton, signature) ; adresse vide par défaut hors de l'établissement pilote ; exemple de destinataire neutre. À compléter : quel webmail utilisent les autres établissements visés.
+**Proposition.** Un texte générique avec l'autorité de recours à saisir dans les paramètres, ou un champ vide qui bloque la notification tant qu'il n'est pas rempli.
+
+**Effort.** Petit.
+
+**Risque.** À Beauregard, saisir le texte actuel dans les paramètres avant la mise à jour.
+
+<sub>Emplacement : 18 RECOURS_DEFAUT, versoRecours, paramDiscDefaut.</sub>
+
+### P59. Signataire par défaut différent selon le courrier
+
+- [ ] À faire
+
+**Constat.** Le signataire par défaut est « Le Proviseur » pour le publipostage, « Le chef d'établissement » pour le conseil de discipline, et le certificat de scolarité commence par « Le chef d'établissement soussigné ».
+
+**Proposition.** Lire la fonction du signataire à un seul endroit (fiche établissement ou Réglages communs) et s'en servir partout comme valeur par défaut.
+
+**Effort.** Petit.
+
+**Risque.** Faible ; les courriers déjà réglés gardent leur signataire.
+
+<sub>Emplacement : 23 SIGNATAIRE_DEFAUT, COURRIERS_DEFAUT ; 18 paramDiscDefaut.</sub>
+
+### P60. Pensions : seuil d'avoir et mentions « BTS » fixes
+
+- [ ] À faire
+
+**Constat.** Le seuil à partir duquel un avoir est proposé (0,50 €) est fixé dans le code. Les libellés des week-ends parlent toujours des « étudiants de BTS », alors que le calcul porte sur toutes les classes post-bac. Le bilan suppose aussi que la bourse est versée en autant de parts que de trimestres.
+
+**Proposition.** Mettre le seuil d'avoir dans les tarifs ; écrire « post-bac » (ou le nom réglé dans Administration › Classes) au lieu de « BTS » ; dire dans le bilan comment la bourse est répartie.
+
+**Effort.** Petit.
+
+**Risque.** Aucun sur les montants déjà calculés.
+
+<sub>Emplacement : 21 SEUIL_AVOIR ; 12 statsPension ; 11 vueTarifs, pdfTarifs.</sub>
+
+### P61. Prélèvement : seulement « le 5 » ou « le 10 »
+
+- [ ] À faire
+
+**Constat.** Les modes de paiement ne connaissent que « Prélevé le 5 du mois », « Prélevé le 10 du mois » et « Prélevé (date à préciser) », et le suivi des paiements signale « Date de prélèvement (le 5 ou le 10) à préciser ». Un établissement qui prélève à d'autres dates ne peut pas les indiquer.
+
+**Proposition.** Ranger la liste des jours de prélèvement dans les tarifs, et en tirer les modes de paiement et le message de suivi.
+
+**Effort.** Petit.
+
+**Risque.** Les codes déjà saisis (« P5 », « P10 ») doivent rester reconnus.
+
+<sub>Emplacement : 12 MODES, codeMode, libMode, infosPaiement.</sub>
+
+### P62. Notification à la famille : mention d'effacement réécrite par remplacements de texte
+
+- [ ] À faire
+
+**Constat.** Pour la lettre à la famille, la mention d'effacement de la sanction est obtenue en remplaçant des morceaux de la mention écrite pour l'élève (« votre dossier administratif »…). Si l'établissement a adapté cette mention, les remplacements ne trouvent plus leur texte, ou le transforment mal.
+
+**Proposition.** Prévoir un second champ « Mention (lettre à la famille) » dans la décision, ou un paragraphe à part dans le modèle de notification.
+
+**Effort.** Petit.
+
+**Risque.** Faible ; relire une notification à la famille avant et après.
+
+<sub>Emplacement : 18 lettreNotification, vueConseil (data-dec effacement) ; 22 TEXTES_LETTRES.</sub>
+
+### P63. Messagerie et exemples d'adresses propres à l'établissement pilote
+
+- [ ] À faire
+
+**Constat.** Le bouton de la fenêtre « Signaler le changement » ouvre par défaut le webmail ministériel (adresse mel.din.developpement-durable.gouv.fr) et s'appelle « Ouvrir dans Mél (Bnum) ». Le champ « À » propose en exemple une adresse de fonction d'un service précis. La signature n'a aucun champ de saisie : elle ne se règle qu'en modifiant directement une cellule de la table des réglages. Dans l'administration, les champs d'adresse proposent en exemple « prenom.nom@educagri.fr ». Dans le publipostage, la fenêtre des courriels a son propre champ « Adresse du Bnum » : ce qu'on y saisit n'est pas enregistré et se perd à la fenêtre suivante. La taille des courriels groupés (40 adresses par envoi) est fixe, alors que la limite dépend de la messagerie.
+
+**Proposition.** Un réglage « Messagerie » (adresse du webmail, nom affiché du bouton, signature, nombre d'adresses par courriel groupé, 40 par défaut), utilisé aussi par le publipostage ; adresse vide par défaut hors de l'établissement pilote ; exemples d'adresses neutres, ou tirés du domaine de l'adresse de l'installateur. À compléter : quel webmail utilisent les autres établissements visés.
 
 **Effort.** Moyen.
 
 **Risque.** Les réglages déjà enregistrés à Beauregard doivent continuer d'être lus.
 
-<sub>Emplacement : 10 MESSAGERIE_DEFAUT, vueModifs (fenêtre « Signaler le changement »), redigerMail.</sub>
+<sub>Emplacement : 10 MESSAGERIE_DEFAUT, vueModifs (fenêtre « Signaler le changement »), redigerMail ; 17 vueAdmin (#adm-email, #nv-email, #nv-lot) ; 23 modaleMailsPubli, brancherMailsPubli (#ppm-url), TAILLE_LOT_MAILS.</sub>
 
-### P38. Libellés des autorisations et champs propres à Beauregard
+### P64. Autorisations, cahiers et champs : horaires et règles de Beauregard
 
 - [ ] À faire
 
-**Constat.** Les libellés de départ des autorisations portent les horaires de l'établissement pilote (« Présent dès 8h (10h le lundi) », « jusqu'à 17h (16h le vendredi) », « 13h–18h30 »). Les champs proposés aux tableaux de travail comprennent « Adhésion ALESA » et « Demande de bourse papier », propres à Beauregard.
+**Constat.** Les libellés de départ des autorisations portent les horaires de l'établissement pilote (« Présent dès 8h (10h le lundi) », « jusqu'à 17h (16h le vendredi) », « 13h–18h30 »). Les champs proposés aux tableaux de travail comprennent « Adhésion ALESA » et « Demande de bourse papier », propres à Beauregard. Les cahiers de la vie scolaire suivent aussi des règles de Beauregard écrites dans le code : les classes post-bac ne sont pas concernées par la « sortie sans cours », les externes par le repas du mercredi, et les présences de 8h et de 17h sont réservées aux classes encadrées ; les en-têtes de colonnes (« Présent dès 8h (10h lundi) »), les créneaux et les abréviations des autorisations sont fixes eux aussi.
 
-**Proposition.** Libellés de départ neutres (« Présent le matin même sans cours »…), les horaires venant du renommage déjà possible dans Administration › Formulaire ; n'afficher « ALESA » et « bourse papier » que si l'information est reliée au formulaire.
+**Proposition.** Libellés de départ neutres (« Présent le matin même sans cours »…), les horaires venant du renommage déjà possible dans Administration › Formulaire ; n'afficher « ALESA » et « bourse papier » que si l'information est reliée au formulaire ; ranger les règles « qui est concerné » dans les réglages de la vie scolaire (comme la liste des classes encadrées, déjà réglable), avec un petit écran, et tirer les heures des en-têtes des libellés d'autorisation.
 
 **Effort.** Moyen.
 
 **Risque.** À Beauregard, les libellés affichés changeraient si le renommage n'a pas été saisi : le saisir avant la mise à jour.
 
-<sub>Emplacement : 01 AUTORISATIONS ; 03 SOURCES (groupe Vie scolaire).</sub>
+<sub>Emplacement : 01 AUTORISATIONS ; 03 SOURCES (groupe Vie scolaire) ; 15 concerne, CIBLE_AUT, AUT_COURTS, CRENEAUX_DEFAUT, vueCahiers (branche etude).</sub>
 
-### P39. Codes de régime INT, DP, E, MAP figés dans la légende et les couleurs
+### P65. Codes de régime INT, DP, E, MAP figés dans la légende et les couleurs
 
 - [ ] À faire
 
@@ -649,7 +1071,7 @@ Par ailleurs, dans un tableau de travail, le message « Ce tableau t'est partag�
 
 <sub>Emplacement : 06 vueListeGenerale, pdfListeGenerale (coulR) ; src/widget.html, styles .rg-* ; categorieRegime.</sub>
 
-### P40. Fiche, onglet Vie scolaire : langues, options et limite écrites en dur
+### P66. Fiche, onglet Vie scolaire : langues, options et limite écrites en dur
 
 - [ ] À faire
 
@@ -663,7 +1085,35 @@ Par ailleurs, dans un tableau de travail, le message « Ce tableau t'est partag�
 
 <sub>Emplacement : 06 afficherFiche (texteOptions, majEtat), PANNEAUX.vie ; 07 vueStats (note de « Options demandées »).</sub>
 
-### P41. Renommer une classe coupe la série des effectifs d'octobre
+### P67. Notes entre services : service déduit du nom du profil
+
+- [ ] À faire
+
+**Constat.** Le service auquel une personne appartient pour les notes entre services est déduit du nom de son profil, d'après huit noms fixes. Un profil créé par l'établissement (« Surveillant », « Gestionnaire »…) ne reçoit que les notes adressées à « Tout le monde » tant que chaque personne n'a pas choisi ses services.
+
+**Proposition.** Ajouter aux droits des profils un réglage « Service des notes » ; à défaut, déduire le service du domaine que le profil peut modifier (vie scolaire, infirmerie, intendance…).
+
+**Effort.** Moyen.
+
+**Risque.** Vérifier que chaque profil actuel de Beauregard garde le même service.
+
+<sub>Emplacement : 26 SERVICES_DU_PROFIL, mesServicesNotes ; 17 Droits_profils.</sub>
+
+### P68. Élections : sièges et descriptions des instances écrits dans le code
+
+- [ ] À faire
+
+**Constat.** Pour les élections, le nombre de sièges de chaque instance (2, 3, 2) et leurs descriptions sont fixés dans le code ; la page écrit en plus « pour 2 sièges » et « 2 sièges par classe » en toutes lettres, sans même lire ce nombre. Les instances sont reconnues dans les réponses des familles par trois motifs de texte.
+
+**Proposition.** Ranger sièges, descriptions et mots reconnus dans les réglages du secrétariat, avec les valeurs actuelles par défaut ; utiliser le nombre réglé dans le titre et le PDF.
+
+**Effort.** Moyen.
+
+**Risque.** Faible ; les valeurs par défaut reproduisent l'affichage actuel.
+
+<sub>Emplacement : 19 INSTANCES, candidaturesParents, vueElections ; table Parametres_secretariat.</sub>
+
+### P69. Renommer une classe coupe la série des effectifs d'octobre
 
 - [ ] À faire
 
@@ -677,11 +1127,11 @@ Par ailleurs, dans un tableau de travail, le message « Ce tableau t'est partag�
 
 <sub>Emplacement : 07 vueOctobre (valeur, anciennes) ; clé effectifs_octobre_classes ; module 17 (référentiel des classes).</sub>
 
-### P42. En-têtes de l'export FREGATA dispersés dans le code
+### P70. En-têtes de l'export FREGATA dispersés dans le code
 
 - [ ] À faire
 
-**Constat.** Une trentaine d'en-têtes de l'export FREGATA (« Nom », « Date naiss. », « Code division », « Régime courant », « Resp.Lég1 : tél1 », « Date sortie formation », « RNIE », « INA reçu »…) sont écrits en toutes lettres dans plusieurs parties du code. Si le format de l'export change, il faut les chercher un par un, et un en-tête absent donne simplement des cases vides.
+**Constat.** Une trentaine d'en-têtes de l'export FREGATA (« Nom », « Date naiss. », « Code division », « Régime courant », « Resp.Lég1 : tél1 », « Date sortie formation », « RNIE », « INA reçu »…) sont écrits en toutes lettres dans plusieurs parties du code. Si le format de l'export change, il faut les chercher un par un, et un en-tête absent donne simplement des cases vides. Le calcul des pensions lit lui aussi plusieurs colonnes par leur intitulé exact (« Resp.Lég1 : lien resp. », « Règlement », « Resp.Lég1 : Règlement »…) et déduit le prélèvement du seul mot « banque ».
 
 **Proposition.** Regrouper ces en-têtes dans une seule table de correspondance et vérifier à l'import qu'ils sont tous présents, avec un message qui nomme ceux qui manquent. À compléter : les variantes d'export FREGATA rencontrées dans d'autres établissements.
 
@@ -689,9 +1139,9 @@ Par ailleurs, dans un tableau de travail, le message « Ce tableau t'est partag�
 
 **Risque.** Faible si le banc d'import (test des imports réels) passe avant et après.
 
-<sub>Emplacement : 09 importerFregata, rapprocher, cleFreg, calculerAnomalies, regimeFregata, integrerEleve, carteAnomalies, Fv ; 12 (lecture de « Règlement »).</sub>
+<sub>Emplacement : 09 importerFregata, rapprocher, cleFreg, calculerAnomalies, regimeFregata, integrerEleve, carteAnomalies, Fv ; 12 infosPaiement.</sub>
 
-### P43. Effectif pluriannuel : cinq années imposées ; tranches d'âge fixes
+### P71. Effectif pluriannuel : cinq années imposées ; tranches d'âge fixes
 
 - [ ] À faire
 
@@ -705,7 +1155,35 @@ Par ailleurs, dans un tableau de travail, le message « Ce tableau t'est partag�
 
 <sub>Emplacement : 07 vuePluriannuel (boucle des cinq années), vueStats (trancheAge, ordreAge).</sub>
 
-### P44. Une aide propre à l'établissement
+### P72. Pensions : trois trimestres aux dates de Beauregard
+
+- [ ] À faire
+
+**Constat.** Les tarifs de départ imposent trois trimestres, de la rentrée au 18 décembre, du 4 janvier au 31 mars et du 1er avril au 30 juin. La page Tarifs ne permet ni d'ajouter une période, ni d'en retirer, ni de la renommer (le nom n'est pas modifiable), et les remises de stage supposent trois trimestres. Le calcul des pensions, lui, sait déjà traiter un nombre quelconque de périodes.
+
+**Proposition.** Rendre le nom modifiable, ajouter « Ajouter une période » et « Retirer », et adapter les remises de stage au nombre de périodes.
+
+**Effort.** Moyen.
+
+**Risque.** Les lots verrouillés et les avoirs portent le nom de la période (« T1 ») : un renommage ne doit pas les détacher de leur période.
+
+<sub>Emplacement : 11 tarifsNeutres, cfgClasse, vueTarifs (rubrique « Trimestres »), enregistrerTarifs.</sub>
+
+### P73. Catalogue des modèles : documents de Beauregard toujours listés
+
+- [ ] À faire
+
+**Constat.** La page Modèles de documents liste toujours « Cahier internat garçons », « Cahier internat filles », « Cahier internat pôle BTS » et « Présences du week-end », même dans un établissement qui n'a ni ces cahiers ni ces week-ends.
+
+**Proposition.** Donner à chaque document une condition (page visible, cahier configuré) et masquer ceux qui sont sans objet.
+
+**Effort.** Moyen.
+
+**Risque.** Faible ; un document masqué à tort ne pourrait plus être réglé : prévoir « afficher tous les documents ».
+
+<sub>Emplacement : 22 CATALOGUE_PDF, listeModelesHTML.</sub>
+
+### P74. Une aide propre à l'établissement
 
 - [ ] À faire
 
@@ -719,25 +1197,39 @@ Par ailleurs, dans un tableau de travail, le message « Ce tableau t'est partag�
 
 <sub>Emplacement : 05 FAQ, vueAide ; table Parametres_generaux (clé « aide »).</sub>
 
+### P75. Week-ends : réservés aux internes post-bac, nuits du vendredi et du samedi
+
+- [ ] À faire
+
+**Constat.** La page des présences du week-end ne retient que les internes des classes post-bac, et ne connaît que les nuits du vendredi et du samedi. Un établissement qui facture d'autres nuitées ou d'autres publics ne peut pas s'en servir.
+
+**Proposition.** Régler dans les tarifs le public concerné (classes ou régimes) et les nuits facturées, à côté du prix de la nuitée.
+
+**Effort.** Grand (touche le calcul des pensions et la page des week-ends).
+
+**Risque.** Montants facturés : comparer les pensions de Beauregard avant et après sur le banc.
+
+<sub>Emplacement : 15 etudiantsWE, vendredisAnnee, samediDe, vueWeekends ; 11 tarifs (nuiteeWE).</sub>
+
 ---
 
 ## 3. Optimisations (rapidité)
 
-### P45. Recherches qui redessinent toute la page à chaque frappe
+### P76. Recherches qui redessinent toute la page à chaque frappe
 
 - [ ] À faire
 
-**Constat.** Plusieurs champs de recherche redessinent toute la page à chaque caractère tapé : l'aide, l'annuaire des élèves, le filtre des lignes d'un tableau de travail, et « Modifications » (où chaque case cochée redessine aussi tout le tableau). Sur une grande liste, la frappe devient saccadée. Le widget a pourtant déjà un outil qui attend la fin de la frappe et garde le curseur, utilisé par sept autres pages. Dans l'annuaire, choisir un élève redessine aussi toute la liste pour changer la ligne surlignée.
+**Constat.** Plusieurs champs de recherche redessinent toute la page à chaque caractère tapé : l'aide, l'annuaire des élèves, le filtre des lignes d'un tableau de travail, et « Modifications » (où chaque case cochée redessine aussi tout le tableau). Sur une grande liste, la frappe devient saccadée. Le widget a pourtant déjà un outil qui attend la fin de la frappe et garde le curseur, utilisé par sept autres pages. Dans l'annuaire, choisir un élève redessine aussi toute la liste pour changer la ligne surlignée. La recherche de l'accueil, en mode « tiers payeurs », reparcourt tous les élèves et leurs informations de paiement à chaque lettre.
 
-**Proposition.** Brancher ces champs sur l'outil existant ; dans « Modifications », mettre à jour seulement le compteur et le bouton « Signaler la sélection » quand on coche ; dans l'annuaire, déplacer seulement le surlignage.
+**Proposition.** Brancher ces champs sur l'outil existant ; dans « Modifications », mettre à jour seulement le compteur et le bouton « Signaler la sélection » quand on coche ; dans l'annuaire, déplacer seulement le surlignage ; pour la recherche des tiers, garder la liste en mémoire jusqu'au prochain rechargement.
 
 **Effort.** Petit.
 
 **Risque.** Faible ; l'outil est déjà éprouvé ailleurs.
 
-<sub>Emplacement : 05 vueAide (#aide-recherche) ; 06 vueEleves, afficherListe, choisir ; 08 vueTableau (tab-recherche), remplirCorps ; 10 vueModifs (#m-recherche, [data-sel], #m-tout) ; 02 rechercheVive.</sub>
+<sub>Emplacement : 05 vueAide (#aide-recherche) ; 06 vueEleves, afficherListe, choisir ; 08 vueTableau (tab-recherche), remplirCorps ; 10 vueModifs (#m-recherche, [data-sel], #m-tout) ; 20 brancherRecherche, resultatsRecherche, indexTiers ; 02 rechercheVive.</sub>
 
-### P46. Rapprochement FREGATA recalculé à chaque affichage
+### P77. Rapprochement FREGATA recalculé à chaque affichage
 
 - [ ] À faire
 
@@ -751,7 +1243,35 @@ Par ailleurs, dans un tableau de travail, le message « Ce tableau t'est partag�
 
 <sub>Emplacement : 09 vueFregata, mouvementsEnAttente, calculerAnomalies, chargerFregata, chargerSuivi, recalculer ; 10 vueModifs (restant) ; modèle : S._aTraiter (05).</sub>
 
-### P47. La liste des tableaux relit Grist à chaque frappe, tri ou dossier
+### P78. Données chargées pour rien à l'ouverture de certaines pages
+
+- [ ] À faire
+
+**Constat.** À l'ouverture des pages « Autorisations » et « Options », le widget charge la table de la vie scolaire, qu'elles n'utilisent pas. Pour la page des maîtres au pair, il charge aussi les deux tables de l'infirmerie ; pour les élections, trois tables dont aucune ne sert.
+
+**Proposition.** Retirer ces chargements, et séparer le chargement des candidatures de celui de l'infirmerie.
+
+**Effort.** Petit.
+
+**Risque.** Vérifier qu'aucune fonction appelée par ces pages ne lit ces tables (sinon la page s'afficherait vide).
+
+<sub>Emplacement : 20 PAGE_CHARGE (autorisations, options, map, elections) ; 19 chargerCandidatures.</sub>
+
+### P79. Administration et « Mon accès » : tables lues une à une et relues
+
+- [ ] À faire
+
+**Constat.** La page « Mon accès » lit une trentaine de tables l'une après l'autre, seulement pour savoir si elles sont lisibles et compter leurs lignes. L'onglet « Données et RGPD » en lit quatorze de la même façon à chaque affichage, même quand on change seulement le filtre du journal ; l'aperçu d'une restauration fait de même. L'administration relit aussi les deux tables où Grist range ses règles d'accès à chaque affichage, même pour un clic sur ↑ ou ↓ dans la liste des classes, puis l'onglet « Règles Grist » les relit encore.
+
+**Proposition.** Lancer ces lectures en même temps plutôt qu'une à une ; garder le résultat le temps de l'onglet et ne refiltrer que le journal quand le filtre change ; ne lire les règles qu'une fois par affichage, et seulement dans les onglets qui en ont besoin. (Le contenu des règles d'accès n'est pas en cause ici : il est traité à part.)
+
+**Effort.** Petit.
+
+**Risque.** Faible : aucune donnée n'est modifiée.
+
+<sub>Emplacement : 17 vueAcces, vueAdmin, etatRegles, chargerProfil ; 20 ongletDonnees, brancherDonnees (#jc-filtre), apercuRestauration, verifierRegles, etapesDemarrage.</sub>
+
+### P80. La liste des tableaux relit Grist à chaque frappe, tri ou dossier
 
 - [ ] À faire
 
@@ -765,7 +1285,7 @@ Par ailleurs, dans un tableau de travail, le message « Ce tableau t'est partag�
 
 <sub>Emplacement : 08 vueTableaux (chargerTableaux, carteDossier, nbSous), tousDossiers, tableauxSous.</sub>
 
-### P48. Enregistrer les effectifs d'octobre réécrit aussi l'historique mensuel
+### P81. Enregistrer les effectifs d'octobre réécrit aussi l'historique mensuel
 
 - [ ] À faire
 
@@ -779,7 +1299,7 @@ Par ailleurs, dans un tableau de travail, le message « Ce tableau t'est partag�
 
 <sub>Emplacement : 07 vueOctobre (bouton oct-enregistrer, paramEcrire('effectifs_historiques')).</sub>
 
-### P49. Ancien import FREGATA copié dans la corbeille, mais pas toujours
+### P82. Ancien import FREGATA copié dans la corbeille, mais pas toujours
 
 - [ ] À faire
 
@@ -793,7 +1313,69 @@ Par ailleurs, dans un tableau de travail, le message « Ce tableau t'est partag�
 
 <sub>Emplacement : 09 importerFregata ; 02 appliquerActions ; 20 executerSuivi, HORS_CORBEILLE.</sub>
 
-### P50. Chiffres des tuiles recalculés à chaque affichage de l'accueil
+### P83. Cahiers, week-ends, infirmerie : mêmes calculs refaits pour chaque élève
+
+- [ ] À faire
+
+**Constat.** Plusieurs pages refont pour chaque élève un calcul qui ne dépend que de la page :
+- cahiers d'internat : la liste des internes garçons, filles ou post-bac est recalculée pour chaque élève testé ;
+- week-ends : la liste des vendredis de l'année est reconstruite environ six fois par étudiant et par affichage ;
+- infirmerie : les notes du carnet sont recherchées dans tout le carnet pour chaque élève, et la fiche santé de chaque élève est recalculée plusieurs fois par affichage.
+
+**Proposition.** Calculer une fois par affichage les listes d'internes, la liste des vendredis, les nuits de chaque étudiant, la fiche santé de chaque élève, et ranger les notes du carnet par élève au chargement.
+
+**Effort.** Petit.
+
+**Risque.** Faible ; comparer les nombres affichés (tuiles, compteurs) avant et après.
+
+<sub>Emplacement : 15 CAHIERS, elevesPublic, vueCahiers, vendredisAnnee, nuitsEleve, nuitsNonIntegrees, nuitsAVenir, vueWeekends ; 19 notesDe, suiviParticulier, sante, vueInfirmerie, chargerCandidatures.</sub>
+
+### P84. Publipostage : mêmes calculs refaits à chaque champ et à chaque lien
+
+- [ ] À faire
+
+**Constat.** Dans le publipostage, la liste des champs disponibles vérifie si elle est à jour en recalculant une longue empreinte (droits, tableaux, colonnes, formulaire) pour chaque champ remplacé, chaque vérification pendant la frappe et chaque puce. Dans la fenêtre des courriels, le texte de chaque destinataire est calculé deux fois, puis tous les liens sont refaits à chaque lettre tapée dans l'objet ou le message groupé.
+
+**Proposition.** Calculer l'empreinte une fois par affichage (ou seulement quand ces données sont rechargées) ; dans la fenêtre des courriels, préparer une fois la liste des destinataires, objets et textes, et ne refaire que les liens du mode groupé quand ses champs changent.
+
+**Effort.** Petit.
+
+**Risque.** Faible.
+
+<sub>Emplacement : 23 indexChamps, champDeJeton, remplirPubli, verifChampsHTML, modaleMailsPubli, brancherMailsPubli (majLiens).</sub>
+
+### P85. Pensions : tous les calculs refaits à chaque frappe ou clic
+
+- [ ] À faire
+
+**Constat.** À chaque affichage de la page Pensions, le widget recalcule la pension de chaque élève, le rapprochement avec FREGATA et les propositions d'avoirs. Or la recherche « Élève ou tiers payeur… » redessine toute la page à chaque lettre tapée, et chaque filtre aussi. Pour savoir si un montant est déjà facturé, le widget parcourt tous les lots verrouillés, pour chaque élève et chaque trimestre. Le bilan statistique refait les mêmes calculs pour chaque case de son tableau.
+
+**Proposition.** Garder les calculs en mémoire jusqu'au prochain chargement ou enregistrement ; faire attendre la fin de la frappe à la recherche (voir P76) ; construire une fois, au chargement des lots, une table « trimestre et élève → montant facturé » ; dans le bilan, calculer une fois le lot de chaque élève pour chaque trimestre.
+
+**Effort.** Moyen.
+
+**Risque.** Montants facturés : comparer écran, PDF et CSV avant et après sur le banc. Un oubli de remise à zéro afficherait un montant périmé.
+
+<sub>Emplacement : 12 vuePension (construction de base, garderFocus('#p-recherche')), chargerVerrous, fige, tableauVerrouille, statsPension.</sub>
+
+### P86. Saisie en série : toute la table relue après chaque case
+
+- [ ] À faire
+
+**Constat.** Plusieurs pages relisent entièrement leur table après chaque petite écriture, puis redessinent toute la page :
+- vie scolaire et week-ends : chaque chambre, remarque ou nuit cochée entraîne deux lectures complètes de la table ; cocher 40 étudiants en fait 80 ;
+- dossier scolaire et examens : chaque pièce enregistrée, y compris dans la saisie en série (« Entrée : élève suivant »), relit tout le dossier scolaire ;
+- conseil de discipline : chaque case d'un membre relit trois tables.
+
+**Proposition.** Après l'écriture, mettre à jour la copie en mémoire avec la valeur envoyée et le numéro de ligne renvoyé par Grist ; ne relire qu'à l'ouverture de la page, après une erreur, ou quand Grist signale un changement. Même démarche que P89.
+
+**Effort.** Moyen.
+
+**Risque.** Une mise à jour locale fausse afficherait une valeur non enregistrée : relire en cas d'échec. Les saisies d'un collègue n'apparaissent qu'à la relecture suivante.
+
+<sub>Emplacement : 15 majVieScolaire, majWeekend, chargerVieScolaire, chargerWeekends ; 24 enregistrerPiece, enregistrerPop, apresAnnexe ; 25 majDonneesExamen, enregistrerDateLimite ; 18 vueDiscipline (agir, data-mem).</sub>
+
+### P87. Chiffres des tuiles recalculés à chaque affichage de l'accueil
 
 - [ ] À faire
 
@@ -807,7 +1389,7 @@ Par ailleurs, dans un tableau de travail, le message « Ce tableau t'est partag�
 
 <sub>Emplacement : 05 vueMenu (table T, chiffreDe, tuile, derniers), aTraiter ; recalculer et chargeurs de chapitre.</sub>
 
-### P51. Effectif à une date : corrections recherchées une à une
+### P88. Effectif à une date : corrections recherchées une à une
 
 - [ ] À faire
 
@@ -821,21 +1403,35 @@ Par ailleurs, dans un tableau de travail, le message « Ce tableau t'est partag�
 
 <sub>Emplacement : 06 photoAu, effectifAu, vueEffectifs ; 07 effectifsMensuelsEnCours ; 12 correctionDe.</sub>
 
-### P52. Chaque enregistrement relit des tables entières
+### P89. Chaque enregistrement relit des tables entières
 
 - [ ] À faire
 
 **Constat.** Pour pouvoir annuler, chaque modification relit d'abord en entier la table concernée : corriger une case d'un tableau de travail télécharge toutes les cases de tous les tableaux. Après chaque correction ou décision (par exemple « Laisser tel quel »), le widget relit aussi en entier quatre tables de suivi, dont le journal, qui ne fait que grossir. La vérification des tables de suivi lit tout le journal pour contrôler la présence de quatre colonnes, puis ajoute chaque colonne manquante par un appel séparé.
 
-**Proposition.** Permettre de fournir l'état d'avant quand il est déjà connu, ou ne lire que les lignes concernées ; ne relire que les tables touchées par l'enregistrement ; vérifier les colonnes dans la description des tables plutôt qu'en lisant leurs lignes, et les ajouter en un seul appel.
+**Proposition.** Prendre l'état d'avant dans les données déjà chargées quand la table a un chargeur connu, sinon ne lire que les lignes concernées, et ne relire toute la table qu'en dernier recours ; ne relire que les tables touchées par l'enregistrement ; vérifier les colonnes dans la description des tables plutôt qu'en lisant leurs lignes, et les ajouter en un seul appel.
 
 **Effort.** Moyen.
 
 **Risque.** « ↶ Annuler » et la corbeille reposent sur l'état d'avant : un état d'avant incomplet rendrait une annulation fausse. À tester sur le banc des écritures.
 
-<sub>Emplacement : 20 executerSuivi (lecture « avant »), CHARGEUR_TABLE ; 08 enregistrerValeur ; 09 executer, decider, annulerDecision, chargerSuivi, assurerTablesSuivi ; 10 annulerCorrection ; 28 chargerColonnesForm (modèle).</sub>
+<sub>Emplacement : 20 executerSuivi (lecture « avant »), inverser, CHARGEUR_TABLE ; 08 enregistrerValeur ; 09 executer, decider, annulerDecision, chargerSuivi, assurerTablesSuivi ; 10 annulerCorrection ; 28 chargerColonnesForm (modèle).</sub>
 
-### P53. Vue d'ensemble des statistiques : tout est recalculé pour ouvrir une liste
+### P90. Dossier scolaire : état de chaque pièce calculé plusieurs fois
+
+- [ ] À faire
+
+**Constat.** Dans la page du dossier scolaire, l'état d'une même pièce pour un même élève est recalculé pour le bilan de la classe, pour le compteur de chaque intercalaire (le compteur « Toutes les classes » refait le bilan de tous les inscrits, puis encore une fois classe par classe), pour les en-têtes de colonnes, les cases et l'export.
+
+**Proposition.** Calculer l'état de chaque pièce une fois par affichage, et en tirer les bilans et les compteurs.
+
+**Effort.** Moyen.
+
+**Risque.** Faible ; comparer les compteurs avant et après.
+
+<sub>Emplacement : 24 vueDossier, bilanEleve, etatPiece, nbComplet.</sub>
+
+### P91. Vue d'ensemble des statistiques : tout est recalculé pour ouvrir une liste
 
 - [ ] À faire
 
@@ -849,7 +1445,7 @@ Par ailleurs, dans un tableau de travail, le message « Ce tableau t'est partag�
 
 <sub>Emplacement : 07 vueStats (LISTES, branchement data-liste), listeStat.</sub>
 
-### P54. Formulaire : correspondance recalculée plusieurs fois par affichage
+### P92. Formulaire : correspondance recalculée plusieurs fois par affichage
 
 - [ ] À faire
 
@@ -863,25 +1459,39 @@ Par ailleurs, dans un tableau de travail, le message « Ce tableau t'est partag�
 
 <sub>Emplacement : 28 formulaireHTML, protegeesHTML, colonnesProtegees, resoudreFormulaire, motifColonne, dessinerFormulaire.</sub>
 
-### P55. Surveillance de la page relancée à chaque petite modification
+### P93. Courriers : la taille du texte cherchée par essais coûteux
 
 - [ ] À faire
 
-**Constat.** Le widget surveille la zone de la page : à chaque modification, même minime (résultats d'une recherche, bulle, ligne ajoutée), il reparcourt tous les boutons de la page pour griser ceux d'écriture et prépare de nouveau les tris de tous les tableaux. Un second dispositif surveille la même zone pour le fil d'Ariane.
+**Constat.** Pour qu'une convocation, une notification ou un courrier du publipostage tienne sur une page, le widget le fabrique jusqu'à six fois en réduisant la taille du texte, avec un nouveau document à chaque essai. Dans le publipostage, chaque essai recalcule aussi toutes les valeurs du destinataire, dont sa pension : jusqu'à sept calculs de pension par destinataire.
 
-**Proposition.** Regrouper ces passages (au plus un par image affichée), ne traiter que ce qui vient d'être ajouté, et réunir les deux surveillances en une.
+**Proposition.** Calculer les valeurs une fois par destinataire, réutiliser un seul document d'essai, et chercher la bonne taille en moins d'essais (en partant du milieu de l'intervalle).
+
+**Effort.** Moyen.
+
+**Risque.** Le rendu doit rester identique : comparer quelques courriers avant et après. Se combine avec P104.
+
+<sub>Emplacement : 23 docCourriers, pageCourrier, varsPubli ; 18 pdfConvocations, pdfNotifications.</sub>
+
+### P94. Surveillance de la page relancée à chaque petite modification
+
+- [ ] À faire
+
+**Constat.** Le widget surveille la zone de la page : à chaque modification, même minime (résultats d'une recherche, bulle, ligne ajoutée), il reparcourt tous les boutons de la page pour griser ceux d'écriture et prépare de nouveau les tris de tous les tableaux. Un second dispositif surveille la même zone pour le fil d'Ariane. Pour l'administration, la corbeille et la liste des tableaux, le profil est en plus appliqué deux fois à chaque affichage (une fois par la page elle-même, une fois par l'affichage commun ; la liste des tableaux est même déclarée deux fois).
+
+**Proposition.** Regrouper ces passages (au plus un par image affichée), ne traiter que ce qui vient d'être ajouté, et réunir les deux surveillances en une ; n'appliquer le profil qu'une fois par affichage.
 
 **Effort.** Moyen.
 
 **Risque.** Cette surveillance grise les boutons des parties redessinées sans changer de page : une erreur laisserait des boutons actifs en consultation seule. Repasser le test des profils.
 
-<sub>Emplacement : 30 MutationObserver en tête de module (verrouillerLecture, preparerTris) ; 04 poserFil et son observateur.</sub>
+<sub>Emplacement : 30 MutationObserver en tête de module (verrouillerLecture, preparerTris) ; 04 poserFil et son observateur, rendre ; 19 lignes avecProfil (vueTableaux en double, vueAdmin, vueCorbeille).</sub>
 
 ---
 
 ## 4. Réorganisation du code
 
-### P56. Numéro de version écrit à cinq endroits
+### P95. Numéro de version écrit à cinq endroits
 
 - [ ] À faire
 
@@ -895,7 +1505,7 @@ Par ailleurs, dans un tableau de travail, le message « Ce tableau t'est partag�
 
 <sub>Emplacement : 00_en_tete.js ; 01 VERSION_WIDGET ; src/widget.html (ligne 1) ; construire.js ; README.md ; LISEZ-MOI.txt.</sub>
 
-### P57. Petits restes à nettoyer dans le module 01
+### P96. Petits restes à nettoyer dans le module 01
 
 - [ ] À faire
 
@@ -909,7 +1519,25 @@ Par ailleurs, dans un tableau de travail, le message « Ce tableau t'est partag�
 
 <sub>Emplacement : 01 REGIMES_CONNUS, REGIME_MAP ; fichiers 27_section_28, 29_section_30, 30_section_11 ; decouper.js, construire.js.</sub>
 
-### P58. Fabrication des fichiers CSV écrite deux fois
+### P97. Code mort et petites incohérences dans l'administration, la vie scolaire et le secrétariat
+
+- [ ] À faire
+
+**Constat.** Plusieurs restes ne servent plus ou se trompent discrètement :
+- administration : deux informations d'état écrites mais jamais lues ; un troisième type de règle (« autoriser ») traité mais jamais employé ; une lecture de secours d'anciens réglages devenue inutile depuis l'alpha 0.73, sous un titre de section désormais faux ; un ancien réglage de l'année encore enregistré ;
+- vie scolaire : un filtre qui garde toujours tout ; deux paramètres inutilisés ; une information d'état jamais lue ni écrite ; deux colonnes de la table des candidatures jamais écrites ; la page d'un plan temporaire renvoie aux cahiers au lieu de la liste des plans quand aucun plan n'est ouvert ; la page des week-ends lit les trimestres sans valeur de secours ;
+- conseil de discipline et modèles : une condition toujours vraie dans la liste des destinataires ; un type de document « courrier » prévu pour une icône mais absent du catalogue ; le réglage « recours » absent des valeurs par défaut, donc pas remis en forme comme les autres ;
+- le README place la mise en route des notes dans le mauvais module.
+
+**Proposition.** Supprimer ces restes (ou les documenter comme réserve volontaire), corriger le renvoi de la page du plan temporaire, ajouter la valeur de secours des trimestres et celle du réglage « recours », corriger le titre de section et la ligne du README.
+
+**Effort.** Petit.
+
+**Risque.** Faible ; pour la condition toujours vraie, décider d'abord si les délégués doivent être cochés d'office.
+
+<sub>Emplacement : 17 identifier (S.identifieSansEcriture), TABLE_PARAM, ANCIENNES_CLES_PARAM, paramLire, vueAdmin (onglet regles) ; 20 ongletDemarrage (S.etapesDemarrage), droitsAttendus, verifierRegles, ANNEE.colonnes ; 15 normaliserPlan, nomInvite, vuePlanTemp, vueWeekends ; 19 brancherReperes, assurerTablesCandInf ; 04 S.plansAvant ; 18 destinataires, paramDiscDefaut ; 22 iconeDoc ; README.md (demarrerNotes).</sub>
+
+### P98. Fabrication des fichiers CSV écrite deux fois
 
 - [ ] À faire
 
@@ -923,7 +1551,7 @@ Par ailleurs, dans un tableau de travail, le message « Ce tableau t'est partag�
 
 <sub>Emplacement : 08 exporterCSV ; 10 telechargerCSV ; 20 telechargerTexte.</sub>
 
-### P59. Le PDF des statistiques repose sur un collecteur global
+### P99. Le PDF des statistiques repose sur un collecteur global
 
 - [ ] À faire
 
@@ -937,7 +1565,7 @@ Par ailleurs, dans un tableau de travail, le message « Ce tableau t'est partag�
 
 <sub>Emplacement : 07 barres, anneau, vueStats (S._graphes), pdfStatistiques.</sub>
 
-### P60. L'effectif de fin de mois est calculé à deux endroits
+### P100. L'effectif de fin de mois est calculé à deux endroits
 
 - [ ] À faire
 
@@ -947,11 +1575,25 @@ Par ailleurs, dans un tableau de travail, le message « Ce tableau t'est partag�
 
 **Effort.** Petit.
 
-**Risque.** Faible ; s'accorde bien avec P51.
+**Risque.** Faible ; s'accorde bien avec P88.
 
 <sub>Emplacement : 06 vueEffectifs (tableau « mois ») ; 07 effectifsMensuelsEnCours.</sub>
 
-### P61. Noms qui se recouvrent : P et col
+### P101. Année scolaire des titres recalculée à la main, à partir de deux sources
+
+- [ ] À faire
+
+**Constat.** Le texte « 2026-2027 » des titres de l'intendance est recomposé à la main à partir de la date de début du premier trimestre, dans six endroits (pensions, bilan, PDF des lots, avoirs, tarifs, numérotation des avoirs), alors que le PDF des tarifs se fonde sur la date de rentrée. Les deux sources peuvent donner deux années différentes.
+
+**Proposition.** Un seul outil « année scolaire », fondé sur une seule source, utilisé par tous les titres et par la numérotation des avoirs.
+
+**Effort.** Petit.
+
+**Risque.** La numérotation des avoirs contient l'année : vérifier qu'elle ne change pas en cours d'année.
+
+<sub>Emplacement : 12 vuePension, statsPension, #p-pdf ; 21 vueAvoirs, anneeAvoir ; 11 pdfTarifs, vueTarifs ; 01 DATE_RENTREE.</sub>
+
+### P102. Noms qui se recouvrent : P et col
 
 - [ ] À faire
 
@@ -965,7 +1607,7 @@ Par ailleurs, dans un tableau de travail, le message « Ce tableau t'est partag�
 
 <sub>Emplacement : 01 P ; 28 infosFormulaire, resoudreFormulaire, valeurForm, proposerFormulaire, colonnesProtegees, formulaireHTML, brancherFormulaire ; 09 col, evenementsImportants, actionsModif, integrerEleve ; 17.</sub>
 
-### P62. Sortir les dessins des logos du module d'état
+### P103. Sortir les dessins des logos du module d'état
 
 - [ ] À faire
 
@@ -979,7 +1621,63 @@ Par ailleurs, dans un tableau de travail, le message « Ce tableau t'est partag�
 
 <sub>Emplacement : 04 TRACE_INTERFACE, TRACE_BEAU_REGARD, TRACES_ESPACE, TRAITS_IBR, monoIBR, logoIBR, lockupIBR.</sub>
 
-### P63. Déclarer toutes les informations d'état au même endroit
+### P104. Lettres PDF : en-tête, pied et ajustement de taille recopiés
+
+- [ ] À faire
+
+**Constat.** Le dessin du pied des lettres (logos à gauche et à droite, lignes centrées, liens en bleu) est écrit trois fois, dont une copie dans le corps même de la convocation ; le logo d'en-tête aussi. La boucle qui réduit la taille du texte pour tenir sur une page (taille de départ, pas d'un demi-point, essai, limite de hauteur) est recopiée trois fois.
+
+**Proposition.** Une fonction pour le pied, une pour le logo d'en-tête, une pour l'ajustement de taille, utilisées par les convocations, les notifications et le publipostage.
+
+**Effort.** Petit.
+
+**Risque.** Faible ; comparer quelques lettres avant et après.
+
+<sub>Emplacement : 18 lettreDiscipline, lettreNotification, piedDiscipline, pdfConvocations, pdfNotifications ; 22 enteteCourrier, piedCourrier ; 23 docCourriers.</sub>
+
+### P105. Création des tables de suivi recopiée cinq fois
+
+- [ ] À faire
+
+**Constat.** Le même enchaînement (créer la table, ajouter les colonnes de date et d'auteur calculées par Grist, puis la colonne « Élève ») est recopié trois fois pour les candidatures et l'infirmerie, une fois pour les notes entre services et une fois pour les réglages.
+
+**Proposition.** Une seule fonction de création d'une table suivie, avec ses options (date de création ou de modification, colonne « Élève »).
+
+**Effort.** Petit.
+
+**Risque.** Faible ; tester la création sur un document vide avec le banc.
+
+<sub>Emplacement : 19 assurerTablesCandInf ; 26 assurerTableNotes ; 17 assurerTableParam.</sub>
+
+### P106. Pensions : ordre des lots et petits doublons de noms
+
+- [ ] À faire
+
+**Constat.** L'ordre d'affichage des lots de facturation est écrit trois fois (bilan, explorateur, liste des lots de la page) ; le libellé d'un lot est recalculé par une copie dans le module des avoirs et une troisième fois pour une infobulle. Plusieurs noms ne font que renvoyer à une autre fonction, et dans le bilan une valeur locale porte le même nom qu'une fonction du module, qu'elle masque.
+
+**Proposition.** Une seule fonction d'ordre des lots à côté de celle du libellé ; appeler directement les fonctions plutôt que leurs doublons ; renommer la valeur locale (par exemple « totalFige »).
+
+**Effort.** Petit.
+
+**Risque.** Faible.
+
+<sub>Emplacement : 12 statsPension (cles, fige local), explorateurPension (ordreLot), vuePension (optionsLotT, ligneA, libLotP, lotAuT) ; 21 libLotAvoir ; 11 tarifsDefaut.</sub>
+
+### P107. Module 13 : nom trompeur et ancienne migration à isoler
+
+- [ ] À faire
+
+**Constat.** Le fichier du module 13 s'appelle « import du tableau de… », alors que cet import a été retiré à l'alpha 0.61. Il contient surtout une migration d'anciennes versions (réunion des données d'intendance en double), mêlée au reste.
+
+**Proposition.** Renommer le fichier (par exemple « intendance des élèves »), regrouper la migration dans un bloc daté et prévoir son retrait quand plus aucun document n'en a besoin.
+
+**Effort.** Petit.
+
+**Risque.** Le script d'assemblage range les fichiers par numéro : garder le numéro 13.
+
+<sub>Emplacement : 13 intendanceEnDouble, unifierIntendance, rattacherTiers, egalAdresse, supprimerColonnesObsoletes ; construire.js.</sub>
+
+### P108. Déclarer toutes les informations d'état au même endroit
 
 - [ ] À faire
 
@@ -993,7 +1691,7 @@ Par ailleurs, dans un tableau de travail, le message « Ce tableau t'est partag�
 
 <sub>Emplacement : 04 const S ; informations ajoutées par les modules 04, 05, 06, 07, 08, 17, 20, 26, 27, 29, 30 (par exemple ppCommence, pilePages, octVue, tabDossier, confRetrait).</sub>
 
-### P64. Séparer l'accueil et l'aide
+### P109. Séparer l'accueil et l'aide
 
 - [ ] À faire
 
@@ -1007,35 +1705,63 @@ Par ailleurs, dans un tableau de travail, le message « Ce tableau t'est partag�
 
 <sub>Emplacement : 05 FAQ, vueAide.</sub>
 
-### P65. Réunir les petites copies d'une même opération
+### P110. Réunir les petites copies d'une même opération
 
 - [ ] À faire
 
-**Constat.** Plusieurs petites opérations sont écrites plusieurs fois : retrait des accents (quatre versions, dont une contient des caractères invisibles fragiles au copier-coller), test « objet simple » (trois fois), conversion d'une couleur en trois nombres (quatre fois), calcul de l'échelle d'un axe de graphique (trois fois), test « valeur vide » (une quinzaine de fois), liste des classes présentes (quatre modules), deux palettes de couleurs presque identiques.
+**Constat.** Plusieurs petites opérations sont écrites plusieurs fois : retrait des accents (quatre versions, dont une contient des caractères invisibles fragiles au copier-coller), test « objet simple » (trois fois), conversion d'une couleur en trois nombres (quatre fois), calcul de l'échelle d'un axe de graphique (trois fois), test « valeur vide » (une quinzaine de fois), liste des classes présentes (quatre modules), deux palettes de couleurs presque identiques. Dans l'administration s'ajoutent des motifs plus longs : la confirmation en deux clics (quatre fois), la gestion d'une liste ordonnée en brouillon (classes et régimes : monter, descendre, retirer, annuler, enregistrer), la recherche de la ligne de la personne connectée dans la liste des utilisateurs (quatre fois), l'expression qui contrôle une adresse électronique (deux fois).
 
-**Proposition.** Une fonction par besoin dans le module des utilitaires et une palette nommée pour les statistiques.
+**Proposition.** Une fonction par besoin dans le module des utilitaires et une palette nommée pour les statistiques ; pour l'administration, un outil de confirmation en deux clics, un outil de liste ordonnée en brouillon, un outil « ma ligne d'utilisateur » et une seule expression de contrôle d'adresse.
 
 **Effort.** Moyen.
 
 **Risque.** Les versions ne sont pas toujours strictement identiques : comparer leurs résultats avant de les remplacer.
 
-<sub>Emplacement : 02 norm ; 05 sansAccents (utilisée aussi par 22 et 23) ; 01 categorieAuto ; 09 lettres ; 06 pdfListeGenerale, vueEleves ; 07 objetEffectifs, courbesEffectifs, courbeLineaire, dessinerCourbePDF, dessinerBarresPDF, vueOctobre, vuePluriannuel ; 08 objetConf, vueEditeur ; 28 objet.</sub>
+<sub>Emplacement : 02 norm ; 05 sansAccents (utilisée aussi par 22 et 23) ; 01 categorieAuto ; 09 lettres ; 06 pdfListeGenerale, vueEleves ; 07 objetEffectifs, courbesEffectifs, courbeLineaire, dessinerCourbePDF, dessinerBarresPDF, vueOctobre, vuePluriannuel ; 08 objetConf, vueEditeur ; 28 objet ; 20 vueCorbeille, brancherDonnees, apercuRestauration, brancherClasses, brancherRegimes ; 17 chargerProfil, vueAdmin, vueAcces ; 19 confirmerAuto.</sub>
 
-### P66. Ranger les outils communs dans le module des utilitaires
+### P111. Lignes du journal écrites à la main une dizaine de fois
 
 - [ ] À faire
 
-**Constat.** Des outils utilisés partout sont logés dans des modules de métier : la conversion des tables en lignes (module des tableaux, utilisée par dix-sept modules), les graphiques et les mois scolaires (statistiques, utilisés par sept autres), le téléchargement CSV et la mise en forme des dates (journal, utilisés par une douzaine de modules dont certains placés avant lui). Deux fonctions de date courte font presque le même travail. Un outil s'appelle « cle », nom aussi employé pour des variables locales dans une quinzaine de modules.
+**Constat.** L'ajout d'une ligne au journal des modifications (élève, classe, champ, ancienne et nouvelle valeur, origine, date) est écrit en entier une dizaine de fois dans les pensions, les week-ends et les avoirs. Le nom « NOM Prénom » de l'élève est lui aussi recomposé dans chaque module. Un oubli de champ dans une copie donne une ligne de journal incomplète, sans erreur.
 
-**Proposition.** Regrouper ces outils dans le module des utilitaires (ou un module « graphiques ») et leur donner des noms moins courts.
+**Proposition.** Un outil commun « ligne de journal » et un outil « nom de l'élève », utilisés partout.
+
+**Effort.** Moyen.
+
+**Risque.** Faible ; le banc des écritures compare les lignes du journal.
+
+<sub>Emplacement : 12 vuePension (bourse annuelle, verrouillage, déverrouillage), actionsDateEffet, actionsIntendance, brancherDetail ; 15 integrerWeekends, annulerIntegrationWE ; 21 ligneAvoir, nomX ; 02 ou 09 pour l'outil commun.</sub>
+
+### P112. Ranger les outils communs dans le module des utilitaires
+
+- [ ] À faire
+
+**Constat.** Des outils utilisés partout sont logés dans des modules de métier : la conversion des tables en lignes (module des tableaux, utilisée par dix-sept modules), les graphiques et les mois scolaires (statistiques, utilisés par sept autres), le téléchargement CSV et la mise en forme des dates (journal, utilisés par une douzaine de modules dont certains placés avant lui). Deux fonctions de date courte font presque le même travail. Un outil s'appelle « cle », nom aussi employé pour des variables locales dans une quinzaine de modules. De même, les petits outils de calcul (arrondi, montant en euros, lecture d'un nombre, copie, nom court de classe) sont dans le module des tarifs ; la lecture des valeurs JSON et des dates, dans ceux de la vie scolaire, des notes et du dossier scolaire ; la mise en forme des lettres (salutation, civilités, adresse), dans celui du conseil de discipline, alors que trois autres modules s'en servent. Le nettoyage d'un nom de fichier est recopié quatorze fois ; la recherche d'un élève par son numéro est redéfinie dans cinq pages ; trois outils relisent de la même façon une liste de textes rangée en JSON.
+
+**Proposition.** Regrouper ces outils dans le module des utilitaires (ou un module « graphiques », un module « lettres » placé avant celui des PDF) et leur donner des noms moins courts ; ajouter un outil « nom de fichier » et un outil « élève d'après son numéro ».
 
 **Effort.** Moyen.
 
 **Risque.** Faible tant que l'ordre d'assemblage est respecté ; l'assemblage signale les noms en double.
 
-<sub>Emplacement : 06 aujourdhuiUTC, pl ; 07 compter, barres, anneau, MOIS_SCOLAIRES ; 08 enLignes, cle ; 09 dateSaisie ; 10 telechargerCSV, dateHeure, groupeChangement ; 11 cloner, courtClasse ; 12 correctionDe, lienSur ; 15 isoJ.</sub>
+<sub>Emplacement : 06 aujourdhuiUTC, pl ; 07 compter, barres, anneau, MOIS_SCOLAIRES ; 08 enLignes, cle ; 09 dateSaisie ; 10 telechargerCSV, dateHeure, groupeChangement ; 11 cloner, courtClasse ; 12 correctionDe, lienSur ; 11 r2, eur, nombre ; 15 isoJ, estDicoJSON, eleve (vuePlan, vueCahiers, vueWeekends) ; 19 reperesSurs, vueMap ; 26 lireJSON, listeNotes, eleveDe ; 27 nomsVisites ; 24 isoDeFr, frDeIso, libelleDe ; 25 pluriel, optionsEleve ; 28 plF ; 18 salutation, civEleve, civResp, adresseLignes, texteRiche ; appels à doc.save et telechargerCSV (nom de fichier).</sub>
 
-### P67. Module 09 fourre-tout : FREGATA, moteur de correction et formulaire de fiche
+### P113. Un registre unique des tables du widget
+
+- [ ] À faire
+
+**Constat.** Au moins six listes de tables se recouvrent sans être d'accord : tables attendues à l'installation, tables testées par « Mon accès », règles d'accès, tables sauvegardées, libellés des tables, chargeurs, tables rattachées à un dossier. C'est ainsi que la table des élèves sans dossier a échappé à la sauvegarde (voir P5).
+
+**Proposition.** Décrire chaque table une seule fois (nom, libellé, domaine de lecture, chargeur, sauvegardée ou non, rattachée à un dossier ou non) et en tirer ces listes.
+
+**Effort.** Moyen.
+
+**Risque.** Ces listes commandent l'installation, la sauvegarde et la purge : repasser tout le banc.
+
+<sub>Emplacement : 17 vueAdmin (attendues), vueAcces (aTester), REGLES ; 20 TABLES_WIDGET, LIB_TABLE, CHARGEUR_TABLE, TABLES_PAR_DOSSIER, TABLES_CORBEILLE.</sub>
+
+### P114. Module 09 fourre-tout : FREGATA, moteur de correction et formulaire de fiche
 
 - [ ] À faire
 
@@ -1049,7 +1775,35 @@ Par ailleurs, dans un tableau de travail, le message « Ce tableau t'est partag�
 
 <sub>Emplacement : 09 assurerTablesSuivi, chargerSuivi, appliquerCorrections, recalculer, actionsModif, executer, lancer, champsEdition, formulaireEdition, brancherEdition ; 06 afficherFiche.</sub>
 
-### P68. Fin du module 28 : usages dispersés
+### P115. Scinder le module 19 (maîtres au pair, candidatures, infirmerie)
+
+- [ ] À faire
+
+**Constat.** Le module 19 mêle les maîtres au pair (vie scolaire), les candidatures des parents aux élections (secrétariat), toute l'infirmerie et la dispense d'EPS. Il porte aussi des outils transverses : l'application du profil à toutes les pages, et deux outils utilisés par l'administration.
+
+**Proposition.** Un module « infirmerie » (fiche santé, carnet, EPS) et un module « candidatures » ; déplacer l'application du profil à la fin de l'assemblage, et les outils de l'administration dans le module 17.
+
+**Effort.** Moyen.
+
+**Risque.** Ordre d'assemblage à respecter ; repasser le test des profils.
+
+<sub>Emplacement : 19 (tout le fichier), dont avecProfil, incoherences, confirmerAuto ; construire.js.</sub>
+
+### P116. Scinder le module 22 (modèles de documents)
+
+- [ ] À faire
+
+**Constat.** Le module 22 mêle six sujets : lecture et écriture des modèles, champs des lettres, en-tête et pied des courriers, parties partagées avec les statistiques et les tableaux de travail, données d'exemple et aperçu des PDF (repris par le publipostage), page de réglage.
+
+**Proposition.** Séparer un module « moteur de documents » (modèles, champs, lettres, aperçu), placé juste après le module des PDF, et la page « Modèles de documents ».
+
+**Effort.** Moyen.
+
+**Risque.** Ordre d'assemblage à respecter ; comparer quelques PDF avant et après.
+
+<sub>Emplacement : 22 (tout le fichier), dont paragraphesPDF, texteLettre, pagesPDFDans.</sub>
+
+### P117. Fin du module 28 : usages dispersés
 
 - [ ] À faire
 
@@ -1063,11 +1817,25 @@ Par ailleurs, dans un tableau de travail, le message « Ce tableau t'est partag�
 
 <sub>Emplacement : 28 partie finale (infoPresente à statsFormHTML, groupePCS, payeurForm, ribForm, adresseResp, santeFormHTML), COUVERT_TAB, COUVERT_COURRIER, appliquerFormulaire (S.alias) ; 06 PANNEAUX ; 07, 13, 23.</sub>
 
-### P69. Déclarer une page à un seul endroit
+### P118. Module 20 fourre-tout ; page Administration répartie sur trois modules
 
 - [ ] À faire
 
-**Constat.** Ajouter une page demande de la déclarer dans sept listes réparties sur cinq modules (affichage, espace, sous-titre, droits d'accès, chargement des données, tuile de l'accueil, plus l'aide et la visite guidée). Un oubli donne une page ouverte à tous (absente de la liste des droits) ou une erreur à l'affichage.
+**Constat.** Le module 20 mêle des outils transverses (chargement, annulation, corbeille, tri, sauvegarde), six onglets de l'administration (premiers pas, année, classes, régimes, synchronisation, données et RGPD), la recherche de l'accueil, le PDF de la fiche élève et l'éditeur d'alternance. La page Administration est elle-même répartie entre les modules 17, 20 et 28.
+
+**Proposition.** Sortir les onglets de réglage (année, classes, régimes, alternance, premiers pas) dans un module « Administration : réglages » ; rapprocher la recherche de l'accueil du module 05 et le PDF de la fiche du module 06 ; ne garder dans le module 20 que les outils communs.
+
+**Effort.** Grand.
+
+**Risque.** Déplacement de beaucoup de code : à faire en une fois, puis repasser tout le banc.
+
+<sub>Emplacement : 20 sections 21.2 à 21.5, brancherRecherche, pdfFiche ; 17 vueAdmin ; 28.</sub>
+
+### P119. Déclarer une page à un seul endroit
+
+- [ ] À faire
+
+**Constat.** Ajouter une page demande de la déclarer dans sept listes réparties sur cinq modules (affichage, espace, sous-titre, droits d'accès, chargement des données, tuile de l'accueil, plus l'aide et la visite guidée). Un oubli donne une page ouverte à tous (absente de la liste des droits) ou une erreur à l'affichage. L'application du profil à chaque page est une huitième liste : toutes les pages y sont déclarées dans le module 19, sauf le dossier scolaire, déclaré à la fin de son propre module.
 
 **Proposition.** Un registre unique des pages dont les autres listes sont déduites ; à défaut, un contrôle dans le banc qui vérifie que chaque page figure dans toutes les listes.
 
@@ -1075,4 +1843,4 @@ Par ailleurs, dans un tableau de travail, le message « Ce tableau t'est partag�
 
 **Risque.** Touche la navigation et les droits de toutes les pages : à faire en une fois, avec le test des profils.
 
-<sub>Emplacement : 04 rendre, SERVICES_DEF, ESPACES_GENERAUX, SOUS_ESPACE ; 05 table T ; 17 DOMAINE_PAGE ; 20 PAGE_CHARGE ; 05 FAQ ; 27 VISITES.</sub>
+<sub>Emplacement : 04 rendre, SERVICES_DEF, ESPACES_GENERAUX, SOUS_ESPACE ; 05 table T ; 17 DOMAINE_PAGE ; 20 PAGE_CHARGE ; 05 FAQ ; 27 VISITES ; 19 lignes avecProfil ; 24 dernière ligne (vueDossier).</sub>
