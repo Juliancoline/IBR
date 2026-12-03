@@ -44,7 +44,9 @@ function erreurSi(domaine, msg) { if (niveau(domaine) !== 'Aucun') erreur(msg); 
 
 // ----- Paramètres : chaque service a sa table (les anciennes valeurs de Pension_parametres restent lues en secours) -----
 const TABLE_PARAM = { annee: T_PGEN, formulaire: T_PGEN, classes: T_PGEN, regimes: T_PGEN, etablissement: T_PGEN, options: T_PGEN, sauvegarde: T_PGEN, tarifs: 'Pension_parametres', effectifs_historiques: T_PGEN, messagerie: T_PGEN, plans_internat: T_PVS, plans_icones: T_PVS, effectifs_octobre_classes: T_PGEN, vie_scolaire: T_PVS, discipline: 'Parametres_secretariat' };
-const ANCIENNES_CLES_PARAM = ['effectifs_historiques', 'messagerie', 'plans_internat', 'plans_icones'];
+// Vide depuis l'alpha 0.73 : le document pilote n'a plus que « tarifs » dans Pension_parametres. Un document plus ancien retrouve ses réglages
+// après « Compléter l'installation », qui les déplace dans leur table (preparerDocument).
+const ANCIENNES_CLES_PARAM = [];
 async function paramLire(cle) {
   const tables = await listerTables(), cible = TABLE_PARAM[cle];
   let lignes = [];
