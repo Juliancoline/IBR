@@ -15,6 +15,24 @@ Dans cette note, les menus de Grist sont nommés comme dans Grist en français. 
 ---
 
 
+## Publication alpha 0.73.4 (situation familiale ouverte à la vie scolaire)
+
+Décision de l’établissement (3 décembre 2026, docs/DECISIONS.md) : le profil **Vie scolaire** lit aussi le droit « Situation familiale et pièces » : situation familiale, jugements, suivi par l’aide sociale à l’enfance, autorité parentale, profession des responsables, résidence, émancipation, pièces d’identité, livret de famille, et les statistiques d’origine sociale. Il ne lit toujours ni les besoins particuliers (PAI, PAP, PPS) ni les données médicales.
+
+**Aucune règle Grist à changer** : la règle de colonnes de la situation familiale lit le droit du profil dans « Droits_profils ».
+
+**Ce que vous avez à faire :**
+
+- Si vous installez la 0.73.3 et la 0.73.4 en même temps : suivez la section 0.73.3 ci-dessous. « Compléter l’installation » donne directement « Lecture » à la vie scolaire.
+- Si vous aviez déjà fait « Compléter l’installation » en 0.73.3 : Administration › Profils et droits, ligne « Situation familiale et pièces », colonne « Vie scolaire » : passez de « Aucun » à « Lecture ».
+
+**Ce qui change aussi :** une pièce annexe de la situation familiale ou d’identité (jugement, livret de famille, pièce d’identité) peut être rangée au secrétariat **ou à la vie scolaire** (« Qui peut la voir ? »). Elle reste refusée à l’infirmerie et à l’intendance.
+
+**Contrôle avec « Voir en tant que » la vie scolaire :** fiche d’un élève, onglet « Familles » : la situation familiale, la profession et « Réside principalement chez » s’affichent ; onglet « Besoins particuliers » : toujours « non communiqués avec ton profil ».
+
+---
+
+
 ## Publication alpha 0.73.3 (lot 4 : besoins particuliers et situation familiale)
 
 Cette publication applique les deux décisions de l’établissement du 3 décembre 2026 (docs/DECISIONS.md) :
@@ -27,7 +45,7 @@ Elle demande de compléter l’installation, puis de saisir trois changements de
 ### Ce qui change à l’écran
 
 - **Sans le droit « Besoins particuliers »** (Enseignant, Vie scolaire, Intendance par défaut) : ni pastille BEP dans les listes, ni étiquettes PAP, PAI, PPS ou « Aménagement d’épreuve » sur la fiche ; l’onglet « Besoins particuliers » indique seulement « non communiqués avec ton profil ». Ni tuile, ni liste, ni graphique des besoins particuliers dans les statistiques ; ni colonnes PAP, PAI, PPS dans les tableaux de travail ; ni chiffre des aménagements à l’inscription aux examens ; ni onglet « Aménagement d’épreuve ». Le widget n’affiche jamais « Non » à la place d’une réponse qu’il ne reçoit pas : rien, ou « non communiqué ».
-- **Sans le droit « Situation familiale et pièces »** (Infirmier, Intendance, Vie scolaire, Enseignant par défaut) : ni situation familiale, autorité parentale, profession ou « Réside principalement chez » dans l’onglet Familles, ni étiquette « Émancipé ».
+- **Sans le droit « Situation familiale et pièces »** (Infirmier, Intendance, Enseignant par défaut ; Vie scolaire jusqu’à la 0.73.4) : ni situation familiale, autorité parentale, profession ou « Réside principalement chez » dans l’onglet Familles, ni étiquette « Émancipé ».
 - **Statistiques** : l’origine sociale et les professions des responsables ne s’affichent qu’avec le droit « Situation familiale et pièces », pour tout l’établissement (jamais pour une classe) et à partir de 10 élèves ; une profession citée moins de 5 fois est comptée dans « Autres professions ».
 - **Journal des modifications** : il ne recopie plus le montant de la bourse, la remise maladie, les notes de pension ni les commentaires de l’intendance. Il note « modifié (détail dans Pensions) ».
 - **Pièces annexes du dossier scolaire** : le nom du document limite « Qui peut la voir ? ». Jugement, livret de famille, pièce d’identité : secrétariat seul. PAP, PAI, PPS, aménagement, notification MDPH : secrétariat ou infirmerie. Une annexe déjà rangée ailleurs porte la mention « à restreindre ».
@@ -44,7 +62,7 @@ Après « Compléter l’installation », Administration › Profils et droits m
 | Domaine | Administrateur | Infirmier | CPE | Direction | Intendance | Vie scolaire | Secrétariat | Enseignant |
 |---|---|---|---|---|---|---|---|---|
 | Besoins particuliers | Lecture | Lecture | Lecture | Lecture | Aucun | Aucun | Lecture | Aucun |
-| Situation familiale et pièces | Lecture | Aucun | Lecture | Lecture | Aucun | Aucun | Lecture | Aucun |
+| Situation familiale et pièces | Lecture | Aucun | Lecture | Lecture | Aucun | Lecture (depuis la 0.73.4) | Lecture | Aucun |
 
 Ces deux domaines protègent des colonnes en lecture : « Modification » n’y ajoute rien. Un profil que vous avez créé vous-même reçoit « Aucun » : ouvrez-les-lui si besoin. L’encadré « Réglages incohérents » signale tout profil qui les ouvre en dehors des décisions de l’établissement.
 
@@ -96,10 +114,10 @@ Ces listes sont celles du formulaire pilote. **La liste qui fait foi est celle d
 | un enseignant | Ouvrir la fiche d’un élève qui a un PAP, onglet « Besoins particuliers » | « PAP, PAI, PPS et aménagements d’épreuve : non communiqués avec ton profil ». Aucune étiquette PAP, PAI ou PPS dans l’en-tête, aucune pastille BEP dans les listes. |
 | un enseignant | Ouvrir la table `Demarche_<n>_champs` (Données source) | Les colonnes PAP, PAI, PPS, leurs dates, l’aménagement d’épreuve et la situation familiale n’apparaissent pas. |
 | un enseignant | Statistiques › Vue d’ensemble ; créer un tableau de travail | Ni tuile « avec PAP, PAI ou PPS », ni graphique des besoins particuliers, ni origine sociale. Le groupe « Besoins particuliers » n’est pas proposé dans le tableau. |
-| la vie scolaire, puis l’intendance | Même fiche, onglets « Besoins particuliers » et « Familles » | Besoins non communiqués ; pas de situation familiale ni d’« Émancipé ». |
+| l’intendance (et la vie scolaire jusqu’à la 0.73.4) | Même fiche, onglets « Besoins particuliers » et « Familles » | Besoins non communiqués ; pas de situation familiale ni d’« Émancipé ». Depuis la 0.73.4, la vie scolaire voit la situation familiale. |
 | l’infirmerie | Fiche santé d’un élève qui a un PAI ; fiche élève, onglet « Familles » | PAI, PPS, PAP affichés. Pas de situation familiale des responsables. |
 | le CPE | Même fiche, onglets « Besoins particuliers » et « Familles » | Besoins et situation familiale affichés. |
-| le secrétariat | Secrétariat › Aménagement d’épreuve ; ajouter une pièce annexe nommée « Jugement de garde » | L’onglet s’ouvre, avec la liste « à examiner ». Pour le jugement, « Qui peut la voir ? » ne propose que le secrétariat. |
+| le secrétariat | Secrétariat › Aménagement d’épreuve ; ajouter une pièce annexe nommée « Jugement de garde » | L’onglet s’ouvre, avec la liste « à examiner ». Pour le jugement, « Qui peut la voir ? » ne propose que le secrétariat (et la vie scolaire depuis la 0.73.4). |
 | la direction | Fiche d’un élève, onglets « Besoins particuliers » et « Familles » | Besoins et situation familiale affichés. |
 | le secrétariat | Ouvrir la table `Demarche_<n>_dossiers` | Il ne la voit pas. |
 | l’administrateur | Administration › Synchronisation | Le détail des dossiers s’affiche. |

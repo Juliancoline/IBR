@@ -168,7 +168,7 @@ const ouvrirFormulaire = async E => { E.S.adminOnglet = 'formulaire'; E.ouvrir('
   verifier(!C.erreurAffichee() && JC('S.eleves.find(e => String(e[COL.dossier]) === "900001")[COL.classe]') === "1ère STAV - Sciences et Technologies de l'Agronomie et du Vivant" && JC('S.deposantsDispo') === true,
     'nouvelle session : la correspondance tient, le déposant est lu au démarrage', C.erreurAffichee());
   A.S.adminOnglet = 'utilisateurs'; A.ouvrir('admin'); await sleep(300);
-  A.d.querySelector('#nv-lot').value = 'prof ; prof@educagri.fr ; Enseignant\nsec ; sec@educagri.fr ; Secrétariat\ninf ; inf@educagri.fr ; Infirmier'; await clic(A, '#nv-lot-ajouter', 600);
+  A.d.querySelector('#nv-lot').value = 'prof ; prof@educagri.fr ; Enseignant\nsec ; sec@educagri.fr ; Secrétariat\ninf ; inf@educagri.fr ; Infirmier\nvs ; vs@educagri.fr ; Vie scolaire'; await clic(A, '#nv-lot-ajouter', 600);
   const PR = creer({ js, html, db: A.db, formules: A.formules, source: SOURCE_B, sortie: OUT, utilisateur: { email: 'prof@educagri.fr', nom: 'prof', acces: 'editors' } }); PR.activerACL(); await PR.demarrer(); await sleep(900);
   PR.w.__W.evalInterne(`ouvrirFiche(S.eleves.find(e => String(e[COL.dossier]) === '900000').id, 'besoins')`); await sleep(600);
   verifier(!/Dr ESSAI/.test(PR.T('#vue')), 'enseignant : l’information de santé ajoutée n’apparaît pas (règle de colonne et profil)');
@@ -181,6 +181,10 @@ const ouvrirFormulaire = async E => { E.S.adminOnglet = 'formulaire'; E.ouvrir('
   const rP = await recoit('prof@educagri.fr'), rS = await recoit('sec@educagri.fr'), rI = await recoit('inf@educagri.fr');
   verifier(!rP.n.besoins && !rP.n.familiales && !rP.dossiers && rS.n.besoins === T4.besoins.length && rS.n.familiales === T4.familiales.length && !rS.n.medicales && !rS.dossiers && rI.n.besoins === T4.besoins.length && !rI.n.familiales && rI.n.medicales === T4.medicales.length,
     'règles simulées : l’enseignant ne reçoit ni besoins particuliers ni situation familiale ; le secrétariat les deux ; l’infirmerie les besoins et la santé, pas la situation familiale ; la liste des dossiers reste à l’administration', JSON.stringify([rP.n, rS.n, rI.n]));
+  // alpha 0.73.4 : la vie scolaire lit la situation familiale et les pièces (décision du 3 décembre 2026), pas les besoins particuliers ni la santé
+  const rV = await recoit('vs@educagri.fr');
+  verifier(rV.n.familiales === T4.familiales.length && !rV.n.besoins && !rV.n.medicales && !rV.dossiers && rV.E.w.__W.evalInterne('voitFamille()') === true && rV.E.w.__W.evalInterne('voitBesoins()') === false,
+    'règles simulées : la vie scolaire reçoit la situation familiale et les pièces, ni les besoins particuliers, ni la santé, ni la liste des dossiers', JSON.stringify(rV.n));
   const papProf = JSON.parse(rP.E.w.__W.evalInterne('JSON.stringify(S.eleves.map(e => [e[COL.pap], e[COL.pps], SOURCE.pap.get(e)]))'));
   verifier(papProf.every(([a, b, c]) => a !== false && b !== false && c === 'non communiqué'), 'enseignant : PAP et PPS jamais lus comme « Non » ; colonne de tableau « non communiqué »', JSON.stringify(papProf.slice(0, 4)));
   // relecture du lot 4 : résidence et profession deviennent colonne et champ de courrier pour les profils qui lisent la situation familiale ; pour l'enseignant,
@@ -212,7 +216,7 @@ const ouvrirFormulaire = async E => { E.S.adminOnglet = 'formulaire'; E.ouvrir('
     ressembleProt('familiales', normF("L'élève réside principalement chez :")),
     (() => { const f = S.formCols; S.formCols = null; const r = colonnesSensiblesOubliees('familiales', { ...S.formulaire, protegees: {}, liens: {} }).map(c => c.id); S.formCols = f; return r; })().includes(${JSON.stringify(occB("Photocopie de la Carte Nationale d'Identité (CNI), recto/verso"))}),
     servicesAnnexe('Jugement de garde'), servicesAnnexe('PAP'), servicesAnnexe('Exeat'), annexePermise('Livret de famille', 'viesco'), annexePermise('PAI', 'infirmerie'), annexePermise('PPS', 'intendance')]`);
-  verifier(JSON.stringify(div) === JSON.stringify(['familiales', 'medicales', '', null, false, true, true, ['secretariat'], ['secretariat', 'infirmerie'], null, false, true, false]),
+  verifier(JSON.stringify(div) === JSON.stringify(['familiales', 'medicales', '', null, false, true, true, ['secretariat', 'viesco'], ['secretariat', 'infirmerie'], null, true, true, false]),
     'information ajoutée reliée à « Adresse de l’ASE » : famille situation familiale ; réponse refusée jamais traduite en Non ; « réside principalement chez » reconnu ; CNI signalée sans l’onglet Formulaire ; pièces annexes réservées', JSON.stringify(div));
   await sleep(1700);
   const traceForm = lignes(A.db, 'Journal_acces').filter(r => /Formulaire : réponses/.test(r.Contexte || ''));

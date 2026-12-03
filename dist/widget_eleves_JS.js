@@ -1,4 +1,4 @@
-// Onglet JavaScript du widget : Gestion des élèves alpha 0.73.3 (Interface Beau Regard : sécurité renforcée, installation par URL)
+// Onglet JavaScript du widget : Gestion des élèves alpha 0.73.4 (Interface Beau Regard : sécurité renforcée, installation par URL)
 // Source du widget : table Demarche_143979_champs (synchronisée depuis Démarches Simplifiées, jamais modifiée ici)
 // Niveau d'accès requis : « Accès complet » (pour créer et remplir les tableaux de travail)
 
@@ -48,7 +48,7 @@ let NUM_DEMARCHE = '143979';        // lu dans Sync_metadata ou réglé dans Adm
 let ETAB = { nom: '', ville: '', adresse: '', titre: '', termine: false };
 const nomEtab = () => ETAB.nom || '';
 const titreEtab = () => (ETAB.titre || ETAB.nom || 'Gestion des élèves').toUpperCase();
-const VERSION_WIDGET = 'alpha 0.73.3';   // nom de la mise à jour, affiché dans la barre et sur l'accueil (historique : document « Versions et tests »)
+const VERSION_WIDGET = 'alpha 0.73.4';   // nom de la mise à jour, affiché dans la barre et sur l'accueil (historique : document « Versions et tests »)
 // Identité « Interface Beau Regard » (alpha 0.65, espaces complétés en alpha 0.66) : une couleur de pastille par espace, le monogramme reste en bleu France
 const COULEURS_ESPACE = { accueil: '#6A6AF4', eleves: '#CF96A5', stats: '#868696', tableaux: '#A3876A', intendance: '#B5830A', viesco: '#00877A', secretariat: '#6B3D96', infirmerie: '#A3305A', admin: '#6A6AF4' };
 const SANS_OBJET = 'sans objet';
@@ -5747,8 +5747,9 @@ const PROFILS_DEFAUT = {
   'CPE': { ...tous('Aucun'), Eleves: 'Lecture', Donnees_medicales: 'Lecture', Besoins_particuliers: 'Lecture', Donnees_familiales: 'Lecture', Vie_scolaire: 'Modification', Statistiques: 'Lecture', Tableaux: 'Modification', Infirmerie: 'Modification' },
   'Direction': { ...tous('Lecture'), Donnees_bancaires: 'Aucun', Donnees_medicales: 'Aucun', Tableaux: 'Modification', Discipline: 'Modification', Secretariat: 'Modification', Infirmerie: 'Aucun', Administration: 'Aucun' },
   'Intendance': { ...tous('Aucun'), Eleves: 'Lecture', Donnees_bancaires: 'Modification', Fregata: 'Lecture', Intendance: 'Modification', Statistiques: 'Lecture', Tableaux: 'Modification', Journal: 'Lecture' },
-  // Données médicales fermées à la vie scolaire (décision de l'établissement) : seuls le CPE et l'infirmerie lisent antécédents, allergies et traitements
-  'Vie scolaire': { ...tous('Aucun'), Eleves: 'Lecture', Vie_scolaire: 'Modification', Statistiques: 'Lecture', Tableaux: 'Modification' },
+  // Données médicales fermées à la vie scolaire (décision de l'établissement) : seuls le CPE et l'infirmerie lisent antécédents, allergies et traitements.
+  // Situation familiale et pièces ouvertes à la vie scolaire (décision du 3 décembre 2026, alpha 0.73.4)
+  'Vie scolaire': { ...tous('Aucun'), Eleves: 'Lecture', Donnees_familiales: 'Lecture', Vie_scolaire: 'Modification', Statistiques: 'Lecture', Tableaux: 'Modification' },
   'Secrétariat': { ...tous('Aucun'), Eleves: 'Modification', Besoins_particuliers: 'Lecture', Donnees_familiales: 'Lecture', Fregata: 'Modification', Vie_scolaire: 'Lecture', Statistiques: 'Lecture', Tableaux: 'Modification', Journal: 'Lecture' , Discipline: 'Modification' , Secretariat: 'Modification', Dossier_scolaire: 'Modification' },
   'Enseignant': { ...tous('Aucun'), Eleves: 'Lecture', Statistiques: 'Lecture', Tableaux: 'Modification' },
 };
@@ -6020,14 +6021,14 @@ const libellesDomaines = L => L.map(d => `« ${(DOMAINES.find(x => x[0] === d) |
 const MSG_COMPLETER = 'Clique sur « Compléter l’installation » (onglet Installation, compte propriétaire) avant de saisir les nouvelles règles : tant que ces colonnes manquent dans Droits_profils et Utilisateurs, une règle qui les lit ferme ses colonnes à tous les profils, autorisés compris (seul le propriétaire les voit encore).';
 const PROFILS_MEDICAUX = ['CPE', 'Infirmier', 'Administrateur'];
 // Décisions du 3 décembre 2026 (docs/DECISIONS.md) : qui lit les besoins particuliers, qui lit la situation familiale et les pièces
-const PROFILS_BESOINS = ['Administrateur', 'Direction', 'Secrétariat', 'CPE', 'Infirmier'], PROFILS_FAMILIAUX = ['Administrateur', 'Direction', 'Secrétariat', 'CPE'];
+const PROFILS_BESOINS = ['Administrateur', 'Direction', 'Secrétariat', 'CPE', 'Infirmier'], PROFILS_FAMILIAUX = ['Administrateur', 'Direction', 'Secrétariat', 'CPE', 'Vie scolaire'];
 const ouvre = (p, d) => (p[d] || 'Aucun') !== 'Aucun';
 const alertesMedicales = p => [
   ...(ouvre(p, 'Donnees_medicales') && !PROFILS_MEDICAUX.includes(p.Profil) ? ['« Données médicales » est ouvert : ce profil lit les antécédents, allergies et traitements de tous les élèves. Seuls le CPE, l’infirmerie et l’administration devraient les lire ; mets « Données médicales » à Aucun si ce n’est pas voulu.'] : []),
   // réglage de départ conservé, mais signalé : l'administration technique n'a pas besoin des dossiers de santé (constat 47)
   ...(ouvre(p, 'Donnees_medicales') && p.Profil === 'Administrateur' ? ['« Données médicales » est ouvert (réglage de départ) : l’administrateur lit les antécédents, allergies et traitements de tous les élèves. Mets-le à Aucun si l’administration du widget n’en a pas besoin.'] : []),
   ...(ouvre(p, 'Besoins_particuliers') && !PROFILS_BESOINS.includes(p.Profil) ? ['« Besoins particuliers » est ouvert : ce profil lit les PAI, PAP, PPS et aménagements d’épreuve de tous les élèves. L’établissement les réserve à l’administration, la direction, le secrétariat, le CPE et l’infirmerie ; mets-le à Aucun si ce n’est pas voulu.'] : []),
-  ...(ouvre(p, 'Donnees_familiales') && !PROFILS_FAMILIAUX.includes(p.Profil) ? ['« Situation familiale et pièces » est ouvert : ce profil lit la situation familiale, les jugements, le suivi par l’aide sociale à l’enfance et les pièces d’identité. L’établissement les réserve à l’administration, la direction, le secrétariat et le CPE ; mets-le à Aucun si ce n’est pas voulu.'] : [])];
+  ...(ouvre(p, 'Donnees_familiales') && !PROFILS_FAMILIAUX.includes(p.Profil) ? ['« Situation familiale et pièces » est ouvert : ce profil lit la situation familiale, les jugements, le suivi par l’aide sociale à l’enfance et les pièces d’identité. L’établissement les réserve à l’administration, la direction, le secrétariat, le CPE et la vie scolaire ; mets-le à Aucun si ce n’est pas voulu.'] : [])];
 
 async function vueAdmin() {
   const onglet = S.adminOnglet || (ETAB.termine ? (S.profilsActifs ? 'utilisateurs' : 'installation') : 'demarrage');
@@ -10008,10 +10009,11 @@ async function enregistrerPop(suivant, effacer = false) {
 const SUGGESTIONS_ANNEXES = ['Jugement de garde', 'Notification MDPH', 'PAP', 'PAI', 'PPS', 'Certificat médical', 'Attestation d’hébergement', 'Autorisation de sortie', 'Bulletins de l’année précédente', 'Exeat', 'Attestation de bourse', 'Convention de stage'];
 const visibiliteAnnexe = s => s === 'secretariat' || !s ? 'Secrétariat' : `Secrétariat et ${libelleDe(SERVICES_DOSSIER, s)}`;
 // Décisions du 3 décembre 2026 (docs/DECISIONS.md), reconnues au nom de la pièce : situation familiale et pièces d'identité (jugement, livret de famille,
-// CNI…) au secrétariat seul ; PAP, PAI, PPS, aménagement, notification MDPH au secrétariat ou à l'infirmerie. null : tous les services
-const servicesAnnexe = nom => { const n = normF(nom); return ressembleProt('familiales', n, 'fichier') ? ['secretariat'] : RE_BESOINS.test(n) || / mdph /.test(n) ? ['secretariat', 'infirmerie'] : null; };
+// CNI…) au secrétariat ou à la vie scolaire (alpha 0.73.4) ; PAP, PAI, PPS, aménagement, notification MDPH au secrétariat ou à l'infirmerie. null : tous les services
+const familialeAnnexe = nom => ressembleProt('familiales', normF(nom), 'fichier');
+const servicesAnnexe = nom => { const n = normF(nom); return familialeAnnexe(nom) ? ['secretariat', 'viesco'] : RE_BESOINS.test(n) || / mdph /.test(n) ? ['secretariat', 'infirmerie'] : null; };
 const annexePermise = (nom, svc) => { const L = servicesAnnexe(nom); return !L || L.includes(svc || 'secretariat'); };
-const MSG_ANNEXE = nom => (servicesAnnexe(nom) || []).length === 1 ? 'Pièce de la situation familiale ou d’identité : l’établissement la réserve au secrétariat (docs/DECISIONS.md, 3 décembre 2026).'
+const MSG_ANNEXE = nom => familialeAnnexe(nom) ? 'Pièce de la situation familiale ou d’identité : l’établissement la réserve au secrétariat et à la vie scolaire, jamais à l’infirmerie ni à l’intendance (docs/DECISIONS.md, 3 décembre 2026).'
   : 'PAP, PAI, PPS ou aménagement : l’établissement les réserve au secrétariat et à l’infirmerie, jamais à la vie scolaire ni à l’intendance (docs/DECISIONS.md, 3 décembre 2026).';
 const annexesEleve = e => (S.dscAnnexes.get(String(e[COL.dossier])) || []).filter(r => peutVoirServiceDsc(r.Service));
 function ouvrirAnnexes(eid) {

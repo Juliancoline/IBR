@@ -34,8 +34,9 @@ const PROFILS_DEFAUT = {
   'CPE': { ...tous('Aucun'), Eleves: 'Lecture', Donnees_medicales: 'Lecture', Besoins_particuliers: 'Lecture', Donnees_familiales: 'Lecture', Vie_scolaire: 'Modification', Statistiques: 'Lecture', Tableaux: 'Modification', Infirmerie: 'Modification' },
   'Direction': { ...tous('Lecture'), Donnees_bancaires: 'Aucun', Donnees_medicales: 'Aucun', Tableaux: 'Modification', Discipline: 'Modification', Secretariat: 'Modification', Infirmerie: 'Aucun', Administration: 'Aucun' },
   'Intendance': { ...tous('Aucun'), Eleves: 'Lecture', Donnees_bancaires: 'Modification', Fregata: 'Lecture', Intendance: 'Modification', Statistiques: 'Lecture', Tableaux: 'Modification', Journal: 'Lecture' },
-  // Données médicales fermées à la vie scolaire (décision de l'établissement) : seuls le CPE et l'infirmerie lisent antécédents, allergies et traitements
-  'Vie scolaire': { ...tous('Aucun'), Eleves: 'Lecture', Vie_scolaire: 'Modification', Statistiques: 'Lecture', Tableaux: 'Modification' },
+  // Données médicales fermées à la vie scolaire (décision de l'établissement) : seuls le CPE et l'infirmerie lisent antécédents, allergies et traitements.
+  // Situation familiale et pièces ouvertes à la vie scolaire (décision du 3 décembre 2026, alpha 0.73.4)
+  'Vie scolaire': { ...tous('Aucun'), Eleves: 'Lecture', Donnees_familiales: 'Lecture', Vie_scolaire: 'Modification', Statistiques: 'Lecture', Tableaux: 'Modification' },
   'Secrétariat': { ...tous('Aucun'), Eleves: 'Modification', Besoins_particuliers: 'Lecture', Donnees_familiales: 'Lecture', Fregata: 'Modification', Vie_scolaire: 'Lecture', Statistiques: 'Lecture', Tableaux: 'Modification', Journal: 'Lecture' , Discipline: 'Modification' , Secretariat: 'Modification', Dossier_scolaire: 'Modification' },
   'Enseignant': { ...tous('Aucun'), Eleves: 'Lecture', Statistiques: 'Lecture', Tableaux: 'Modification' },
 };
@@ -307,14 +308,14 @@ const libellesDomaines = L => L.map(d => `« ${(DOMAINES.find(x => x[0] === d) |
 const MSG_COMPLETER = 'Clique sur « Compléter l’installation » (onglet Installation, compte propriétaire) avant de saisir les nouvelles règles : tant que ces colonnes manquent dans Droits_profils et Utilisateurs, une règle qui les lit ferme ses colonnes à tous les profils, autorisés compris (seul le propriétaire les voit encore).';
 const PROFILS_MEDICAUX = ['CPE', 'Infirmier', 'Administrateur'];
 // Décisions du 3 décembre 2026 (docs/DECISIONS.md) : qui lit les besoins particuliers, qui lit la situation familiale et les pièces
-const PROFILS_BESOINS = ['Administrateur', 'Direction', 'Secrétariat', 'CPE', 'Infirmier'], PROFILS_FAMILIAUX = ['Administrateur', 'Direction', 'Secrétariat', 'CPE'];
+const PROFILS_BESOINS = ['Administrateur', 'Direction', 'Secrétariat', 'CPE', 'Infirmier'], PROFILS_FAMILIAUX = ['Administrateur', 'Direction', 'Secrétariat', 'CPE', 'Vie scolaire'];
 const ouvre = (p, d) => (p[d] || 'Aucun') !== 'Aucun';
 const alertesMedicales = p => [
   ...(ouvre(p, 'Donnees_medicales') && !PROFILS_MEDICAUX.includes(p.Profil) ? ['« Données médicales » est ouvert : ce profil lit les antécédents, allergies et traitements de tous les élèves. Seuls le CPE, l’infirmerie et l’administration devraient les lire ; mets « Données médicales » à Aucun si ce n’est pas voulu.'] : []),
   // réglage de départ conservé, mais signalé : l'administration technique n'a pas besoin des dossiers de santé (constat 47)
   ...(ouvre(p, 'Donnees_medicales') && p.Profil === 'Administrateur' ? ['« Données médicales » est ouvert (réglage de départ) : l’administrateur lit les antécédents, allergies et traitements de tous les élèves. Mets-le à Aucun si l’administration du widget n’en a pas besoin.'] : []),
   ...(ouvre(p, 'Besoins_particuliers') && !PROFILS_BESOINS.includes(p.Profil) ? ['« Besoins particuliers » est ouvert : ce profil lit les PAI, PAP, PPS et aménagements d’épreuve de tous les élèves. L’établissement les réserve à l’administration, la direction, le secrétariat, le CPE et l’infirmerie ; mets-le à Aucun si ce n’est pas voulu.'] : []),
-  ...(ouvre(p, 'Donnees_familiales') && !PROFILS_FAMILIAUX.includes(p.Profil) ? ['« Situation familiale et pièces » est ouvert : ce profil lit la situation familiale, les jugements, le suivi par l’aide sociale à l’enfance et les pièces d’identité. L’établissement les réserve à l’administration, la direction, le secrétariat et le CPE ; mets-le à Aucun si ce n’est pas voulu.'] : [])];
+  ...(ouvre(p, 'Donnees_familiales') && !PROFILS_FAMILIAUX.includes(p.Profil) ? ['« Situation familiale et pièces » est ouvert : ce profil lit la situation familiale, les jugements, le suivi par l’aide sociale à l’enfance et les pièces d’identité. L’établissement les réserve à l’administration, la direction, le secrétariat, le CPE et la vie scolaire ; mets-le à Aucun si ce n’est pas voulu.'] : [])];
 
 async function vueAdmin() {
   const onglet = S.adminOnglet || (ETAB.termine ? (S.profilsActifs ? 'utilisateurs' : 'installation') : 'demarrage');

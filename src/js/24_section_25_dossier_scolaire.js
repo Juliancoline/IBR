@@ -284,10 +284,11 @@ async function enregistrerPop(suivant, effacer = false) {
 const SUGGESTIONS_ANNEXES = ['Jugement de garde', 'Notification MDPH', 'PAP', 'PAI', 'PPS', 'Certificat médical', 'Attestation d’hébergement', 'Autorisation de sortie', 'Bulletins de l’année précédente', 'Exeat', 'Attestation de bourse', 'Convention de stage'];
 const visibiliteAnnexe = s => s === 'secretariat' || !s ? 'Secrétariat' : `Secrétariat et ${libelleDe(SERVICES_DOSSIER, s)}`;
 // Décisions du 3 décembre 2026 (docs/DECISIONS.md), reconnues au nom de la pièce : situation familiale et pièces d'identité (jugement, livret de famille,
-// CNI…) au secrétariat seul ; PAP, PAI, PPS, aménagement, notification MDPH au secrétariat ou à l'infirmerie. null : tous les services
-const servicesAnnexe = nom => { const n = normF(nom); return ressembleProt('familiales', n, 'fichier') ? ['secretariat'] : RE_BESOINS.test(n) || / mdph /.test(n) ? ['secretariat', 'infirmerie'] : null; };
+// CNI…) au secrétariat ou à la vie scolaire (alpha 0.73.4) ; PAP, PAI, PPS, aménagement, notification MDPH au secrétariat ou à l'infirmerie. null : tous les services
+const familialeAnnexe = nom => ressembleProt('familiales', normF(nom), 'fichier');
+const servicesAnnexe = nom => { const n = normF(nom); return familialeAnnexe(nom) ? ['secretariat', 'viesco'] : RE_BESOINS.test(n) || / mdph /.test(n) ? ['secretariat', 'infirmerie'] : null; };
 const annexePermise = (nom, svc) => { const L = servicesAnnexe(nom); return !L || L.includes(svc || 'secretariat'); };
-const MSG_ANNEXE = nom => (servicesAnnexe(nom) || []).length === 1 ? 'Pièce de la situation familiale ou d’identité : l’établissement la réserve au secrétariat (docs/DECISIONS.md, 3 décembre 2026).'
+const MSG_ANNEXE = nom => familialeAnnexe(nom) ? 'Pièce de la situation familiale ou d’identité : l’établissement la réserve au secrétariat et à la vie scolaire, jamais à l’infirmerie ni à l’intendance (docs/DECISIONS.md, 3 décembre 2026).'
   : 'PAP, PAI, PPS ou aménagement : l’établissement les réserve au secrétariat et à l’infirmerie, jamais à la vie scolaire ni à l’intendance (docs/DECISIONS.md, 3 décembre 2026).';
 const annexesEleve = e => (S.dscAnnexes.get(String(e[COL.dossier])) || []).filter(r => peutVoirServiceDsc(r.Service));
 function ouvrirAnnexes(eid) {

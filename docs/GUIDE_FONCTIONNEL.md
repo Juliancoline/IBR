@@ -525,7 +525,7 @@ Huit profils sont créés à l’installation. Le tableau donne leurs droits de 
 | Données bancaires | Modification | — | — | — | Modification | — | — | — |
 | Données médicales | Modification | Lecture | Lecture | — | — | — | — | — |
 | Besoins particuliers | Lecture | Lecture | Lecture | Lecture | — | — | Lecture | — |
-| Situation familiale et pièces | Lecture | — | Lecture | Lecture | — | — | Lecture | — |
+| Situation familiale et pièces | Lecture | — | Lecture | Lecture | — | Lecture | Lecture | — |
 | FREGATA | Modification | — | — | Lecture | Lecture | — | Modification | — |
 | Intendance | Modification | — | — | Lecture | Modification | — | — | — |
 | Vie scolaire | Modification | — | Modification | Lecture | — | Modification | Lecture | — |
@@ -544,7 +544,7 @@ Huit profils sont créés à l’installation. Le tableau donne leurs droits de 
 - Le profil « Direction » n’a ni les données bancaires, ni les données médicales, ni l’infirmerie, ni l’administration.
 - Le profil « Vie scolaire » ne lit pas les données médicales (décision de l’établissement, depuis l’alpha 0.73.1) : seuls le CPE, l’infirmerie et l’administration les lisent.
 - Besoins particuliers (PAI, PAP, PPS, leurs dates, aménagement d’épreuve) : Administrateur, Direction, Secrétariat, CPE et Infirmier. Fermés à Enseignant, Vie scolaire et Intendance (décision de l’établissement du 3 décembre 2026).
-- Situation familiale et pièces (situation familiale, jugements, aide sociale à l’enfance, réside chez, autorité parentale, pièces d’identité) : Administrateur, Direction, Secrétariat et CPE. Fermés aux autres profils, infirmerie comprise (même décision).
+- Situation familiale et pièces (situation familiale, jugements, aide sociale à l’enfance, réside chez, autorité parentale, pièces d’identité) : Administrateur, Direction, Secrétariat, CPE et Vie scolaire (la vie scolaire depuis l’alpha 0.73.4). Fermés à Infirmier, Intendance et Enseignant (même décision).
 - Ces deux domaines ne protègent que des réponses en lecture : « Lecture » et « Modification » y reviennent au même.
 - Chaque établissement peut changer ces droits, créer d’autres profils ou supprimer un profil sans utilisateur.
 
@@ -1976,7 +1976,7 @@ Dans la table Grist « Dossier_scolaire », une ligne par annexe : nom, lien, se
 **Bon à savoir**
 
 - Un lien collé sans nom propose le nom du fichier.
-- Depuis l’alpha 0.73.3, le nom du document limite « Qui peut la voir ? », selon les décisions de l’établissement : une pièce de la situation familiale ou d’identité (jugement, livret de famille, carte d’identité, passeport, titre de séjour, acte de naissance…) reste au secrétariat seul ; un PAP, PAI, PPS, un aménagement ou une notification MDPH reste au secrétariat ou à l’infirmerie, jamais à la vie scolaire ni à l’intendance. Les autres choix sont grisés et l’enregistrement est refusé. Une annexe déjà rangée ailleurs porte la mention « à restreindre : modifie « Qui peut la voir ? » ».
+- Depuis l’alpha 0.73.3, le nom du document limite « Qui peut la voir ? », selon les décisions de l’établissement : une pièce de la situation familiale ou d’identité (jugement, livret de famille, carte d’identité, passeport, titre de séjour, acte de naissance…) reste au secrétariat ou à la vie scolaire (la vie scolaire depuis l’alpha 0.73.4) ; un PAP, PAI, PPS, un aménagement ou une notification MDPH reste au secrétariat ou à l’infirmerie, jamais à la vie scolaire ni à l’intendance. Les autres choix sont grisés et l’enregistrement est refusé. Une annexe déjà rangée ailleurs porte la mention « à restreindre : modifie « Qui peut la voir ? » ».
 - Retirer une annexe retire seulement le lien : le fichier reste sur Fichiers. L’annexe passe dans la Corbeille. L’écran annonce une garde de 30 jours ; en pratique, elle y reste jusqu’à une purge par l’administrateur (chapitre 7, « La page « Corbeille » »).
 - Le panneau ne se ferme pas d’un clic à côté tant qu’une saisie est en cours.
 

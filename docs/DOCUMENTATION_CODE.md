@@ -162,7 +162,7 @@ Profils de départ (L = Lecture, M = Modification, — = Aucun), recopiés de `P
 | Données bancaires (`Donnees_bancaires`) | M | — | — | — | M | — | — | — |
 | Données médicales (`Donnees_medicales`) | M | L | L | — | — | — | — | — |
 | Besoins particuliers (`Besoins_particuliers`) | L | L | L | L | — | — | L | — |
-| Situation familiale et pièces (`Donnees_familiales`) | L | — | L | L | — | — | L | — |
+| Situation familiale et pièces (`Donnees_familiales`) | L | — | L | L | — | L | L | — |
 | FREGATA (`Fregata`) | M | — | — | L | L | — | M | — |
 | Intendance (`Intendance`) | M | — | — | L | M | — | — | — |
 | Vie scolaire (`Vie_scolaire`) | M | — | M | L | — | M | L | — |
@@ -261,7 +261,7 @@ Compléments lus dans le code :
 - L'écran demande aussi de décocher, dans les règles spéciales, l'option qui autorise les Éditeurs à modifier la structure (sinon, d'après le texte de l'écran, un Éditeur pourrait contourner toutes les règles) ; une fois les profils actifs, seul le propriétaire du document crée des tables et des colonnes (`structureModifiable`, module 17). Il demande enfin de mettre « Hériter des droits d'accès » sur « Aucun » dans « Gérer les utilisateurs », car tout propriétaire du document voit toutes les données, quel que soit son profil dans le widget.
 - Un commentaire du code (au-dessus de `SERVICE_DSC`) rappelle le fonctionnement des règles tel que vérifié par l'auteur dans le code de Grist 1.7.23 : chaque lettre est jugée seule (U ne demande pas R) ; pour C, `rec` et `newRec` désignent la ligne créée ; pour U, `rec` est la ligne avant et `newRec` la ligne après ; une règle de colonnes ne porte que sur R et U ; les colonnes remplies par formule à la création (`Auteur`, `Email`, `Le`…) prennent la valeur envoyée si on en fournit une, seule une règle les protège.
 - Décisions de l'établissement (`docs/DECISIONS.md`) reprises dans le code (module 17) : `PROFILS_MEDICAUX` (`CPE`, `Infirmier`, `Administrateur`) pour les données médicales ; `PROFILS_BESOINS` (`Administrateur`, `Direction`, `Secrétariat`, `CPE`, `Infirmier`) pour les besoins particuliers ; `PROFILS_FAMILIAUX` (`Administrateur`, `Direction`, `Secrétariat`, `CPE`) pour la situation familiale et les pièces. L'onglet Profils et droits signale tout autre profil qui ouvre l'un de ces domaines, et l'Administrateur qui garde « Données médicales » (réglage de départ, constat 47) (`alertesMedicales`).
-- Pièces annexes du dossier scolaire (module 24) : d'après leur nom, une pièce de la situation familiale ou d'identité ne peut être rangée qu'au service secrétariat, un PAP, PAI, PPS, aménagement ou une notification MDPH qu'au secrétariat ou à l'infirmerie (`servicesAnnexe`, `annexePermise`). C'est un contrôle du widget : la règle de `Dossier_scolaire` ne lit pas le nom de la pièce.
+- Pièces annexes du dossier scolaire (module 24) : d'après leur nom, une pièce de la situation familiale ou d'identité ne peut être rangée qu'aux services secrétariat ou vie scolaire (`familialeAnnexe`, vie scolaire depuis l'alpha 0.73.4), un PAP, PAI, PPS, aménagement ou une notification MDPH qu'au secrétariat ou à l'infirmerie (`servicesAnnexe`, `annexePermise`). C'est un contrôle du widget : la règle de `Dossier_scolaire` ne lit pas le nom de la pièce.
 
 ## Dictionnaire des tables
 
@@ -2565,7 +2565,7 @@ Il fournit aussi à la page Examens (module 25) les fonctions de pièce et la fe
 | `COLS_DSC` | Colonnes de données de la table. |
 | `PIECES_EXAMEN`, `RUBRIQUES_EXAMEN` | Pièces `examen:fiche` et `examen:eps` et leurs rubriques (secrétariat, infirmerie). |
 | `SUGGESTIONS_ANNEXES` | Noms proposés pour une pièce annexe. |
-| `servicesAnnexe(nom)`, `annexePermise(nom, svc)`, `MSG_ANNEXE(nom)` | Alpha 0.73.3 (décisions du 3 décembre 2026) : d'après le nom normalisé (`normF`, `ressembleProt`, `RE_BESOINS`, module 28), une pièce de la situation familiale ou d'identité n'est permise qu'au secrétariat, un PAP, PAI, PPS, aménagement ou une notification MDPH qu'au secrétariat ou à l'infirmerie ; `null` : tous les services. |
+| `servicesAnnexe(nom)`, `annexePermise(nom, svc)`, `MSG_ANNEXE(nom)` | Alpha 0.73.3 (décisions du 3 décembre 2026) : d'après le nom normalisé (`normF`, `ressembleProt`, `RE_BESOINS`, module 28), une pièce de la situation familiale ou d'identité n'est permise qu'au secrétariat ou à la vie scolaire (`familialeAnnexe`, alpha 0.73.4), un PAP, PAI, PPS, aménagement ou une notification MDPH qu'au secrétariat ou à l'infirmerie ; `null` : tous les services. |
 
 ### Champs de `S`
 
