@@ -9,6 +9,7 @@
 // Étape : p (page à ouvrir), svc (accueil d'un service), prep (état à poser avant d'ouvrir), sel (élément à éclairer ;
 // absent = bulle au centre ; union : éclaire ensemble tous les éléments trouvés), secours (élément introuvable : bulle au centre plutôt que passer l'étape), t (titre), x (texte), si (condition),
 // fin (nettoyage en quittant la visite à cette étape)
+// Visite des tableaux : seul un tableau ouvert dans l'éditeur au lancement de la visite est mis de côté (S.brouillonAvantVisite) puis rendu tel quel
 const brouillonVisite = () => { S.brouillon = { id: null, nom: '', classes: [], regimes: [], cible: 'classes', eleves: [], sources: ['nom', 'prenom', 'classe'], colonnes: [{ id: nouvelId(), nom: '', type: 'texte', choix: '' }],
   dossier: '', proprietaire: { email: S.moi || '', profil: S.profil || '' }, partage: { mode: 'tous', lecture: [], modification: [] }, couleur: '', visite: true }; };
 const premierInscrit = () => (trierEleves(S.eleves.filter(estInscrit))[0] || S.eleves[0] || {}).id;
@@ -45,10 +46,10 @@ const VISITES = [
     { p: 'tableaux', sel: '#nouveau', t: 'Créer un tableau', x: 'Donne-lui un nom, choisis les élèves, les informations à afficher et les colonnes à remplir.' },
     { p: 'tableaux', sel: '#vue .grille-dossiers', t: 'Ranger', x: 'Range les tableaux dans des dossiers : glisse une carte sur un dossier pour l’y mettre.' },
     { p: 'tableaux', sel: '#tab-q', t: 'Retrouver un tableau', x: 'La recherche parcourt tous les dossiers.' },
-    { p: 'editeur', si: () => peutModifier('Tableaux'), prep: brouillonVisite, sel: '#vue .ed-eleves', t: 'Choisir les élèves', x: 'Par classe et régime, ou un par un : cherche chaque élève par son nom, dans n’importe quelle classe, ou ajoute toute une classe puis retire ceux qui ne sont pas concernés.', fin: () => { if (S.brouillon && S.brouillon.visite) S.brouillon = null; } },
-    { p: 'editeur', si: () => peutModifier('Tableaux'), prep: () => { if (!S.brouillon) brouillonVisite(); }, sel: '#ed-colonnes', t: 'Les colonnes à remplir', x: 'Texte, nombre, date, case à cocher ou liste de choix. Une colonne peut ensuite servir dans un courrier (Publipostage › Tableaux de travail).', fin: () => { if (S.brouillon && S.brouillon.visite) S.brouillon = null; } },
-    { p: 'editeur', si: () => peutModifier('Tableaux'), prep: () => { if (!S.brouillon) brouillonVisite(); }, sel: '#vue .ed-partage', t: 'Le partage', x: 'Le créateur choisit quels profils voient ou modifient le tableau.', fin: () => { if (S.brouillon && S.brouillon.visite) S.brouillon = null; } },
-    { p: 'tableaux', prep: () => { if (S.brouillon && S.brouillon.visite) S.brouillon = null; }, t: 'Dans un tableau', x: 'Un onglet par classe, une recherche, et les exports PDF, Excel et CSV. Les élèves choisis s’ajoutent ou se retirent depuis le tableau lui-même (bouton « Élèves »).' },
+    { p: 'editeur', si: () => peutModifier('Tableaux'), prep: () => { if (!(S.brouillon && S.brouillon.visite)) { S.brouillonAvantVisite = S.page === 'editeur' && S.brouillon ? S.brouillon : null; brouillonVisite(); } }, sel: '#vue .ed-eleves', t: 'Choisir les élèves', x: 'Par classe et régime, ou un par un : cherche chaque élève par son nom, dans n’importe quelle classe, ou ajoute toute une classe puis retire ceux qui ne sont pas concernés.', fin: () => { if (S.brouillon && S.brouillon.visite) { S.brouillon = S.brouillonAvantVisite || null; S.brouillonAvantVisite = null; } } },
+    { p: 'editeur', si: () => peutModifier('Tableaux'), prep: () => { if (!S.brouillon) brouillonVisite(); }, sel: '#ed-colonnes', t: 'Les colonnes à remplir', x: 'Texte, nombre, date, case à cocher ou liste de choix. Une colonne peut ensuite servir dans un courrier (Publipostage › Tableaux de travail).', fin: () => { if (S.brouillon && S.brouillon.visite) { S.brouillon = S.brouillonAvantVisite || null; S.brouillonAvantVisite = null; } } },
+    { p: 'editeur', si: () => peutModifier('Tableaux'), prep: () => { if (!S.brouillon) brouillonVisite(); }, sel: '#vue .ed-partage', t: 'Le partage', x: 'Le créateur choisit quels profils voient ou modifient le tableau.', fin: () => { if (S.brouillon && S.brouillon.visite) { S.brouillon = S.brouillonAvantVisite || null; S.brouillonAvantVisite = null; } } },
+    { p: 'tableaux', prep: () => { if (S.brouillon && S.brouillon.visite) { S.brouillon = S.brouillonAvantVisite || null; S.brouillonAvantVisite = null; } }, t: 'Dans un tableau', x: 'Un onglet par classe, une recherche, et les exports PDF, Excel et CSV. Les élèves choisis s’ajoutent ou se retirent depuis le tableau lui-même (bouton « Élèves »).' },
   ] },
   { id: 'intendance', titre: 'Intendance', dans: 'à l’intendance', service: 'intendance', etapes: [
     { p: 'menu', svc: 'intendance', sel: '#vue .tuiles', t: 'L’intendance', x: 'Deux sous-espaces : les tarifs, réglés une fois par an, et les pensions, calculées pour chaque élève.' },
@@ -257,7 +258,7 @@ function fermerVisite(terminee) {
   const e = V.etapes[V.i]; S.visite = null;
   const box = $('#visite'); if (box) box.remove();
   if (terminee) marquerVisite(V.id, 'faites');
-  if (S.brouillon && S.brouillon.visite) { S.brouillon = null; if (S.page === 'editeur') aller('tableaux'); }
+  if (S.brouillon && S.brouillon.visite) { S.brouillon = S.brouillonAvantVisite || null; S.brouillonAvantVisite = null; if (S.page === 'editeur') aller('tableaux'); }   // le tableau en cours de composition avant la visite est rendu tel quel
   else if (e && e.fin) e.fin();
   if (V.focus && V.focus.isConnected) { try { V.focus.focus(); } catch (x) { /* élément non focalisable */ } }
   if (terminee) etat(`Visite « ${VISITE[V.id].titre} » terminée. Tu la retrouves dans l’aide.`);

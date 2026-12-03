@@ -3064,7 +3064,7 @@ Domaine « Intendance ». En Lecture, la fenêtre s’ouvre mais les cases sont 
 4. Dans « Suivi comptable », lisez les pièces du dossier scolaire. Saisissez un « Commentaire » (affiché sous le tiers payeur) et, si besoin, le lien d’un « Document joint au commentaire ».
 5. Dans le tableau, une case vide reprend le calcul automatique (valeur grisée). Saisissez une valeur pour la remplacer : elle apparaît en orange. Lignes disponibles : semaines dues, pension, prolongation, photocopie, chaque module, semaines et remise de stage, remise de bourse (boursiers), remise maladie (sur justificatif), ajustement (+ ou −), commentaire.
 6. Cliquez sur « Enregistrer ».
-7. Pour effacer toutes les saisies manuelles de l’élève, cliquez sur « Revenir au calcul automatique ».
+7. Pour effacer les saisies manuelles de l’élève, cliquez sur « Revenir au calcul automatique ». La fenêtre affiche ce qui sera effacé et le bouton devient « Confirmer : revenir au calcul automatique » : cliquez de nouveau pour confirmer.
 8. « ← Élève précédent » et « Élève suivant → » parcourent la liste affichée. « Fermer ✕ » ou la touche Échap ferme la fenêtre.
 
 **Où vont les données**
@@ -3077,7 +3077,8 @@ Domaine « Intendance ». En Lecture, la fenêtre s’ouvre mais les cases sont 
 **Bon à savoir**
 
 - Les trimestres verrouillés (🔒) ne sont plus modifiables : les cases y sont grisées.
-- « Revenir au calcul automatique » efface d’un coup toutes les saisies manuelles de l’élève, pour tous les trimestres. Les nuitées de week-end intégrées et la bourse annuelle sont conservées.
+- « Revenir au calcul automatique » efface d’un coup les saisies manuelles de l’élève, pour tous les trimestres non verrouillés, après confirmation. Les trimestres verrouillés restent intacts, ainsi que les nuitées de week-end intégrées et la bourse annuelle.
+- Si une autre personne a modifié la pension de l’élève depuis l’ouverture de la fenêtre, rien n’est enregistré : la fenêtre montre sa version, avec vos cases modifiées reportées par-dessus. Vérifiez, puis cliquez de nouveau sur « Enregistrer » pour remplacer sa version.
 - Les nuitées de week-end intégrées s’affichent avec leurs dates. Le lien « Annuler l’intégration » les retire de ce trimestre.
 - La remise de bourse se saisit quand les montants sont connus ; avant, la case affiche « à venir ».
 - Le lien du « Document joint au commentaire » n’est accepté que s’il commence par http ou https. Il s’ouvre par « Annexe ↗ ».
@@ -4169,16 +4170,17 @@ Les données de santé se trouvent dans les colonnes médicales du formulaire, d
 
 1. Téléchargez d’abord une sauvegarde.
 2. Dans « Conservation et purge », lisez la colonne « À purger ».
-3. Cliquez sur « Purger » sur la ligne voulue. Le bouton devient « Confirmer (n) » : cliquez de nouveau.
+3. Cliquez sur « Purger » sur la ligne voulue. Un encadré rappelle ce qui va partir (pour les élèves partis : la liste des élèves, nom et numéro de dossier) et le bouton devient « Confirmer (n) » : cliquez de nouveau, ou sur « Ne pas purger ».
 
-**Où vont les données.** Les lignes sont supprimées des tables Grist concernées. Elles ne vont pas dans la corbeille.
+**Où vont les données.** Les lignes sont supprimées des tables Grist concernées. Elles ne vont pas dans la corbeille. Pour les élèves partis, une sauvegarde « Avant purge » de toutes les tables du widget est téléchargée juste avant ; si elle échoue, rien n’est supprimé.
 
 **Bon à savoir.**
 
 - Les lignes proposées : « Consultations de données sensibles de plus de 12 mois », « Connexions de plus de 6 mois », « Corbeille : éléments de plus de 30 jours », « Journal des modifications : archives de plus de 2 ans », et, table par table, « Élèves qui ne sont plus dans Démarches Simplifiées ».
-- Une purge est définitive.
+- Une purge ne passe ni par la corbeille du widget ni par « Annuler ». Grist garde toutefois une trace des lignes supprimées dans l’historique du document et ses versions enregistrées, que le propriétaire peut encore consulter ; pour un effacement complet, il supprime aussi ces anciennes versions.
 - Rien n’est purgé automatiquement : sans clic, les données restent, y compris dans la corbeille.
-- Attention à la purge des élèves partis. Elle compare les tables aux dossiers que le widget reçoit à cet instant. Ne la lancez pas si le widget ne reçoit pas tous les dossiers (table source mal choisie, synchronisation incomplète). Vérifiez aussi le sort des élèves sans dossier, ajoutés depuis FREGATA : ils ne font pas partie des dossiers reçus.
+- La purge des élèves partis compare les tables à la table source complète des dossiers, relue au moment du clic. Les élèves sans dossier (ajoutés depuis FREGATA) et les lignes communes de « Dossier_scolaire » ne sont jamais proposés. Si la table source ne peut pas être lue ou est vide, la purge est refusée.
+- Si une table compte plus de 10 lignes d’élèves partis et plus de 30 % de ses lignes, la ligne s’affiche en rouge : vérifiez la synchronisation. Pour purger quand même, tapez le nombre de lignes dans l’encadré avant de confirmer.
 - Les durées ne se règlent pas dans le widget.
 
 ## Le journal des consultations

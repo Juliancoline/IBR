@@ -1,4 +1,4 @@
-// Onglet JavaScript du widget : Gestion des élèves alpha 0.73.1 (Interface Beau Regard : sécurité renforcée, installation par URL)
+// Onglet JavaScript du widget : Gestion des élèves alpha 0.73.2 (Interface Beau Regard : sécurité renforcée, installation par URL)
 // Source du widget : table Demarche_143979_champs (synchronisée depuis Démarches Simplifiées, jamais modifiée ici)
 // Niveau d'accès requis : « Accès complet » (pour créer et remplir les tableaux de travail)
 
@@ -48,7 +48,7 @@ let NUM_DEMARCHE = '143979';        // lu dans Sync_metadata ou réglé dans Adm
 let ETAB = { nom: '', ville: '', adresse: '', titre: '', termine: false };
 const nomEtab = () => ETAB.nom || '';
 const titreEtab = () => (ETAB.titre || ETAB.nom || 'Gestion des élèves').toUpperCase();
-const VERSION_WIDGET = 'alpha 0.73.1';   // nom de la mise à jour, affiché dans la barre et sur l'accueil (historique : document « Versions et tests »)
+const VERSION_WIDGET = 'alpha 0.73.2';   // nom de la mise à jour, affiché dans la barre et sur l'accueil (historique : document « Versions et tests »)
 // Identité « Interface Beau Regard » (alpha 0.65, espaces complétés en alpha 0.66) : une couleur de pastille par espace, le monogramme reste en bleu France
 const COULEURS_ESPACE = { accueil: '#6A6AF4', eleves: '#CF96A5', stats: '#868696', tableaux: '#A3876A', intendance: '#B5830A', viesco: '#00877A', secretariat: '#6B3D96', infirmerie: '#A3305A', admin: '#6A6AF4' };
 const SANS_OBJET = 'sans objet';
@@ -671,7 +671,7 @@ const FAQ = {
     ['Comment corriger une information d’un élève ?', 'Fiche de l’élève › « Modifier les données ». Les données Démarches Simplifiées ne sont jamais écrasées : chaque changement devient une correction, visible et annulable dans « Modifications ».'],
     ['Comment modifier l’adresse d’un responsable ?', 'Fiche › « Modifier les données » : chaque responsable et l’élève ont trois champs d’adresse (numéro et rue, code postal, commune).'],
     ['Un élève change de classe ou de régime.', 'Fiche › « Modifier les données » : nouvelle classe ou nouveau régime avec sa date d’effet. Effectifs mensuels et pensions en tiennent compte à cette date.'],
-    ['Un élève démissionne ou n’est jamais venu.', 'Fiche › « Modifier les données » › Statut, avec la date de sortie ; ou « Supprimer (élève non venu) ».'],
+    ['Un élève démissionne ou n’est jamais venu.', 'Fiche › « Modifier les données » › Statut, avec la date de sortie ; ou « Marquer non venu ».'],
     ['Un élève n’a pas de dossier d’inscription.', 'S’il figure dans FREGATA : Secrétariat › FREGATA, écart « Présence dans Démarches Simplifiées », bouton « Intégrer l’élève ». Sa fiche porte la mention « Sans dossier Démarches Simplifiées ».'],
     ['Mon tableau ne concerne que quelques élèves de classes différentes.', 'Dans le tableau, « Modifier colonnes, élèves et partage » › Élèves concernés › « Élèves choisis un par un » : cherche chaque élève par son nom (Entrée ajoute le premier trouvé) ou ajoute toute une classe d’un coup, puis retire ceux qui ne sont pas concernés avec ✕. Si des classes étaient cochées, leurs élèves sont repris. Ensuite, le bouton « Élèves » du tableau ajoute ou retire un élève sans quitter la page ; les valeurs saisies pour un élève retiré sont gardées s’il revient.'],
     ['Comment ranger les tableaux de travail ?', 'Tableaux de travail : les dossiers s’affichent sous « Créer un tableau ici », au-dessus des tableaux. « Nouveau dossier » crée un dossier dans le dossier ouvert (sous-dossiers possibles) ; on y range un tableau en glissant sa carte sur le dossier, ou par « Modifier colonnes, élèves et partage › Dossier ». Supprimer un dossier fait remonter son contenu d’un niveau.'],
@@ -851,7 +851,7 @@ function afficherFiche() {
         <button class="bouton second" id="fi-pdf">PDF de la fiche</button>
         <button class="bouton second" id="fi-modifier">Modifier les données</button>
         ${e[P.statut] === NON_VENU ? '<button class="bouton second" id="fi-reintegrer">Réintégrer l’élève</button>'
-          : `<button class="bouton danger" id="fi-supprimer">${S.confSuppr ? 'Confirmer : élève non venu' : 'Supprimer (élève non venu)'}</button>`}
+          : `<button class="bouton danger" id="fi-supprimer">${S.confSuppr ? 'Confirmer : élève non venu' : 'Marquer non venu'}</button>`}
         ${estHors(e) ? `<button class="bouton second" id="fi-retirer-hors" title="Annule l’intégration (élève ajouté par erreur)">${S.confRetrait ? 'Confirmer le retrait' : 'Retirer cet élève ajouté'}</button>` : ''}</div>`}</div>
     ${S.edition ? `<div class="panneau">${formulaireEdition(e)}</div>` : `
     <nav class="onglets" role="tablist">${onglets.map(([k, l]) => `<button role="tab" data-onglet="${k}" aria-selected="${k === S.onglet}">${l}</button>`).join('')}</nav>
@@ -2003,7 +2003,9 @@ async function enregistrerTableau() {
         const b = bouton(); if (b) { b.disabled = false; b.textContent = pleines.length ? `Confirmer : enregistrer et supprimer ${pleines.length} valeur${pleines.length > 1 ? 's' : ''}` : 'Confirmer : enregistrer quand même'; b.classList.add('danger'); }
         return;
       }
-      const actions = [['UpdateRecord', T_TAB, B.id, { Nom: B.nom, Config: config, Modifie_le: maintenant }]];
+      // dossier non changé dans l'éditeur : celui de Grist (le rangement et le renommage de dossier réécrivent Config sans toucher Modifie_le)
+      const dossier = 'dossierOuvert' in B && B.dossier === B.dossierOuvert && typeof conf.dossier === 'string' ? conf.dossier : B.dossier;
+      const actions = [['UpdateRecord', T_TAB, B.id, { Nom: B.nom, Config: dossier === B.dossier ? config : JSON.stringify({ ...JSON.parse(config), dossier }), Modifie_le: maintenant }]];
       if (valeurs.length) actions.push(['BulkRemoveRecord', T_VAL, valeurs.map(r => r.id)]);
       await appliquerActions(actions, { libelle: `tableau « ${B.nom} »` });
       S.tableauId = B.id;
@@ -2110,7 +2112,7 @@ async function vueTableau() {
   if ($('#tab-modifier')) $('#tab-modifier').addEventListener('click', () => {
     S.brouillon = { id: t.id, nom: t.nom, classes: [...t.classes], regimes: [...t.regimes], cible: t.cible, eleves: [...(t.eleves || [])], sources: [...t.sources], colonnes: t.colonnes.map(c => ({ ...c })),
       dossier: t.dossier || '', proprietaire: t.proprietaire, partage: { mode: 'tous', lecture: [], modification: [], ...cloner(t.partage || {}) }, couleur: t.couleur || '',
-      modifie: t.modifie || '' };   // alpha 0.73 (lot 3) : date de la version ouverte, comparée à celle de Grist à l'enregistrement
+      modifie: t.modifie || '', dossierOuvert: t.dossier || '' };   // alpha 0.73 (lot 3) : date de la version ouverte, comparée à celle de Grist à l'enregistrement
     aller('editeur');
   });
   if ($('#tab-eleves')) $('#tab-eleves').addEventListener('click', () => { S.tabElevesOuvert = !S.tabElevesOuvert; vueTableau(); if (S.tabElevesOuvert) { const x = $('[data-tv-cherche]'); if (x) x.focus(); } });
@@ -2280,7 +2282,8 @@ async function importerFregata(fichier, forcer = false) {
 const mouvementsEnAttente = () => calculerAnomalies().liste.filter(a => a.special && !a.decision && (a.champId === 'sortie' || a.champId === 'arrivee'));
 // alpha 0.73 (lot 3) : plus d'application d'office après l'import. La page montre la liste nominative ; « Appliquer » demande un second clic.
 // Restent à traiter un par un : une sortie dont la date n'est pas jj/mm/aaaa et un élève rapproché seulement par ressemblance du nom.
-// Plus de sorties que SEUIL_SORTIES (effectif inscrit) : application groupée refusée (fichier d'une autre année, mauvais établissement…).
+// Plus de sorties que SEUIL_SORTIES (effectif inscrit) : alerte en rouge (fichier d'une autre année, mauvais établissement…) ; l'application groupée
+// reste possible par un bouton rouge « Appliquer quand même », lui aussi à second clic (vague de sorties réelle en fin d'année).
 const SEUIL_SORTIES = effectif => Math.max(10, Math.ceil(effectif * 0.15));
 const valeurMvt = (a, c) => String((a.special.changes.find(x => x.col === c) || {}).valeur || '');
 const douteMvt = a => /ressemblance/.test(a.comment || '') ? 'rapproché seulement par ressemblance du nom'
@@ -2289,9 +2292,9 @@ function trierMouvements(liste) {
   const surs = liste.filter(a => !douteMvt(a)), sorties = surs.filter(a => a.champId === 'sortie').length, effectif = S.eleves.filter(estInscrit).length;
   return { surs, doutes: liste.filter(douteMvt), anormal: sorties > SEUIL_SORTIES(effectif) ? { sorties, effectif } : null };
 }
-async function appliquerMouvementsFregata() {
+async function appliquerMouvementsFregata(forcer = false) {
   const { surs, anormal } = trierMouvements(mouvementsEnAttente());
-  if (anormal) return erreur(`${anormal.sorties} sorties pour ${anormal.effectif} élèves inscrits : c’est anormal, rien n’a été appliqué. Vérifie que le fichier est bien l’export de cette année ; tu peux traiter les élèves un par un.`);
+  if (anormal && !forcer) return erreur(`${anormal.sorties} sorties pour ${anormal.effectif} élèves inscrits : c’est anormal, rien n’a été appliqué. Vérifie que le fichier est bien l’export de cette année ; tu peux traiter les élèves un par un.`);
   if (!surs.length) return;
   const actions = surs.flatMap(a => { const e = S.eleves.find(x => x.id === a.eleveId); return e ? actionsModif(e, a.special.changes, a.special.origine) : []; });
   try { await executer(actions, `${surs.length} sortie(s) ou arrivée(s) FREGATA appliquée(s) (« ↶ Annuler » pour revenir en arrière)`, { libelle: `${surs.length} mouvement(s) FREGATA` }); }
@@ -2306,7 +2309,9 @@ function bandeauMouvements(liste) {
     <p style="margin:0 0 6px"><strong>${liste.length} sortie(s) ou arrivée(s) saisie(s) dans FREGATA ne sont pas encore reportées.</strong> Vérifie la liste avant de les appliquer : une sortie fait passer l’élève en « Démissionnaire ».</p>
     <div class="conteneur-table" style="max-height:260px;overflow:auto"><table class="travail sans-tri"><thead><tr><th>Élève</th><th>Classe</th><th>Mouvement</th><th>FREGATA</th><th>Remarque</th></tr></thead>
       <tbody>${[...surs, ...doutes].map(ligne).join('')}</tbody></table></div>
-    ${anormal ? `<p class="erreur-champ" style="margin:6px 0 0">${anormal.sorties} sorties pour ${anormal.effectif} élèves inscrits : c’est anormal (plus de ${SEUIL_SORTIES(anormal.effectif)}). L’application groupée est bloquée : vérifie que le fichier est bien l’export de cette année, puis traite les élèves un par un ci-dessous.</p>`
+    ${anormal ? `<p class="erreur-champ" style="margin:6px 0 0">${anormal.sorties} sorties pour ${anormal.effectif} élèves inscrits : c’est inhabituel (plus de ${SEUIL_SORTIES(anormal.effectif)}). Vérifie que le fichier est bien l’export de cette année avant d’appliquer.</p>
+      <div class="actions" style="margin-top:6px"><button class="bouton danger" id="f-mouvements" data-force="1">Appliquer quand même ces ${surs.length} mouvement(s)</button>
+        <span class="note" style="margin:0">${doutes.length ? `${doutes.length} autre(s) à traiter un par un ci-dessous. ` : ''}« Laisser tel quel » sur une ligne l’écarte de la liste.</span></div>`
       : surs.length ? `<div class="actions" style="margin-top:6px"><button class="bouton" id="f-mouvements">Appliquer ces ${surs.length} mouvement(s)</button>
         <span class="note" style="margin:0">${doutes.length ? `${doutes.length} autre(s) à traiter un par un ci-dessous. ` : ''}« Laisser tel quel » sur une ligne l’écarte de la liste.</span></div>` : '<p class="note" style="margin:6px 0 0">Ces mouvements sont à traiter un par un ci-dessous.</p>'}
   </div>`;
@@ -2754,8 +2759,8 @@ function vueFregata() {
   $('#f-fichier').addEventListener('change', ev => { const fi = ev.target.files[0]; if (fi) importerFregata(fi); });
   // alpha 0.73 (lot 3) : second clic pour appliquer la liste affichée ; remplacement d'un import en place par un fichier beaucoup plus court
   if ($('#f-mouvements')) $('#f-mouvements').addEventListener('click', ev => { const b = ev.currentTarget;
-    if (!b.dataset.conf) { b.dataset.conf = '1'; b.textContent = `Confirmer : appliquer ${trierMouvements(mouvements).surs.length} mouvement(s)`; b.classList.add('danger'); etat('Relis la liste, puis clique à nouveau pour appliquer.'); return; }
-    b.disabled = true; appliquerMouvementsFregata(); });
+    if (!b.dataset.conf) { b.dataset.conf = '1'; b.textContent = `Confirmer : appliquer ${b.dataset.force ? 'quand même ' : ''}${trierMouvements(mouvements).surs.length} mouvement(s)`; b.classList.add('danger'); etat('Relis la liste, puis clique à nouveau pour appliquer.'); return; }
+    b.disabled = true; appliquerMouvementsFregata(!!b.dataset.force); });
   if ($('#f-remplacer')) $('#f-remplacer').addEventListener('click', () => { const f = S.fregAttente && S.fregAttente.fichier; if (f) importerFregata(f, true); });
   if ($('#f-abandonner')) $('#f-abandonner').addEventListener('click', () => { S.fregAttente = null; etat('Import abandonné : l’import en place est conservé'); vueFregata(); });
   if (!S.fregata.length) return;
@@ -4337,8 +4342,14 @@ function brancherDetail(x) {
       await assurerTablesPension(); await assurerTablesSuivi();
       // ligne relue juste avant d'écrire : une saisie faite ailleurs depuis l'affichage n'est jamais écrasée en silence (constat 84)
       const ex = await relireAjust(dossier);
-      if (saisiesManuelles(ex ? ex.d : {}) !== vu) { S.pConfReinit = null; vuePension();
-        return erreur('Cette pension a été modifiée par une autre personne depuis son affichage : la fenêtre montre maintenant la version enregistrée. Vérifie-la, refais ta saisie puis enregistre de nouveau.'); }
+      // saisie croisée : la fenêtre est redessinée sur la version enregistrée, puis les cases que tu avais changées y sont reportées (second clic = remplacer)
+      if (saisiesManuelles(ex ? ex.d : {}) !== vu) { S.pConfReinit = null;
+        const SEL = '[data-aj], [data-int], [data-effet-detail], #dp-tiers', cle = el => el.id || `${el.dataset.aj ?? ''}|${el.dataset.int ?? ''}|${el.dataset.effetDetail ?? ''}`;
+        const change = el => el.tagName === 'SELECT' ? [...el.options].some(o => o.selected !== o.defaultSelected) : el.value !== el.defaultValue;
+        const tape = new Map([...$('#vue').querySelectorAll(SEL)].filter(el => !el.disabled && change(el)).map(el => [cle(el), el.value]));
+        vuePension();
+        $('#vue').querySelectorAll(SEL).forEach(el => { if (!el.disabled && tape.has(cle(el))) el.value = tape.get(cle(el)); });
+        return erreur(`Cette pension a été modifiée par une autre personne depuis son affichage : la fenêtre montre maintenant sa version${tape.size ? `, avec tes ${tape.size} case(s) modifiée(s) reportée(s) par-dessus` : ''}. Vérifie-la, puis clique de nouveau sur « Enregistrer » pour remplacer sa version.`); }
       // conservés depuis la version relue : nuitées de week-end intégrées et bourse annuelle (pas des saisies de cette fenêtre), et les trimestres
       // verrouillés en entier (jamais modifiés ici, même par « Revenir au calcul automatique »)
       const fig = new Set(S.tarifs.trimestres.filter(t => fige(dossier, t.nom)).map(t => t.nom));
@@ -4502,10 +4513,10 @@ function planUnification() {
     const tiersRepris = !aTiers || !!(rat && rat.k && !rat.ecarts.length);
     const garder = COLS_INT_OBSOLETES.filter(c => !vide(I[c]) && (!/^Tiers_/.test(c) || !tiersRepris));
     const motif = !aTiers ? '' : !e ? 'élève introuvable dans la base' : !rat.k ? (rat.ecarts[0] || 'tiers payeur sans nom') : rat.ecarts.length ? `coordonnées différentes de la base (${rat.ecarts.join(' ; ')})` : '';
-    return { I, e, rat, tiersRepris, garder, motif, nom: e ? `${maj(e[COL.nom])} ${e[COL.prenom] || ''}`.trim() : String(I.Eleve || `dossier ${I.Dossier}`),
+    return { I, e, rat, aTiers, tiersRepris, garder, motif, nom: e ? `${maj(e[COL.nom])} ${e[COL.prenom] || ''}`.trim() : String(I.Eleve || `dossier ${I.Dossier}`),
       note: garder.length ? `Repris de l’ancienne intendance (unification du ${jour}) : ${garder.map(c => `${LIB_INT_OBSOLETES[c]} : ${valeurObsolete(I[c])}`).join(' ; ')}` : '' };
   });
-  return { lignes, repris: lignes.filter(x => x.tiersRepris && !x.garder.length), nonRepris: lignes.filter(x => x.motif), autres: lignes.filter(x => x.garder.some(c => !/^Tiers_/.test(c))) };
+  return { lignes, repris: lignes.filter(x => x.aTiers && x.tiersRepris), nonRepris: lignes.filter(x => x.motif), autres: lignes.filter(x => x.garder.some(c => !/^Tiers_/.test(c))) };
 }
 // CSV des anciennes colonnes, lignes remplies seulement ; rend faux si le navigateur bloque le téléchargement
 function csvIntendanceObsolete() {
@@ -4523,7 +4534,8 @@ async function unifierIntendance() {
     const actions = [];
     P.lignes.forEach(x => {
       const champs = {}; if (x.note) champs.Commentaire = [x.I.Commentaire, x.note].filter(c => !vide(c)).join('\n');
-      if (x.e) { actions.push(...actionsModif(x.e, x.rat.changes, 'Unification : tiers payeur rattaché à la base élèves')); champs.Tiers_responsable = x.rat.k || tiersNumero(x.e); }
+      // tiers non repris (coordonnées différentes…) : rien n'est écrit dans la base élèves, il reste seulement dans le commentaire
+      if (x.e && x.tiersRepris) { actions.push(...actionsModif(x.e, x.rat.changes, 'Unification : tiers payeur rattaché à la base élèves')); champs.Tiers_responsable = x.rat.k || tiersNumero(x.e); }
       if (Object.keys(champs).length) actions.push(['UpdateRecord', T_INT, x.I.id, champs]);
     });
     for (let i = 0; i < actions.length; i += 400) await appliquerActions(actions.slice(i, i + 400));
@@ -8115,7 +8127,7 @@ function tracerAffichage() {
 const JOURS_CORBEILLE = 30;
 const DUREES = { consultations: 365, connexions: 183, corbeille: JOURS_CORBEILLE, archives: 730 };
 const TABLES_PAR_DOSSIER = [T_COR, T_DEC, T_AJU, T_INT, T_VSC, T_WE, T_CAND, T_INF, T_SANTE, T_DSC];
-const SEUIL_PURGE_PARTIS = 0.3;   // au-delà de 30 % des lignes d'une table, la purge « élèves partis » est refusée (source incomplète plus probable que départs)
+const SEUIL_PURGE_PARTIS = 0.3, PLANCHER_PURGE_PARTIS = 10;   // au-delà de max(10 lignes, 30 % d'une table), la purge « élèves partis » demande de taper le nombre de lignes (source incomplète possible)
 // Dossiers encore vivants (lot 3) : la table source ENTIÈRE (la vue reçue par onRecords peut être filtrée ou liée à une sélection), la vue reçue,
 // et les élèves sans dossier (Eleves_hors_demarche). « lue » : la table source complète a bien été lue et n'est pas vide.
 async function dossiersVivants(tables) {
@@ -8131,7 +8143,7 @@ async function dossiersVivants(tables) {
 }
 // Tout ce que l'onglet Données propose de purger, relu à chaque appel (affichage, puis de nouveau au clic de confirmation).
 // Une ligne « partie » a un numéro de dossier Démarches Simplifiées (chiffres seuls : jamais « _referentiel », « _examens » ni un élève sans dossier « -n »)
-// absent de tous les dossiers vivants. Refus (sans bouton) si la source complète n'est pas lue ou si la part à supprimer est anormale.
+// absent de tous les dossiers vivants. Refus (sans bouton) si la source complète n'est pas lue ; volume anormal : alerte en rouge et confirmation renforcée.
 async function calculerPurges() {
   const tables = await listerTables().catch(() => []);
   const lire = async t => { if (!tables.includes(t)) return null; try { return enLignes(await grist.docApi.fetchTable(t)); } catch (e) { return null; } };
@@ -8147,16 +8159,17 @@ async function calculerPurges() {
   (jou || []).forEach(r => { const d = String(r.Dossier || ''); if (r.Eleve && !noms.has(d)) noms.set(d, String(r.Eleve)); });
   const partis = TABLES_PAR_DOSSIER.map(t => { const l = lus[t]; if (l === null) return { t, l: null };
     const p = l.filter(r => /^\d+$/.test(String(r.Dossier ?? '').trim()) && !vus.has(String(r.Dossier).trim()));
-    const refus = !p.length ? '' : !lue ? `la table source des dossiers (${tableDS()}) n’a pas pu être lue en entier ou est vide : sans elle, tous les élèves paraîtraient partis`
-      : p.length > SEUIL_PURGE_PARTIS * l.length ? `${p.length} lignes sur ${l.length} (plus de ${Math.round(SEUIL_PURGE_PARTIS * 100)} %) : volume anormal, vérifie la synchronisation avant de purger` : '';
+    const refus = !p.length ? '' : !lue ? `la table source des dossiers (${tableDS()}) n’a pas pu être lue en entier ou est vide : sans elle, tous les élèves paraîtraient partis` : '';
+    const alerte = refus || p.length <= Math.max(PLANCHER_PURGE_PARTIS, SEUIL_PURGE_PARTIS * l.length) ? ''
+      : `${p.length} lignes sur ${l.length} (plus de ${Math.round(SEUIL_PURGE_PARTIS * 100)} %) : volume inhabituel, vérifie la synchronisation avant de purger`;
     const dossiers = [...new Set(p.map(r => String(r.Dossier).trim()))];
-    return { t, l: p, refus, eleves: dossiers.map(d => `${noms.get(d) || 'nom inconnu'} (dossier ${d})`) }; });
+    return { t, l: p, refus, alerte, eleves: dossiers.map(d => `${noms.get(d) || 'nom inconnu'} (dossier ${d})`) }; });
   return {
     consultations: { t: T_JACC, ids: vieux(consult, 'Le', DUREES.consultations).map(r => r.id), lib: 'Consultations de données sensibles de plus de 12 mois', lisible: consult !== null },
     connexions: { t: T_CNX, ids: vieux(cnx, 'Le', DUREES.connexions).map(r => r.id), lib: 'Connexions de plus de 6 mois', lisible: cnx !== null },
     corbeille: { t: T_CORB, ids: vieux(corb, 'Le', DUREES.corbeille).map(r => r.id), lib: `Corbeille : éléments de plus de ${DUREES.corbeille} jours`, lisible: corb !== null },
     archives: { t: T_JOU, ids: (jou || []).filter(r => r.Archive_le && (Date.now() - (enDate(r.Archive_le) || Date.now())) / 864e5 > DUREES.archives).map(r => r.id), lib: 'Journal des modifications : archives de plus de 2 ans', lisible: jou !== null },
-    ...Object.fromEntries(partis.map(({ t, l, refus, eleves }) => [`partis-${t}`, { t, ids: (l || []).map(r => r.id), lib: `Élèves qui ne sont plus dans Démarches Simplifiées : ${LIB_TABLE[t] || t}`, lisible: l !== null, partis: true, refus, eleves: eleves || [] }])),
+    ...Object.fromEntries(partis.map(({ t, l, refus, alerte, eleves }) => [`partis-${t}`, { t, ids: (l || []).map(r => r.id), lib: `Élèves qui ne sont plus dans Démarches Simplifiées : ${LIB_TABLE[t] || t}`, lisible: l !== null, partis: true, refus, alerte, eleves: eleves || [] }])),
     _consult: consult,
   };
 }
@@ -8166,6 +8179,8 @@ function confirmationPurge(p) {
   return `<div class="import-zone" style="border-style:solid;background:#fdecea;display:block"><strong>Purger ${p.ids.length} ligne${p.ids.length > 1 ? 's' : ''} : ${esc(p.lib)}</strong>
     ${p.partis ? `<p class="note" style="margin:6px 0">${L.length} élève${L.length > 1 ? 's' : ''} concerné${L.length > 1 ? 's' : ''} : ${L.slice(0, 40).map(esc).join(' · ')}${L.length > 40 ? ` … et ${L.length - 40} autre(s)` : ''}.
       Vérifie qu’aucun n’est encore inscrit. Une sauvegarde de toutes les tables du widget est téléchargée juste avant la purge ; si elle échoue, rien n’est supprimé.</p>` : ''}
+    ${p.alerte ? `<p class="note" style="margin:6px 0;color:var(--rouge)"><strong>Attention : ${esc(p.alerte)}.</strong> Pour purger quand même, tape le nombre de lignes (${p.ids.length}) :
+      <input type="text" inputmode="numeric" data-purge-nombre style="width:70px" aria-label="Nombre de lignes à purger"></p>` : ''}
     <p class="note" style="margin:6px 0">Les lignes sont retirées des tables : ni corbeille du widget, ni « Annuler ». Grist en garde une trace dans l’historique du document et ses versions enregistrées, que le propriétaire peut encore consulter.</p>
     <div class="actions"><button class="bouton second petit" data-purge-renoncer>Ne pas purger</button></div></div>`;
 }
@@ -8182,7 +8197,7 @@ async function ongletDonnees() {
     <div id="sv-apercu"></div>
     <h2 class="section">Conservation et purge</h2>
     <div class="conteneur-table"><table class="travail sans-tri"><thead><tr><th class="t">Données</th><th>À purger</th><th></th></tr></thead><tbody>${Object.entries(S._purges).filter(([k, p]) => p.lisible || !k.startsWith('partis')).map(([k, p]) => `<tr>
-      <td class="t" style="white-space:normal">${esc(p.lib)}${p.refus ? `<br><span class="note" style="margin:0;color:var(--rouge)">Purge refusée : ${esc(p.refus)}.</span>` : ''}</td><td class="s">${p.lisible ? p.ids.length : '<span class="note">non lisible avec ton profil</span>'}</td>
+      <td class="t" style="white-space:normal">${esc(p.lib)}${p.refus ? `<br><span class="note" style="margin:0;color:var(--rouge)">Purge refusée : ${esc(p.refus)}.</span>` : p.alerte && p.ids.length ? `<br><span class="note" style="margin:0;color:var(--rouge)">Attention : ${esc(p.alerte)}.</span>` : ''}</td><td class="s">${p.lisible ? p.ids.length : '<span class="note">non lisible avec ton profil</span>'}</td>
       <td class="s">${p.lisible && p.ids.length && !p.refus && peutModifier('Administration') ? `<button class="bouton danger petit" data-purger="${esc(k)}">Purger</button>` : ''}</td></tr>`).join('')}</tbody></table></div>
     <p class="note">Une purge retire les lignes des tables du widget, sans corbeille ni « Annuler ». Elle n’efface pas tout : Grist garde une trace des données supprimées dans l’historique du document et dans ses versions enregistrées (instantanés), que le propriétaire peut encore consulter. Pour un effacement complet (données de santé notamment), le propriétaire supprime aussi les anciennes versions du document dans Grist ; les durées sont à valider avec le délégué à la protection des données. Pour les élèves qui ne sont plus dans Démarches Simplifiées, la liste des élèves s’affiche avant la confirmation et une sauvegarde est téléchargée juste avant la purge.</p>
     <h2 class="section">Journal des consultations (${(consult || []).length})</h2>
@@ -8203,11 +8218,14 @@ function brancherDonnees() {
       if (tr) { tr.insertAdjacentHTML('afterend', `<tr class="purge-conf"><td colspan="3">${confirmationPurge(p)}</td></tr>`);
         tr.nextElementSibling.querySelector('[data-purge-renoncer]').addEventListener('click', () => { tr.nextElementSibling.remove(); delete b.dataset.conf; b.textContent = 'Purger'; b.focus(); }); }
       return; }
+    // volume inhabituel : le nombre de lignes doit avoir été tapé dans l'encadré
+    if (p.alerte) { const n = b.closest('tr')?.nextElementSibling?.querySelector('[data-purge-nombre]');
+      if (!n || n.value.trim() !== String(p.ids.length)) { if (n) n.focus(); return erreur(`Tape ${p.ids.length} dans l’encadré pour confirmer cette purge inhabituelle.`); } }
     b.disabled = true;
     try {
       // identifiants recalculés au moment du clic : seules les lignes encore « à purger » et déjà montrées partent
       const frais = (await calculerPurges())[k]; if (!frais) throw new Error('données introuvables');
-      if (frais.refus) throw new Error(frais.refus);
+      if (frais.refus) throw new Error(frais.refus); if (frais.alerte && !p.alerte) throw new Error(`${frais.alerte} ; recharge l’onglet pour confirmer`);
       const encore = new Set(frais.ids), ids = p.ids.filter(id => encore.has(id));
       if (!ids.length) { etat('Plus rien à purger'); return vueAdmin(); }
       if (p.partis) { const sv = await sauvegarder('Avant purge');
@@ -10764,6 +10782,7 @@ document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && S.notesP
 // Étape : p (page à ouvrir), svc (accueil d'un service), prep (état à poser avant d'ouvrir), sel (élément à éclairer ;
 // absent = bulle au centre ; union : éclaire ensemble tous les éléments trouvés), secours (élément introuvable : bulle au centre plutôt que passer l'étape), t (titre), x (texte), si (condition),
 // fin (nettoyage en quittant la visite à cette étape)
+// Visite des tableaux : seul un tableau ouvert dans l'éditeur au lancement de la visite est mis de côté (S.brouillonAvantVisite) puis rendu tel quel
 const brouillonVisite = () => { S.brouillon = { id: null, nom: '', classes: [], regimes: [], cible: 'classes', eleves: [], sources: ['nom', 'prenom', 'classe'], colonnes: [{ id: nouvelId(), nom: '', type: 'texte', choix: '' }],
   dossier: '', proprietaire: { email: S.moi || '', profil: S.profil || '' }, partage: { mode: 'tous', lecture: [], modification: [] }, couleur: '', visite: true }; };
 const premierInscrit = () => (trierEleves(S.eleves.filter(estInscrit))[0] || S.eleves[0] || {}).id;
@@ -10800,10 +10819,10 @@ const VISITES = [
     { p: 'tableaux', sel: '#nouveau', t: 'Créer un tableau', x: 'Donne-lui un nom, choisis les élèves, les informations à afficher et les colonnes à remplir.' },
     { p: 'tableaux', sel: '#vue .grille-dossiers', t: 'Ranger', x: 'Range les tableaux dans des dossiers : glisse une carte sur un dossier pour l’y mettre.' },
     { p: 'tableaux', sel: '#tab-q', t: 'Retrouver un tableau', x: 'La recherche parcourt tous les dossiers.' },
-    { p: 'editeur', si: () => peutModifier('Tableaux'), prep: brouillonVisite, sel: '#vue .ed-eleves', t: 'Choisir les élèves', x: 'Par classe et régime, ou un par un : cherche chaque élève par son nom, dans n’importe quelle classe, ou ajoute toute une classe puis retire ceux qui ne sont pas concernés.', fin: () => { if (S.brouillon && S.brouillon.visite) S.brouillon = null; } },
-    { p: 'editeur', si: () => peutModifier('Tableaux'), prep: () => { if (!S.brouillon) brouillonVisite(); }, sel: '#ed-colonnes', t: 'Les colonnes à remplir', x: 'Texte, nombre, date, case à cocher ou liste de choix. Une colonne peut ensuite servir dans un courrier (Publipostage › Tableaux de travail).', fin: () => { if (S.brouillon && S.brouillon.visite) S.brouillon = null; } },
-    { p: 'editeur', si: () => peutModifier('Tableaux'), prep: () => { if (!S.brouillon) brouillonVisite(); }, sel: '#vue .ed-partage', t: 'Le partage', x: 'Le créateur choisit quels profils voient ou modifient le tableau.', fin: () => { if (S.brouillon && S.brouillon.visite) S.brouillon = null; } },
-    { p: 'tableaux', prep: () => { if (S.brouillon && S.brouillon.visite) S.brouillon = null; }, t: 'Dans un tableau', x: 'Un onglet par classe, une recherche, et les exports PDF, Excel et CSV. Les élèves choisis s’ajoutent ou se retirent depuis le tableau lui-même (bouton « Élèves »).' },
+    { p: 'editeur', si: () => peutModifier('Tableaux'), prep: () => { if (!(S.brouillon && S.brouillon.visite)) { S.brouillonAvantVisite = S.page === 'editeur' && S.brouillon ? S.brouillon : null; brouillonVisite(); } }, sel: '#vue .ed-eleves', t: 'Choisir les élèves', x: 'Par classe et régime, ou un par un : cherche chaque élève par son nom, dans n’importe quelle classe, ou ajoute toute une classe puis retire ceux qui ne sont pas concernés.', fin: () => { if (S.brouillon && S.brouillon.visite) { S.brouillon = S.brouillonAvantVisite || null; S.brouillonAvantVisite = null; } } },
+    { p: 'editeur', si: () => peutModifier('Tableaux'), prep: () => { if (!S.brouillon) brouillonVisite(); }, sel: '#ed-colonnes', t: 'Les colonnes à remplir', x: 'Texte, nombre, date, case à cocher ou liste de choix. Une colonne peut ensuite servir dans un courrier (Publipostage › Tableaux de travail).', fin: () => { if (S.brouillon && S.brouillon.visite) { S.brouillon = S.brouillonAvantVisite || null; S.brouillonAvantVisite = null; } } },
+    { p: 'editeur', si: () => peutModifier('Tableaux'), prep: () => { if (!S.brouillon) brouillonVisite(); }, sel: '#vue .ed-partage', t: 'Le partage', x: 'Le créateur choisit quels profils voient ou modifient le tableau.', fin: () => { if (S.brouillon && S.brouillon.visite) { S.brouillon = S.brouillonAvantVisite || null; S.brouillonAvantVisite = null; } } },
+    { p: 'tableaux', prep: () => { if (S.brouillon && S.brouillon.visite) { S.brouillon = S.brouillonAvantVisite || null; S.brouillonAvantVisite = null; } }, t: 'Dans un tableau', x: 'Un onglet par classe, une recherche, et les exports PDF, Excel et CSV. Les élèves choisis s’ajoutent ou se retirent depuis le tableau lui-même (bouton « Élèves »).' },
   ] },
   { id: 'intendance', titre: 'Intendance', dans: 'à l’intendance', service: 'intendance', etapes: [
     { p: 'menu', svc: 'intendance', sel: '#vue .tuiles', t: 'L’intendance', x: 'Deux sous-espaces : les tarifs, réglés une fois par an, et les pensions, calculées pour chaque élève.' },
@@ -11012,7 +11031,7 @@ function fermerVisite(terminee) {
   const e = V.etapes[V.i]; S.visite = null;
   const box = $('#visite'); if (box) box.remove();
   if (terminee) marquerVisite(V.id, 'faites');
-  if (S.brouillon && S.brouillon.visite) { S.brouillon = null; if (S.page === 'editeur') aller('tableaux'); }
+  if (S.brouillon && S.brouillon.visite) { S.brouillon = S.brouillonAvantVisite || null; S.brouillonAvantVisite = null; if (S.page === 'editeur') aller('tableaux'); }   // le tableau en cours de composition avant la visite est rendu tel quel
   else if (e && e.fin) e.fin();
   if (V.focus && V.focus.isConnected) { try { V.focus.focus(); } catch (x) { /* élément non focalisable */ } }
   if (terminee) etat(`Visite « ${VISITE[V.id].titre} » terminée. Tu la retrouves dans l’aide.`);

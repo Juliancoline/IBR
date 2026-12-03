@@ -123,10 +123,10 @@ function planUnification() {
     const tiersRepris = !aTiers || !!(rat && rat.k && !rat.ecarts.length);
     const garder = COLS_INT_OBSOLETES.filter(c => !vide(I[c]) && (!/^Tiers_/.test(c) || !tiersRepris));
     const motif = !aTiers ? '' : !e ? 'élève introuvable dans la base' : !rat.k ? (rat.ecarts[0] || 'tiers payeur sans nom') : rat.ecarts.length ? `coordonnées différentes de la base (${rat.ecarts.join(' ; ')})` : '';
-    return { I, e, rat, tiersRepris, garder, motif, nom: e ? `${maj(e[COL.nom])} ${e[COL.prenom] || ''}`.trim() : String(I.Eleve || `dossier ${I.Dossier}`),
+    return { I, e, rat, aTiers, tiersRepris, garder, motif, nom: e ? `${maj(e[COL.nom])} ${e[COL.prenom] || ''}`.trim() : String(I.Eleve || `dossier ${I.Dossier}`),
       note: garder.length ? `Repris de l’ancienne intendance (unification du ${jour}) : ${garder.map(c => `${LIB_INT_OBSOLETES[c]} : ${valeurObsolete(I[c])}`).join(' ; ')}` : '' };
   });
-  return { lignes, repris: lignes.filter(x => x.tiersRepris && !x.garder.length), nonRepris: lignes.filter(x => x.motif), autres: lignes.filter(x => x.garder.some(c => !/^Tiers_/.test(c))) };
+  return { lignes, repris: lignes.filter(x => x.aTiers && x.tiersRepris), nonRepris: lignes.filter(x => x.motif), autres: lignes.filter(x => x.garder.some(c => !/^Tiers_/.test(c))) };
 }
 // CSV des anciennes colonnes, lignes remplies seulement ; rend faux si le navigateur bloque le téléchargement
 function csvIntendanceObsolete() {
@@ -144,7 +144,8 @@ async function unifierIntendance() {
     const actions = [];
     P.lignes.forEach(x => {
       const champs = {}; if (x.note) champs.Commentaire = [x.I.Commentaire, x.note].filter(c => !vide(c)).join('\n');
-      if (x.e) { actions.push(...actionsModif(x.e, x.rat.changes, 'Unification : tiers payeur rattaché à la base élèves')); champs.Tiers_responsable = x.rat.k || tiersNumero(x.e); }
+      // tiers non repris (coordonnées différentes…) : rien n'est écrit dans la base élèves, il reste seulement dans le commentaire
+      if (x.e && x.tiersRepris) { actions.push(...actionsModif(x.e, x.rat.changes, 'Unification : tiers payeur rattaché à la base élèves')); champs.Tiers_responsable = x.rat.k || tiersNumero(x.e); }
       if (Object.keys(champs).length) actions.push(['UpdateRecord', T_INT, x.I.id, champs]);
     });
     for (let i = 0; i < actions.length; i += 400) await appliquerActions(actions.slice(i, i + 400));

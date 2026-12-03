@@ -343,7 +343,9 @@ async function enregistrerTableau() {
         const b = bouton(); if (b) { b.disabled = false; b.textContent = pleines.length ? `Confirmer : enregistrer et supprimer ${pleines.length} valeur${pleines.length > 1 ? 's' : ''}` : 'Confirmer : enregistrer quand même'; b.classList.add('danger'); }
         return;
       }
-      const actions = [['UpdateRecord', T_TAB, B.id, { Nom: B.nom, Config: config, Modifie_le: maintenant }]];
+      // dossier non changé dans l'éditeur : celui de Grist (le rangement et le renommage de dossier réécrivent Config sans toucher Modifie_le)
+      const dossier = 'dossierOuvert' in B && B.dossier === B.dossierOuvert && typeof conf.dossier === 'string' ? conf.dossier : B.dossier;
+      const actions = [['UpdateRecord', T_TAB, B.id, { Nom: B.nom, Config: dossier === B.dossier ? config : JSON.stringify({ ...JSON.parse(config), dossier }), Modifie_le: maintenant }]];
       if (valeurs.length) actions.push(['BulkRemoveRecord', T_VAL, valeurs.map(r => r.id)]);
       await appliquerActions(actions, { libelle: `tableau « ${B.nom} »` });
       S.tableauId = B.id;
@@ -450,7 +452,7 @@ async function vueTableau() {
   if ($('#tab-modifier')) $('#tab-modifier').addEventListener('click', () => {
     S.brouillon = { id: t.id, nom: t.nom, classes: [...t.classes], regimes: [...t.regimes], cible: t.cible, eleves: [...(t.eleves || [])], sources: [...t.sources], colonnes: t.colonnes.map(c => ({ ...c })),
       dossier: t.dossier || '', proprietaire: t.proprietaire, partage: { mode: 'tous', lecture: [], modification: [], ...cloner(t.partage || {}) }, couleur: t.couleur || '',
-      modifie: t.modifie || '' };   // alpha 0.73 (lot 3) : date de la version ouverte, comparée à celle de Grist à l'enregistrement
+      modifie: t.modifie || '', dossierOuvert: t.dossier || '' };   // alpha 0.73 (lot 3) : date de la version ouverte, comparée à celle de Grist à l'enregistrement
     aller('editeur');
   });
   if ($('#tab-eleves')) $('#tab-eleves').addEventListener('click', () => { S.tabElevesOuvert = !S.tabElevesOuvert; vueTableau(); if (S.tabElevesOuvert) { const x = $('[data-tv-cherche]'); if (x) x.focus(); } });

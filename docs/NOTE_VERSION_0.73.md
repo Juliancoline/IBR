@@ -14,6 +14,26 @@ Dans cette note, les menus de Grist sont nommés comme dans Grist en français. 
 
 ---
 
+
+## Publication alpha 0.73.2 (lot 3 : rien ne s'efface plus en silence)
+
+Aucune règle Grist à ressaisir pour cette publication : rechargez le document et vérifiez que la barre affiche « alpha 0.73.2 ».
+
+Ce qui change à l'écran :
+
+- **Administration › Données et RGPD, purge des élèves partis** : la liste des élèves concernés s'affiche avant de confirmer. La purge est refusée, avec la raison, si la liste des dossiers n'est pas lue en entier ou si plus de 30 % d'une table partirait. Les élèves ajoutés sans dossier et les réglages du dossier scolaire ne sont jamais purgés. Une sauvegarde est téléchargée juste avant ; si elle échoue, rien n'est supprimé. Le texte dit maintenant que Grist garde une trace dans l'historique et les anciennes versions du document.
+- **Import FREGATA** : les sorties et arrivées ne sont plus appliquées d'office. Une liste nominative s'affiche et il faut cliquer deux fois sur « Appliquer » ; un nombre de sorties anormal bloque l'application. Un fichier beaucoup plus court que le précédent demande une confirmation.
+- **« Supprimer (élève non venu) »** s'appelle maintenant « Marquer non venu » (fiche et page FREGATA) et demande une confirmation.
+- **Pensions** : « Unifier les données » montre d'abord ce qui sera repris, télécharge un fichier des anciennes colonnes, et ne peut être lancé que par le propriétaire. « Revenir au calcul automatique » demande une confirmation et ne touche jamais un trimestre verrouillé. Si un collègue a modifié la même pension entre-temps, l'enregistrement est refusé avec une explication, au lieu d'écraser ses saisies.
+- **Travail à plusieurs** (fiche santé, plans d'internat, conseil de discipline, aménagements d'épreuve, notes lues) : le widget relit Grist avant d'écrire et garde ce que l'autre personne a saisi ; s'il y a conflit, il montre l'autre version et demande un second clic.
+- **Suppressions en un clic** : retirer un membre du conseil de discipline, une colonne de tableau de travail (avec le nombre de valeurs perdues) ou quitter une fiche de conseil non enregistrée demande une confirmation. Retirer un délégué ne décale plus les cases des autres.
+- **Sauvegarde** : elle comprend maintenant les élèves ajoutés sans dossier.
+- **Visite guidée des tableaux** : un tableau en cours de composition n'est plus effacé par la visite.
+
+À essayer en priorité : une purge sur le document de test, un import FREGATA, et « Revenir au calcul automatique » sur une pension.
+
+---
+
 ## 1. Ce qui change dans la version alpha 0.73
 
 Pour l’usage de tous les jours, presque rien ne change. Chacun garde les mêmes pages et les mêmes boutons.

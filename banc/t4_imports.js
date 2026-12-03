@@ -9,6 +9,11 @@ const deposer = (E, sel, chemin, nom) => { const inp = E.d.querySelector(sel); c
   deposer(E, '#f-fichier', FREGATA, 'Apprenants.csv'); await sleep(1500);
   console.log('FREGATA :', E.T('#etat'), '| erreur :', E.erreurAffichee() || 'aucune', '| lignes importées', (E.db.Fregata_import || { id: [] }).id.length, '| colonnes', Object.keys(E.db.Fregata_import || {}).length);
   console.log('  résumé :', [...E.d.querySelectorAll('#vue .chiffre, #vue .statuts button')].map(x => x.textContent.replace(/\s+/g, ' ').trim()).slice(0, 12).join(' | '));
+  // alpha 0.73 (lot 3) : l'import n'applique plus les sorties et arrivées tout seul ; liste dans la page, puis « Appliquer » en deux clics
+  { const cor = () => (E.db.Corrections_DM || { id: [] }).id.length, c0 = cor(), b = E.d.querySelector('#f-mouvements');
+    console.log('  mouvements : liste affichée', /pas encore reportées/.test(E.T('#vue')) ? 'oui' : 'NON', '| corrections avant confirmation +', cor() - c0);
+    if (b) { b.click(); await sleep(200); const t1 = E.d.querySelector('#f-mouvements'), n1 = cor() - c0; if (t1) { t1.click(); await sleep(800); }
+      console.log(`  « Appliquer » : 1er clic → corrections +${n1} (${t1 ? t1.textContent.trim().slice(0, 40) : 'bouton disparu'}) · 2e clic → corrections +${cor() - c0} · état « ${E.T('#etat').slice(0, 70)} »`); } }
   const anomalies = E.d.querySelectorAll('#vue [data-act]').length; console.log('  boutons d’action sur anomalies :', anomalies, '| S.fregata', E.S.fregata.length);
   // une décision de chaque type sur les premières anomalies
   for (const act of [...new Set([...E.d.querySelectorAll('#vue [data-act]')].map(b => b.dataset.act))]) { const b = E.d.querySelector(`#vue [data-act="${act}"]`); if (!b) continue; const n = E.appels.applyUserActions; b.click(); await sleep(300);

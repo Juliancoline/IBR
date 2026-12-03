@@ -131,7 +131,7 @@ const lignes = (db, t) => (db[t] ? db[t].id.map((_, i) => Object.fromEntries(Obj
     const suite = r.pas.every((p, k) => p === `${k + 1} / ${r.n}`);
     verifier(r.fini && r.pas.length === r.n && suite && !r.sansCible, `visite « ${id} » : ${r.n} étapes, chacune trouve son élément`, r.pas.join(' ; '));
   }
-  verifier(A.S.page !== 'editeur' && !J('S.brouillon'), 'après la visite des tableaux, aucun brouillon de tableau ne reste ouvert');
+  verifier(A.S.page !== 'editeur' && !J('!!(S.brouillon && S.brouillon.visite)') && J('S.brouillonAvantVisite') === null, 'après la visite des tableaux, aucun brouillon de démonstration ne reste ouvert (un tableau en cours de composition est rendu tel quel, alpha 0.73.2)');
   verifier(J('S.visitesPrefs.faites').length === 8, 'les huit visites sont notées comme faites');
   verifier(exceptions(A).length === 0, 'aucune exception pendant les visites', exceptions(A).map(x => x.msg).join(' | '));
 

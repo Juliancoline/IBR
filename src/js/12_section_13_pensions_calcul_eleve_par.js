@@ -894,8 +894,14 @@ function brancherDetail(x) {
       await assurerTablesPension(); await assurerTablesSuivi();
       // ligne relue juste avant d'écrire : une saisie faite ailleurs depuis l'affichage n'est jamais écrasée en silence (constat 84)
       const ex = await relireAjust(dossier);
-      if (saisiesManuelles(ex ? ex.d : {}) !== vu) { S.pConfReinit = null; vuePension();
-        return erreur('Cette pension a été modifiée par une autre personne depuis son affichage : la fenêtre montre maintenant la version enregistrée. Vérifie-la, refais ta saisie puis enregistre de nouveau.'); }
+      // saisie croisée : la fenêtre est redessinée sur la version enregistrée, puis les cases que tu avais changées y sont reportées (second clic = remplacer)
+      if (saisiesManuelles(ex ? ex.d : {}) !== vu) { S.pConfReinit = null;
+        const SEL = '[data-aj], [data-int], [data-effet-detail], #dp-tiers', cle = el => el.id || `${el.dataset.aj ?? ''}|${el.dataset.int ?? ''}|${el.dataset.effetDetail ?? ''}`;
+        const change = el => el.tagName === 'SELECT' ? [...el.options].some(o => o.selected !== o.defaultSelected) : el.value !== el.defaultValue;
+        const tape = new Map([...$('#vue').querySelectorAll(SEL)].filter(el => !el.disabled && change(el)).map(el => [cle(el), el.value]));
+        vuePension();
+        $('#vue').querySelectorAll(SEL).forEach(el => { if (!el.disabled && tape.has(cle(el))) el.value = tape.get(cle(el)); });
+        return erreur(`Cette pension a été modifiée par une autre personne depuis son affichage : la fenêtre montre maintenant sa version${tape.size ? `, avec tes ${tape.size} case(s) modifiée(s) reportée(s) par-dessus` : ''}. Vérifie-la, puis clique de nouveau sur « Enregistrer » pour remplacer sa version.`); }
       // conservés depuis la version relue : nuitées de week-end intégrées et bourse annuelle (pas des saisies de cette fenêtre), et les trimestres
       // verrouillés en entier (jamais modifiés ici, même par « Revenir au calcul automatique »)
       const fig = new Set(S.tarifs.trimestres.filter(t => fige(dossier, t.nom)).map(t => t.nom));

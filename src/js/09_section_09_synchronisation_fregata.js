@@ -101,7 +101,8 @@ async function importerFregata(fichier, forcer = false) {
 const mouvementsEnAttente = () => calculerAnomalies().liste.filter(a => a.special && !a.decision && (a.champId === 'sortie' || a.champId === 'arrivee'));
 // alpha 0.73 (lot 3) : plus d'application d'office après l'import. La page montre la liste nominative ; « Appliquer » demande un second clic.
 // Restent à traiter un par un : une sortie dont la date n'est pas jj/mm/aaaa et un élève rapproché seulement par ressemblance du nom.
-// Plus de sorties que SEUIL_SORTIES (effectif inscrit) : application groupée refusée (fichier d'une autre année, mauvais établissement…).
+// Plus de sorties que SEUIL_SORTIES (effectif inscrit) : alerte en rouge (fichier d'une autre année, mauvais établissement…) ; l'application groupée
+// reste possible par un bouton rouge « Appliquer quand même », lui aussi à second clic (vague de sorties réelle en fin d'année).
 const SEUIL_SORTIES = effectif => Math.max(10, Math.ceil(effectif * 0.15));
 const valeurMvt = (a, c) => String((a.special.changes.find(x => x.col === c) || {}).valeur || '');
 const douteMvt = a => /ressemblance/.test(a.comment || '') ? 'rapproché seulement par ressemblance du nom'
@@ -110,9 +111,9 @@ function trierMouvements(liste) {
   const surs = liste.filter(a => !douteMvt(a)), sorties = surs.filter(a => a.champId === 'sortie').length, effectif = S.eleves.filter(estInscrit).length;
   return { surs, doutes: liste.filter(douteMvt), anormal: sorties > SEUIL_SORTIES(effectif) ? { sorties, effectif } : null };
 }
-async function appliquerMouvementsFregata() {
+async function appliquerMouvementsFregata(forcer = false) {
   const { surs, anormal } = trierMouvements(mouvementsEnAttente());
-  if (anormal) return erreur(`${anormal.sorties} sorties pour ${anormal.effectif} élèves inscrits : c’est anormal, rien n’a été appliqué. Vérifie que le fichier est bien l’export de cette année ; tu peux traiter les élèves un par un.`);
+  if (anormal && !forcer) return erreur(`${anormal.sorties} sorties pour ${anormal.effectif} élèves inscrits : c’est anormal, rien n’a été appliqué. Vérifie que le fichier est bien l’export de cette année ; tu peux traiter les élèves un par un.`);
   if (!surs.length) return;
   const actions = surs.flatMap(a => { const e = S.eleves.find(x => x.id === a.eleveId); return e ? actionsModif(e, a.special.changes, a.special.origine) : []; });
   try { await executer(actions, `${surs.length} sortie(s) ou arrivée(s) FREGATA appliquée(s) (« ↶ Annuler » pour revenir en arrière)`, { libelle: `${surs.length} mouvement(s) FREGATA` }); }
@@ -127,7 +128,9 @@ function bandeauMouvements(liste) {
     <p style="margin:0 0 6px"><strong>${liste.length} sortie(s) ou arrivée(s) saisie(s) dans FREGATA ne sont pas encore reportées.</strong> Vérifie la liste avant de les appliquer : une sortie fait passer l’élève en « Démissionnaire ».</p>
     <div class="conteneur-table" style="max-height:260px;overflow:auto"><table class="travail sans-tri"><thead><tr><th>Élève</th><th>Classe</th><th>Mouvement</th><th>FREGATA</th><th>Remarque</th></tr></thead>
       <tbody>${[...surs, ...doutes].map(ligne).join('')}</tbody></table></div>
-    ${anormal ? `<p class="erreur-champ" style="margin:6px 0 0">${anormal.sorties} sorties pour ${anormal.effectif} élèves inscrits : c’est anormal (plus de ${SEUIL_SORTIES(anormal.effectif)}). L’application groupée est bloquée : vérifie que le fichier est bien l’export de cette année, puis traite les élèves un par un ci-dessous.</p>`
+    ${anormal ? `<p class="erreur-champ" style="margin:6px 0 0">${anormal.sorties} sorties pour ${anormal.effectif} élèves inscrits : c’est inhabituel (plus de ${SEUIL_SORTIES(anormal.effectif)}). Vérifie que le fichier est bien l’export de cette année avant d’appliquer.</p>
+      <div class="actions" style="margin-top:6px"><button class="bouton danger" id="f-mouvements" data-force="1">Appliquer quand même ces ${surs.length} mouvement(s)</button>
+        <span class="note" style="margin:0">${doutes.length ? `${doutes.length} autre(s) à traiter un par un ci-dessous. ` : ''}« Laisser tel quel » sur une ligne l’écarte de la liste.</span></div>`
       : surs.length ? `<div class="actions" style="margin-top:6px"><button class="bouton" id="f-mouvements">Appliquer ces ${surs.length} mouvement(s)</button>
         <span class="note" style="margin:0">${doutes.length ? `${doutes.length} autre(s) à traiter un par un ci-dessous. ` : ''}« Laisser tel quel » sur une ligne l’écarte de la liste.</span></div>` : '<p class="note" style="margin:6px 0 0">Ces mouvements sont à traiter un par un ci-dessous.</p>'}
   </div>`;
@@ -575,8 +578,8 @@ function vueFregata() {
   $('#f-fichier').addEventListener('change', ev => { const fi = ev.target.files[0]; if (fi) importerFregata(fi); });
   // alpha 0.73 (lot 3) : second clic pour appliquer la liste affichée ; remplacement d'un import en place par un fichier beaucoup plus court
   if ($('#f-mouvements')) $('#f-mouvements').addEventListener('click', ev => { const b = ev.currentTarget;
-    if (!b.dataset.conf) { b.dataset.conf = '1'; b.textContent = `Confirmer : appliquer ${trierMouvements(mouvements).surs.length} mouvement(s)`; b.classList.add('danger'); etat('Relis la liste, puis clique à nouveau pour appliquer.'); return; }
-    b.disabled = true; appliquerMouvementsFregata(); });
+    if (!b.dataset.conf) { b.dataset.conf = '1'; b.textContent = `Confirmer : appliquer ${b.dataset.force ? 'quand même ' : ''}${trierMouvements(mouvements).surs.length} mouvement(s)`; b.classList.add('danger'); etat('Relis la liste, puis clique à nouveau pour appliquer.'); return; }
+    b.disabled = true; appliquerMouvementsFregata(!!b.dataset.force); });
   if ($('#f-remplacer')) $('#f-remplacer').addEventListener('click', () => { const f = S.fregAttente && S.fregAttente.fichier; if (f) importerFregata(f, true); });
   if ($('#f-abandonner')) $('#f-abandonner').addEventListener('click', () => { S.fregAttente = null; etat('Import abandonné : l’import en place est conservé'); vueFregata(); });
   if (!S.fregata.length) return;

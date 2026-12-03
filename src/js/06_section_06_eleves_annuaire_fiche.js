@@ -92,7 +92,7 @@ function afficherFiche() {
         <button class="bouton second" id="fi-pdf">PDF de la fiche</button>
         <button class="bouton second" id="fi-modifier">Modifier les données</button>
         ${e[P.statut] === NON_VENU ? '<button class="bouton second" id="fi-reintegrer">Réintégrer l’élève</button>'
-          : `<button class="bouton danger" id="fi-supprimer">${S.confSuppr ? 'Confirmer : élève non venu' : 'Supprimer (élève non venu)'}</button>`}
+          : `<button class="bouton danger" id="fi-supprimer">${S.confSuppr ? 'Confirmer : élève non venu' : 'Marquer non venu'}</button>`}
         ${estHors(e) ? `<button class="bouton second" id="fi-retirer-hors" title="Annule l’intégration (élève ajouté par erreur)">${S.confRetrait ? 'Confirmer le retrait' : 'Retirer cet élève ajouté'}</button>` : ''}</div>`}</div>
     ${S.edition ? `<div class="panneau">${formulaireEdition(e)}</div>` : `
     <nav class="onglets" role="tablist">${onglets.map(([k, l]) => `<button role="tab" data-onglet="${k}" aria-selected="${k === S.onglet}">${l}</button>`).join('')}</nav>
