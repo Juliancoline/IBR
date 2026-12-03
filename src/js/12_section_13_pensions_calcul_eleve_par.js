@@ -565,7 +565,7 @@ function vuePension() {
       <button class="bouton second" data-pvue="avoirs">Voir les avoirs</button></div>` : ''}
     ${intendanceEnDouble() ? `<div class="import-zone" style="border-style:solid;background:#fff3dc">
       <span>Les coordonnées des tiers payeurs sont encore copiées dans la table d’intendance (ancienne version). Unifie-les pour qu’elles ne vivent plus que dans la base élèves.</span>
-      <button class="bouton" id="p-unifier">Unifier les données</button></div>` : ''}
+      <button class="bouton" id="p-unifier">Unifier les données</button></div>${S.pUnifier ? recapUnification(S.pUnifier) : ''}` : ''}
     <div class="lots-titre">Période</div>
     <div class="lots">
       ${tri.map((t, i) => tuilePeriode(t.nom, t.nom, `${t.debut} au ${t.fin}`, eur(somme(B, x => x.totalT(i))), periode === t.nom)).join('')}
@@ -614,14 +614,18 @@ function vuePension() {
   $('#p-classe').addEventListener('input', ev => { S.pClasse = ev.target.value; vuePension(); });
   $('#p-regime').addEventListener('input', ev => { S.pRegime = ev.target.value; vuePension(); });
   $('#p-dem').addEventListener('input', ev => { S.pDem = ev.target.value; vuePension(); });
-  if ($('#p-unifier')) $('#p-unifier').addEventListener('click', unifierIntendance);
+  // Unifier : premier clic = récapitulatif dans la page (rien n'est écrit), puis confirmation
+  if ($('#p-unifier')) $('#p-unifier').addEventListener('click', async () => { S.pUnifier = { plan: planUnification(), proprio: await structureModifiable() }; vuePension(); });
+  if ($('#p-unifier-ok')) $('#p-unifier-ok').addEventListener('click', ev => { ev.currentTarget.disabled = true; unifierIntendance(); });
+  if ($('#p-unifier-csv')) $('#p-unifier-csv').addEventListener('click', () => csvIntendanceObsolete());
+  if ($('#p-unifier-non')) $('#p-unifier-non').addEventListener('click', () => { S.pUnifier = null; vuePension(); });
   $('#vue').querySelectorAll('[data-pvue]').forEach(b => b.addEventListener('click', () => { S.pVue = b.dataset.pvue; S.pOuvert = null; vuePension(); }));
   [['#p-modef', 'pModeF'], ['#p-boursf', 'pBoursF'], ['#p-lott', 'pLotT']].forEach(([id, k]) => { if ($(id)) $(id).addEventListener('change', ev => { S[k] = ev.target.value; vuePension(); }); });
   if ($('#p-raz')) $('#p-raz').addEventListener('click', () => { Object.assign(S, { pModeF: '', pBoursF: '', pLotT: '', pClasse: '', pRegime: '', pDem: '', qPension: '' }); vuePension(); });
   $('#vue').querySelectorAll('[data-periode]').forEach(b => b.addEventListener('click', () => { S.pPeriode = b.dataset.periode; S.pConfVerrou = S.pConfDever = false; vuePension(); }));
   $('#vue').querySelectorAll('[data-cas]').forEach(b => b.addEventListener('click', () => { S.pCas = b.dataset.cas === '1'; vuePension(); }));
   $('#vue').querySelectorAll('[data-lot]').forEach(b => b.addEventListener('click', () => { S.pLot = b.dataset.lot; S.pOuvert = null; S.pConfVerrou = S.pConfDever = false; vuePension(); }));
-  $('#vue').querySelectorAll('[data-detail]').forEach(b => b.addEventListener('click', () => { S.pOuvert = Number(b.dataset.detail); vuePension(); }));
+  $('#vue').querySelectorAll('[data-detail]').forEach(b => b.addEventListener('click', () => { S.pOuvert = Number(b.dataset.detail); S.pConfReinit = null; vuePension(); }));
   const eleveId = id => S.eleves.find(x => x.id === Number(id));
   $('#vue').querySelectorAll('[data-mode]').forEach(sel => sel.addEventListener('change', () => changerMode(eleveId(sel.dataset.mode), sel.value)));
   $('#vue').querySelectorAll('[data-tiers-set]').forEach(b => b.addEventListener('click', async () => {
@@ -649,7 +653,7 @@ function vuePension() {
     if (v !== '' && isNaN(nombre(v))) { i.style.borderColor = 'var(--rouge)'; return; }
     try {
       await assurerTablesPension(); await assurerTablesSuivi();
-      const ex = S.ajust.get(d), data = ex ? cloner(ex.d) : {}, avant = bourseAnnuelle(e);
+      const ex = await relireAjust(d), data = ex ? cloner(ex.d) : {}, avant = bourseAnnuelle(e);   // relue juste avant : le reste de la ligne n'est pas écrasé (constat 84)
       if (v === '') delete data._annuel; else data._annuel = { bourse: r2(nombre(v)) };
       await appliquerActions([ex ? ['UpdateRecord', T_AJU, ex.id, { Donnees: JSON.stringify(data) }] : ['AddRecord', T_AJU, null, { Dossier: d, Donnees: JSON.stringify(data) }],
         ['AddRecord', T_JOU, null, { Dossier: d, Eleve: `${maj(e[COL.nom])} ${e[COL.prenom] || ''}`.trim(), Classe: e[COL.classe] || '', Champ: 'Pension : bourse annuelle', Colonne: '_pension',
@@ -693,7 +697,7 @@ function vuePension() {
   // Fenêtre de détail
   if (ouvert) {
     brancherDetail(ouvert);
-    const fermer = () => { S.pOuvert = null; document.removeEventListener('keydown', S.pEchap); vuePension(); };
+    const fermer = () => { S.pOuvert = null; S.pConfReinit = null; document.removeEventListener('keydown', S.pEchap); vuePension(); };
     $('#m-fermer').addEventListener('click', fermer);
     $('#modale').addEventListener('click', ev => { if (ev.target.id === 'modale') fermer(); });
     if ($('#m-prec')) $('#m-prec').addEventListener('click', () => { S.pOuvert = S.pListe[pos - 1]; vuePension(); });
@@ -802,6 +806,32 @@ function pastillesPieces(e) {
   return `${bandeDossier(e, 'intendance')}${lienSur(I.Lien_commentaire) ? `<a class="piece nr" href="${esc(lienSur(I.Lien_commentaire))}" target="_blank" rel="noopener" title="Document joint au commentaire">Annexe ↗</a>` : ''}`;
 }
 
+// Récapitulatif de « Unifier les données » (lot 3) : ce qui est repris dans la base élèves, ce qui part dans le commentaire de l'intendance
+function recapUnification({ plan: P, proprio }) {
+  const liste = (L, f) => L.slice(0, 30).map(x => `<li>${esc(x.nom)}${f(x) ? ` : ${esc(f(x))}` : ''}</li>`).join('') + (L.length > 30 ? `<li>… et ${L.length - 30} autre(s)</li>` : '');
+  return `<div class="import-zone" style="border-style:solid;background:#fdecea;display:block;margin-top:-4px"><strong>Avant d’unifier : ${P.lignes.length} ligne${P.lignes.length > 1 ? 's' : ''} d’intendance concernée${P.lignes.length > 1 ? 's' : ''}</strong>
+    <p class="note" style="margin:6px 0">Tiers payeur repris tel quel dans la base élèves : ${P.repris.length}. Les 11 anciennes colonnes (tiers payeur, cas particulier, dates d’entrée et de sortie, régime) sont ensuite retirées de la table <code>${esc(T_INT)}</code>.</p>
+    ${P.nonRepris.length ? `<p class="note" style="margin:6px 0"><strong>Tiers payeur non repris (${P.nonRepris.length})</strong> : ses coordonnées sont recopiées dans le commentaire de l’intendance, à vérifier ensuite.</p><ul class="note" style="margin:0 0 6px 18px">${liste(P.nonRepris, x => x.motif)}</ul>` : ''}
+    ${P.autres.length ? `<p class="note" style="margin:6px 0"><strong>Cas particulier, dates ou régime saisis par l’intendance (${P.autres.length})</strong> : recopiés dans le commentaire de l’intendance.</p><ul class="note" style="margin:0 0 6px 18px">${liste(P.autres, x => x.garder.filter(c => !/^Tiers_/.test(c)).map(c => LIB_INT_OBSOLETES[c]).join(', '))}</ul>` : ''}
+    <p class="note" style="margin:6px 0">Un fichier CSV des anciennes colonnes est téléchargé juste avant leur retrait ; si le téléchargement échoue, rien n’est modifié. Ce retrait ne passe ni par la corbeille ni par « Annuler ».</p>
+    ${proprio ? '' : `<p class="motifs-cas" style="margin:6px 0">${esc(EXPLICATION_STRUCTURE)}</p>`}
+    <div class="actions">${proprio ? '<button class="bouton danger" id="p-unifier-ok">Confirmer : unifier les données</button>' : ''}<button class="bouton second" id="p-unifier-csv">Télécharger les anciennes colonnes (CSV)</button><button class="bouton second" id="p-unifier-non">Ne pas unifier</button></div></div>`;
+}
+const CHAMPS_AJ = { semainesDues: 'sem. dues', semainesStage: 'sem. stage', montant: 'pension', supplement: 'prolongation', photocopie: 'photocopie', maladie: 'remise maladie', remise: 'remise de stage', bourse: 'bourse', ajustement: 'ajustement' };
+// Résumé lisible des saisies manuelles (journal, confirmation de « Revenir au calcul automatique ») ; les nuitées de week-end et la bourse annuelle n'en sont pas
+const resumeAjust = d => Object.entries(d).filter(([t]) => t !== '_annuel').map(([t, o]) => [t, [...Object.entries(CHAMPS_AJ).filter(([k]) => o[k] !== undefined && o[k] !== '')
+  .map(([k, l]) => /semaines/.test(k) ? `${o[k]} ${l}` : `${l} ${String(o[k]).replace('.', ',')} €`),
+  ...Object.keys(o).filter(k => /^m:/.test(k) && o[k] !== '').map(k => `${nomModule(deSegK(k.slice(2)))} ${String(o[k]).replace('.', ',')} €`), o.note ? `« ${o.note} »` : ''].filter(Boolean).join(', ')])
+  .filter(([, x]) => x).map(([t, x]) => `${t} : ${x}`).join(' ; ') || 'calcul automatique';
+// Saisies manuelles seules (sans nuitées intégrées ni bourse annuelle) : sert à voir si un collègue a changé la pension depuis l'affichage
+const saisiesManuelles = d => JSON.stringify(Object.entries(d || {}).filter(([t]) => t !== '_annuel').map(([t, o]) => [t, Object.entries(o || {}).filter(([k]) => k !== 'weekend' && k !== 'weekendNuits').sort()]).filter(([, l]) => l.length).sort());
+// Relit la ligne Pension_ajustements d'un dossier juste avant d'écrire (une autre session a pu la changer : intégration des week-ends, autre saisie)
+async function relireAjust(dossier) {
+  const L = enLignes(await grist.docApi.fetchTable(T_AJU)).filter(r => String(r.Dossier) === String(dossier)), r = L[L.length - 1];
+  if (!r) { S.ajust.delete(String(dossier)); return null; }
+  let d = {}; try { d = JSON.parse(r.Donnees || '{}'); } catch (e) { /* ignoré */ }
+  const x = { id: r.id, d: ajustementsSurs(d), par: r.Modifie_par, le: r.Modifie_le }; S.ajust.set(String(dossier), x); return x;
+}
 function detailPension({ e, calc, pay }) {
   const tri = S.tarifs.trimestres, A = (S.ajust.get(String(e[COL.dossier])) || { d: {} }).d, I = S.intendance.get(String(e[COL.dossier])) || {};
   const val = (t, c) => ajTrimestre(A[t])[c] ?? '';
@@ -847,23 +877,32 @@ function detailPension({ e, calc, pay }) {
     </tbody></table>
     <p class="note">Chaque ligne est modifiable. Un champ vide reprend le calcul automatique (valeur grisée) ; une valeur saisie le remplace et apparaît en orange.
       ${(S.ajust.get(String(e[COL.dossier])) || {}).par ? `Dernière modification : ${esc(S.ajust.get(String(e[COL.dossier])).par)}, ${esc(dateHeure(S.ajust.get(String(e[COL.dossier])).le))}.` : ''}</p>
-    <div class="actions"><button class="bouton" id="dp-enregistrer">Enregistrer</button><button class="bouton second" id="dp-reinit">Revenir au calcul automatique</button></div></div>`;
+    ${S.pConfReinit === String(e[COL.dossier]) ? (() => { const libres = Object.fromEntries(Object.entries(A).filter(([t]) => t !== '_annuel' && !figes.has(t))), r = resumeAjust(libres);
+      return `<div class="import-zone" style="border-style:solid;background:#fdecea;display:block;margin-bottom:8px"><strong>Revenir au calcul automatique ?</strong>
+        <p class="note" style="margin:6px 0">${r === 'calcul automatique' ? 'Aucune saisie manuelle à effacer sur les trimestres non verrouillés.' : `Saisies effacées : ${esc(r)}.`}
+          ${figes.size ? `Trimestre${figes.size > 1 ? 's' : ''} verrouillé${figes.size > 1 ? 's' : ''} (${esc([...figes.keys()].join(', '))}) : rien n’y est touché.` : ''} Les nuitées de week-end intégrées et la bourse annuelle sont gardées. « ↶ Annuler » rétablit les saisies tant que la page n’est pas rechargée.</p>
+        <div class="actions"><button class="bouton second" id="dp-reinit-non">Ne pas effacer</button></div></div>`; })() : ''}
+    <div class="actions"><button class="bouton" id="dp-enregistrer">Enregistrer</button><button class="bouton ${S.pConfReinit === String(e[COL.dossier]) ? 'danger' : 'second'}" id="dp-reinit">${S.pConfReinit === String(e[COL.dossier]) ? 'Confirmer : revenir au calcul automatique' : 'Revenir au calcul automatique'}</button></div></div>`;
 }
 
-const CHAMPS_AJ = { semainesDues: 'sem. dues', semainesStage: 'sem. stage', montant: 'pension', supplement: 'prolongation', photocopie: 'photocopie', maladie: 'remise maladie', remise: 'remise de stage', bourse: 'bourse', ajustement: 'ajustement' };
 function brancherDetail(x) {
   if (!x) return;
   const { e } = x, dossier = String(e[COL.dossier]), eleve = `${maj(e[COL.nom])} ${e[COL.prenom] || ''}`.trim();
-  const resume = d => Object.entries(d).filter(([t]) => t !== '_annuel').map(([t, o]) => `${t} : ${[...Object.entries(CHAMPS_AJ).filter(([k]) => o[k] !== undefined && o[k] !== '')
-    .map(([k, l]) => /semaines/.test(k) ? `${o[k]} ${l}` : `${l} ${String(o[k]).replace('.', ',')} €`),
-    ...Object.keys(o).filter(k => /^m:/.test(k) && o[k] !== '').map(k => `${nomModule(deSegK(k.slice(2)))} ${String(o[k]).replace('.', ',')} €`), o.note ? `« ${o.note} »` : ''].filter(Boolean).join(', ')}`).join(' ; ') || 'calcul automatique';
+  const resume = resumeAjust, vu = saisiesManuelles((S.ajust.get(dossier) || {}).d);   // saisies telles qu'affichées
   const sauver = async (d, avecSuivi) => {
     try {
-      // Les nuitées de week-end intégrées ne sont pas des saisies manuelles : elles sont conservées
-      const ex0 = S.ajust.get(dossier);
-      if (ex0) Object.entries(ex0.d).forEach(([t, o]) => { if (t === '_annuel') { d._annuel = o; return; } if (o.weekend) { d[t] ??= {}; d[t].weekend = o.weekend; d[t].weekendNuits = o.weekendNuits; } });
       await assurerTablesPension(); await assurerTablesSuivi();
-      const ex = S.ajust.get(dossier), avant = resume(ex ? ex.d : {});
+      // ligne relue juste avant d'écrire : une saisie faite ailleurs depuis l'affichage n'est jamais écrasée en silence (constat 84)
+      const ex = await relireAjust(dossier);
+      if (saisiesManuelles(ex ? ex.d : {}) !== vu) { S.pConfReinit = null; vuePension();
+        return erreur('Cette pension a été modifiée par une autre personne depuis son affichage : la fenêtre montre maintenant la version enregistrée. Vérifie-la, refais ta saisie puis enregistre de nouveau.'); }
+      // conservés depuis la version relue : nuitées de week-end intégrées et bourse annuelle (pas des saisies de cette fenêtre), et les trimestres
+      // verrouillés en entier (jamais modifiés ici, même par « Revenir au calcul automatique »)
+      const fig = new Set(S.tarifs.trimestres.filter(t => fige(dossier, t.nom)).map(t => t.nom));
+      fig.forEach(t => { delete d[t]; });
+      if (ex) Object.entries(ex.d).forEach(([t, o]) => { if (t === '_annuel') { d._annuel = o; return; } if (fig.has(t)) { d[t] = cloner(o); return; }
+        if (o.weekend) { d[t] ??= {}; d[t].weekend = o.weekend; d[t].weekendNuits = o.weekendNuits; } });
+      const avant = resume(ex ? ex.d : {});
       const actions = [];
       if (avant !== resume(d)) actions.push(ex ? ['UpdateRecord', T_AJU, ex.id, { Donnees: JSON.stringify(d) }] : ['AddRecord', T_AJU, null, { Dossier: dossier, Donnees: JSON.stringify(d) }],
         ['AddRecord', T_JOU, null, { Dossier: dossier, Eleve: eleve, Classe: e[COL.classe] || '', Champ: 'Pension : détail du calcul', Colonne: '_pension',
@@ -877,7 +916,7 @@ function brancherDetail(x) {
       const nouveauTiers = $('#dp-tiers').value;
       if (nouveauTiers !== tiersNumero(e)) champsInt.Tiers_responsable = nouveauTiers;
       actions.push(...await actionsIntendance(e, champsInt, { Commentaire: 'Commentaire intendance', Tiers_responsable: 'Tiers payeur', Lien_commentaire: 'Lien annexe' }, 'Pension : suivi comptable'));
-      await appliquerEtRecharger(actions, `Pension enregistrée : ${eleve}`);
+      S.pConfReinit = null; await appliquerEtRecharger(actions, `Pension enregistrée : ${eleve}`);
     } catch (err) { erreur('Enregistrement impossible (droits insuffisants ?) : ' + err.message); }
   };
   $('#dp-enregistrer').addEventListener('click', () => {
@@ -889,7 +928,9 @@ function brancherDetail(x) {
     });
     sauver(d, true);
   });
-  $('#dp-reinit').addEventListener('click', () => sauver({}, false));
+  // « Revenir au calcul automatique » : premier clic = ce qui sera effacé, affiché dans la fenêtre ; second clic = effacement (trimestres verrouillés intacts)
+  $('#dp-reinit').addEventListener('click', () => { if (S.pConfReinit !== dossier) { S.pConfReinit = dossier; return vuePension(); } sauver({}, false); });
+  if ($('#dp-reinit-non')) $('#dp-reinit-non').addEventListener('click', () => { S.pConfReinit = null; vuePension(); });
   $('#vue').querySelectorAll('[data-we-annuler]').forEach(b => b.addEventListener('click', () => annulerIntegrationWE(e, b.dataset.weAnnuler)));
 }
 

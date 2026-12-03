@@ -763,7 +763,7 @@ async function executerSuivi(actions, opts) {
 const CHARGEUR_TABLE = () => ({ [T_HORS]: chargerSuivi, [T_COR]: chargerSuivi, [T_JOU]: chargerSuivi, [T_DEC]: chargerSuivi, [T_TAB]: chargerTableaux, [T_VAL]: chargerTableaux, [T_AJU]: chargerPension, Pension_parametres: chargerPension,
   [T_VER]: chargerVerrous, [T_AVO]: chargerAvoirs, [T_MOD]: chargerModeles, [T_INT]: chargerIntendance, [T_VSC]: chargerVieScolaire, [T_WE]: chargerWeekends, [T_PTMP]: chargerPlansTemp, [T_PVS]: chargerPlans, [T_PGEN]: chargerHistorique,
   [T_PSEC]: chargerDiscipline, [T_DMEM]: chargerDiscipline, [T_DCON]: chargerDiscipline, [T_CAND]: chargerCandidatures, [T_INF]: chargerCandidatures, [T_SANTE]: chargerCandidatures,
-  [T_USR]: chargerProfil, [T_DRT]: chargerProfil, Fregata_import: chargerFregata, [T_NOTES]: chargerNotes });
+  [T_USR]: chargerProfil, [T_DRT]: chargerProfil, Fregata_import: chargerFregata, [T_NOTES]: chargerNotes, [T_DSC]: chargerDossierScolaire });
 async function rechargerTables(tables) {
   const fs = [...new Set(tables.map(t => CHARGEUR_TABLE()[t]).filter(Boolean))];
   await Promise.allSettled(fs.map(f => f()));
@@ -1054,21 +1054,62 @@ function tracerAffichage() {
 const JOURS_CORBEILLE = 30;
 const DUREES = { consultations: 365, connexions: 183, corbeille: JOURS_CORBEILLE, archives: 730 };
 const TABLES_PAR_DOSSIER = [T_COR, T_DEC, T_AJU, T_INT, T_VSC, T_WE, T_CAND, T_INF, T_SANTE, T_DSC];
-async function ongletDonnees() {
+const SEUIL_PURGE_PARTIS = 0.3;   // au-delà de 30 % des lignes d'une table, la purge « élèves partis » est refusée (source incomplète plus probable que départs)
+// Dossiers encore vivants (lot 3) : la table source ENTIÈRE (la vue reçue par onRecords peut être filtrée ou liée à une sélection), la vue reçue,
+// et les élèves sans dossier (Eleves_hors_demarche). « lue » : la table source complète a bien été lue et n'est pas vide.
+async function dossiersVivants(tables) {
+  const vus = new Set(), cols = [...new Set([S.colDossierReel, COL.dossier, COL_DEFAUT.dossier].filter(Boolean))];
+  const prendre = L => (L || []).forEach(r => cols.forEach(c => { const v = String(r[c] ?? '').trim(); if (v) vus.add(v); }));
+  prendre(S.source);
+  const sources = new Set([tableDS()]); let lue = false;
+  try { if (typeof grist.getSelectedTableId === 'function') { const t = await grist.getSelectedTableId(); if (t) sources.add(t); } } catch (e) { /* API absente */ }
+  for (const t of sources) { if (!tables.includes(t)) continue; try { const L = enLignes(await grist.docApi.fetchTable(t)); if (L.length) lue = true; prendre(L); } catch (e) { /* illisible */ } }
+  let hors = S.hors || []; if (tables.includes(T_HORS)) { try { hors = enLignes(await grist.docApi.fetchTable(T_HORS)); } catch (e) { /* on garde S.hors */ } }
+  hors.forEach(h => { const v = String(h.Dossier ?? '').trim(); if (v) vus.add(v); });
+  return { vus, lue };
+}
+// Tout ce que l'onglet Données propose de purger, relu à chaque appel (affichage, puis de nouveau au clic de confirmation).
+// Une ligne « partie » a un numéro de dossier Démarches Simplifiées (chiffres seuls : jamais « _referentiel », « _examens » ni un élève sans dossier « -n »)
+// absent de tous les dossiers vivants. Refus (sans bouton) si la source complète n'est pas lue ou si la part à supprimer est anormale.
+async function calculerPurges() {
   const tables = await listerTables().catch(() => []);
   const lire = async t => { if (!tables.includes(t)) return null; try { return enLignes(await grist.docApi.fetchTable(t)); } catch (e) { return null; } };
   const vieux = (l, champ, jours) => (l || []).filter(r => { const d = enDate(r[champ]); return d && (Date.now() - d) / 864e5 > jours; });
   const consult = await lire(T_JACC), cnx = await lire(T_CNX), corb = await lire(T_CORB), jou = await lire(T_JOU);
-  const dossiers = new Set((S.source || []).map(r => String(r[COL_DEFAUT.dossier] ?? '')));
-  const partis = [];
-  for (const t of TABLES_PAR_DOSSIER) { const l = await lire(t); partis.push({ t, l: l === null ? null : l.filter(r => r.Dossier && !dossiers.has(String(r.Dossier))) }); }
-  S._purges = {
+  const { vus, lue } = await dossiersVivants(tables);
+  const lus = {}; for (const t of TABLES_PAR_DOSSIER) lus[t] = await lire(t);
+  // nom affiché de chaque dossier parti : colonne Eleve, corrections du nom et du prénom, puis journal
+  const noms = new Map(), np = new Map(), cNom = [COL.nom, COL_DEFAUT.nom], cPre = [COL.prenom, COL_DEFAUT.prenom];
+  (lus[T_COR] || []).forEach(r => { const d = String(r.Dossier || ''), o = np.get(d) || {}; if (cNom.includes(r.Colonne) && r.Valeur) o.n = maj(r.Valeur); if (cPre.includes(r.Colonne) && r.Valeur) o.p = r.Valeur; np.set(d, o); });
+  np.forEach((o, d) => { const x = [o.n, o.p].filter(Boolean).join(' '); if (x) noms.set(d, x); });
+  TABLES_PAR_DOSSIER.forEach(t => (lus[t] || []).forEach(r => { const d = String(r.Dossier || ''); if (r.Eleve && !noms.has(d)) noms.set(d, String(r.Eleve)); }));
+  (jou || []).forEach(r => { const d = String(r.Dossier || ''); if (r.Eleve && !noms.has(d)) noms.set(d, String(r.Eleve)); });
+  const partis = TABLES_PAR_DOSSIER.map(t => { const l = lus[t]; if (l === null) return { t, l: null };
+    const p = l.filter(r => /^\d+$/.test(String(r.Dossier ?? '').trim()) && !vus.has(String(r.Dossier).trim()));
+    const refus = !p.length ? '' : !lue ? `la table source des dossiers (${tableDS()}) n’a pas pu être lue en entier ou est vide : sans elle, tous les élèves paraîtraient partis`
+      : p.length > SEUIL_PURGE_PARTIS * l.length ? `${p.length} lignes sur ${l.length} (plus de ${Math.round(SEUIL_PURGE_PARTIS * 100)} %) : volume anormal, vérifie la synchronisation avant de purger` : '';
+    const dossiers = [...new Set(p.map(r => String(r.Dossier).trim()))];
+    return { t, l: p, refus, eleves: dossiers.map(d => `${noms.get(d) || 'nom inconnu'} (dossier ${d})`) }; });
+  return {
     consultations: { t: T_JACC, ids: vieux(consult, 'Le', DUREES.consultations).map(r => r.id), lib: 'Consultations de données sensibles de plus de 12 mois', lisible: consult !== null },
     connexions: { t: T_CNX, ids: vieux(cnx, 'Le', DUREES.connexions).map(r => r.id), lib: 'Connexions de plus de 6 mois', lisible: cnx !== null },
     corbeille: { t: T_CORB, ids: vieux(corb, 'Le', DUREES.corbeille).map(r => r.id), lib: `Corbeille : éléments de plus de ${DUREES.corbeille} jours`, lisible: corb !== null },
     archives: { t: T_JOU, ids: (jou || []).filter(r => r.Archive_le && (Date.now() - (enDate(r.Archive_le) || Date.now())) / 864e5 > DUREES.archives).map(r => r.id), lib: 'Journal des modifications : archives de plus de 2 ans', lisible: jou !== null },
-    ...Object.fromEntries(partis.map(({ t, l }) => [`partis-${t}`, { t, ids: (l || []).map(r => r.id), lib: `Élèves qui ne sont plus dans Démarches Simplifiées : ${LIB_TABLE[t] || t}`, lisible: l !== null }])),
+    ...Object.fromEntries(partis.map(({ t, l, refus, eleves }) => [`partis-${t}`, { t, ids: (l || []).map(r => r.id), lib: `Élèves qui ne sont plus dans Démarches Simplifiées : ${LIB_TABLE[t] || t}`, lisible: l !== null, partis: true, refus, eleves: eleves || [] }])),
+    _consult: consult,
   };
+}
+// Encadré de confirmation d'une purge, dans la page : ce qui part, combien, et ce que Grist en garde
+function confirmationPurge(p) {
+  const L = p.eleves || [];
+  return `<div class="import-zone" style="border-style:solid;background:#fdecea;display:block"><strong>Purger ${p.ids.length} ligne${p.ids.length > 1 ? 's' : ''} : ${esc(p.lib)}</strong>
+    ${p.partis ? `<p class="note" style="margin:6px 0">${L.length} élève${L.length > 1 ? 's' : ''} concerné${L.length > 1 ? 's' : ''} : ${L.slice(0, 40).map(esc).join(' · ')}${L.length > 40 ? ` … et ${L.length - 40} autre(s)` : ''}.
+      Vérifie qu’aucun n’est encore inscrit. Une sauvegarde de toutes les tables du widget est téléchargée juste avant la purge ; si elle échoue, rien n’est supprimé.</p>` : ''}
+    <p class="note" style="margin:6px 0">Les lignes sont retirées des tables : ni corbeille du widget, ni « Annuler ». Grist en garde une trace dans l’historique du document et ses versions enregistrées, que le propriétaire peut encore consulter.</p>
+    <div class="actions"><button class="bouton second petit" data-purge-renoncer>Ne pas purger</button></div></div>`;
+}
+async function ongletDonnees() {
+  S._purges = await calculerPurges(); const consult = S._purges._consult; delete S._purges._consult;
   const recents = (consult || []).sort((a, b) => (b.Le || 0) - (a.Le || 0));
   const fC = S.consultFiltre || '', vus = recents.filter(r => !fC || r.Donnees === fC);
   let sauv = null; try { sauv = JSON.parse((await paramLire('sauvegarde')).valeur || 'null'); } catch (e) { /* */ }
@@ -1080,9 +1121,9 @@ async function ongletDonnees() {
     <div id="sv-apercu"></div>
     <h2 class="section">Conservation et purge</h2>
     <div class="conteneur-table"><table class="travail sans-tri"><thead><tr><th class="t">Données</th><th>À purger</th><th></th></tr></thead><tbody>${Object.entries(S._purges).filter(([k, p]) => p.lisible || !k.startsWith('partis')).map(([k, p]) => `<tr>
-      <td class="t" style="white-space:normal">${esc(p.lib)}</td><td class="s">${p.lisible ? p.ids.length : '<span class="note">non lisible avec ton profil</span>'}</td>
-      <td class="s">${p.lisible && p.ids.length && peutModifier('Administration') ? `<button class="bouton danger petit" data-purger="${esc(k)}">Purger</button>` : ''}</td></tr>`).join('')}</tbody></table></div>
-    <p class="note">Une purge est définitive : elle ne passe pas par la corbeille. Pense à télécharger une sauvegarde avant, et à la conserver en lieu sûr.</p>
+      <td class="t" style="white-space:normal">${esc(p.lib)}${p.refus ? `<br><span class="note" style="margin:0;color:var(--rouge)">Purge refusée : ${esc(p.refus)}.</span>` : ''}</td><td class="s">${p.lisible ? p.ids.length : '<span class="note">non lisible avec ton profil</span>'}</td>
+      <td class="s">${p.lisible && p.ids.length && !p.refus && peutModifier('Administration') ? `<button class="bouton danger petit" data-purger="${esc(k)}">Purger</button>` : ''}</td></tr>`).join('')}</tbody></table></div>
+    <p class="note">Une purge retire les lignes des tables du widget, sans corbeille ni « Annuler ». Elle n’efface pas tout : Grist garde une trace des données supprimées dans l’historique du document et dans ses versions enregistrées (instantanés), que le propriétaire peut encore consulter. Pour un effacement complet (données de santé notamment), le propriétaire supprime aussi les anciennes versions du document dans Grist ; les durées sont à valider avec le délégué à la protection des données. Pour les élèves qui ne sont plus dans Démarches Simplifiées, la liste des élèves s’affiche avant la confirmation et une sauvegarde est téléchargée juste avant la purge.</p>
     <h2 class="section">Journal des consultations (${(consult || []).length})</h2>
     ${consult === null ? '<p class="note">Journal non installé ou non lisible : le propriétaire doit cliquer sur « Compléter l’installation ».</p>' : `
       <p class="note">Chaque ouverture d’une fiche santé, d’une fiche avec antécédents médicaux, du détail bancaire d’un tiers payeur ou d’un export de l’infirmerie est notée une fois par session.</p>
@@ -1094,10 +1135,24 @@ async function ongletDonnees() {
 function brancherDonnees() {
   const v = $('#vue');
   v.querySelectorAll('[data-purger]').forEach(b => b.addEventListener('click', async () => {
-    const p = (S._purges || {})[b.dataset.purger]; if (!p) return;
-    if (!b.dataset.conf) { b.dataset.conf = '1'; b.textContent = `Confirmer (${p.ids.length})`; return; }
-    try { await appliquerActions([['BulkRemoveRecord', p.t, p.ids]], { sansCorbeille: true, sansAnnulation: true }); await rechargerTables([p.t]); etat(`${p.ids.length} ligne(s) purgée(s)`); vueAdmin(); }
-    catch (err) { erreur('Purge impossible : ' + err.message); }
+    const k = b.dataset.purger, p = (S._purges || {})[k]; if (!p || p.refus) return;
+    // premier clic : ce qui va partir s'affiche sous la ligne (élèves concernés pour les « partis »), le bouton devient « Confirmer (n) »
+    if (!b.dataset.conf) { v.querySelectorAll('.purge-conf').forEach(x => x.remove()); v.querySelectorAll('[data-purger][data-conf]').forEach(x => { delete x.dataset.conf; x.textContent = 'Purger'; });
+      b.dataset.conf = '1'; b.textContent = `Confirmer (${p.ids.length})`; const tr = b.closest('tr');
+      if (tr) { tr.insertAdjacentHTML('afterend', `<tr class="purge-conf"><td colspan="3">${confirmationPurge(p)}</td></tr>`);
+        tr.nextElementSibling.querySelector('[data-purge-renoncer]').addEventListener('click', () => { tr.nextElementSibling.remove(); delete b.dataset.conf; b.textContent = 'Purger'; b.focus(); }); }
+      return; }
+    b.disabled = true;
+    try {
+      // identifiants recalculés au moment du clic : seules les lignes encore « à purger » et déjà montrées partent
+      const frais = (await calculerPurges())[k]; if (!frais) throw new Error('données introuvables');
+      if (frais.refus) throw new Error(frais.refus);
+      const encore = new Set(frais.ids), ids = p.ids.filter(id => encore.has(id));
+      if (!ids.length) { etat('Plus rien à purger'); return vueAdmin(); }
+      if (p.partis) { const sv = await sauvegarder('Avant purge');
+        if (!sv || !sv.telecharge || (sv.illisibles || []).includes(p.t)) throw new Error('la sauvegarde d’avant purge n’a pas pu être téléchargée en entier : rien n’a été supprimé'); }
+      await appliquerActions([['BulkRemoveRecord', p.t, ids]], { sansCorbeille: true, sansAnnulation: true }); await rechargerTables([p.t]); etat(`${ids.length} ligne(s) purgée(s)`); vueAdmin();
+    } catch (err) { b.disabled = false; erreur('Purge impossible : ' + err.message); }
   }));
   if ($('#jc-filtre')) $('#jc-filtre').addEventListener('change', () => { S.consultFiltre = $('#jc-filtre').value; vueAdmin(); });
   if ($('#jc-csv')) $('#jc-csv').addEventListener('click', async () => {
@@ -1113,13 +1168,13 @@ function brancherDonnees() {
 }
 
 // ----- 21.11 Sauvegarde et restauration -----
-const TABLES_WIDGET = () => [T_USR, T_DRT, T_CNX, T_PGEN, T_PVS, T_PSEC, 'Pension_parametres', T_AJU, T_VER, T_AVO, T_INT, T_COR, T_JOU, T_DEC, T_FREG, T_VSC, T_PTMP, T_WE, T_TAB, T_VAL,
+const TABLES_WIDGET = () => [T_HORS, T_USR, T_DRT, T_CNX, T_PGEN, T_PVS, T_PSEC, 'Pension_parametres', T_AJU, T_VER, T_AVO, T_INT, T_COR, T_JOU, T_DEC, T_FREG, T_VSC, T_PTMP, T_WE, T_TAB, T_VAL,
   T_DMEM, T_DCON, T_CAND, T_INF, T_SANTE, T_JACC, T_CORB, T_MOD, T_DSC, T_NOTES];
 function telechargerTexte(nom, texte, type = 'application/json') {
   try {
     const url = URL.createObjectURL(new Blob([texte], { type })); const a = document.createElement('a'); a.href = url; a.download = nom;
-    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 2000);
-  } catch (e) { erreur('Le téléchargement est bloqué par le navigateur dans ce widget. ' + e.message); }
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 2000); return true;
+  } catch (e) { erreur('Le téléchargement est bloqué par le navigateur dans ce widget. ' + e.message); return false; }
 }
 async function sauvegarder(prefixe = 'Sauvegarde') {
   etat('Sauvegarde en cours…');
@@ -1127,7 +1182,7 @@ async function sauvegarder(prefixe = 'Sauvegarde') {
   for (const t of TABLES_WIDGET().filter(x => tables.includes(x))) { try { contenu[t] = await grist.docApi.fetchTable(t); } catch (e) { illisibles.push(t); } }
   const j = { format: 'gestion-eleves-sauvegarde', version: VERSION_WIDGET, le: new Date().toISOString(), par: S.moiExact || S.moi || '', annee: anneeScolaire(), tables: contenu, illisibles };
   const horo = new Date().toISOString().slice(0, 16).replace('T', '_').replace(':', 'h');
-  telechargerTexte(`${prefixe} gestion des eleves ${horo}.json`, JSON.stringify(j));
+  j.telecharge = telechargerTexte(`${prefixe} gestion des eleves ${horo}.json`, JSON.stringify(j));   // ajouté après coup : absent du fichier
   try { await paramEcrire('sauvegarde', JSON.stringify({ le: j.le, par: j.par, tables: Object.keys(contenu).length }), null); } catch (e) { /* trace facultative */ }
   etat(`Sauvegarde téléchargée : ${Object.keys(contenu).length} tables${illisibles.length ? `, ${illisibles.length} non lisibles avec ton profil` : ''}`);
   return j;
@@ -1148,20 +1203,23 @@ function verifierSauvegarde(j) {
 async function apercuRestauration() {
   const j = S._restauration, z = $('#sv-apercu'); if (!j || !z) return;
   const tables = await listerTables().catch(() => []);
-  const actuel = {}; for (const t of Object.keys(j.tables)) { if (!tables.includes(t)) { actuel[t] = null; continue; } try { actuel[t] = (await grist.docApi.fetchTable(t)).id.length; } catch (e) { actuel[t] = '?'; } }
+  const actuel = {}, perte = t => { const n = Number(actuel[t]), m = (j.tables[t].id || []).length; return Number.isFinite(n) && n - m >= 5 && m < 0.7 * n ? n - m : 0; };   // volume anormal signalé (lot 3)
+  for (const t of Object.keys(j.tables)) { if (!tables.includes(t)) { actuel[t] = null; continue; } try { actuel[t] = (await grist.docApi.fetchTable(t)).id.length; } catch (e) { actuel[t] = '?'; } }
   z.innerHTML = `<div class="import-zone" style="display:block;border-style:solid;margin-top:10px"><strong>Sauvegarde du ${esc(new Date(j.le).toLocaleString('fr-FR', { dateStyle: 'long', timeStyle: 'short' }))}</strong>${j.par ? ` par ${esc(j.par)}` : ''} · version ${esc(j.version || '?')} · année ${esc(j.annee || '?')}
     <p class="note">Coche les tables à remettre dans l’état de la sauvegarde. Leur contenu actuel sera <strong>remplacé</strong> ; une sauvegarde de l’état actuel est d’abord téléchargée automatiquement.</p>
     <table class="travail sans-tri"><thead><tr><th></th><th class="t">Table</th><th>Lignes sauvegardées</th><th>Lignes actuelles</th></tr></thead><tbody>${Object.keys(j.tables).map(t => `<tr>
-      <td><input type="checkbox" data-sv-table="${esc(t)}" ${actuel[t] === null ? 'disabled' : ''}></td><td class="s">${esc(t)}</td><td class="s">${Number(Array.isArray(j.tables[t].id) ? j.tables[t].id.length : 0)}</td><td class="s">${actuel[t] === null ? 'table absente' : actuel[t]}</td></tr>`).join('')}</tbody></table>
+      <td><input type="checkbox" data-sv-table="${esc(t)}" ${actuel[t] === null ? 'disabled' : ''}></td><td class="s">${esc(t)}</td><td class="s">${Number(Array.isArray(j.tables[t].id) ? j.tables[t].id.length : 0)}</td><td class="s">${actuel[t] === null ? 'table absente' : actuel[t]}${perte(t) ? ` <span style="color:var(--rouge)">(${perte(t)} ligne${perte(t) > 1 ? 's' : ''} de moins après restauration)</span>` : ''}</td></tr>`).join('')}</tbody></table>
     ${(j.ignorees || []).length ? `<p class="note">${j.ignorees.length} table(s) de ce fichier ne sont pas des tables du widget (${esc(j.ignorees.slice(0, 5).join(', '))}${j.ignorees.length > 5 ? '…' : ''}) : elles sont laissées de côté.</p>` : ''}
     <div class="actions" style="margin-top:8px"><button class="bouton danger" id="sv-restaurer">Restaurer les tables cochées</button><button class="bouton second" id="sv-abandon">Abandonner</button></div></div>`;
   $('#sv-abandon').addEventListener('click', () => { S._restauration = null; z.innerHTML = ''; });
   $('#sv-restaurer').addEventListener('click', async ev => {
     const b = ev.currentTarget, choix = [...z.querySelectorAll('[data-sv-table]:checked')].map(x => x.dataset.svTable);
     if (!choix.length) return erreur('Coche au moins une table.');
-    if (!b.dataset.conf) { b.dataset.conf = '1'; b.textContent = `Confirmer le remplacement de ${choix.length} table(s)`; return; }
+    const pertes = choix.filter(t => perte(t));
+    if (!b.dataset.conf) { b.dataset.conf = '1'; b.textContent = `Confirmer le remplacement de ${choix.length} table(s)${pertes.length ? ` (${pertes.length} avec beaucoup moins de lignes)` : ''}`; return; }
     try {
-      await sauvegarder('Avant restauration');
+      const sv = await sauvegarder('Avant restauration');
+      if (!sv || !sv.telecharge || choix.some(t => (sv.illisibles || []).includes(t))) throw new Error('la sauvegarde de l’état actuel n’a pas pu être téléchargée en entier : rien n’a été remplacé');
       let meta = null; try { meta = { t: enLignes(await grist.docApi.fetchTable('_grist_Tables')), c: enLignes(await grist.docApi.fetchTable('_grist_Tables_column')) }; } catch (e) { /* métadonnées non lisibles */ }
       const formules = t => { if (!meta) return new Set(FORMULES_CONNUES()[t] || []); const ref = (meta.t.find(x => x.tableId === t) || {}).id; return new Set(meta.c.filter(c => c.parentId === ref && c.isFormula && c.formula).map(c => c.colId)); };
       for (const t of choix) {

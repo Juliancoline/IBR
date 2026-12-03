@@ -16,21 +16,31 @@ const LIBELLE_EXAMEN = { 'examen:fiche': 'Fiche d’inscription à l’examen si
 const ligneExamen = (e, piece) => (S.dsc || new Map()).get(`${e[COL.dossier]}|${piece}`) || null;
 // La colonne Donnees peut être réécrite dans Grist : seul un objet est repris ; la liste des aménagements est une liste d'objets, leurs mesures une liste
 const donneesExamen = (e, piece) => { const r = ligneExamen(e, piece); if (!r || !r.Donnees) return {}; try { const d = JSON.parse(r.Donnees); return d && typeof d === 'object' && !Array.isArray(d) ? d : {}; } catch (err) { return {}; } };
-// (une entrée illisible reste à sa place, vide : les boutons Modifier et Retirer désignent un aménagement par son rang dans la liste)
+// (une entrée illisible reste à sa place, vide)
 const listeAm = L => (Array.isArray(L) ? L.map(a => (a && typeof a === 'object' && !Array.isArray(a) ? (!a.mesures || Array.isArray(a.mesures) ? a : { ...a, mesures: [] }) : {})) : []);
+// Action qui range data (Donnees d'une pièce d'examen) dans la ligne de l'élève, ou null s'il n'y a rien à écrire
+function actionDonneesExamen(e, piece, data) {
+  const r = ligneExamen(e, piece), json = Object.keys(data).length ? JSON.stringify(data) : '', libelle = LIBELLE_EXAMEN[piece], service = SERVICE_EXAMEN[piece];
+  if (r) return !json && !r.Statut && !r.Lien && !r.Validite && !r.Note ? ['RemoveRecord', T_DSC, r.id] : ['UpdateRecord', T_DSC, r.id, { Donnees: json, Libelle: libelle, Service: service }];
+  return json ? ['AddRecord', T_DSC, null, { Dossier: String(e[COL.dossier]), Piece: piece, Libelle: libelle, Service: service, Statut: '', Lien: '', Validite: '', Note: '', Donnees: json }] : null;
+}
+// alpha 0.73 (lot 3) : le dossier scolaire est relu juste avant d'écrire ; fn s'applique à la version de Grist, pas à la copie en mémoire
 async function majDonneesExamen(e, piece, fn) {
-  await assurerTableDossier();
-  const r = ligneExamen(e, piece), data = cloner(donneesExamen(e, piece)); fn(data);
-  const json = Object.keys(data).length ? JSON.stringify(data) : '', libelle = LIBELLE_EXAMEN[piece], service = SERVICE_EXAMEN[piece];
-  if (r) {
-    const rien = !json && !r.Statut && !r.Lien && !r.Validite && !r.Note;
-    await appliquerActions([rien ? ['RemoveRecord', T_DSC, r.id] : ['UpdateRecord', T_DSC, r.id, { Donnees: json, Libelle: libelle, Service: service }]], { libelle: libelle.toLowerCase() });
-  } else if (json) await appliquerActions([['AddRecord', T_DSC, null, { Dossier: String(e[COL.dossier]), Piece: piece, Libelle: libelle, Service: service, Statut: '', Lien: '', Validite: '', Note: '', Donnees: json }]], { libelle: libelle.toLowerCase() });
+  await assurerTableDossier(); await chargerDossierScolaire();
+  const data = cloner(donneesExamen(e, piece)); fn(data);
+  const a = actionDonneesExamen(e, piece, data);
+  if (a) await appliquerActions([a], { libelle: LIBELLE_EXAMEN[piece].toLowerCase() });
   await chargerDossierScolaire();
 }
 // Aménagements d'épreuve : une liste par élève
 const amenagementsDe = e => listeAm(donneesExamen(e, 'examen:amenagements').liste);
-const majAmenagements = (e, fn) => majDonneesExamen(e, 'examen:amenagements', d => { const L = [...listeAm(d.liste)]; fn(L); if (L.length) d.liste = L; else delete d.liste; });
+// alpha 0.73 (lot 3) : chaque aménagement porte un identifiant stable (id, donné à la création ou à la première écriture) ; Modifier et Retirer
+// le désignent par cleAm (son id, sinon l'empreinte de son contenu pour un aménagement plus ancien) et non plus par son rang dans la liste
+const nouvelIdAm = () => 'am' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+const cleAm = a => a && a.id ? `id:${a.id}` : 'h:' + [...JSON.stringify(a || {})].reduce((h, c) => (Math.imul(h, 31) + c.charCodeAt(0)) | 0, 7).toString(36);
+const amIntrouvable = () => Object.assign(new Error('cet aménagement a été modifié ou retiré entre-temps par une autre personne. La liste est à jour : vérifie-la.'), { conflit: true });
+const majAmenagements = (e, fn) => majDonneesExamen(e, 'examen:amenagements', d => { const L = [...listeAm(d.liste)]; fn(L);
+  L.forEach((a, j) => { if (!a.id) L[j] = { ...a, id: nouvelIdAm() }; }); if (L.length) d.liste = L; else delete d.liste; });
 const tousAmenagements = () => [...(S.dsc || new Map()).values()].filter(r => r.Piece === 'examen:amenagements').flatMap(r => { try { return listeAm(JSON.parse(r.Donnees || '{}').liste); } catch (err) { return []; } });
 // Dispense d'EPS : { dispense: true, type: 'totale' | 'partielle', du, au }
 const TYPES_DISPENSE = [['totale', 'Totale'], ['partielle', 'Partielle']];
@@ -203,14 +213,14 @@ function vueAmenagementsExamens() {
   if (S.amClasse && !classes.includes(S.amClasse)) S.amClasse = '';
   const examensSeuls = S.amExamens ?? CL.length > 0;
   const base = ins.filter(e => (!S.amClasse || e[COL.classe] === S.amClasse) && (!examensSeuls || !CL.length || CL.includes(e[COL.classe])));
-  const lignes = base.flatMap(e => amenagementsDe(e).map((a, i) => ({ e, a, i }))).filter(x => !filtre || x.a.statut === filtre);
+  const lignes = base.flatMap(e => amenagementsDe(e).map(a => ({ e, a, k: cleAm(a) }))).filter(x => !filtre || x.a.statut === filtre);
   const tous = base.flatMap(e => amenagementsDe(e).map(a => ({ e, a })));
   const nb = k => tous.filter(x => x.a.statut === k).length;
   const aExaminer = base.filter(e => dispositifsDe(e).length && !amenagementsDe(e).length);
   const nomE = e => `<strong>${esc(maj(e[COL.nom]))}</strong>&nbsp;${esc(e[COL.prenom] || '')}`;
   const ed = S.amEdit && peut ? S.amEdit : null, eEd = ed && ed.eid ? S.eleves.find(x => x.id === ed.eid) : null;
-  const modif = !!(eEd && ed.i !== null && ed.i !== undefined);
-  const a0 = modif ? amenagementsDe(eEd)[ed.i] || {} : { statut: 'a_demander', origine: eEd ? ({ PAP: 'PAP', PPS: 'PPS', PAI: 'PAI' })[dispositifsDe(eEd)[0]] || '' : '', examen: eEd && examenDeClasse(eEd[COL.classe]) ? `${examenDeClasse(eEd[COL.classe])} ${dmy(DATE_RENTREE).getUTCFullYear() + 1}` : '' };
+  const modif = !!(eEd && ed.k);
+  const a0 = modif ? amenagementsDe(eEd).find(a => cleAm(a) === ed.k) || {} : { statut: 'a_demander', origine: eEd ? ({ PAP: 'PAP', PPS: 'PPS', PAI: 'PAI' })[dispositifsDe(eEd)[0]] || '' : '', examen: eEd && examenDeClasse(eEd[COL.classe]) ? `${examenDeClasse(eEd[COL.classe])} ${dmy(DATE_RENTREE).getUTCFullYear() + 1}` : '' };
   const an = dmy(DATE_RENTREE).getUTCFullYear() + 1;
   const choixEleves = ed && !modif ? trierEleves(S.eleves.filter(estInscrit)) : [];
   const formulaire = !ed ? '' : `<fieldset class="am-form" id="am-form"><legend>${modif ? 'Modifier l’aménagement' : 'Nouvel aménagement d’épreuve'}</legend>
@@ -237,10 +247,10 @@ function vueAmenagementsExamens() {
     ${aExaminer.length ? `<details class="am-examiner" ${S.amExaminer ? 'open' : ''}><summary><strong>${aExaminer.length} élève${aExaminer.length > 1 ? 's' : ''} avec un PAP, un PPS, un PAI ou une demande à l’inscription, sans aménagement saisi</strong> <span class="note" style="margin:0">à examiner</span></summary>
       <div class="am-puces">${aExaminer.map(e => `<span class="am-puce">${nomE(e)} <span class="note" style="margin:0">${esc(courtClasse(e[COL.classe] || ''))} · ${esc(dispositifsDe(e).join(', '))}</span>${peut ? ` <button class="bouton second petit" data-am-preparer="${idSur(e.id)}">Préparer</button>` : ''}</span>`).join('')}</div></details>` : ''}
     <div class="conteneur-table plein"><table class="travail"><thead><tr><th>Élève</th><th>Classe</th><th>Dispositif</th><th>Examen</th><th>Mesures</th><th>Statut</th><th>Demande</th><th>Décision</th><th>Notes</th>${peut ? '<th></th>' : ''}</tr></thead>
-      <tbody>${lignes.map(({ e, a, i }) => `<tr><td class="s">${nomE(e)}</td><td class="s">${esc(courtClasse(e[COL.classe] || ''))}</td><td class="s">${esc(libOrigineAm(a.origine))}</td>
+      <tbody>${lignes.map(({ e, a, k }) => `<tr><td class="s">${nomE(e)}</td><td class="s">${esc(courtClasse(e[COL.classe] || ''))}</td><td class="s">${esc(libOrigineAm(a.origine))}</td>
         <td class="s" style="white-space:normal">${esc(a.examen || '')}</td><td class="s" style="white-space:normal;min-width:200px">${(a.mesures || []).map(m => `<span class="tag-am">${esc(m)}</span>`).join(' ') || '<span class="note">à préciser</span>'}</td>
         <td class="s">${pastilleStatutAm(a.statut)}</td><td class="s">${esc(a.dateDemande || '')}</td><td class="s">${esc(a.dateDecision || '')}</td><td class="s" style="white-space:normal;max-width:260px">${esc(a.notes || '')}</td>
-        ${peut ? `<td style="white-space:nowrap"><button class="bouton second petit" data-am-modifier="${idSur(e.id)}|${i}">Modifier</button> <button class="retirer" data-am-suppr="${idSur(e.id)}|${i}" title="Retirer cet aménagement">✕</button></td>` : ''}</tr>`).join('')
+        ${peut ? `<td style="white-space:nowrap"><button class="bouton second petit" data-am-modifier="${idSur(e.id)}|${esc(k)}">Modifier</button> <button class="retirer" data-am-suppr="${idSur(e.id)}|${esc(k)}" title="Retirer cet aménagement">✕</button></td>` : ''}</tr>`).join('')
       || `<tr><td colspan="${peut ? 10 : 9}" class="vide">${filtre ? 'Aucun aménagement avec ce statut.' : 'Aucun aménagement d’épreuve saisi.'}</td></tr>`}</tbody></table></div>`;
   const tri = [...lignes].sort((x, y) => triClasses(x.e[COL.classe], y.e[COL.classe]) || String(x.e[COL.nom]).localeCompare(String(y.e[COL.nom]), 'fr'));
   $('#vue').innerHTML = `<div class="page" style="max-width:none">
@@ -256,9 +266,10 @@ function vueAmenagementsExamens() {
   $('#am-classe').addEventListener('change', ev => { S.amClasse = ev.target.value; re(); });
   if ($('#am-examens-seuls')) $('#am-examens-seuls').addEventListener('change', ev => { S.amExamens = ev.target.checked; re(); });
   v.querySelectorAll('[data-am-filtre]').forEach(b => b.addEventListener('click', () => { S.amStatut = S.amStatut === b.dataset.amFiltre ? '' : b.dataset.amFiltre; re(); }));
-  if ($('#am-nouveau')) $('#am-nouveau').addEventListener('click', () => { S.amEdit = { eid: null, i: null }; re(); });
-  v.querySelectorAll('[data-am-preparer]').forEach(b => b.addEventListener('click', () => { S.amEdit = { eid: Number(b.dataset.amPreparer), i: null }; re(); }));
-  v.querySelectorAll('[data-am-modifier]').forEach(b => b.addEventListener('click', () => { const [id, i] = b.dataset.amModifier.split('|').map(Number); S.amEdit = { eid: id, i }; re(); }));
+  const separer = t => { const j = t.indexOf('|'); return [Number(t.slice(0, j)), t.slice(j + 1)]; };   // « identifiant élève|clé de l'aménagement »
+  if ($('#am-nouveau')) $('#am-nouveau').addEventListener('click', () => { S.amEdit = { eid: null, k: null }; re(); });
+  v.querySelectorAll('[data-am-preparer]').forEach(b => b.addEventListener('click', () => { S.amEdit = { eid: Number(b.dataset.amPreparer), k: null }; re(); }));
+  v.querySelectorAll('[data-am-modifier]').forEach(b => b.addEventListener('click', () => { const [id, k] = separer(b.dataset.amModifier); S.amEdit = { eid: id, k }; re(); }));
   const det = v.querySelector('details.am-examiner'); if (det) det.addEventListener('toggle', () => { S.amExaminer = det.open; });
   $('#am-csv').addEventListener('click', () => telechargerCSV('Amenagements_epreuves', ['Élève', 'Classe', 'Régime', 'Dispositif', 'Examen', 'Mesures', 'Statut', 'Demande', 'Décision', 'Notes'],
     tri.map(({ e, a }) => [`${maj(e[COL.nom])} ${e[COL.prenom] || ''}`, courtClasse(e[COL.classe] || ''), e[COL.regime] || '', libOrigineAm(a.origine), a.examen || '', (a.mesures || []).join(', '), libStatutAm(a.statut), a.dateDemande || '', a.dateDecision || '', a.notes || ''])));
@@ -268,13 +279,13 @@ function vueAmenagementsExamens() {
       lignes: tri.map(({ e, a }) => [`${maj(e[COL.nom])} ${e[COL.prenom] || ''}`, courtClasse(e[COL.classe] || ''), libOrigineAm(a.origine), a.examen || '', (a.mesures || []).join(', '), libStatutAm(a.statut), a.dateDecision || '']) }] }));
   v.querySelectorAll('[data-am-suppr]').forEach(b => b.addEventListener('click', async () => {
     if (!b.dataset.conf) { b.dataset.conf = '1'; b.textContent = 'Confirmer ?'; return; }
-    const [id, i] = b.dataset.amSuppr.split('|').map(Number), e = eleve(id);
-    try { await majAmenagements(e, L => L.splice(i, 1)); etat(`Aménagement retiré : ${e[COL.prenom] || ''} ${maj(e[COL.nom])}`); re(); }
-    catch (err) { erreur('Action impossible (droits insuffisants ?) : ' + err.message); }
+    const [id, k] = separer(b.dataset.amSuppr), e = eleve(id);
+    try { await majAmenagements(e, L => { const j = L.findIndex(a => cleAm(a) === k); if (j < 0) throw amIntrouvable(); L.splice(j, 1); }); etat(`Aménagement retiré : ${e[COL.prenom] || ''} ${maj(e[COL.nom])} (« ↶ Annuler » pour le rétablir)`); re(); }
+    catch (err) { erreur(err.conflit ? 'Rien n’a été retiré : ' + err.message : 'Action impossible (droits insuffisants ?) : ' + err.message); if (err.conflit) re(); }
   }));
   // Formulaire
   if (!$('#am-form')) return;
-  if ($('#am-eleve')) $('#am-eleve').addEventListener('change', ev => { S.amEdit = { eid: Number(ev.target.value) || null, i: null }; re(); });
+  if ($('#am-eleve')) $('#am-eleve').addEventListener('change', ev => { S.amEdit = { eid: Number(ev.target.value) || null, k: null }; re(); });
   v.querySelectorAll('[data-am-seg] [data-v]').forEach(b => b.addEventListener('click', () => { b.closest('[data-am-seg]').querySelectorAll('[data-v]').forEach(x => x.setAttribute('aria-checked', x === b)); }));
   $('#am-annuler').addEventListener('click', () => { S.amEdit = null; re(); });
   $('#am-enregistrer').addEventListener('click', async () => {
@@ -288,16 +299,29 @@ function vueAmenagementsExamens() {
     if (!mesures.length && !$('#am-examen').value.trim()) return dire('Indique au moins l’examen ou une mesure.');
     const a = { examen: $('#am-examen').value.trim(), mesures, origine: seg('origine'), statut: seg('statut') || 'a_demander', dateDemande: dd, dateDecision: dc, notes: $('#am-notes').value.trim(),
       le: new Date().toISOString(), par: S.moi || '' };
-    const i = S.amEdit.i;
-    try { await majAmenagements(e, L => { if (i !== null && i !== undefined && L[i]) L[i] = { ...L[i], ...a }; else L.push(a); }); }
-    catch (er) { return erreur('Enregistrement impossible (droits insuffisants ?) : ' + er.message); }
+    const k = S.amEdit.k;
+    try { await majAmenagements(e, L => { if (!k) return L.push({ ...a, id: nouvelIdAm() }); const j = L.findIndex(x => cleAm(x) === k); if (j < 0) throw amIntrouvable(); L[j] = { ...L[j], ...a }; }); }
+    catch (er) { if (er.conflit) { S.amEdit = null; re(); } return erreur(er.conflit ? 'Rien n’a été enregistré : ' + er.message : 'Enregistrement impossible (droits insuffisants ?) : ' + er.message); }
     S.amEdit = null; etat(`Aménagement d’épreuve enregistré : ${e[COL.prenom] || ''} ${maj(e[COL.nom])}`); re();
   });
 }
 // Aménagements saisis à l'infirmerie en alpha 0.67 (fiche santé) : repris au secrétariat par l'infirmerie (seule à lire la fiche santé)
 const amenagementsSante = e => ((S.santeMaj && S.santeMaj.get(String(e[COL.dossier]))) || {}).amenagements || [];
+// alpha 0.73 (lot 3, proposition P42) : tout part en un seul envoi (dossier scolaire et fiches santé), qui réussit ou échoue d'un bloc ; les deux
+// tables sont relues juste avant. Un aménagement déjà présent au secrétariat (même contenu, après un ancien transfert interrompu) n'est pas recopié.
 async function transfererAmenagementsSante() {
-  const L = S.eleves.filter(e => amenagementsSante(e).length); let n = 0;
-  for (const e of L) { const A = amenagementsSante(e); await majAmenagements(e, X => X.push(...A)); await majSante(e, d => { delete d.amenagements; }); n += A.length; }
+  await assurerTableDossier(); await chargerDossierScolaire(); await chargerCandidatures();
+  const L = S.eleves.filter(e => amenagementsSante(e).length); if (!L.length) return 0;
+  const contenu = a => JSON.stringify(Object.keys(a).filter(k => k !== 'id').sort().map(k => [k, a[k]]));
+  const actions = []; let n = 0;
+  for (const e of L) {
+    const data = cloner(donneesExamen(e, 'examen:amenagements')), liste = [...listeAm(data.liste)], deja = new Set(liste.map(contenu));
+    const A = listeAm(amenagementsSante(e)).filter(a => Object.keys(a).length && !deja.has(contenu(a)));
+    if (A.length) { data.liste = [...liste, ...A].map(a => (a.id ? a : { ...a, id: nouvelIdAm() })); const x = actionDonneesExamen(e, 'examen:amenagements', data); if (x) actions.push(x); n += A.length; }
+    const d = String(e[COL.dossier]), id = S.santeLignes.get(d), fiche = cloner(santeMaj(e)); delete fiche.amenagements;
+    if (id) actions.push(['UpdateRecord', T_SANTE, id, { Donnees: JSON.stringify(fiche) }]);
+  }
+  if (actions.length) await appliquerActions(actions, { libelle: 'transfert des aménagements d’épreuve' });
+  await chargerDossierScolaire(); await chargerCandidatures();
   return n;
 }

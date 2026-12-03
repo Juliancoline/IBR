@@ -102,29 +102,54 @@ function rattacherTiers(e, t, remplacer = false) {
 
 // Données en double d'une version précédente (coordonnées du tiers copiées dans la table d'intendance)
 const intendanceEnDouble = () => [...S.intendance.values()].some(r => COLS_INT_OBSOLETES.some(c => !vide(r[c])));
+// Le retrait des colonnes efface leur contenu hors corbeille : appliquerActions l'exige sauvegardé (colonnesSauvegardees, module 02)
 async function supprimerColonnesObsoletes() {
   const cols = await grist.docApi.fetchTable(T_INT);
   const a = COLS_INT_OBSOLETES.filter(c => c in cols).map(c => ['RemoveColumn', T_INT, c]);
-  if (a.length) await appliquerActions(a);
+  if (a.length) await appliquerActions(a, { colonnesSauvegardees: true });
+}
+// « Unifier les données » en deux temps (lot 3) : planUnification montre dans la page ce qui sera repris ou non, puis unifierIntendance relit, télécharge
+// un CSV des 11 anciennes colonnes, recopie dans le commentaire de l'intendance tout ce qui n'entre pas dans la base élèves (coordonnées différentes,
+// élève introuvable, aucun emplacement de responsable libre, cas particulier, dates d'entrée et de sortie, régime) et seulement alors retire les colonnes.
+const LIB_INT_OBSOLETES = { Tiers_lien: 'lien du tiers payeur', Tiers_nom: 'nom du tiers payeur', Tiers_prenom: 'prénom du tiers payeur', Tiers_adresse: 'adresse du tiers payeur',
+  Tiers_cp_ville: 'code postal et ville du tiers payeur', Tiers_tel: 'téléphone du tiers payeur', Tiers_mail: 'email du tiers payeur', Cas_particulier: 'cas particulier',
+  Date_entree: 'date d’entrée', Date_sortie: 'date de sortie', Regime_intendance: 'régime (intendance)' };
+const valeurObsolete = v => typeof v === 'number' && v > 1e8 ? new Date(v * 1000).toLocaleDateString('fr-FR') : String(v ?? '').trim();   // colonne Date : secondes
+function planUnification() {
+  const jour = new Date().toLocaleDateString('fr-FR');
+  const lignes = [...S.intendance.values()].filter(I => COLS_INT_OBSOLETES.some(c => !vide(I[c]))).map(I => {
+    const e = S.eleves.find(x => String(x[COL.dossier]) === String(I.Dossier)) || null, aTiers = COLS_INT_OBSOLETES.some(c => /^Tiers_/.test(c) && !vide(I[c]));
+    const rat = e ? rattacherTiers(e, { lien: I.Tiers_lien, nom: I.Tiers_nom, prenom: I.Tiers_prenom, adresse: [I.Tiers_adresse, I.Tiers_cp_ville].filter(Boolean).join(' '), tel: I.Tiers_tel, mail: I.Tiers_mail }) : null;
+    const tiersRepris = !aTiers || !!(rat && rat.k && !rat.ecarts.length);
+    const garder = COLS_INT_OBSOLETES.filter(c => !vide(I[c]) && (!/^Tiers_/.test(c) || !tiersRepris));
+    const motif = !aTiers ? '' : !e ? 'élève introuvable dans la base' : !rat.k ? (rat.ecarts[0] || 'tiers payeur sans nom') : rat.ecarts.length ? `coordonnées différentes de la base (${rat.ecarts.join(' ; ')})` : '';
+    return { I, e, rat, tiersRepris, garder, motif, nom: e ? `${maj(e[COL.nom])} ${e[COL.prenom] || ''}`.trim() : String(I.Eleve || `dossier ${I.Dossier}`),
+      note: garder.length ? `Repris de l’ancienne intendance (unification du ${jour}) : ${garder.map(c => `${LIB_INT_OBSOLETES[c]} : ${valeurObsolete(I[c])}`).join(' ; ')}` : '' };
+  });
+  return { lignes, repris: lignes.filter(x => x.tiersRepris && !x.garder.length), nonRepris: lignes.filter(x => x.motif), autres: lignes.filter(x => x.garder.some(c => !/^Tiers_/.test(c))) };
+}
+// CSV des anciennes colonnes, lignes remplies seulement ; rend faux si le navigateur bloque le téléchargement
+function csvIntendanceObsolete() {
+  const L = [...S.intendance.values()].filter(I => COLS_INT_OBSOLETES.some(c => !vide(I[c]))), cell = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  const texte = '\ufeff' + [['Dossier', 'Élève', ...COLS_INT_OBSOLETES], ...L.map(I => [I.Dossier, I.Eleve, ...COLS_INT_OBSOLETES.map(c => valeurObsolete(I[c]))])].map(l => l.map(cell).join(';')).join('\r\n');
+  return telechargerTexte(`Intendance anciennes colonnes ${new Date().toISOString().slice(0, 10)}.csv`, texte, 'text/csv;charset=utf-8');
 }
 async function unifierIntendance() {
   try {
+    if (!(await structureModifiable())) throw new Error(EXPLICATION_STRUCTURE);
     etat('Unification des données…');
-    await assurerTablesSuivi(); await assurerTableIntendance();
+    await assurerTablesSuivi(); await assurerTableIntendance(); await chargerIntendance();   // plan recalculé sur la table relue au moment du clic
+    const P = planUnification();
+    if (P.lignes.length && !csvIntendanceObsolete()) throw new Error('le fichier des anciennes colonnes n’a pas pu être téléchargé : rien n’a été modifié');
     const actions = [];
-    [...S.intendance.values()].filter(I => COLS_INT_OBSOLETES.some(c => !vide(I[c]))).forEach(I => {
-      const e = S.eleves.find(x => String(x[COL.dossier]) === String(I.Dossier)); if (!e) return;
-      const rat = rattacherTiers(e, { lien: I.Tiers_lien, nom: I.Tiers_nom, prenom: I.Tiers_prenom, adresse: [I.Tiers_adresse, I.Tiers_cp_ville].filter(Boolean).join(' '), tel: I.Tiers_tel, mail: I.Tiers_mail });
-      actions.push(...actionsModif(e, rat.changes, 'Unification : tiers payeur rattaché à la base élèves'));
-      actions.push(['UpdateRecord', T_INT, I.id, { Tiers_responsable: rat.k || tiersNumero(e) }]);
+    P.lignes.forEach(x => {
+      const champs = {}; if (x.note) champs.Commentaire = [x.I.Commentaire, x.note].filter(c => !vide(c)).join('\n');
+      if (x.e) { actions.push(...actionsModif(x.e, x.rat.changes, 'Unification : tiers payeur rattaché à la base élèves')); champs.Tiers_responsable = x.rat.k || tiersNumero(x.e); }
+      if (Object.keys(champs).length) actions.push(['UpdateRecord', T_INT, x.I.id, champs]);
     });
     for (let i = 0; i < actions.length; i += 400) await appliquerActions(actions.slice(i, i + 400));
     await supprimerColonnesObsoletes();
-    await Promise.all([chargerSuivi(), chargerIntendance()]); recalculer();
-    etat('Données unifiées : les tiers payeurs pointent désormais vers les responsables de la base élèves'); vuePension();
+    S.pUnifier = null; await Promise.all([chargerSuivi(), chargerIntendance()]); recalculer();
+    etat(`Données unifiées : les tiers payeurs pointent désormais vers les responsables de la base élèves${P.nonRepris.length + P.autres.length ? ' ; le reste est recopié dans le commentaire de l’intendance' : ''}`); vuePension();
   } catch (err) { etat(''); erreur('Unification impossible : ' + err.message); }
 }
-
-
-
-

@@ -207,10 +207,23 @@ const btsMineurs = sx => S.eleves.filter(e => estInterne(e) && estBTS(e) && sexe
 const CAHIER_PUBLIC = { F: 'filles', G: 'garcons', bts: 'bts' };
 const planDuPublic = pub => Object.keys(S.plans).find(k => S.plans[k].public === pub);
 
-async function enregistrerParamVS() {
+// alpha 0.73 (lot 3) : les réglages partagés (créneaux d'étude, salles, classes encadrées ; plans d'internat ; icônes) sont relus juste avant
+// d'écrire et seul ce qui a été changé remplace la valeur relue : le réglage qu'une autre personne vient d'enregistrer n'est plus écrasé
+// par la copie chargée en début de session. Relecture impossible alors qu'un réglage existait : rien n'est écrit.
+async function relireReglageVS(cle, ligneConnue) {
+  const v = await paramLire(cle); let j = null;
+  if (!v.ligne && ligneConnue) throw new Error('le réglage enregistré n’a pas pu être relu : recharge la page avant de recommencer');
+  if (v.valeur) { try { j = JSON.parse(v.valeur); } catch (e) { /* illisible : repart de zéro */ } }
+  return { ligne: v.ligne, j: estDicoJSON(j) ? j : {} };
+}
+const lireParamVS = j => { S.etudeCreneaux = j.creneaux || null; S.etudeSoir = j.etudeSoir || null; S.classesEncadrees = Array.isArray(j.classesEncadrees) ? j.classesEncadrees : null; };
+// maj() change en mémoire le seul réglage voulu (S.etudeCreneaux, S.etudeSoir ou S.classesEncadrees), une fois les autres remis à jour depuis Grist
+async function enregistrerParamVS(maj = () => {}) {
   try {
-    const valeur = JSON.stringify({ creneaux: S.etudeCreneaux, etudeSoir: S.etudeSoir, ...(Array.isArray(S.classesEncadrees) ? { classesEncadrees: S.classesEncadrees } : {}) });
-    await paramEcrire('vie_scolaire', valeur, S.vsParamLigne);
+    const { ligne, j } = await relireReglageVS('vie_scolaire', S.vsParamLigne);
+    lireParamVS(j); maj();
+    const valeur = JSON.stringify({ ...j, creneaux: S.etudeCreneaux, etudeSoir: S.etudeSoir, ...(Array.isArray(S.classesEncadrees) ? { classesEncadrees: S.classesEncadrees } : {}) });
+    await paramEcrire('vie_scolaire', valeur, ligne);
     S.vsParamLigne = (await paramLire('vie_scolaire')).ligne;
   } catch (e) { erreur('Enregistrement des créneaux impossible : ' + e.message); }
 }
@@ -226,10 +239,23 @@ async function chargerPlans() {
     S.iconesLigne = ic.ligne; if (ic.valeur) { try { const j = JSON.parse(ic.valeur || '{}'); if (estDicoJSON(j)) S.plansIcones = j; } catch (e) { /* ignoré */ } }
     const v = await paramLire('vie_scolaire');
     let j = null; S.vsParamLigne = v.ligne; if (v.valeur) { try { j = JSON.parse(v.valeur || '{}'); } catch (e) { /* ignoré */ } }
-    j = (j) || {}; S.etudeCreneaux = j.creneaux || null; S.etudeSoir = j.etudeSoir || null; S.classesEncadrees = Array.isArray(j.classesEncadrees) ? j.classesEncadrees : null;
+    lireParamVS(estDicoJSON(j) ? j : {});
   } catch (e) { /* facultatif */ }
 }
-async function enregistrerPlans() { await paramEcrire('plans_internat', JSON.stringify(S.plans), S.plansLigne); S.plansLigne = (await paramLire('plans_internat')).ligne; }
+// Plans d'internat : fusion par plan. nouveau = le plan à écrire sous la clé cle (null : le retirer). attendu = le plan tel qu'il était au début de la
+// modification : si Grist en a une autre version (modifiée ou retirée par une autre personne), refus (erreur.conflit) sauf forcer.
+// S.plans reprend dans tous les cas les plans relus (ceux des autres compris).
+const plansLus = j => { const P = Object.fromEntries(Object.entries(j).filter(([, p]) => estDicoJSON(p))); Object.entries(P).forEach(([k, p]) => normaliserPlan(p, k)); return P; };
+async function enregistrerPlans(cle, nouveau, { attendu, forcer } = {}) {
+  const { ligne, j } = await relireReglageVS('plans_internat', S.plansLigne), frais = plansLus(j);
+  if (attendu !== undefined && !forcer && JSON.stringify(frais[cle] ?? null) !== JSON.stringify(normaliserPlan(cloner(attendu), cle) ?? null)) {
+    S.plans = frais; S.plansLigne = ligne;
+    throw Object.assign(new Error(frais[cle] ? 'ce plan a été modifié par une autre personne depuis que tu as commencé' : 'ce plan a été supprimé par une autre personne entre-temps'), { conflit: true });
+  }
+  if (nouveau) frais[cle] = nouveau; else delete frais[cle];
+  await paramEcrire('plans_internat', JSON.stringify(frais), ligne);
+  S.plans = frais; S.plansLigne = (await paramLire('plans_internat')).ligne;
+}
 
 // ----- Page « Plans d'internat » : liste des plans, création, icônes, plans temporaires -----
 function vuePlans() {
@@ -269,14 +295,17 @@ function vuePlans() {
     const modele = $('#np-modele').value, cle = 'p' + Date.now().toString(36);
     const plan = modele ? cloner(S.plans[modele]) : { rangees: [[ch('CH 1', 4), ch('CH 2', 4), ch('CH 3', 4), { t: 'couloir' }, ch('CH 4', 4), ch('CH 5', 4), ch('CH 6', 4)]] };
     plan.titre = $('#np-titre').value.trim() || (modele ? `${S.plans[modele].titre} (copie)` : 'Nouveau plan'); plan.public = $('#np-public').value;
-    S.plans[cle] = plan;
-    try { await enregistrerPlans(); S.planCourant = cle; S.planEdition = cle; S.brouillonPlan = cloner(plan); etat('Plan créé'); vuePlans(); }
-    catch (err) { delete S.plans[cle]; erreur('Création impossible (droits insuffisants ?) : ' + err.message); }
+    try { await enregistrerPlans(cle, plan); S.planCourant = cle; S.planEdition = cle; S.brouillonPlan = cloner(plan); S.planAttendu = cloner(plan); S.peConfEcrase = false; etat('Plan créé'); vuePlans(); }
+    catch (err) { erreur('Création impossible (droits insuffisants ?) : ' + err.message); }
   });
-  const icones = () => Object.fromEntries([...$('#vue').querySelectorAll('[data-icone]')].map(i => [i.dataset.icone, i.value.trim()]).filter(([t, v]) => v && v !== ICONES_DEFAUT[t]));
+  // icônes : seules celles que tu as changées (par rapport à l'affichage, montrees) remplacent les icônes relues dans Grist
+  const montrees = Object.fromEntries(TYPES_CASE.map(([t]) => [t, iconeCase({ t })]));
   $('#ic-enregistrer').addEventListener('click', async () => {
-    try { S.plansIcones = icones(); await paramEcrire('plans_icones', JSON.stringify(S.plansIcones), S.iconesLigne); S.iconesLigne = (await paramLire('plans_icones')).ligne; etat('Icônes enregistrées'); vuePlans(); }
-    catch (err) { erreur('Enregistrement impossible : ' + err.message); }
+    try {
+      const { ligne, j } = await relireReglageVS('plans_icones', S.iconesLigne), ic = Object.fromEntries(Object.entries(j).filter(([, v]) => typeof v === 'string'));
+      $('#vue').querySelectorAll('[data-icone]').forEach(i => { const t = i.dataset.icone, v = i.value.trim(); if (v === montrees[t]) return; if (v && v !== ICONES_DEFAUT[t]) ic[t] = v; else delete ic[t]; });
+      await paramEcrire('plans_icones', JSON.stringify(ic), ligne); S.plansIcones = ic; S.iconesLigne = (await paramLire('plans_icones')).ligne; etat('Icônes enregistrées'); vuePlans();
+    } catch (err) { erreur('Enregistrement impossible : ' + err.message); }
   });
   $('#ic-defaut').addEventListener('click', () => { $('#vue').querySelectorAll('[data-icone]').forEach(i => { i.value = ICONES_DEFAUT[i.dataset.icone]; }); });
   $('#vue').querySelectorAll('[data-plan-temp]').forEach(b => b.addEventListener('click', () => { S.planTemp = S.plansTemp.find(x => x.id === Number(b.dataset.planTemp)); S.ptConfSuppr = false; vuePlans(); }));
@@ -383,18 +412,24 @@ function vuePlan(qui) {
       vuePlan(qui);
     }));
     $('#pe-ajouter-rangee').addEventListener('click', () => { B.rangees.push([{ t: 'escalier' }, ch(`CH ${chambresPlan(B).length + 1}`, 4)]); vuePlan(qui); });
-    $('#plan-annuler').addEventListener('click', () => { S.planEdition = null; S.brouillonPlan = null; S.peConfSuppr = false; vuePlan(qui); });
-    $('#plan-valider').addEventListener('click', async () => {
+    $('#plan-annuler').addEventListener('click', () => { S.planEdition = null; S.brouillonPlan = null; S.peConfSuppr = false; S.peConfEcrase = false; erreur(''); vuePlan(qui); });
+    // alpha 0.73 (lot 3) : plan changé par une autre personne depuis le début de ta modification : message, puis second clic pour remplacer sa version
+    const attendu = S.planAttendu !== undefined ? S.planAttendu : S.plans[qui];
+    $('#plan-valider').addEventListener('click', async ev => {
+      const b = ev.currentTarget;   // à lire avant le premier await (currentTarget est remis à null ensuite)
       B.titre = String(B.titre || '').trim() || 'Plan sans titre';
-      const avant = S.plans[qui]; S.plans[qui] = B;
-      try { await enregistrerPlans(); S.planEdition = null; S.brouillonPlan = null; etat('Plan enregistré'); vuePlan(qui); }
-      catch (err) { S.plans[qui] = avant; erreur('Enregistrement impossible (droits insuffisants ?) : ' + err.message); }
+      try { await enregistrerPlans(qui, B, { attendu, forcer: S.peConfEcrase }); S.planEdition = null; S.brouillonPlan = null; S.planAttendu = undefined; S.peConfEcrase = false; erreur(''); etat('Plan enregistré'); vuePlan(qui); }
+      catch (err) {
+        if (!err.conflit) return erreur('Enregistrement impossible (droits insuffisants ?) : ' + err.message);
+        S.peConfEcrase = true; b.textContent = 'Confirmer : remplacer sa version'; b.classList.add('danger');
+        erreur(`Rien n’a été enregistré : ${err.message}. Clique à nouveau sur le bouton pour enregistrer ta version à la place, ou « Annuler » pour voir la sienne.`);
+      }
     });
     $('#pe-supprimer-plan').addEventListener('click', async () => {
       if (!S.peConfSuppr) { S.peConfSuppr = true; return vuePlan(qui); }
-      S.peConfSuppr = false; const avant = S.plans[qui]; delete S.plans[qui];
-      try { await enregistrerPlans(); S.planCourant = null; S.planEdition = null; etat('Plan supprimé (les chambres des élèves sont conservées)'); vuePlans(); }
-      catch (err) { S.plans[qui] = avant; erreur('Suppression impossible : ' + err.message); }
+      S.peConfSuppr = false;
+      try { await enregistrerPlans(qui, null, { attendu }); S.planCourant = null; S.planEdition = null; S.planAttendu = undefined; etat('Plan supprimé (les chambres des élèves sont conservées)'); vuePlans(); }
+      catch (err) { erreur(err.conflit ? `Rien n’a été supprimé : ${err.message}. Clique sur « Annuler » pour voir sa version.` : 'Suppression impossible : ' + err.message); }
     });
     return;
   }
@@ -403,7 +438,7 @@ function vuePlan(qui) {
   $('#vue').querySelectorAll('[data-fiche-vie]').forEach(b => b.addEventListener('click', () => { ouvrirFiche(Number(b.dataset.ficheVie), 'vie'); }));
   $('#vue').querySelectorAll('[data-placer]').forEach(sl => sl.addEventListener('change', async () => { if (!sl.value) return; await majVieScolaire(eleve(sl.value), { Chambre: sl.dataset.placer }); vuePlan(qui); }));
   $('#vue').querySelectorAll('[data-retirer]').forEach(b => b.addEventListener('click', async () => { await majVieScolaire(eleve(b.dataset.retirer), { Chambre: '' }); vuePlan(qui); }));
-  $('#plan-editer').addEventListener('click', () => { S.brouillonPlan = cloner(S.plans[qui]); S.planEdition = qui; S.peConfSuppr = false; vuePlan(qui); });
+  $('#plan-editer').addEventListener('click', () => { S.brouillonPlan = cloner(S.plans[qui]); S.planAttendu = cloner(S.plans[qui]); S.planEdition = qui; S.peConfSuppr = false; S.peConfEcrase = false; vuePlan(qui); });
   $('#plan-pdf').addEventListener('click', () => pdfPlan(plan, occupants, `${lits} lits · ${places} élèves placés`));
 }
 
@@ -578,17 +613,18 @@ function vueCahiers() {
   $('#c-csv').addEventListener('click', () => telechargerCSV(titre, (pdf.csv || pdf).entetes, (pdf.csv || pdf).lignes));
   $('#c-pdf').addEventListener('click', () => exporterPDF({ modele: `cahier-${S.cahier}`, nom: titre, titre, sousTitre: `${sous} · ${typeof pdf.sousTitre === 'function' ? pdf.sousTitre() : pdf.sousTitre}`, sections: pdf.sections, paysage: pdf.paysage !== false, bordsNets: true, annotations: pdf.annotations || null }));
   $('#vue').querySelectorAll('[data-esonglet]').forEach(b => b.addEventListener('click', () => { S.esOnglet = Number(b.dataset.esonglet); vueCahiers(); }));
-  const majSalles = async fn => { const G = groupesEtudeSoir().map(x => [...x[1]]); fn(G, S.esOnglet || 0); S.etudeSoir = G; await enregistrerParamVS(); etat('Salles d’étude enregistrées'); vueCahiers(); };
+  const majSalles = async fn => { await enregistrerParamVS(() => { const G = groupesEtudeSoir().map(x => [...x[1]]); fn(G, S.esOnglet || 0); S.etudeSoir = G; }); etat('Salles d’étude enregistrées'); vueCahiers(); };
   $('#vue').querySelectorAll('[data-es-retirer]').forEach(b => b.addEventListener('click', () => majSalles((G, i) => { G[i] = G[i].filter(c => c !== b.dataset.esRetirer); })));
   const selEs = $('#vue').querySelector('[data-es-ajouter]');
   if (selEs) selEs.addEventListener('change', () => { const c = selEs.value; if (c) majSalles((G, i) => { G.forEach((x, j) => { if (j !== i) G[j] = x.filter(y => y !== c); }); G[i].push(c); }); });
   if ($('#c-pdf-tous')) $('#c-pdf-tous').addEventListener('click', () => exporterPDF({ modele: 'cahier-etude-soir', nom: 'Étude du soir', titre: 'Étude du soir', sousTitre: pdf.sousTitre, sections: pdf.tous, bordsNets: true }));
   if ($('#etude-date')) {
     $('#etude-date').addEventListener('change', ev => { S.etudeDate = ev.target.value; });
-    $('#etude-creneaux').addEventListener('change', ev => { S.etudeCreneaux = ev.target.value.split(/[,;]/).map(x => x.trim()).filter(Boolean); enregistrerParamVS(); vueCahiers(); });
+    $('#etude-creneaux').addEventListener('change', async ev => { const c = ev.target.value.split(/[,;]/).map(x => x.trim()).filter(Boolean); S.etudeCreneaux = c; await enregistrerParamVS(() => { S.etudeCreneaux = c; }); vueCahiers(); });
     $('#vue').querySelectorAll('[data-encadree]').forEach(b => b.addEventListener('change', async () => {
-      S.classesEncadrees = [...$('#vue').querySelectorAll('[data-encadree]:checked')].map(x => x.dataset.encadree);
-      await enregistrerParamVS(); etat('Classes encadrées enregistrées'); vueCahiers(); }));
+      // la case cliquée seulement : une classe cochée ou décochée entre-temps par une autre personne garde son état
+      const c = b.dataset.encadree, coche = b.checked;
+      await enregistrerParamVS(() => { const L = new Set(classesEncadrees()); if (coche) L.add(c); else L.delete(c); S.classesEncadrees = [...L]; }); etat('Classes encadrées enregistrées'); vueCahiers(); }));
   }
   if (internat) $('#c-plan').addEventListener('click', () => { S.planCourant = planDuPublic({ filles: 'F', garcons: 'G', bts: 'bts' }[k]) || null; S.planTemp = null; S.cahier = null; aller('plans'); });
 }

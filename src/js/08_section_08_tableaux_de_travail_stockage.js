@@ -207,6 +207,8 @@ function vueEditeur() {
   const classes = [...new Set(S.eleves.map(e => e[COL.classe]).filter(Boolean))].sort(triClasses);
   const regimes = [...new Set(S.eleves.map(e => e[COL.regime]).filter(Boolean))].sort();
   const groupes = [...new Set(SOURCES.map(s => s.groupe))];
+  // alpha 0.73 (lot 3) : colonnes enregistrées que le brouillon n'a plus, avec le nombre de valeurs saisies qui partiront à l'enregistrement
+  const retirees = colonnesRetirees(B), nbVal = B.id ? [...S.valeurs.entries()].filter(([k, v]) => k.startsWith(`${B.id}|`) && !vide(v.valeur)).length : 0;
   $('#vue').innerHTML = `<div class="page">
     <h1>${B.id ? 'Modifier le tableau' : 'Nouveau tableau'}</h1>
     <p class="intro">Choisis les élèves concernés, les informations à afficher, puis les colonnes à remplir.</p>
@@ -241,11 +243,12 @@ function vueEditeur() {
         <select data-champ="type" aria-label="Type">${Object.entries(TYPES).map(([k, l]) => `<option value="${k}" ${c.type === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
         <input type="text" data-champ="choix" value="${esc(c.choix || '')}" placeholder="Valeurs possibles" aria-label="Valeurs possibles" ${c.type === 'choix' ? '' : 'hidden'}>
         <button class="bouton danger" data-retirer="${i}">Retirer</button></div>`).join('')}</div>
+      ${retirees.length ? `<p class="motifs-cas">${retirees.map(({ c, n }) => `Colonne « ${esc(c.nom)} » retirée${n ? ` : ses ${n} valeur${n > 1 ? 's' : ''} saisie${n > 1 ? 's' : ''} seront supprimées à l’enregistrement` : ' (aucune valeur saisie)'}`).join('<br>')}.</p>` : ''}
       <button class="bouton second" id="ed-ajouter">Ajouter une colonne</button></fieldset>
     <div class="actions">
       <button class="bouton" id="ed-enregistrer">${B.id ? 'Enregistrer les modifications' : 'Créer le tableau'}</button>
       <button class="bouton second" id="ed-annuler">Annuler</button>
-      ${B.id ? `<button class="bouton danger" id="ed-supprimer" style="margin-left:auto">${S.confirmer ? 'Confirmer la suppression définitive' : 'Supprimer ce tableau'}</button>` : ''}
+      ${B.id ? `<button class="bouton danger" id="ed-supprimer" style="margin-left:auto">${S.confirmer ? `Confirmer la suppression définitive (${nbVal} valeur${nbVal > 1 ? 's' : ''} saisie${nbVal > 1 ? 's' : ''})` : 'Supprimer ce tableau'}</button>` : ''}
     </div></div>`;
 
   $('#ed-nom').addEventListener('input', ev => { B.nom = ev.target.value; });
@@ -275,7 +278,7 @@ function vueEditeur() {
   });
   $('#ed-colonnes').addEventListener('click', ev => {
     const i = ev.target.dataset.retirer; if (i === undefined) return;
-    B.colonnes.splice(Number(i), 1); vueEditeur();
+    B.colonnes.splice(Number(i), 1); B.confirme = null; vueEditeur();
   });
   $('#ed-ajouter').addEventListener('click', () => { B.colonnes.push({ id: nouvelId(), nom: '', type: 'texte', choix: '' }); vueEditeur(); });
   $('#ed-annuler').addEventListener('click', () => B.id ? (S.tableauId = B.id, aller('tableau')) : aller('tableaux'));
@@ -292,10 +295,21 @@ function vueEditeur() {
   });
 }
 
+// Colonnes de l'ancienne configuration (en mémoire) absentes du brouillon, avec le nombre de valeurs non vides saisies dans chacune
+function colonnesRetirees(B) {
+  const ancien = B.id ? S.tableaux.find(t => t.id === B.id) : null; if (!ancien) return [];
+  const gardees = new Set(B.colonnes.map(c => c.id));
+  return ancien.colonnes.filter(c => !gardees.has(c.id)).map(c => ({ c, n: [...S.valeurs.entries()].filter(([k, v]) => { const [t, , col] = k.split('|'); return Number(t) === B.id && col === c.id && !vide(v.valeur); }).length }));
+}
 async function enregistrerTableau() {
   const B = S.brouillon;
   B.nom = B.nom.trim();
   if (!B.nom) return erreur('Donne un nom au tableau.');
+  // alpha 0.73 (lot 3) : vider le nom d'une colonne déjà enregistrée ne la retire plus en silence (ses valeurs seraient supprimées) ;
+  // une colonne ajoutée et laissée sans nom est simplement ignorée
+  const ancien = B.id ? S.tableaux.find(t => t.id === B.id) : null, idsAnciens = new Set((ancien ? ancien.colonnes : []).map(c => c.id));
+  const sansNom = B.colonnes.map((c, i) => [c, i]).filter(([c]) => !c.nom.trim() && idsAnciens.has(c.id));
+  if (sansNom.length) return erreur(`Colonne ${sansNom.map(([c, i]) => `n° ${i + 1}${(ancien.colonnes.find(x => x.id === c.id) || {}).nom ? ` (« ${(ancien.colonnes.find(x => x.id === c.id) || {}).nom} »)` : ''}`).join(', ')} sans nom : donne-lui un nom, ou clique sur « Retirer » si elle doit disparaître avec ses valeurs.`);
   B.colonnes = B.colonnes.filter(c => c.nom.trim());
   if (!B.sources.length && !B.colonnes.length) return erreur('Choisis au moins une information ou une colonne.');
   if (B.cible === 'eleves' && !(B.eleves || []).length) return erreur('Élèves choisis un par un : ajoute au moins un élève, ou reviens à « Par classe et régime ».');
@@ -304,28 +318,45 @@ async function enregistrerTableau() {
   if (B.partage && B.partage.mode === 'profils' && !(B.partage.lecture || []).length) return erreur('Partage restreint : coche au moins un profil, ou choisis « Tous les profils ».');
   const config = configTableau({ ...B, colonnes: B.colonnes.map(c => ({ id: c.id, nom: c.nom.trim(), type: c.type, choix: c.choix || '' })) });
   const maintenant = new Date().toISOString();
+  const bouton = () => $('#ed-enregistrer');
   try {
-    $('#ed-enregistrer').disabled = true;
+    bouton().disabled = true;
     await creerTablesSiBesoin();
     if (B.id) {
-      const ancien = S.tableaux.find(t => t.id === B.id);
-      const gardees = new Set(B.colonnes.map(c => c.id));
-      const retirees = (ancien ? ancien.colonnes : []).filter(c => !gardees.has(c.id)).map(c => c.id);
-      const ids = [...S.valeurs.entries()].filter(([k]) => { const [t, , col] = k.split('|'); return Number(t) === B.id && retirees.includes(col); }).map(([, v]) => v.rowId);
+      // alpha 0.73 (lot 3) : relecture juste avant d'écrire. Les valeurs à supprimer sont celles de Grist (y compris saisies par d'autres
+      // depuis l'ouverture) ; colonnes retirées qui ont des valeurs, ou tableau modifié par une autre personne depuis l'ouverture de
+      // l'éditeur : un message dit ce qui sera touché et l'enregistrement attend un second clic (B.confirme = ce qui a été montré)
+      const frais = enLignes(await grist.docApi.fetchTable(T_TAB)).find(r => r.id === B.id);
+      if (!frais) throw new Error('ce tableau a été supprimé entre-temps par une autre personne (il est peut-être dans la corbeille).');
+      let conf = {}; try { conf = JSON.parse(frais.Config || '{}'); } catch (e) { /* config illisible */ }
+      const colsGrist = normaliserConfigTableau(objetConf(conf) ? conf : {}).colonnes, gardees = new Set(B.colonnes.map(c => c.id));
+      const retirees = colsGrist.filter(c => !gardees.has(c.id));
+      const valeurs = enLignes(await grist.docApi.fetchTable(T_VAL)).filter(r => Number(r.Tableau) === B.id && retirees.some(c => c.id === String(r.Colonne)));
+      const pleines = valeurs.filter(r => !vide(r.Valeur)), autre = !!(B.modifie && frais.Modifie_le !== B.modifie);
+      const signe = `${autre ? frais.Modifie_le : ''}|${retirees.map(c => c.id).join(',')}|${pleines.length}`;
+      if ((autre || pleines.length) && B.confirme !== signe) {
+        B.confirme = signe;
+        const par = c => pleines.filter(r => String(r.Colonne) === c.id).length;
+        erreur([autre ? `Ce tableau a été modifié par une autre personne depuis que tu l’as ouvert${frais.Modifie_le ? ` (le ${dateCourte(frais.Modifie_le)})` : ''} : en enregistrant, ta version remplacera la sienne (« Annuler » pour voir la sienne).` : '',
+          pleines.length ? `${retirees.filter(par).map(c => `« ${c.nom} » (${par(c)} valeur${par(c) > 1 ? 's' : ''})`).join(', ')} : ${pleines.length} valeur${pleines.length > 1 ? 's' : ''} saisie${pleines.length > 1 ? 's' : ''} seront supprimée${pleines.length > 1 ? 's' : ''} (copiées dans la corbeille, « ↶ Annuler » reste possible).` : '',
+          'Clique à nouveau pour confirmer.'].filter(Boolean).join(' '));
+        const b = bouton(); if (b) { b.disabled = false; b.textContent = pleines.length ? `Confirmer : enregistrer et supprimer ${pleines.length} valeur${pleines.length > 1 ? 's' : ''}` : 'Confirmer : enregistrer quand même'; b.classList.add('danger'); }
+        return;
+      }
       const actions = [['UpdateRecord', T_TAB, B.id, { Nom: B.nom, Config: config, Modifie_le: maintenant }]];
-      if (ids.length) actions.push(['BulkRemoveRecord', T_VAL, ids]);
-      await appliquerActions(actions);
+      if (valeurs.length) actions.push(['BulkRemoveRecord', T_VAL, valeurs.map(r => r.id)]);
+      await appliquerActions(actions, { libelle: `tableau « ${B.nom} »` });
       S.tableauId = B.id;
     } else {
       const r = await appliquerActions([['AddRecord', T_TAB, null, { Nom: B.nom, Config: config, Modifie_le: maintenant }]]);
       S.tableauId = r.retValues[0];
     }
-    S.brouillon = null; S.qTab = '';
+    S.brouillon = null; S.qTab = ''; erreur('');
     await chargerTableaux();
     aller('tableau');
   } catch (e) {
     erreur('Enregistrement impossible : vérifie le niveau « Accès complet au document » et tes droits d’édition. ' + e.message);
-    const b = $('#ed-enregistrer'); if (b) b.disabled = false;
+    const b = bouton(); if (b) b.disabled = false;
   }
 }
 
@@ -339,7 +370,8 @@ const resumeElevesTab = t => { const L = lignesTableau(t), n = L.length, cl = ne
 // Ajout ou retrait d'élèves depuis le tableau ouvert (alpha 0.70), enregistré aussitôt dans la configuration du tableau
 async function majElevesTableau(t, liste) {
   const avant = t.eleves; t.eleves = liste.map(String);
-  try { await appliquerActions([['UpdateRecord', T_TAB, t.id, { Config: configTableau(t), Modifie_le: new Date().toISOString() }]]); etat(`${liste.length} élève${liste.length > 1 ? 's' : ''} dans le tableau`); }
+  const quand = new Date().toISOString();
+  try { await appliquerActions([['UpdateRecord', T_TAB, t.id, { Config: configTableau(t), Modifie_le: quand }]]); t.modifie = quand; etat(`${liste.length} élève${liste.length > 1 ? 's' : ''} dans le tableau`); }
   catch (e) { t.eleves = avant; erreur('Enregistrement impossible : ' + e.message); }
 }
 
@@ -417,7 +449,8 @@ async function vueTableau() {
   $('#tab-recherche').addEventListener('input', ev => { S.qTab = ev.target.value; remplirCorps(t); });
   if ($('#tab-modifier')) $('#tab-modifier').addEventListener('click', () => {
     S.brouillon = { id: t.id, nom: t.nom, classes: [...t.classes], regimes: [...t.regimes], cible: t.cible, eleves: [...(t.eleves || [])], sources: [...t.sources], colonnes: t.colonnes.map(c => ({ ...c })),
-      dossier: t.dossier || '', proprietaire: t.proprietaire, partage: { mode: 'tous', lecture: [], modification: [], ...cloner(t.partage || {}) }, couleur: t.couleur || '' };
+      dossier: t.dossier || '', proprietaire: t.proprietaire, partage: { mode: 'tous', lecture: [], modification: [], ...cloner(t.partage || {}) }, couleur: t.couleur || '',
+      modifie: t.modifie || '' };   // alpha 0.73 (lot 3) : date de la version ouverte, comparée à celle de Grist à l'enregistrement
     aller('editeur');
   });
   if ($('#tab-eleves')) $('#tab-eleves').addEventListener('click', () => { S.tabElevesOuvert = !S.tabElevesOuvert; vueTableau(); if (S.tabElevesOuvert) { const x = $('[data-tv-cherche]'); if (x) x.focus(); } });

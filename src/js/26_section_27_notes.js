@@ -83,9 +83,13 @@ async function envoyerNote(texte, service, dossier) {
   await ecrireNotes([['AddRecord', T_NOTES, null, { Service: service, Texte: texte, Dossier: dossier || '', Lu_par: '[]', Supprime_le: '', Supprime_par: '' }]], 'note');
   await chargerNotes();
 }
+// alpha 0.73 (lot 3) : Lu_par est relu juste avant d'écrire, pour ne pas effacer la lecture qu'une autre personne vient d'enregistrer ;
+// une note effacée entre-temps est laissée de côté. Relecture impossible : on part de la copie en mémoire, comme avant.
 async function marquerNotes(L) {
   const moi = moiNotes(); if (!moi || !L.length) return;
-  await ecrireNotes([['BulkUpdateRecord', T_NOTES, L.map(n => n.id), { Lu_par: L.map(n => JSON.stringify([...new Set([...n.lu, moi])])) }]], 'note lue');
+  let frais = null; try { frais = new Map(enLignes(await grist.docApi.fetchTable(T_NOTES)).map(r => [r.id, listeNotes(r.Lu_par) || []])); } catch (e) { frais = null; }
+  const M = frais ? L.filter(n => frais.has(n.id)) : L; if (!M.length) return chargerNotes();
+  await ecrireNotes([['BulkUpdateRecord', T_NOTES, M.map(n => n.id), { Lu_par: M.map(n => JSON.stringify([...new Set([...(frais ? frais.get(n.id) : n.lu), moi])])) }]], 'note lue');
   await chargerNotes();
 }
 async function corbeilleNote(n, mettre) {

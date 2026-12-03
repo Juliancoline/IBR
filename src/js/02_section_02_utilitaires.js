@@ -74,9 +74,11 @@ function listerTables() {
   return _tables.then(l => l.slice());
 }
 // Toute écriture passe par ici : les suppressions vont dans la corbeille et l'action peut être annulée
-// (opts : sansAnnulation, sansCorbeille, libelle)
+// (opts : sansAnnulation, sansCorbeille, libelle, colonnesSauvegardees)
+// Retirer une colonne efface son contenu hors corbeille et hors « Annuler » : refusé tant que l'appelant n'a pas sauvegardé ce contenu (lot 3)
 function appliquerActions(actions, opts = {}) {
   if (actions.some(a => a[0] === 'AddTable' || a[0] === 'RemoveTable' || a[0] === 'RenameTable')) { _tables = null; return grist.docApi.applyUserActions(actions); }
+  if (actions.some(a => a[0] === 'RemoveColumn') && !opts.colonnesSauvegardees) return Promise.reject(new Error('retrait de colonne refusé : son contenu n’a pas été sauvegardé avant'));
   if (actions.some(a => /Column$/.test(a[0]))) return grist.docApi.applyUserActions(actions);
   return executerSuivi(actions, opts);
 }

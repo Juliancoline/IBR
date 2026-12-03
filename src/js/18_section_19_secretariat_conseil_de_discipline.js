@@ -18,11 +18,13 @@ function logosSurs(l) {
   return out;
 }
 async function chargerDiscipline() {
-  S.disc = { membres: [], conseils: [], param: paramDiscDefaut(), paramLigne: null };
+  S.disc = { membres: [], conseils: [], param: paramDiscDefaut(), paramLigne: null, bruts: new Map() };
   try {
     const tables = await listerTables();
     if (tables.includes(T_DMEM)) S.disc.membres = enLignes(await grist.docApi.fetchTable(T_DMEM));
-    if (tables.includes(T_DCON)) S.disc.conseils = enLignes(await grist.docApi.fetchTable(T_DCON)).map(r => { let d = {}; try { d = JSON.parse(r.Donnees || '{}'); } catch (e) { /* ignoré */ } return { ...(estDicoJSON(d) ? d : {}), id: r.id }; })   // l'identifiant de la ligne Grist l'emporte sur une clé « id » du JSON
+    // l'identifiant de la ligne Grist l'emporte sur une clé « id » du JSON ; bruts garde le texte lu, comparé à Grist avant d'enregistrer (alpha 0.73, lot 3)
+    if (tables.includes(T_DCON)) S.disc.conseils = enLignes(await grist.docApi.fetchTable(T_DCON)).map(r => { let d = {}; try { d = JSON.parse(r.Donnees || '{}'); } catch (e) { /* ignoré */ }
+      S.disc.bruts.set(r.id, String(r.Donnees ?? '')); return convertirDelegues({ ...(estDicoJSON(d) ? d : {}), id: r.id }); })
       .sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
     const p = await paramLire('discipline');
     let sauve = null; S.disc.paramLigne = p.ligne; if (p.valeur) { try { sauve = JSON.parse(p.valeur); } catch (e) { /* ignoré */ } }
@@ -58,6 +60,15 @@ function adresseLignes(v) {
 }
 
 // ----- Destinataires d'un conseil -----
+// alpha 0.73 (lot 3, proposition P7) : un délégué est repéré par son numéro de dossier (« del:<dossier> ») et non plus par son rang (« del0 »,
+// « del1 »…), qui décalait cases cochées et adresses quand on en retirait un. Les anciens repères sont convertis à la lecture (réécrits au prochain enregistrement).
+const cleDelegue = d => `del:${d}`;
+function convertirDelegues(c) {
+  if (!Array.isArray(c.delegues)) return c;
+  ['convoques', 'adresses'].forEach(k => { const o = c[k]; if (!estDicoJSON(o)) return;
+    c.delegues.forEach((d, i) => { const ancien = `del${i}`; if (ancien in o) { if (!(cleDelegue(d) in o)) o[cleDelegue(d)] = o[ancien]; delete o[ancien]; } }); });
+  return c;
+}
 function destinataires(c) {
   const e = S.eleves.find(x => String(x[COL.dossier]) === String(c.dossier)); if (!e) return [];
   const L = [];
@@ -67,7 +78,7 @@ function destinataires(c) {
       adresse: (c.adresses || {})[`resp${n}`] ?? (adresseLignes(e[r.adresse]) || adresseLignes(e[COL.adresse])) }); });
   [...S.disc.membres].sort((a, b) => ordreQualite(a) - ordreQualite(b)).forEach(m => L.push({ cle: `m${m.id}`, type: 'membre', titre: m.Qualite || 'Membre', nom: `${m.Civilite || ''} ${maj(m.Nom)} ${m.Prenom || ''}`.trim(), civ: m.Civilite, email: m.Email, fonction: m.Fonction }));
   if (c.pp && (c.pp.nom || c.pp.prenom)) L.push({ cle: 'pp', type: 'pp', titre: 'Professeur(e) principal(e)', nom: `${c.pp.civ || ''} ${maj(c.pp.nom)} ${c.pp.prenom || ''}`.trim(), civ: c.pp.civ, email: c.pp.email });
-  (c.delegues || []).forEach((d, i) => { const de = S.eleves.find(x => String(x[COL.dossier]) === String(d)); if (de) L.push({ cle: `del${i}`, type: 'delegue', titre: 'Délégué(e) de classe', nom: `${civEleve(de)} ${maj(de[COL.nom])} ${de[COL.prenom] || ''}`.trim(), civ: civEleve(de) }); });
+  (c.delegues || []).forEach(d => { const de = S.eleves.find(x => String(x[COL.dossier]) === String(d)); if (de) L.push({ cle: cleDelegue(d), type: 'delegue', titre: 'Délégué(e) de classe', nom: `${civEleve(de)} ${maj(de[COL.nom])} ${de[COL.prenom] || ''}`.trim(), civ: civEleve(de) }); });
   return L.map(d => ({ ...d, coche: (c.convoques || {})[d.cle] ?? (d.type !== 'delegue' || true) }));
 }
 
@@ -303,18 +314,30 @@ function vueDiscipline() {
       <div class="actions"><button class="bouton" id="dp-enregistrer">Enregistrer les paramètres</button></div>`;
   }
   $('#vue').innerHTML = `<div class="page" style="max-width:1300px"><h1>Conseil de discipline</h1>${tab}${corps}</div>`;
-  $('#vue').querySelectorAll('[data-donglet]').forEach(b => b.addEventListener('click', () => { S.discOnglet = b.dataset.donglet; S.discConseil = null; vueDiscipline(); }));
+  $('#vue').querySelectorAll('[data-donglet]').forEach(b => b.addEventListener('click', () => { S.discOnglet = b.dataset.donglet; S.discConseil = null; S.dcModifie = false; vueDiscipline(); }));
   if ($('#dp-vers-modeles')) $('#dp-vers-modeles').addEventListener('click', ev => { ev.preventDefault(); S.modOuvert = 'convocation'; aller('modeles'); });
   const agir = async (actions, msg) => { try { await assurerTablesDiscipline(); await appliquerActions(actions); await chargerDiscipline(); etat(msg); vueDiscipline(); } catch (err) { erreur('Action impossible (droits insuffisants ?) : ' + err.message); } };
   if (onglet === 'conseils') {
-    $('#dc-nouveau').addEventListener('click', () => { S.discConseil = { date: '', heure: '', salle: (D.param.salles || [])[0] || '', dossier: '', motifs: '', motifsEleve: '', chapitres: [...(D.param.chapitres || [])], dateLettre: isoJ(new Date()), numero: '', convoques: {}, adresses: {}, delegues: [], pp: { civ: 'Mme', nom: '', prenom: '', email: '' } }; vueDiscipline(); });
+    $('#dc-nouveau').addEventListener('click', () => { S.dcModifie = false; S.dcBrut = null; S.dcConfEcrase = null; S.discConseil = { date: '', heure: '', salle: (D.param.salles || [])[0] || '', dossier: '', motifs: '', motifsEleve: '', chapitres: [...(D.param.chapitres || [])], dateLettre: isoJ(new Date()), numero: '', convoques: {}, adresses: {}, delegues: [], pp: { civ: 'Mme', nom: '', prenom: '', email: '' } }; vueDiscipline(); });
     $('#vue').querySelectorAll('[data-dc-detail]').forEach(b => b.addEventListener('click', () => { S.dcOuverts = S.dcOuverts || new Set(); const id = Number(b.dataset.dcDetail); if (S.dcOuverts.has(id)) S.dcOuverts.delete(id); else S.dcOuverts.add(id); vueDiscipline(); }));
-    $('#vue').querySelectorAll('[data-dc-ouvrir]').forEach(b => b.addEventListener('click', () => { S.discConseil = cloner(D.conseils.find(c => c.id === Number(b.dataset.dcOuvrir))); vueDiscipline(); }));
+    $('#vue').querySelectorAll('[data-dc-ouvrir]').forEach(b => b.addEventListener('click', () => { const id = Number(b.dataset.dcOuvrir);
+      S.dcModifie = false; S.dcConfEcrase = null; S.dcBrut = D.bruts.get(id) ?? null; S.discConseil = cloner(D.conseils.find(c => c.id === id)); vueDiscipline(); }));
   } else if (onglet === 'composition') {
     $('#vue').querySelectorAll('[data-mem]').forEach(el => el.addEventListener('change', () => {
       agir([['UpdateRecord', T_DMEM, Number(el.dataset.mem), { [el.dataset.champ]: el.value.trim() }]], 'Membre mis à jour');
     }));
-    $('#vue').querySelectorAll('[data-mem-suppr]').forEach(b => b.addEventListener('click', () => agir([['RemoveRecord', T_DMEM, Number(b.dataset.memSuppr)]], 'Membre retiré')));
+    // alpha 0.73 (lot 3) : retrait en deux clics ; le premier dit qui part et les conseils enregistrés qu'il préside (leurs courriers seraient
+    // alors signés par le signataire des paramètres). Le retrait passe par la corbeille et « ↶ Annuler ».
+    $('#vue').querySelectorAll('[data-mem-suppr]').forEach(b => b.addEventListener('click', () => {
+      const id = Number(b.dataset.memSuppr), m = D.membres.find(x => x.id === id) || {}, nom = `${m.Civilite || ''} ${maj(m.Nom)} ${m.Prenom || ''}`.replace(/\s+/g, ' ').trim();
+      if (!b.dataset.conf) {
+        const pres = D.conseils.filter(c => String(c.president) === String(id));
+        b.dataset.conf = '1'; b.textContent = 'Confirmer ?'; b.classList.add('danger');
+        etat(`Retirer ${nom || 'ce membre'} de la composition${pres.length ? ` : il ou elle préside ${pres.length} conseil${pres.length > 1 ? 's' : ''} enregistré${pres.length > 1 ? 's' : ''} (${pres.map(c => `${dateLettre(c.date) || 'sans date'}`).join(', ')}), dont les courriers seraient signés par le signataire des paramètres` : ''}. Clique à nouveau pour confirmer.`);
+        return;
+      }
+      agir([['RemoveRecord', T_DMEM, id]], `Membre retiré : ${nom} (« ↶ Annuler » pour revenir en arrière)`);
+    }));
     $('#nm-ajouter').addEventListener('click', () => {
       const q = $('#nm-qualite').value, nom = $('#nm-nom').value.trim();
       if (!nom) return erreur('Indique au moins le nom.');
@@ -347,6 +370,7 @@ function vueConseil() {
   $('#vue').innerHTML = `<div class="page" style="max-width:1200px">
     <button class="lien-bouton" id="dc-retour" style="margin:0 0 10px">← Conseils de discipline</button>
     <div class="actions" style="margin-bottom:10px"><h1 style="margin:0">${c.id ? 'Conseil de discipline' : 'Nouveau conseil de discipline'}</h1><span style="flex:1"></span>
+      <span class="note" id="dc-modifie" style="margin:0;color:var(--rouge)" ${S.dcModifie ? '' : 'hidden'}>Modifications non enregistrées</span>
       ${c.id ? `<button class="bouton danger" id="dc-supprimer">${S.dcConf ? 'Confirmer la suppression' : 'Supprimer'}</button>` : ''}<button class="bouton" id="dc-enregistrer">Enregistrer</button></div>
     <fieldset><legend>Séance</legend><div class="grille">
       <label class="champ"><div class="lbl">Date</div><input type="date" data-dc="date" value="${esc(c.date || '')}"></label>
@@ -381,10 +405,10 @@ function vueConseil() {
     ${e ? `<fieldset><legend>Convocations</legend>
       <p class="aide" style="margin-top:0">Coche les personnes à convoquer. Les adresses des familles et de l’élève sont reprises du dossier et peuvent être corrigées ici, pour ce conseil seulement. Pense à enregistrer avant d’éditer.</p>
       ${groupes.map(([t, f]) => { const l = dest.filter(f); return !l.length ? '' : `<h3 class="sous-titre-conv">${esc(t)}</h3><div class="conteneur-table"><table class="travail"><tbody>${l.map(d => `<tr>
-        <td style="width:30px"><input type="checkbox" data-conv="${d.cle}" ${d.coche ? 'checked' : ''} aria-label="Convoquer"></td>
+        <td style="width:30px"><input type="checkbox" data-conv="${esc(d.cle)}" ${d.coche ? 'checked' : ''} aria-label="Convoquer"></td>
         <td class="s"><strong>${esc(d.nom)}</strong><div class="note" style="margin:0">${esc(d.titre)}${d.fonction ? ` · ${esc(d.fonction)}` : ''}${d.email ? ` · ${esc(d.email)}` : ''}</div></td>
-        <td class="t" style="width:38%">${d.type === 'eleve' || d.type === 'famille' ? `<textarea data-adr="${d.cle}" rows="2" style="width:100%;font:inherit;font-size:12.5px">${esc(d.adresse || '')}</textarea>` : ''}</td>
-        <td style="width:120px"><button class="bouton second petit" data-conv-pdf="${d.cle}">PDF</button></td></tr>`).join('')}</tbody></table></div>`; }).join('')}
+        <td class="t" style="width:38%">${d.type === 'eleve' || d.type === 'famille' ? `<textarea data-adr="${esc(d.cle)}" rows="2" style="width:100%;font:inherit;font-size:12.5px">${esc(d.adresse || '')}</textarea>` : ''}</td>
+        <td style="width:120px"><button class="bouton second petit" data-conv-pdf="${esc(d.cle)}">PDF</button></td></tr>`).join('')}</tbody></table></div>`; }).join('')}
       ${c.president ? '' : '<p class="motifs-cas">Aucune présidence choisie (partie Séance) : les courriers seront signés par le signataire des paramètres.</p>'}
       <div class="actions" style="margin-top:10px"><button class="bouton" id="dc-pdf-tous">PDF de toutes les convocations cochées (${dest.filter(d => d.coche).length})</button>
         <button class="bouton second" id="dc-emargement">Feuille d’émargement</button></div></fieldset>
@@ -397,42 +421,61 @@ function vueConseil() {
       <label class="champ" style="grid-column:1 / -1"><div class="lbl">Mention sur le dossier administratif (à adapter selon la sanction)</div><textarea data-dec="effacement" rows="2" style="width:100%;font:inherit;padding:6px;border:1px solid var(--trait);border-radius:6px">${esc((c.decision || {}).effacement || EFFACEMENT_DEFAUT)}</textarea></label></div>
       <p class="note">La notification reprend les motifs (version « vous » pour l’élève) et les chapitres ci-dessus. Le verso porte les voies de recours. Pense à enregistrer avant d’éditer.</p>
       <div class="actions"><button class="bouton" id="dec-eleve">Notification à l’élève (PDF)</button>
-        ${dest.filter(d => d.type === 'famille').map(d => `<button class="bouton second" data-dec-famille="${d.cle}">Notification à ${esc(d.nom)}</button>`).join('')}</div></fieldset>` : ''}
+        ${dest.filter(d => d.type === 'famille').map(d => `<button class="bouton second" data-dec-famille="${esc(d.cle)}">Notification à ${esc(d.nom)}</button>`).join('')}</div></fieldset>` : ''}
   </div>`;
-  const maj2 = () => { S.discConseil = c; };
-  $('#dc-retour').addEventListener('click', () => { S.discConseil = null; vueDiscipline(); });
+  // alpha 0.73 (lot 3, proposition P16) : tout changement allume « Modifications non enregistrées » ; quitter la fiche demande alors un second clic
+  const maj2 = () => { S.discConseil = c; S.dcModifie = true; const x = $('#dc-modifie'); if (x) x.hidden = false; };
+  $('#dc-retour').addEventListener('click', ev => { const b = ev.currentTarget;
+    if (S.dcModifie && !b.dataset.conf) { b.dataset.conf = '1'; b.textContent = '← Quitter sans enregistrer ?'; etat('Des modifications ne sont pas enregistrées : clique à nouveau pour quitter sans les garder, ou sur « Enregistrer ».'); return; }
+    S.discConseil = null; S.dcModifie = false; S.dcConfEcrase = null; etat(''); vueDiscipline(); });
   $('#vue').querySelectorAll('[data-dc]').forEach(i => i.addEventListener(i.tagName === 'SELECT' ? 'change' : 'input', () => {
     c[i.dataset.dc] = i.value; maj2();
     if (i.dataset.dc === 'dossier') { const ne = S.eleves.find(x => String(x[COL.dossier]) === i.value); c.classeLib = ne ? ne[COL.classe] : ''; c.adresses = {}; c.delegues = []; c.convoques = {}; vueConseil(); }
   }));
-  $('#vue').querySelectorAll('[data-dc-chap]').forEach(cb => cb.addEventListener('change', () => { const l = new Set(c.chapitres || []); if (cb.checked) l.add(cb.dataset.dcChap); else l.delete(cb.dataset.dcChap); c.chapitres = [...l]; }));
-  $('#dc-chap-ajouter').addEventListener('click', () => { const v = $('#dc-chap-nv').value.trim(); if (!v) return; c.chapitres = [...new Set([...(c.chapitres || []), v])]; vueConseil(); });
-  $('#vue').querySelectorAll('[data-pp]').forEach(i => i.addEventListener(i.tagName === 'SELECT' ? 'change' : 'input', () => { c.pp = { ...(c.pp || {}), [i.dataset.pp]: i.value.trim() }; }));
-  if ($('#dc-delegue')) $('#dc-delegue').addEventListener('change', ev => { if (!ev.target.value) return; c.delegues = [...new Set([...(c.delegues || []), ev.target.value])]; vueConseil(); });
-  $('#vue').querySelectorAll('[data-del-suppr]').forEach(b => b.addEventListener('click', () => { c.delegues.splice(Number(b.dataset.delSuppr), 1); vueConseil(); }));
-  $('#vue').querySelectorAll('[data-dec]').forEach(i => i.addEventListener(i.tagName === 'SELECT' ? 'change' : 'input', () => { c.decision = { ...(c.decision || {}), [i.dataset.dec]: i.value }; }));
+  $('#vue').querySelectorAll('[data-dc-chap]').forEach(cb => cb.addEventListener('change', () => { const l = new Set(c.chapitres || []); if (cb.checked) l.add(cb.dataset.dcChap); else l.delete(cb.dataset.dcChap); c.chapitres = [...l]; maj2(); }));
+  $('#dc-chap-ajouter').addEventListener('click', () => { const v = $('#dc-chap-nv').value.trim(); if (!v) return; c.chapitres = [...new Set([...(c.chapitres || []), v])]; maj2(); vueConseil(); });
+  $('#vue').querySelectorAll('[data-pp]').forEach(i => i.addEventListener(i.tagName === 'SELECT' ? 'change' : 'input', () => { c.pp = { ...(c.pp || {}), [i.dataset.pp]: i.value.trim() }; maj2(); }));
+  if ($('#dc-delegue')) $('#dc-delegue').addEventListener('change', ev => { if (!ev.target.value) return; c.delegues = [...new Set([...(c.delegues || []), ev.target.value])]; maj2(); vueConseil(); });
+  // retrait d'un délégué : ses propres réglages partent avec lui, ceux des autres restent attachés à leur numéro de dossier
+  $('#vue').querySelectorAll('[data-del-suppr]').forEach(b => b.addEventListener('click', () => { const [d] = c.delegues.splice(Number(b.dataset.delSuppr), 1);
+    if (d !== undefined) ['convoques', 'adresses'].forEach(k => { if (estDicoJSON(c[k])) delete c[k][cleDelegue(d)]; }); maj2(); vueConseil(); }));
+  $('#vue').querySelectorAll('[data-dec]').forEach(i => i.addEventListener(i.tagName === 'SELECT' ? 'change' : 'input', () => { c.decision = { ...(c.decision || {}), [i.dataset.dec]: i.value }; maj2(); }));
   if ($('#dc-emargement')) $('#dc-emargement').addEventListener('click', () => pdfEmargement(c));
   if ($('#dec-eleve')) $('#dec-eleve').addEventListener('click', () => { const d = destinataires(c).find(x => x.type === 'eleve'); pdfNotifications(c, [d], `Notification sanction ${d.nom}`); });
   $('#vue').querySelectorAll('[data-dec-famille]').forEach(b => b.addEventListener('click', () => { const d = destinataires(c).find(x => x.cle === b.dataset.decFamille); pdfNotifications(c, [d], `Notification sanction ${d.nom}`); }));
-  $('#vue').querySelectorAll('[data-conv]').forEach(cb => cb.addEventListener('change', () => { c.convoques = { ...(c.convoques || {}), [cb.dataset.conv]: cb.checked }; }));
-  $('#vue').querySelectorAll('[data-adr]').forEach(t => t.addEventListener('input', () => { c.adresses = { ...(c.adresses || {}), [t.dataset.adr]: t.value }; }));
+  $('#vue').querySelectorAll('[data-conv]').forEach(cb => cb.addEventListener('change', () => { c.convoques = { ...(c.convoques || {}), [cb.dataset.conv]: cb.checked }; maj2(); }));
+  $('#vue').querySelectorAll('[data-adr]').forEach(t => t.addEventListener('input', () => { c.adresses = { ...(c.adresses || {}), [t.dataset.adr]: t.value }; maj2(); }));
   const nomE = () => { const x = S.eleves.find(y => String(y[COL.dossier]) === String(c.dossier)); return x ? `${maj(x[COL.nom])} ${x[COL.prenom] || ''}` : ''; };
   $('#vue').querySelectorAll('[data-conv-pdf]').forEach(b => b.addEventListener('click', () => { const d = destinataires(c).find(x => x.cle === b.dataset.convPdf); if (d) pdfConvocations(c, [d], `Convocation ${d.titre} ${d.nom} ${nomE()}`); }));
   if ($('#dc-pdf-tous')) $('#dc-pdf-tous').addEventListener('click', () => { const l = destinataires(c).filter(d => d.coche); if (!l.length) return erreur('Aucune convocation cochée.'); pdfConvocations(c, l, `Convocations conseil de discipline ${nomE()} ${c.date || ''}`); });
-  $('#dc-enregistrer').addEventListener('click', async () => {
+  // alpha 0.73 (lot 3) : la ligne est relue juste avant d'écrire. Modifiée par une autre personne depuis l'ouverture (texte différent de S.dcBrut)
+  // ou supprimée entre-temps : message, et l'enregistrement attend un second clic (remplacer sa version, ou recréer le conseil)
+  $('#dc-enregistrer').addEventListener('click', async ev => {
     if (!c.dossier) return erreur('Choisis l’élève concerné.');
+    const bouton = ev.currentTarget;
     try {
       await assurerTablesDiscipline();
-      const { id, ...donnees } = c, champs = { Date: c.date || '', Heure: c.heure || '', Dossier: String(c.dossier), Donnees: JSON.stringify(donnees) };
+      let { id, ...donnees } = c;
+      if (id) {
+        const r = enLignes(await grist.docApi.fetchTable(T_DCON)).find(x => x.id === id), brut = r ? String(r.Donnees ?? '') : null;
+        if (brut !== S.dcBrut && S.dcConfEcrase !== `${id}|${brut}`) {
+          S.dcConfEcrase = `${id}|${brut}`; bouton.textContent = r ? 'Confirmer : remplacer sa version' : 'Confirmer : recréer le conseil'; bouton.classList.add('danger');
+          return erreur(r ? 'Ce conseil a été modifié par une autre personne depuis que tu l’as ouvert : en enregistrant, ta fiche remplacera la sienne. Clique à nouveau pour confirmer, ou quitte la fiche pour voir sa version.'
+            : 'Ce conseil a été supprimé par une autre personne depuis que tu l’as ouvert (il est peut-être dans la corbeille). Clique à nouveau pour l’enregistrer comme un nouveau conseil.');
+        }
+        if (!r) id = null;
+      }
+      const champs = { Date: c.date || '', Heure: c.heure || '', Dossier: String(c.dossier), Donnees: JSON.stringify(donnees) };
       const r = await appliquerActions([id ? ['UpdateRecord', T_DCON, id, champs] : ['AddRecord', T_DCON, null, champs]]);
       if (!id) c.id = r.retValues[0];
-      await chargerDiscipline(); S.discConseil = cloner(S.disc.conseils.find(x => x.id === c.id) || c); erreur(''); etat('Conseil enregistré'); vueConseil();
+      await chargerDiscipline(); S.discConseil = cloner(S.disc.conseils.find(x => x.id === c.id) || c);
+      S.dcBrut = S.disc.bruts.get(c.id) ?? champs.Donnees; S.dcModifie = false; S.dcConfEcrase = null; erreur(''); etat('Conseil enregistré'); vueConseil();
     } catch (err) { erreur('Enregistrement impossible (droits insuffisants ?) : ' + err.message); }
   });
   if ($('#dc-supprimer')) $('#dc-supprimer').addEventListener('click', async () => {
     if (!S.dcConf) { S.dcConf = true; return vueConseil(); }
     S.dcConf = false;
-    try { await appliquerActions([['RemoveRecord', T_DCON, c.id]]); await chargerDiscipline(); S.discConseil = null; etat('Conseil supprimé'); vueDiscipline(); }
+    try { await appliquerActions([['RemoveRecord', T_DCON, c.id]]); await chargerDiscipline(); S.discConseil = null; S.dcModifie = false; etat('Conseil supprimé (« ↶ Annuler » pour le rétablir)'); vueDiscipline(); }
     catch (err) { erreur('Suppression impossible : ' + err.message); }
   });
 }

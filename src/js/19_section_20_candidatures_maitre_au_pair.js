@@ -14,6 +14,8 @@ const INSTANCES = [['ca', 'Conseil d’administration', /administration/i, 2, '2
   ['ci', 'Conseil intérieur', /int[ée]rieur/i, 3, '3 représentants élus des parents. Examine l’organisation pédagogique et éducative (règlement intérieur, sécurité, hygiène, discipline, projets, voyages, cadre de vie). Rôle consultatif, 2 réunions par an.'],
   ['cc', 'Conseil de classe', /classe/i, 2, '2 représentants des parents par classe. Se réunit 2 à 3 fois par an ; examine la vie de la classe et la scolarité de chaque élève.']];
 
+// Donnees d'une ligne d'Infirmerie_sante : JSON modifiable hors du widget, ramené à la forme attendue (sinon vide)
+const santeLue = r => { let d = {}; try { d = JSON.parse(r.Donnees || '{}'); } catch (e) { /* ignoré */ } if (!estDicoJSON(d)) d = {}; if ('reperes' in d) d.reperes = reperesSurs(d.reperes); return d; };
 async function chargerCandidatures() {
   S.cand = new Map(); S.carnet = [];
   try {
@@ -27,9 +29,7 @@ async function chargerCandidatures() {
   S.santeMaj = new Map(); S.santeLignes = new Map();
   try {
     const tables = await listerTables();
-    if (tables.includes(T_SANTE)) enLignes(await grist.docApi.fetchTable(T_SANTE)).forEach(r => { let d = {}; try { d = JSON.parse(r.Donnees || '{}'); } catch (e) { /* ignoré */ }
-      if (!estDicoJSON(d)) d = {}; if ('reperes' in d) d.reperes = reperesSurs(d.reperes);   // JSON modifiable hors du widget : forme attendue, sinon vide
-      S.santeMaj.set(String(r.Dossier), d); S.santeLignes.set(String(r.Dossier), r.id); });
+    if (tables.includes(T_SANTE)) enLignes(await grist.docApi.fetchTable(T_SANTE)).forEach(r => { S.santeMaj.set(String(r.Dossier), santeLue(r)); S.santeLignes.set(String(r.Dossier), r.id); });
   } catch (e) { /* non autorisé */ }
 }
 async function assurerTablesCandInf() {
@@ -145,24 +145,33 @@ function vueElections() {
 // ----- Infirmerie (profil CPE) -----
 // Un texte comme « non », « aucun », « RAS » n'est pas une information médicale
 const vraiTexte = v => { const t = String(v ?? '').trim(); return !!t && !/^(non|no|aucun|aucune|aucuns|aucunes|n[ée]ant|rien|r\.?a\.?s\.?|-+|\/|0|na|n\/a|pas d.*|sans|nan|none)\.?$/i.test(t); };
-const sante = e => { const m = e._sansMaj ? {} : santeMaj(e), dsT = bool(e[COL_SANTE.traitementOui]) === true || vraiTexte(e[COL_SANTE.traitement]) ? (String(e[COL_SANTE.traitement] || '').trim() || 'Oui (non précisé)') : '';
+const sante = (e, mm) => { const m = e._sansMaj ? {} : (mm || santeMaj(e)), dsT = bool(e[COL_SANTE.traitementOui]) === true || vraiTexte(e[COL_SANTE.traitement]) ? (String(e[COL_SANTE.traitement] || '').trim() || 'Oui (non précisé)') : '';
   return { antecedents: 'antecedents' in m ? m.antecedents : vraiTexte(e[COL_SANTE.antecedents]) ? String(e[COL_SANTE.antecedents]).trim() : '',
   allergies: 'allergies' in m ? m.allergies : vraiTexte(e[COL_SANTE.allergies]) ? String(e[COL_SANTE.allergies]).trim() : '',
   traitement: 'traitement' in m ? m.traitement : dsT, reperes: reperesSurs(m.reperes),
   pai: 'pai' in m ? !!m.pai : bool(e[COL.pai]) === true, pps: 'pps' in m ? !!m.pps : bool(e[COL.pps]) === true, pap: 'pap' in m ? !!m.pap : bool(e[COL.pap]) === true, vaccins: vraiTexte(e[COL_SANTE.vaccins]) }; };
-async function majSante(e, fn) {
+// alpha 0.73 (lot 3) : la ligne de l'élève est relue juste avant d'écrire et fn s'applique à cette version (fn ne touche que ce qui a changé :
+// fusion rubrique par rubrique, la saisie d'une autre personne sur une autre rubrique est gardée ; une ligne créée entre-temps est reprise au
+// lieu d'être doublée). verifier(donnéesRelues) peut arrêter l'écriture en renvoyant un message. Renvoie vrai si l'écriture a eu lieu.
+async function relireSante(d) {
+  if (!(await listerTables()).includes(T_SANTE)) return { id: null, data: {} };
+  const L = enLignes(await grist.docApi.fetchTable(T_SANTE)).filter(r => String(r.Dossier) === d), r = L[L.length - 1];   // même choix que chargerCandidatures : la dernière lue
+  return r ? { id: r.id, data: santeLue(r) } : { id: null, data: {} };
+}
+async function majSante(e, fn, verifier) {
   try {
     await assurerTablesCandInf();
-    const d = String(e[COL.dossier]), data = cloner(santeMaj(e)); fn(data);
-    const id = S.santeLignes.get(d);
-    await appliquerActions([id ? ['UpdateRecord', T_SANTE, id, { Donnees: JSON.stringify(data) }] : ['AddRecord', T_SANTE, null, { Dossier: d, Donnees: JSON.stringify(data) }]]);
-    await chargerCandidatures(); etat('Fiche santé mise à jour');
-  } catch (err) { erreur('Enregistrement impossible (droits insuffisants ?) : ' + err.message); }
+    const d = String(e[COL.dossier]), frais = await relireSante(d);
+    const refus = verifier ? verifier(frais.data) : ''; if (refus) { erreur(refus); return false; }
+    const data = cloner(frais.data); fn(data);
+    await appliquerActions([frais.id ? ['UpdateRecord', T_SANTE, frais.id, { Donnees: JSON.stringify(data) }] : ['AddRecord', T_SANTE, null, { Dossier: d, Donnees: JSON.stringify(data) }]]);
+    await chargerCandidatures(); erreur(''); etat('Fiche santé mise à jour'); return true;
+  } catch (err) { erreur('Enregistrement impossible (droits insuffisants ?) : ' + err.message); return false; }
 }
 // Repères santé personnalisés (ex. asthme, épilepsie) : pastilles avec ajout et retrait
 function reperesHTML(e, peut) {
   const l = reperesSurs(santeMaj(e).reperes);
-  return `<div class="reperes">${l.map((r, i) => `<span class="mini violet">${esc(r)}${peut ? `<button data-rep-suppr="${idSur(e.id)}" data-i="${i}" title="Retirer">✕</button>` : ''}</span>`).join(' ')}
+  return `<div class="reperes">${l.map(r => `<span class="mini violet">${esc(r)}${peut ? `<button data-rep-suppr="${idSur(e.id)}" data-rep="${esc(r)}" title="Retirer">✕</button>` : ''}</span>`).join(' ')}
     ${peut ? `<input type="text" data-rep-ajout="${idSur(e.id)}" placeholder="+ repère" list="liste-reperes" style="width:110px;font-size:12px;padding:2px 6px">` : (l.length ? '' : '<span class="note">–</span>')}</div>`;
 }
 function brancherReperes(scope, apres) {
@@ -170,7 +179,7 @@ function brancherReperes(scope, apres) {
   $('#vue').querySelectorAll('[data-rep-ajout]').forEach(i => i.addEventListener('change', async () => { const v = i.value.trim(); if (!v) return;
     await majSante(eleve(i.dataset.repAjout), d => { d.reperes = [...new Set([...(d.reperes || []), v])]; }); apres(); }));
   $('#vue').querySelectorAll('[data-rep-suppr]').forEach(b => b.addEventListener('click', async () => {
-    await majSante(eleve(b.dataset.repSuppr), d => { d.reperes = (d.reperes || []).filter((x, k) => k !== Number(b.dataset.i)); }); apres(); }));
+    await majSante(eleve(b.dataset.repSuppr), d => { d.reperes = (d.reperes || []).filter(x => x !== b.dataset.rep); }); apres(); }));   // par son texte : le rang change si quelqu'un d'autre en a retiré un
 }
 const notesDe = e => S.carnet.filter(n => String(n.Dossier) === String(e[COL.dossier]));
 const suiviParticulier = e => notesDe(e).some(n => n.Particulier === 'Oui');
@@ -360,17 +369,24 @@ function ficheSante() {
     $('#vue').querySelectorAll(`[data-sante-bool="${b.dataset.santeBool}"]`).forEach(x => x.setAttribute('aria-pressed', x === b));
   }));
   $('#vue').querySelectorAll('[data-sante-orig]').forEach(b => b.addEventListener('click', () => { const t = $(`#fs-${b.dataset.santeOrig}`); t.value = sante({ ...e, _sansMaj: true })[b.dataset.santeOrig] || ''; t.focus(); }));
-  if ($('#fs-enregistrer')) $('#fs-enregistrer').addEventListener('click', async () => {
-    const o = sante({ ...e, _sansMaj: true });
+  // alpha 0.73 (lot 3) : seules les rubriques que tu as changées (par rapport à ce que le formulaire montrait, s) sont écrites, sur la fiche relue
+  // juste avant ; si une autre personne a changé la même rubrique entre-temps, l'enregistrement s'arrête et montre sa version (second clic : remplacer)
+  if ($('#fs-enregistrer')) $('#fs-enregistrer').addEventListener('click', async ev => {
+    const bouton = ev.currentTarget, o = sante({ ...e, _sansMaj: true });
     const v = Object.fromEntries([...$('#vue').querySelectorAll('[data-sante-ed]')].map(t => [t.dataset.santeEd, t.value.trim()]));
-    await majSante(e, d => {
-      Object.entries(v).forEach(([k, x]) => { if (x === o[k]) delete d[k]; else d[k] = x; });
-      Object.entries(choixB).forEach(([k, x]) => { if (x === o[k]) delete d[k]; else d[k] = x; });
+    const changes = Object.entries({ ...v, ...choixB }).filter(([k, x]) => x !== s[k]);
+    if (!changes.length) { S.santeEdition = false; etat('Aucun changement'); return ficheSante(); }
+    const lib = { antecedents: 'Antécédents', allergies: 'Allergies', traitement: 'Traitement', pai: 'PAI', pps: 'PPS', pap: 'PAP' };
+    const ok = await majSante(e, d => { changes.forEach(([k, x]) => { if (x === o[k]) delete d[k]; else d[k] = x; }); }, frais => {
+      const f = sante(e, frais), conflits = changes.filter(([k]) => f[k] !== s[k]), signe = JSON.stringify(conflits.map(([k]) => [k, f[k]]));
+      if (!conflits.length || bouton.dataset.conf === signe) return '';
+      bouton.dataset.conf = signe; bouton.textContent = 'Confirmer : remplacer sa saisie'; bouton.classList.add('danger');
+      return `Une autre personne a modifié la fiche pendant ta saisie : ${conflits.map(([k]) => `${lib[k] || k} vaut maintenant « ${typeof f[k] === 'boolean' ? (f[k] ? 'Oui' : 'Non') : f[k] || 'rien'} »`).join(' ; ')}. Clique à nouveau pour la remplacer par ta saisie, ou « Annuler » pour voir sa version.`;
     });
-    S.santeEdition = false; ficheSante();
+    if (ok) { S.santeEdition = false; ficheSante(); }
   });
   brancherReperes(e, ficheSante);
-  if ($('#fs-amenagements')) $('#fs-amenagements').addEventListener('click', () => { S.infFiche = null; S.santeEdition = false; S.exaOnglet = 'amenagements'; S.amEdit = peutModifier('Dossier_scolaire') ? { eid: e.id, i: amenagementsDe(e).length ? 0 : null } : null; pousserIci(); aller('examens'); });
+  if ($('#fs-amenagements')) $('#fs-amenagements').addEventListener('click', () => { S.infFiche = null; S.santeEdition = false; S.exaOnglet = 'amenagements'; S.amEdit = peutModifier('Dossier_scolaire') ? { eid: e.id, k: amenagementsDe(e).length ? cleAm(amenagementsDe(e)[0]) : null } : null; pousserIci(); aller('examens'); });
   brancherEPS(e);
   if ($('#fs-ajouter')) $('#fs-ajouter').addEventListener('click', () => { const t = $('#fs-texte').value.trim(); if (!t) return erreur('Écris la note.'); agir([['AddRecord', T_INF, null, { Dossier: String(e[COL.dossier]), Texte: t, Particulier: $('#fs-part').checked ? 'Oui' : '' }]], 'Note ajoutée'); });
   $('#vue').querySelectorAll('[data-fs-part]').forEach(b => b.addEventListener('click', () => { const n = S.carnet.find(x => x.id === Number(b.dataset.fsPart)); agir([['UpdateRecord', T_INF, n.id, { Particulier: n.Particulier === 'Oui' ? '' : 'Oui' }]], 'Note mise à jour'); }));

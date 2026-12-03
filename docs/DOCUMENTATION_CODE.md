@@ -1020,7 +1020,7 @@ Toutes les écritures passent par `appliquerActions` (module 02) : chaque action
 - Deux personnes qui remplissent la même cellule vide en même temps créent deux lignes : `S.file` ne protège qu'à l'intérieur d'une session, et `chargerTableaux` garde la dernière ligne lue pour une même clé.
 - `Modifie_le` n'est mis à jour que par `enregistrerTableau` et `majElevesTableau`, pas par la saisie des valeurs : le tri « Récents » suit les changements de structure.
 - Seuls les élèves inscrits apparaissent (`estInscrit`). Les valeurs d'un élève retiré d'un tableau, ou sorti de l'établissement, restent dans `Tableaux_valeurs`.
-- Retirer une colonne de travail supprime ses valeurs à l'enregistrement, sans message.
+- Retirer une colonne de travail supprime ses valeurs à l'enregistrement. Depuis l'alpha 0.73 (lot 3), l'éditeur l'annonce avec le nombre de valeurs (`colonnesRetirees`), `enregistrerTableau` relit le tableau et ses valeurs juste avant d'écrire, s'arrête sur un message (valeurs qui partiront, ou tableau modifié par une autre personne depuis l'ouverture : `Modifie_le` comparé à `B.modifie`) et attend un second clic (`B.confirme`) ; un nom de colonne vidé pour une colonne déjà enregistrée est refusé.
 - `exporterCSV` écrit la valeur brute (« Oui ») et toutes les classes ; `pdfTableau` et `excelTableau` écrivent « X » ; seul le PDF suit l'onglet de classe affiché. Aucun export ne suit le filtre des lignes.
 - `exporterCSV` refait ce que fait `telechargerCSV` (module 10), avec un autre nettoyage du nom de fichier.
 - `creerTablesSiBesoin` ne fait rien si la structure n'est pas modifiable par le compte : l'écriture suivante échoue alors et `erreur()` (module 02) ajoute la consigne « Compléter l'installation ».
@@ -1075,13 +1075,14 @@ Chaque élève de `S.eleves` qui a au moins une correction porte en plus : `_cor
 
 - `decoder(tampon)` : reçoit le contenu binaire du fichier, renvoie le texte. Reconnaît UTF-16 (avec ou sans marque d’ordre), sinon UTF-8, sinon Windows-1252.
 - `lireCSV(texte)` : renvoie un tableau de lignes. Le séparateur est celui qui revient le plus dans la première ligne parmi `;`, tabulation, `,`. Gère les guillemets doublés. Les lignes vides sont écartées.
-- `importerFregata(fichier)` : refuse le fichier si les en-têtes « Nom » et « Date naiss. » manquent ; écarte les colonnes d’`EXCLUS_FREG` ; crée `Fregata_import` si elle manque, sinon ajoute les colonnes nouvelles et **supprime toutes les lignes précédentes** ; ajoute les lignes avec `Importe_le` (date ISO du navigateur) et `Fichier` (nom du fichier). Puis `chargerFregata`, `appliquerMouvementsFregata`, `vueFregata`.
+- `importerFregata(fichier, forcer)` : refuse le fichier si les en-têtes « Nom » et « Date naiss. » manquent ; écarte les colonnes d’`EXCLUS_FREG` ; crée `Fregata_import` si elle manque. Sinon, un fichier qui a moins de la moitié des apprenants de l’import en place (au moins 20) n’est pas importé : `S.fregAttente` le signale dans la page et « Remplacer quand même » relance l’import avec `forcer` (alpha 0.73, lot 3). Les colonnes nouvelles sont ajoutées par un envoi à part, puis **toutes les lignes précédentes sont supprimées** et les nouvelles ajoutées dans un même lot suivi (corbeille et « ↶ Annuler ») ; `Importe_le` (date ISO du navigateur) et `Fichier` (nom du fichier). Puis `chargerFregata` et `vueFregata`. Les sorties et arrivées ne sont plus appliquées d’office.
 - `chargerFregata()` : lit `Fregata_import` dans `S.fregata` (liste vide si la table manque ou est illisible). Appelée par le chargement par chapitre (module 20) pour les pages `fregata`, `pension` et la recherche.
 
 **Sorties et arrivées**
 
 - `mouvementsEnAttente()` : anomalies de type sortie ou arrivée sans décision enregistrée.
-- `appliquerMouvementsFregata()` : applique ces anomalies d’office (via `actionsModif` et `executer`). Appelée après chaque import et par le bouton « Les appliquer maintenant ».
+- `trierMouvements(liste)`, `douteMvt(a)`, `SEUIL_SORTIES(effectif)` (alpha 0.73, lot 3) : sépare les mouvements sûrs de ceux à traiter un par un (rapprochement par ressemblance du nom, date de sortie qui n’est pas jj/mm/aaaa) ; plus de sorties sûres que 15 % de l’effectif inscrit (au moins 10) : `anormal`.
+- `appliquerMouvementsFregata()` : applique les mouvements sûrs (via `actionsModif` et `executer`, annulables), sauf si leur nombre est anormal. Appelée par le second clic sur « Appliquer ces n mouvement(s) » du bandeau (`bandeauMouvements`, liste nominative : élève, classe, mouvement, valeur FREGATA, remarque).
 
 **Tables de suivi**
 
@@ -1117,7 +1118,7 @@ Forme d’une anomalie : `{ cle, decision, dossier | fcle, eleveId, eleve, class
 **Moteur de modification**
 
 - `actionsModif(e, changes, origine, dateEffet)` : reçoit un élève et une liste `{ col, champ, valeur, effet }` ; renvoie les actions Grist, sans les exécuter. Pour chaque valeur réellement changée : supprime la correction si la valeur revient à celle du dossier, met à jour la correction existante, ou en crée une (une seule correction par dossier et par colonne) ; ajoute toujours une ligne de journal. Les adresses sont écrites en clair dans le journal. Appelée par les modules 06, 12, 13 et 19.
-- `executer(actions, message)` : `assurerTablesSuivi`, écriture, `chargerSuivi`, `recalculer`, message d’état, `rendre()`. Sans action : « Aucun changement ».
+- `executer(actions, message, opts)` : `assurerTablesSuivi`, écriture (`opts` passé à `appliquerActions`), `chargerSuivi`, `recalculer`, message d’état, `rendre()`. Sans action : « Aucun changement ».
 - `lancer(actions, message)` : même chose, quitte le mode modification et affiche « Modification impossible (droits insuffisants ?) » en cas de refus.
 - `corriger(a, colonne, valeur, origine)` : corrige une anomalie. Si la valeur saisie diffère encore de FREGATA, enregistre aussi une décision `corrige` pour que l’écart restant ne revienne pas dans « À traiter ».
 
@@ -1155,7 +1156,7 @@ Les formules de date et d’auteur sont posées avec `recalcWhen: 0` pour le jou
 
 Aucun JSON n’est rangé dans une cellule par ce module, sauf les adresses : la valeur d’une correction d’adresse est le JSON produit par `adrJSON` (module 02).
 
-Valeurs de `Origine` écrites dans le journal : « Modification manuelle (fiche élève) », « Anomalie FREGATA : valeur FREGATA reprise », « Anomalie FREGATA : valeur saisie », « FREGATA : responsable ajouté », « FREGATA : sortie saisie dans FREGATA », « FREGATA : entrée en formation après la rentrée », « Réintégration (présent dans FREGATA) », « Suppression : élève non venu (absent de FREGATA) », « Intégration depuis FREGATA (sans dossier Démarches Simplifiées) », « Retrait d’un élève intégré sans dossier Démarches Simplifiées ». D’autres modules ajoutent les leurs.
+Valeurs de `Origine` écrites dans le journal : « Modification manuelle (fiche élève) », « Anomalie FREGATA : valeur FREGATA reprise », « Anomalie FREGATA : valeur saisie », « FREGATA : responsable ajouté », « FREGATA : sortie saisie dans FREGATA », « FREGATA : entrée en formation après la rentrée », « Réintégration (présent dans FREGATA) », « Élève marqué non venu (absent de FREGATA) » (« Suppression : élève non venu (absent de FREGATA) » avant l’alpha 0.73), « Intégration depuis FREGATA (sans dossier Démarches Simplifiées) », « Retrait d’un élève intégré sans dossier Démarches Simplifiées ». D’autres modules ajoutent les leurs.
 
 ### Points délicats
 
@@ -1165,12 +1166,12 @@ Valeurs de `Origine` écrites dans le journal : « Modification manuelle (fiche 
 - **Liste fermée des colonnes corrigibles.** Une colonne passée à `actionsModif` mais absente de `COLS_CORRIGIBLES` est bien écrite, puis ignorée à la relecture : la correction ne s’applique pas, sans message.
 - **`DATE_COLS` et `COLS_CORRIGIBLES` sont figées au chargement** du fichier, avec les valeurs de `COL` à ce moment.
 - **`S.suiviOk` passe à vrai avant la pose des formules.** Si une formule est refusée, un simple avertissement part dans la console et la colonne reste sans formule pour la suite.
-- **Import.** Il remplace tout l’import précédent sans demander confirmation, puis applique d’office les sorties et les arrivées. Quand des mouvements sont appliqués, le message « N apprenants importés » est aussitôt remplacé par le leur.
-- **Import, deux chemins d’écriture.** `appliquerActions` (module 02) envoie directement à Grist tout lot qui contient une action sur une colonne. Si l’export apporte une colonne nouvelle (`AddColumn`), la suppression des anciennes lignes part donc sans copie dans la corbeille et sans entrée dans « ↶ Annuler ». Sinon le lot passe par `executerSuivi` (module 20) : tout l’ancien import est copié dans `Corbeille` (`Fregata_import` n’est pas dans `HORS_CORBEILLE`) et l’import devient annulable.
+- **Import.** Il remplace tout l’import précédent (copié dans la corbeille) ; seul un fichier beaucoup plus court demande une confirmation. Les sorties et arrivées attendent dans le bandeau de la page jusqu’à « Appliquer » (deux clics) ou « Laisser tel quel » ligne par ligne ; « Marquer démissionnaire » et « Marquer non venu » d’une ligne demandent aussi un second clic (alpha 0.73, lot 3).
+- **Import, deux chemins d’écriture.** Depuis l’alpha 0.73 (lot 3), les `AddColumn` d’un export qui apporte une colonne nouvelle partent dans un envoi à part ; la suppression de l’ancien import passe toujours par `executerSuivi` (module 20) : copiée dans `Corbeille` (`Fregata_import` n’est pas dans `HORS_CORBEILLE`) et annulable.
 - **Numéro d’un élève sans dossier réutilisable.** `integrerEleve` prend `-(1 + plus grand numéro connu dans S.hors)`. Après `retirerHors` sur le dernier intégré, le numéro suivant reprend le même : les lignes de journal de l’élève retiré (même `Dossier`) se rattachent alors au nouvel élève dans `evenementsImportants` et dans le calcul « annulable » de `vueModifs`.
 - **Coût des anomalies.** `calculerAnomalies` refait tout le rapprochement à chaque appel. `vueFregata` l’appelle trois fois par affichage (directement, puis deux fois par `mouvementsEnAttente`) ; `vueModifs` (module 10) l’appelle à chaque redessin ; la tuile du menu (module 05) garde le résultat dans `S._aTraiter`, remis à zéro par le module 05.
 - **Relecture après écriture.** `executer` et `annulerCorrection` relisent par `chargerSuivi` les quatre tables de suivi en entier (dont tout le journal), quelle que soit la table touchée.
-- **Consultation seule.** `verrouillerLecture` (module 20) désactive les boutons d’après leur attribut ou le premier mot de leur libellé (`BOUTON_ECRITURE`). « Les appliquer maintenant » (`#f-mouvements`) n’entre dans aucun des deux cas et reste actif en « Lecture » ; « Télécharger la liste pour FREGATA (CSV) » aussi, ce qui est voulu.
+- **Consultation seule.** `verrouillerLecture` (module 20) désactive les boutons d’après leur attribut ou le premier mot de leur libellé (`BOUTON_ECRITURE`). « Appliquer ces n mouvement(s) » (`#f-mouvements`) et « Remplacer quand même… » commencent par un mot reconnu ; « Télécharger la liste pour FREGATA (CSV) » reste actif, ce qui est voulu.
 - **Noms qui se recouvrent.** La fonction globale `col(id, type)` porte le même nom que des variables locales `col` (paramètre de `quand` dans `evenementsImportants`, déstructuration `{ col: c }` dans `actionsModif`, tableau `champs` de `integrerEleve`). Ne pas renommer l’une sans vérifier les autres.
 - **Reprises d’anciennes versions.** `Date_effet` (ajoutée « en v4 » d’après le commentaire), `Archive_le`, `Signale_le`, `Signale_a` sont ajoutées aux tables existantes par `assurerTablesSuivi`.
 - **Numéro des élèves sans dossier.** Il est calculé à partir de `S.hors` tel qu’il est en mémoire, sans vérification d’unicité au moment de l’écriture.
@@ -1619,7 +1620,7 @@ C’est le plus gros module de cette part ; il fournit aussi des fonctions utili
   - `mercredi` : liste simple, PDF avec colonne « Pointage » ;
   - `etude-soir` : un onglet par salle, ajout et retrait de classes (une classe ajoutée est retirée des autres salles), bouton « PDF des 3 études » qui sort toutes les salles ;
   - `etude` : date, créneaux, choix des classes encadrées (cases désactivées sans droit de modification Vie scolaire), deux tableaux (classes encadrées, élèves non autorisés à sortir) ; PDF avec une colonne par créneau.
-- `enregistrerParamVS()` : écrit `{ creneaux, etudeSoir, classesEncadrees? }` sous la clé `vie_scolaire` (table `Parametres_vie_scolaire`, via `paramEcrire`).
+- `enregistrerParamVS(maj)` : relit la clé `vie_scolaire` (`relireReglageVS`), remet `S.etudeCreneaux`, `S.etudeSoir`, `S.classesEncadrees` à jour (`lireParamVS`), applique `maj()` (le seul réglage changé), puis écrit `{ creneaux, etudeSoir, classesEncadrees? }` (table `Parametres_vie_scolaire`, via `paramEcrire`). Alpha 0.73, lot 3.
 
 **Plans d’internat**
 
@@ -1631,7 +1632,7 @@ C’est le plus gros module de cette part ; il fournit aussi des fonctions utili
 - `estInterne(e)` (inscrit, régime interne ou interne-externé), `mineur(e)`, `chambreLycee(e)` (chambre connue et pas `bts-`).
 - `elevesPublic(pub)` : élèves d’un public. Lycée F ou G : internes du sexe voulu, hors BTS, plus les BTS placés dans une chambre du lycée. `bts` : internes BTS sans chambre au lycée. `tous` : tous les internes.
 - `elevesPlan(cle)`, `btsMineurs(sx)`, `planDuPublic(pub)` (premier plan ayant ce public).
-- `enregistrerPlans()` : écrit tout `S.plans` sous la clé `plans_internat` puis relit la ligne.
+- `enregistrerPlans(cle, nouveau, { attendu, forcer })` : relit `plans_internat`, remplace (ou retire si `nouveau` est nul) le seul plan `cle`, écrit, remet `S.plans` aux plans relus. Si le plan relu diffère d’`attendu` (version du début de la modification, `S.planAttendu`), refus (`conflit`) sauf `forcer` (second clic, `S.peConfEcrase`). Les icônes sont fusionnées type par type de la même façon. Alpha 0.73, lot 3.
 - `vuePlans()` : page des plans. Renvoie vers `vuePlanTemp` ou `vuePlan` si un plan est ouvert. Tuiles des plans (chambres, lits, internes sans chambre) ; création (titre, public, modèle : plan vide d’une rangée de six chambres de 4 lits et un couloir, ou copie d’un plan) ; réglage des icônes par type (enregistré sous `plans_icones`, seules les icônes différentes du défaut sont gardées) ; création d’un plan temporaire ; liste des plans temporaires.
 - `vuePlan(qui)` : un plan. En consultation : cases, occupants de chaque chambre (« + Ajouter… » pour placer, ✕ pour retirer, par `majVieScolaire` sur la colonne `Chambre`), listes « Sans chambre », « Étudiants de BTS mineurs » (plans filles ou garçons), « Chambre absente du plan ». En modification : titre, public, cases (type, nom, lits, icône, déplacement, duplication, suppression), rangées (ajout, déplacement, suppression), alerte sur les noms de chambre en double dans ce plan ou un autre plan du même public. L’enregistrement remplace `S.plans[qui]` par le brouillon ; en cas d’échec, l’ancien plan est remis en mémoire.
 - `pdfPlan(plan, occupants, resume)` : dessine le plan sur une page A4 paysage avec jsPDF (une bande par rangée, une case par élément, noms des occupants, « n/lits ») ; titre tiré du modèle `plan-internat` (`titreModele`, module 22) ; nom du fichier `Plan_<titre>.pdf`.
@@ -1940,7 +1941,7 @@ Il fournit aussi des fonctions de mise en forme reprises par les modules 19, 22 
 
 **Destinataires et lettres**
 
-- `destinataires(c)` : liste des personnes d’un conseil : élève (`eleve`), responsables 1 à 3 (`resp1`…), membres (`m<id>`), professeur principal (`pp`), délégués (`del<rang>`). Chaque entrée : `{ cle, type, titre, nom, civ, adresse, email, fonction, coche }`. L’adresse vient de `c.adresses[cle]` si elle a été corrigée, sinon du dossier.
+- `destinataires(c)` : liste des personnes d’un conseil : élève (`eleve`), responsables 1 à 3 (`resp1`…), membres (`m<id>`), professeur principal (`pp`), délégués (`del:<numéro de dossier>`, `cleDelegue`). Chaque entrée : `{ cle, type, titre, nom, civ, adresse, email, fonction, coche }`. L’adresse vient de `c.adresses[cle]` si elle a été corrigée, sinon du dossier. `convertirDelegues(c)` (appelée par `chargerDiscipline`) convertit les anciens repères `del<rang>` (alpha 0.73, lot 3, proposition P7).
 - `lettreDiscipline(doc, c, d, taille)` : dessine une convocation (logo, références, destinataire, visas, motifs, chapitres, date et salle, droits ou secret, signature, pied). Textes lus par `texteLettre('convocation', …)` (module 22). Renvoie l’ordonnée de fin.
 - `pdfConvocations(c, liste, nom)` : une page par destinataire ; la taille du texte descend de 10,5 à 8 par pas de 0,5 tant que la lettre dépasse 266 mm (un document d’essai par tentative). Télécharge le PDF.
 - `signataire(c)` : membre choisi comme président du conseil, sinon signataire des paramètres.
@@ -1972,12 +1973,13 @@ Il fournit aussi des fonctions de mise en forme reprises par les modules 19, 22 
 ### Points délicats
 
 - `recours` n’est pas dans `paramDiscDefaut` : `chargerDiscipline` ne le ramène donc pas à une liste. Une valeur non liste réécrite dans Grist ferait échouer l’onglet Paramètres (`.join`) et le verso.
-- Les clés des délégués (`del0`, `del1`…) suivent leur rang : retirer un délégué décale les cases cochées et adresses rangées sous ces clés.
+- Les délégués sont repérés par leur numéro de dossier depuis l’alpha 0.73 (lot 3) ; les anciens repères par rang sont convertis à la lecture et réécrits au prochain enregistrement du conseil. Retirer un délégué retire aussi sa case et son adresse.
+- Fiche d’un conseil (alpha 0.73, lot 3) : « Modifications non enregistrées » s’affiche dès qu’un champ change (`S.dcModifie`) et « ← Conseils de discipline » demande alors un second clic ; « Enregistrer » relit la ligne et compare son `Donnees` au texte lu à l’ouverture (`S.disc.bruts`, `S.dcBrut`) : modifiée ou supprimée entre-temps, un message et un second clic (`S.dcConfEcrase`). Retirer un membre de la composition demande un second clic et nomme les conseils enregistrés qu’il préside.
 - `destinataires` calcule `coche` avec `(d.type !== 'delegue' || true)`, toujours vrai : tout le monde est coché par défaut, délégués compris.
 - Le pied de page est dessiné deux fois dans le code : en ligne dans `lettreDiscipline` et par `piedDiscipline` (même code), et une troisième fois, presque identique, par `piedCourrier` (module 22).
 - Les convocations lisent seulement les logos et le pied des paramètres du conseil ; les courriers du publipostage lisent ceux des réglages communs, et reprennent ceux du conseil seulement s’ils n’en ont pas (`logosCourrier`, module 22).
 - La mention « Lettre recommandée avec A/R » figure sur toutes les convocations, y compris celles des membres ; la ligne « AR : » seulement pour l’élève et la famille.
-- Les PDF sont faits à partir de la copie de travail : un conseil non enregistré s’édite quand même, mais ses changements sont perdus si l’on quitte la fiche par « ← Conseils de discipline ».
+- Les PDF sont faits à partir de la copie de travail : un conseil non enregistré s’édite quand même.
 
 ---
 
@@ -2028,7 +2030,7 @@ En fin de fichier, il contient aussi trois éléments sans rapport avec ces page
 
 - `vraiTexte(v)` : faux pour une réponse vide ou du type « non », « aucun », « néant », « RAS », « -», « / », « 0 », « sans »…
 - `sante(e)` : fiche fusionnée `{ antecedents, allergies, traitement, reperes, pai, pps, pap, vaccins }` : une clé présente dans `santeMaj(e)` l’emporte sur le dossier ; `e._sansMaj` force la réponse du dossier seul.
-- `majSante(e, fn)` : copie la fiche, applique `fn`, crée ou met à jour la ligne de `Infirmerie_sante`, recharge.
+- `majSante(e, fn, verifier)` : relit la ligne de l’élève (`relireSante`), applique `fn` à cette version (fusion : `fn` ne touche que ce qui change), crée ou met à jour la ligne de `Infirmerie_sante`, recharge ; `verifier(données relues)` peut arrêter l’écriture par un message. Renvoie vrai si l’écriture a eu lieu (alpha 0.73, lot 3). Le formulaire de la fiche n’écrit que les rubriques changées et s’arrête (second clic pour remplacer) si une autre personne a changé la même rubrique entre-temps ; un repère se retire par son texte.
 - `reperesHTML(e, peut)`, `brancherReperes(scope, apres)` : pastilles de repères santé (texte libre), ajout et retrait. Le paramètre `scope` n’est pas utilisé.
 - `notesDe(e)` : notes du carnet de l’élève ; `suiviParticulier(e)` : au moins une note marquée « particulier ».
 
@@ -2069,7 +2071,7 @@ Lues aussi : les colonnes du dossier (`COL_SANTE`, `COL_MAP`, `COL_INSTANCES`, `
 - La datalist `liste-reperes` (suggestions de repères) n’est dessinée que dans l’onglet « Listes par classe » ; dans la fiche santé, le champ « + repère » n’a donc pas de suggestions.
 - `exporterPDF` (module 14) inscrit les exports PDF faits depuis la page Infirmerie dans `Journal_acces`, et `tracerAffichage` (module 20) y inscrit l’ouverture d’une fiche santé ; `tracerConsultation` n’écrit qu’une fois par élève, type de données et contexte tant que la page du widget n’est pas rechargée (ensemble `_consultations` en mémoire).
 - En consultation seule (Vie scolaire en Lecture), `verrouillerLecture` (module 20) désactive « Recruté » et « Rouvrir » grâce à leurs attributs, mais pas « Classé sans suite » : la liste d’attributs cite `data-map-classer` alors que le bouton porte `data-map-sans-suite`, et son texte « Classé » ne correspond pas à « Classer » dans `BOUTON_ECRITURE`. Le clic aboutit alors à l’erreur « Action impossible (droits insuffisants ?) ».
-- `transfererAmenagementsSante` (module 25) appelle `majSante` une fois par élève : chaque appel relance `assurerTablesCandInf`, une écriture et un `chargerCandidatures` complet (trois tables).
+- `transfererAmenagementsSante` (module 25) n’appelle plus `majSante` depuis l’alpha 0.73 (lot 3) : un seul envoi pour tous les élèves.
 - `chargerCandidatures` lit toujours les trois tables, même pour les pages qui n’en ont pas besoin : `map` n’utilise que `Candidatures`, et `elections` n’en utilise aucune (elle ne lit que les dossiers), alors que le module 20 déclare `chargerCandidatures` pour ces deux pages.
 - `incoherences`, `confirmerAuto` et les `avecProfil` sont utilisés par l’administration et par toutes les pages : les déplacer vers le module 17 ou 20 ne demande que de garder leur place après les déclarations des vues dans l’ordre d’assemblage.
 
@@ -2631,7 +2633,7 @@ Il fournit `dispenseEPS`, `libDispense`, `amenagementsDe`, `libStatutAm`, `tousA
 
 ### Champs de `S`
 
-- Créés : `S.exaOnglet`, `S.exaClasse` (classe ouverte, `null` = récapitulatif), `S.exaQ`, `S.exaIncomplets`, `S.amStatut` (filtre), `S.amClasse`, `S.amExamens` (classes d’examen seulement), `S.amEdit` (`{ eid, i }` : élève et rang de l’aménagement en cours de saisie), `S.amExaminer` (liste « à examiner » dépliée). Écrit `S.dscOrdre`.
+- Créés : `S.exaOnglet`, `S.exaClasse` (classe ouverte, `null` = récapitulatif), `S.exaQ`, `S.exaIncomplets`, `S.amStatut` (filtre), `S.amClasse`, `S.amExamens` (classes d’examen seulement), `S.amEdit` (`{ eid, k }` : élève et clé `cleAm` de l’aménagement en cours de saisie), `S.amExaminer` (liste « à examiner » dépliée). Écrit `S.dscOrdre`.
 - Lus : `S.dsc`, `S.exaRef`, `S.exaRefLigne`, `S.classes`, `S.eleves`, `S.santeMaj`, `S.adminOnglet` (posé pour ouvrir Administration › Classes).
 
 ### Fonctions
@@ -2639,8 +2641,8 @@ Il fournit `dispenseEPS`, `libDispense`, `amenagementsDe`, `libStatutAm`, `tousA
 **Données**
 
 - `ligneExamen(e, piece)`, `donneesExamen(e, piece)` (JSON de `Donnees`, objet seulement), `listeAm(L)` (liste d’aménagements nettoyée, une entrée illisible reste en place, vide).
-- `majDonneesExamen(e, piece, fn)` : modifie le JSON par `fn`, puis ajoute, met à jour ou retire la ligne (retirée si plus rien n’y reste) ; relit la table.
-- `amenagementsDe(e)`, `majAmenagements(e, fn)`, `tousAmenagements()`.
+- `majDonneesExamen(e, piece, fn)` : relit le dossier scolaire (alpha 0.73, lot 3), modifie le JSON par `fn`, puis ajoute, met à jour ou retire la ligne (retirée si plus rien n’y reste ; action préparée par `actionDonneesExamen`) ; relit la table.
+- `amenagementsDe(e)`, `majAmenagements(e, fn)`, `tousAmenagements()`. Depuis l’alpha 0.73 (lot 3), `majAmenagements` donne un identifiant (`id`, `nouvelIdAm`) à chaque aménagement qui n’en a pas ; `cleAm(a)` désigne un aménagement par cet identifiant, ou par l’empreinte de son contenu s’il n’en a pas encore ; un aménagement introuvable à l’écriture (retiré ou modifié par une autre personne) arrête l’écriture (`amIntrouvable`).
 - `dispenseEPS(e)` (objet ou `null`), `libDispense(d)`, `majDispense(e, v)`.
 - `reglagesExamens()`, `dateLimiteExamen(c)`, `enregistrerDateLimite(c, fr)` : ligne `_examens`.
 - `joursAvant(s)`, `badgeLimite(s)` : « dépassée depuis n j », « aujourd’hui », « dans n j » (classe « proche » à 7 jours ou moins).
@@ -2656,7 +2658,7 @@ Il fournit `dispenseEPS`, `libDispense`, `amenagementsDe`, `libStatutAm`, `tousA
 
 **Reprise**
 
-- `amenagementsSante(e)`, `transfererAmenagementsSante()` : recopie les aménagements saisis dans la fiche santé en alpha 0.67 vers `examen:amenagements`, puis les efface de la fiche santé (`majSante`, module 19). Appelée par le bouton « Les transférer au secrétariat » de l’infirmerie.
+- `amenagementsSante(e)`, `transfererAmenagementsSante()` : recopie les aménagements saisis dans la fiche santé en alpha 0.67 vers `examen:amenagements`, puis les efface de la fiche santé, en un seul envoi qui réussit ou échoue d’un bloc (alpha 0.73, lot 3, proposition P42) ; un aménagement déjà présent au secrétariat (même contenu) n’est pas recopié. Appelée par le bouton « Les transférer » de l’infirmerie (module 19).
 
 ### Tables Grist
 
@@ -2673,9 +2675,9 @@ Il fournit `dispenseEPS`, `libDispense`, `amenagementsDe`, `libStatutAm`, `tousA
 
 ### Points délicats
 
-- Un aménagement est désigné par son rang dans la liste de l’élève (« Modifier », « ✕ ») : deux personnes qui modifient la même liste en même temps peuvent se gêner.
+- Un aménagement est désigné par son identifiant (`cleAm`) depuis l’alpha 0.73 (lot 3) ; une liste modifiée entre-temps n’est plus touchée au mauvais endroit.
 - La case « dispensé(e) » de la page Inscription écrit une ligne `examen:eps` dont le service est l’infirmerie.
-- `transfererAmenagementsSante` traite les élèves un par un : deux écritures et deux relectures complètes (`chargerDossierScolaire`, `chargerCandidatures`) par élève. `majSante` (module 19) attrape ses propres erreurs : si l’effacement dans la fiche santé échoue, l’aménagement reste dans la fiche alors qu’il a déjà été copié, et un nouveau transfert le copierait une seconde fois.
+- `transfererAmenagementsSante` relit `Dossier_scolaire` et les tables de l’infirmerie avant et après l’envoi unique.
 - Les dates de demande et de décision sont des champs texte « jj/mm/aaaa », contrôlés par `dmy`, alors que la date limite utilise un sélecteur de date.
 - Le bouton « ✕ » d’un aménagement passe à « Confirmer ? » et reste armé jusqu’au prochain affichage.
 
@@ -2719,7 +2721,7 @@ Les notes sont relues toutes les 90 secondes quand la page est visible.
 **Écritures** (toutes sans pile d’annulation)
 
 - `envoyerNote(texte, service, dossier)` : crée la table si besoin, ajoute la ligne (`Lu_par: '[]'`), recharge.
-- `marquerNotes(L)` : ajoute mon adresse à `Lu_par` de chaque note (une seule action groupée).
+- `marquerNotes(L)` : relit `Lu_par` juste avant d’écrire (alpha 0.73, lot 3), puis y ajoute mon adresse pour chaque note (une seule action groupée) ; une note effacée entre-temps est laissée de côté.
 - `corbeilleNote(n, mettre)` : remplit ou vide `Supprime_le` (date ISO) et `Supprime_par`.
 - `effacerNote(n)` : supprime la ligne. Sans l’option `sansCorbeille`, le moteur d’écriture en garde une copie dans la table `Corbeille` du widget.
 - `enregistrerMesServices(L)` : crée ou met à jour la ligne `_abonnement` de la personne (`Texte` = liste JSON des services).
