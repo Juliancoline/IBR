@@ -41,7 +41,7 @@ const traces = t => BEAUREGARD.filter(m => String(t).includes(m));
   A.S.adminOnglet = 'demarrage'; A.ouvrir('admin'); await sleep(600);
   const etapes = () => [...A.d.querySelectorAll('ol.premiers-pas > li')].map(li => `${li.classList.contains('fait') ? '✓' : '○'} ${li.querySelector('strong').textContent}`);
   let e = etapes();
-  verifier(e.length === 10 && e[0].startsWith('✓') && e[1].startsWith('○') && e[2].startsWith('○'), 'dix étapes (P21 : les réglages des services ne sont plus une étape) : dossiers reçus ✓, installation et établissement à faire', e.join(' | '));
+  verifier(e.length === 11 && e[0].startsWith('✓') && e[1].startsWith('○') && e[2].startsWith('○'), 'onze étapes : dossiers reçus ✓, installation et établissement à faire', e.join(' | '));
   await clic(A, '[data-pp-aller="admin|installation"]', 300);
   A.d.querySelector('#adm-email').value = 'direction@autre-lycee.fr'; await clic(A, '#adm-installer', 1600);
   A.S.adminOnglet = 'demarrage'; A.ouvrir('admin'); await sleep(600);

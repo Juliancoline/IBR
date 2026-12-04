@@ -15,7 +15,7 @@ const COLC = 'quelle_est_la_classe_de_l_inscription';
   verifier(!A.d.querySelector('#p-import') && !/Importer le tableau/.test(A.T('#vue')), 'Pensions : plus de bouton « Importer le tableau d’intendance »');
   verifier(A.w.__W.evalInterne('typeof importerIntendance') === 'undefined' && A.w.__W.evalInterne('typeof analyserIntendance') === 'undefined', 'code de l’import supprimé');
   const modes = JSON.parse(A.w.__W.evalInterne(`JSON.stringify(S.eleves.slice(0, 6).map(e => { const p = infosPaiement(e, new Map()); return [e.mode_de_paiement, p.mode, p.source]; }))`));
-  verifier(modes.every(([v, m, s]) => (/Prél/.test(v) ? m === 'Prélevé' : m === 'Facturé') && s === 'Démarche Numérique'), 'mode de paiement repris de la question de la démarche (prélevé / facturé)', JSON.stringify(modes));
+  verifier(modes.every(([v, m, s]) => (/Prél/.test(v) ? m === 'Prélevé' : m === 'Facturé') && s === 'Démarches Simplifiées'), 'mode de paiement repris de la question de la démarche (prélevé / facturé)', JSON.stringify(modes));
   const e0 = A.S.eleves[0];
   const saisi = A.w.__W.evalInterne(`(() => { const e = { ...S.eleves[0], _paiement: 'Facturé' }; return infosPaiement(e, new Map()).mode + '/' + infosPaiement(e, new Map()).source; })()`);
   verifier(saisi === 'Facturé/saisi', 'une saisie dans le widget reste prioritaire', saisi);

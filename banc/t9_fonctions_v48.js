@@ -62,7 +62,7 @@ const exceptions = E => E.erreurs.filter(x => !/Lecture incomplète|Journal des 
     const E = await session(A, null);
     const cs = E.S.colonnesSource, de = k => cs.find(c => c.cle === k) || {};
     verifier(de('bourse').etat === 'détectée' && de('bourse').reel === nouveau, 'colonne de la bourse retrouvée malgré la nouvelle année dans son nom', JSON.stringify(de('bourse')));
-    verifier(de('aut10').etat === 'détectée', 'autorisation retrouvée malgré un nouveau suffixe Démarche Numérique', de('aut10').etat);
+    verifier(de('aut10').etat === 'détectée', 'autorisation retrouvée malgré un nouveau suffixe Démarches Simplifiées', de('aut10').etat);
     verifier(de('vehicule').etat === 'manquante', 'colonne renommée librement signalée comme manquante', de('vehicule').etat);
     const ref = ch[nouveau][0]; verifier(E.S.eleves.find(e => e.id === ch.id[0])[E.w.__W.COL.bourse] === ref, 'la valeur de la bourse reste lue sous le nom attendu');
     // alpha 0.71 : la correspondance se règle dans l'onglet Formulaire (choix de la question dans la liste des questions)
@@ -97,7 +97,7 @@ const exceptions = E => E.erreurs.filter(x => !/Lecture incomplète|Journal des 
     verifier(/a échoué/.test(F.T('#vue')), 'alerte rouge : la dernière synchronisation a échoué');
     F.d.querySelector('[data-voir-synchro]').click(); await sleep(600);
     verifier(F.S.page === 'admin' && /Dossiers sans leurs réponses \(1\)/.test(F.T('#vue')), 'onglet Synchronisation : le dossier sans réponses est repéré', F.S.page + ' ' + F.S.adminOnglet + ' ' + F.T('#vue').slice(0, 400));
-    verifier(!!F.d.querySelector('#vue a[href*="demarches-simplifiees.fr/procedures/143979/dossiers/"]'), 'lien direct vers le dossier dans Démarche Numérique');
+    verifier(!!F.d.querySelector('#vue a[href*="demarches-simplifiees.fr/procedures/143979/dossiers/"]'), 'lien direct vers le dossier dans Démarches Simplifiées');
     Object.keys(ch).forEach(k => ch[k].push(retire[k])); A.db.Sync_metadata.last_sync_status[0] = 'success';
     const P = await session(A, 'prof@educagri.fr');
     verifier(!P.d.querySelector('[data-voir-synchro]'), 'un enseignant voit l’alerte sans le lien vers l’administration');
@@ -285,7 +285,7 @@ const exceptions = E => E.erreurs.filter(x => !/Lecture incomplète|Journal des 
     const f = O.fichiers.slice(n).find(x => /\.json$/.test(x.nom));
     const txt = f ? await lireBlob(O, f.blob) : '{}', j = JSON.parse(txt);
     verifier(j.format === 'gestion-eleves-sauvegarde' && Object.keys(j.tables || {}).length >= 20, `sauvegarde téléchargée : ${Object.keys(j.tables || {}).length} tables, ${Math.round(txt.length / 1024)} Ko`);
-    verifier(!j.tables.Demarche_143979_champs, 'les dossiers de Démarche Numérique n’y figurent pas');
+    verifier(!j.tables.Demarche_143979_champs, 'les dossiers de Démarches Simplifiées n’y figurent pas');
     // dégâts : on vide les tableaux de travail et on change un tarif
     const nbTab = A.db.Tableaux_travail.id.length, nbCor = A.db.Corrections_DM.id.length;
     await O.w.grist.docApi.applyUserActions([['BulkRemoveRecord', 'Tableaux_travail', A.db.Tableaux_travail.id.slice()], ['BulkRemoveRecord', 'Corrections_DM', A.db.Corrections_DM.id.slice(0, 3)]]);

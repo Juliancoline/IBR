@@ -12,7 +12,7 @@ Version décrite : alpha 0.73.3 (lots de sécurité 1 à 4) · mise à jour du 3
 
 Ce document ne décrit pas l'utilisation écran par écran (c'est l'objet du guide d'utilisation), ni l'historique des versions, que le `README.md` du dépôt tient à jour version par version (alpha 0.67 à 0.72), puis `docs/NOTE_VERSION_0.73.md` pour chaque publication d'essai de l'alpha 0.73 (règles à ressaisir et contrôles). Il ne décrit pas non plus les outils extérieurs au dépôt :
 
-- Démarche Numérique (anciennement Démarches Simplifiées) : le formulaire d'inscription. Les écrans emploient un seul nom, rangé dans les constantes `SERVICE_INSCRIPTION` (« Démarche Numérique ») et `SERVICE_COURT` (« DN ») du module 01 ; les noms internes du code gardent les anciennes abréviations « DS » et « DM ». À compléter : organisation de la démarche n°143979 de l'établissement pilote et des démarches des autres établissements.
+- Démarche Numérique (anciennement Démarches Simplifiées ; le code et les écrans emploient encore l'ancien nom et l'abréviation « DS ») : le formulaire d'inscription. À compléter : organisation de la démarche n°143979 de l'établissement pilote et des démarches des autres établissements.
 - Le widget « OTP » (One Trick Pony), qui recopie les dossiers dans les tables `Demarche_<numéro>_champs`, `_dossiers`, `_demandeurs`, `_instructeurs` et `Sync_metadata`. À compléter : fonctionnement, fréquence et déclenchement de la synchronisation, description complète de ces tables. Le widget IBR ne fait que les lire.
 - Le service « Fichiers », où sont rangées les pièces numérisées ; le widget ne garde que des liens de partage (module 24). À compléter : organisation du dossier sur Fichiers et attribution des droits d'accès.
 
@@ -20,9 +20,9 @@ Ce document ne décrit pas l'utilisation écran par écran (c'est l'objet du gui
 
 ### Un widget personnalisé dans une iframe Grist
 
-Le widget est un « Custom Widget » de Grist installé par une adresse (URL personnalisée) : **https://juliancoline.github.io/IBR/** (décision du 3 décembre 2026, `docs/DECISIONS.md`). GitHub Pages publie la branche `main`, dossier racine : la page servie est `index.html`, produite par `construire.js`, qui reprend `src/widget.html` (structure de la page et styles) et charge `dist/widget_eleves_JS.js` (assemblage des 31 modules). Le fichier `.nojekyll` empêche GitHub Pages de transformer le dépôt. C'est la seule installation : l'ancienne installation de secours (code collé dans le « Custom Widget Builder » de Grist) est retirée. Grist affiche le widget dans une iframe et lui transmet les lignes de la table choisie comme source dans le panneau de droite : `Demarche_<numéro>_champs`, une ligne par dossier d'inscription.
+Le widget est un « Custom Widget » de Grist installé par une adresse (URL personnalisée) : **https://juliancoline.github.io/IBR/** (décision du 3 décembre 2026, `docs/DECISIONS.md`). GitHub Pages publie la branche `main`, dossier racine : la page servie est `index.html`, produite par `construire.js`, qui reprend `src/widget.html` (structure de la page et styles) et charge `dist/widget_eleves_JS.js` (assemblage des 31 modules). Le fichier `.nojekyll` empêche GitHub Pages de transformer le dépôt. Installation de secours : le « Custom Widget Builder » de Grist, avec ses deux onglets, HTML (`dist/widget_eleves_HTML.html`) et JavaScript (`dist/widget_eleves_JS.js`). Grist affiche le widget dans une iframe et lui transmet les lignes de la table choisie comme source dans le panneau de droite : `Demarche_<numéro>_champs`, une ligne par dossier d'inscription.
 
-La page `index.html` charge `https://docs.getgrist.com/grist-plugin-api.js` avant le code du widget. Au démarrage (module 30), si l'objet `grist` n'existe pas (chargement interrompu), le widget redemande ce fichier, puis appelle `grist.ready({ requiredAccess: 'full', allowSelectBy: true })` : il demande l'accès complet au document. Sans données reçues au bout de 6 secondes, il affiche l'écran « Aucun dossier reçu » (`aideSource`).
+Au démarrage (module 30), si l'objet `grist` n'existe pas, le widget charge `https://docs.getgrist.com/grist-plugin-api.js`, puis appelle `grist.ready({ requiredAccess: 'full', allowSelectBy: true })` : il demande l'accès complet au document. Sans données reçues au bout de 6 secondes, il affiche l'écran « Aucun dossier reçu » (`aideSource`).
 
 API de Grist utilisées par le code (relevé par `grep` dans `src/js/`) :
 
@@ -37,71 +37,13 @@ API de Grist utilisées par le code (relevé par `grep` dans `src/js/`) :
 | `grist.docApi.listTables` | un seul appel, dans `listerTables` (module 02), dont le résultat est gardé 10 secondes |
 | `grist.docApi.applyUserActions` | quatre appels seulement : deux dans `appliquerActions` (module 02), deux dans `executerSuivi` (module 20). Toute écriture du widget passe donc par `appliquerActions`. |
 
-Bibliothèques hébergées avec le widget dans le dossier `lib/` du dépôt (depuis l'alpha 0.73.5 ; plus aucune requête vers cdnjs ni jsDelivr) et chargées à la demande : jsPDF 4.2.1 et jspdf-autotable 5.0.9 (module 14), pdf.js 6.5.438 (module 22, aperçus PDF), SheetJS `xlsx` 0.18.5 (module 08, écriture seule). Chaque fichier est vérifié par son empreinte sha384 (`EMPREINTES_LIB`, calculée par `construire.js`) ; provenance, licences et choix des versions : `lib/LISEZ-MOI.txt`. Chaque bibliothèque est rangée dans un dossier qui porte sa version (`lib/jspdf/4.2.1/…`, `lib/pdfjs/6.5.438/…`) et un fichier publié n'est **jamais remplacé ni supprimé** : une page ou un code restés en cache (empreintes anciennes) trouvent toujours leurs fichiers. `construire.js` refuse une bibliothèque hors d'un dossier de version ; `npm run verifier` refuse qu'un fichier de `lib/` déjà publié sur `origin/main` ait disparu ou changé. Les polices Marianne (DSFR 1.12.1) et Albert Sans (@fontsource 5.1.0) sont dans `lib/polices/`. Seul hôte extérieur restant : `docs.getgrist.com` (API de Grist).
+Bibliothèques chargées à la demande depuis `cdnjs.cloudflare.com` : jsPDF 2.5.1 et jspdf-autotable 3.8.2 (module 14), pdf.js 3.11.174 (module 22, aperçus PDF), SheetJS `xlsx` 0.18.5 (module 08). L'onglet HTML charge les polices Marianne (DSFR 1.12.1) et Albert Sans (@fontsource 5.1.0) depuis `cdn.jsdelivr.net`.
 
 ### Un seul fichier JavaScript assemblé
 
-Le widget est livré en un seul fichier JavaScript (la page `index.html` en charge un seul). `construire.js` lit les fichiers de `src/js/` dont le nom commence par deux chiffres, les trie par nom, les met bout à bout sans séparateur, vérifie la syntaxe (`new Function`) et écrit `dist/widget_eleves_JS.js` ; il écrit enfin la page complète `index.html` à la racine du dépôt (corps repris de `src/widget.html`, script `dist/widget_eleves_JS.js`) et `dist/index.html` (même page, pour un essai local). Le nom de version trouvé dans le texte (« Gestion des élèves alpha x.y.z ») est affiché, mis dans le titre de la page et ajouté à l'adresse du script (`?v=alpha-0.73.2`) : à chaque version, le navigateur recharge le code au lieu de garder l'ancien en cache.
-
-Depuis l'alpha 0.73.5, `construire.js` fait aussi trois choses de sécurité : il calcule les empreintes des fichiers de `lib/` et les écrit dans `EMPREINTES_LIB` (voir la section suivante) ; il écrit une balise Content-Security-Policy en tête de `index.html` et de `dist/index.html` ; il refuse de construire si les sources contiennent ce que cette politique bloquerait (gestionnaire `onclick="…"`, `eval`, `new Function`, `setTimeout('texte')`, adresse `javascript:`, `<script>` en ligne) ou une adresse cdnjs ou jsDelivr.
+Le widget est livré en un seul fichier JavaScript (le Custom Widget Builder n'en accepte qu'un ; la page `index.html` en charge un seul). `construire.js` lit les fichiers de `src/js/` dont le nom commence par deux chiffres, les trie par nom, les met bout à bout sans séparateur, vérifie la syntaxe (`new Function`) et écrit `dist/widget_eleves_JS.js` ; il recopie `src/widget.html` dans `dist/widget_eleves_HTML.html` ; il écrit enfin la page complète `index.html` à la racine du dépôt (script `dist/widget_eleves_JS.js`) et `dist/index.html` (même page, pour un essai local). Le nom de version trouvé dans le texte (« Gestion des élèves alpha x.y.z ») est affiché, mis dans le titre de la page et ajouté à l'adresse du script (`?v=alpha-0.73.2`) : à chaque version, le navigateur recharge le code au lieu de garder l'ancien en cache.
 
 Il n'y a ni `import` ni `export` : toutes les constantes, variables et fonctions de premier niveau sont globales et partagées entre modules.
-
-### Bibliothèques hébergées (`lib/`), empreintes et mise à jour (alpha 0.73.5)
-
-**Ce qu'il y a dans `lib/`** (détail, provenance et licences : `lib/LISEZ-MOI.txt`) :
-
-| Chemin | Contenu | Chargé par |
-|---|---|---|
-| `jspdf/4.2.1/jspdf.umd.min.js` | jsPDF 4.2.1 (MIT) | `chargerJsPDF` (module 14) |
-| `jspdf-autotable/5.0.9/jspdf.plugin.autotable.min.js` | autoTable 5.0.9 (MIT) | `chargerJsPDF` (module 14) |
-| `pdfjs/6.5.438/pdf.min.js`, `pdf.worker.min.js` | pdf.js 6.5.438 « legacy » (Apache 2.0) : copies de `legacy/build/*.min.mjs`, renommées en `.js` pour que tout serveur les envoie avec le bon type | `chargerPdfJs` (module 22) : le premier par `<script type="module">`, le second par `fichierLibVerifie` puis lancé depuis un blob |
-| `xlsx/0.18.5/xlsx.full.min.js` | SheetJS 0.18.5 (Apache 2.0), écriture seule | `excelTableau` (module 08) |
-| `polices/` | Marianne (5 graisses, DSFR 1.12.1) et Albert Sans (500, 600, 800, OFL) | `@font-face` de `src/widget.html` |
-
-Chaque dossier porte la licence de son fichier. `.gitattributes` déclare ces fichiers binaires (`lib/**/*.js -text -diff`, `*.woff2 binary`) : une conversion des fins de ligne sous Windows changerait l'empreinte.
-
-**Comment le widget les charge** (module 14) :
-
-- `chargerLib(chemin, { module })` pose une balise `<script>` avec `integrity` (empreinte sha384), `crossorigin="anonymous"` et `referrerpolicy="no-referrer"`. Le navigateur refuse un fichier dont l'empreinte diffère. Chaque chemin n'est chargé qu'une fois par session.
-- `fichierLibVerifie(chemin)` fait un `fetch` avec la même vérification (option `integrity`, sans cookie ni référent) et rend un `Blob` : c'est ainsi que le worker de pdf.js est lancé.
-- `ADRESSE_LIB` : `lib/` à côté du script quand le widget est servi par une adresse (`index.html`, `dist/index.html`) ; sinon `ADRESSE_PUBLIQUE_LIB` = `https://juliancoline.github.io/IBR/lib/` (adresse du script illisible : banc jsdom, qui exécute le code sans balise `<script>`).
-- `EMPREINTES_LIB` vaut `{/* EMPREINTES_LIB : rempli par construire.js */}` dans les sources : **les empreintes ne sont jamais tapées à la main**.
-
-**Ce que fait `construire.js`** :
-
-- il relève chaque chemin littéral passé à `chargerLib('…')` ou `fichierLibVerifie('…')`, échoue si le fichier manque, s'il n'a pas de `LICEN[CS]E*` dans son dossier ou s'il n'est pas rangé dans un dossier de version, calcule son empreinte sha384 et remplit `EMPREINTES_LIB` ;
-- il vérifie chaque `url(lib/…)` de `widget.html` et réécrit les polices selon la page : `url(lib/…)` dans `index.html`, `url(../lib/…)` dans `dist/index.html` ;
-- il refuse toute mention de `cdnjs.cloudflare.com` ou `cdn.jsdelivr.net` dans `src/` ;
-- il écrit la Content-Security-Policy en tête des deux pages complètes et refuse ce qu'elle bloquerait (voir « Content-Security-Policy de la page » dans le modèle de sécurité).
-
-**Règle d'or** : un fichier de `lib/` publié sur `main` n'est jamais remplacé ni supprimé. Une page ou un code restés en cache (navigateur, GitHub Pages) gardent leurs anciennes empreintes. Si le fichier changeait à la même adresse, ces postes n'auraient plus de PDF. `npm run verifier` refuse donc qu'un fichier de `lib/` présent sur `origin/main` ait disparu ou changé. Les polices n'ont pas d'empreinte : elles peuvent rester à la même adresse.
-
-**Mettre à jour une bibliothèque** (procédure complète dans `lib/LISEZ-MOI.txt`) :
-
-1. `npm pack <paquet>@<version>`, extraire l'archive ;
-2. recopier le fichier et sa licence dans un **nouveau** dossier `lib/<nom>/<nouvelle version>/` (garder l'ancien) ;
-3. changer le chemin dans le code (`chargerLib('…')` ou `fichierLibVerifie('…')`) et dans `ORIGINE` de `banc/verifier_lib.js` ;
-4. mettre la même version dans `devDependencies` de `package.json`, puis `npm install` (met `package-lock.json` d'accord) ;
-5. `node construire.js` (nouvelles empreintes), `npm run verifier` (fichier identique au paquet npm, empreintes à jour, anciens fichiers publiés intacts) ;
-6. relire les appels du widget à cette bibliothèque (options de jsPDF et d'autoTable, crochets `didParseCell` et `didDrawCell`, `lastAutoTable.finalY`), puis `npm test`, `t25` et `npm run test:navigateur` ;
-7. un ancien dossier de version ne se retire que plus tard, quand plus aucun poste ne peut avoir l'ancien code en cache (et en adaptant le contrôle de `npm run verifier`).
-
-SheetJS : les versions corrigées (0.19.3 et plus, conseillé 0.20.3) ne sont publiées que sur `https://cdn.sheetjs.com`, pas sur npm. La 0.18.5 garde deux failles (CVE-2023-30533, CVE-2024-22363) qui ne touchent que `XLSX.read` et `readFile`. Le widget n'appelle que `book_new`, `aoa_to_sheet`, `book_append_sheet` et `writeFile` ; `t25` vérifie qu'aucun appel de lecture n'existe. **N'ajoute jamais de lecture de classeur avec cette version.**
-
-**Modules touchés par le lot 5 (alpha 0.73.5)** :
-
-- module 02 : `celluleCSV`, `texteCSV` (cellules CSV neutralisées), `adresseMailSure`, `listeMailsSures`, `hrefMailto`, `lienMail` (adresses de courriel contrôlées) ;
-- module 08 : `exporterCSV` passe par `telechargerCSV` ; SheetJS chargé depuis `lib/` ;
-- module 10 : `urlBnumValide`, `urlBnum`, `hoteBnum` (webmail en https seulement, hôte affiché), `destinatairesDefaut` (destinataires par personne, champ `parPersonne` du réglage « messagerie »), `mailsLien`, paramètre `bcc` de `lienBnum` et `lienMailto` ;
-- module 13 : `csvIntendanceObsolete` passe par `texteCSV` ;
-- module 14 : `chargerLib`, `fichierLibVerifie`, `ADRESSE_LIB`, `EMPREINTES_LIB` ; `chargerJsPDF` neutralise `loadFile` et `loadImageFile` de jsPDF ;
-- module 18 : `DATA_IMAGE`, `LOGO_MAX`, `imageSure`, `normImage`, `logosRefuses`, `AVIS_LOGO_REFUSE`, `logoChoisi` (logos : images `data:` seulement) ;
-- module 19 : la fiche santé n'a plus d'attribut `onsubmit` ;
-- module 20 : paragraphe « Sites contactés par le widget » et note sur l'apostrophe des CSV (onglet Données et RGPD) ;
-- module 22 : `chargerPdfJs` (pdf.js 6, worker vérifié lancé depuis un blob, partagé), logos repassés par `logosSurs`, limite de 400 Ko ;
-- module 23 : publipostage avec adresses filtrées, `bcc`, hôte du webmail affiché ;
-- module 30 : écouteur `submit` sur tout le document.
 
 ### Ordre des modules et pourquoi il compte
 
@@ -131,11 +73,10 @@ D'après `README.md`, `construire.js`, `package.json`, `eslint.config.js`, `LISE
 
 | Commande | Effet |
 |---|---|
-| `npm install` | installe les outils de développement (eslint 9.39.5, globals, jsdom 24.1.3, jspdf 4.2.1, jspdf-autotable 5.0.9, pdfjs-dist 6.5.438, xlsx 0.18.5 : mêmes versions que `lib/`). Node.js 18 ou plus récent et Python 3 sont demandés. |
+| `npm install` | installe les outils de développement (eslint 9.39.5, globals, jsdom 24.1.3, jspdf, jspdf-autotable, xlsx 0.18.5). Node.js 18 ou plus récent et Python 3 sont demandés. |
 | `npm run construire` (ou `node construire.js`) | assemble `dist/`, vérifie la syntaxe et écrit `index.html` (racine) et `dist/index.html`. |
-| `npm run verifier` | `eslint` sur `dist/widget_eleves_JS.js` (règles dans `eslint.config.js` : script de navigateur, `grist` en lecture seule, variables non définies et clés en double refusées), puis `banc/verifier_lib.js` : fichiers de `lib/` identiques à ceux des paquets npm de `node_modules`, empreintes de `dist/` à jour, Content-Security-Policy en tête de `index.html` et `dist/index.html`. |
-| `npm run test:navigateur` (ou `node banc/navigateur_csp.js`) | essai dans un vrai navigateur (Chromium, par Playwright, à installer à part : `npm install --no-save playwright` puis `npx playwright install chromium`). Sert `index.html`, `dist/` et `lib/` par un serveur local, remplace l'API de Grist par un faux grist relié au faux Grist du banc (données de `banc/donnees/`), puis parcourt accueil, fiche élève et son PDF, effectif (PDF et CSV), export Excel, aperçus pdf.js des modèles de documents, et `dist/index.html`. Exige zéro violation de la Content-Security-Policy et aucune requête hors du serveur local ; vérifie que la politique bloque un script en ligne, un gestionnaire `onerror`, un `fetch` et une image vers un autre site ; vérifie qu'un fichier de `lib/` modifié d'un octet (jsPDF, SheetJS, pdf.js, son worker) est refusé. Sans Playwright, il le signale et s'arrête. Inscrit au relevé sous le nom `nav`. |
-| `npm test` | construit, puis lance les tests rapides `t1`, `t7`, `t6`, `t9`, `t10`, `t11`, `t12`, `t14` à `t28`. |
+| `npm run verifier` | `eslint` sur `dist/widget_eleves_JS.js` (règles dans `eslint.config.js` : script de navigateur, `grist` en lecture seule, variables non définies et clés en double refusées). |
+| `npm test` | construit, puis lance les tests rapides `t1`, `t7`, `t6`, `t9`, `t10`, `t11`, `t12`, `t14` à `t23`. |
 | `npm run test:complet` | `npm test`, puis `t3` (profils sous permissions simulées), `t4` (import FREGATA réel), `t5`, `t8`, `t2` (3 000 actions au hasard) et `singe_par_page.sh`. Une vingtaine de minutes selon le README. |
 | `node banc/releve_tests.js avant.json [t1 t9 …]` | lance chaque test (ou ceux nommés) contre `dist/` sans reconstruire et écrit un relevé JSON (commande, code de sortie, vérifications réussies et en échec) ; `DELAI=600` porte la limite par test à 600 secondes (420 par défaut) ; `--comparer avant.json apres.json` montre les vérifications qui ont changé de résultat. Sorties complètes dans `banc/resultats/releve/`. |
 
@@ -148,7 +89,7 @@ Le banc d'essai (`banc/banc.js`) fait tourner le widget dans un navigateur simul
 
 `decouper.js` fait l'inverse de `construire.js` : il redécoupe un fichier JavaScript complet en modules, d'après les commentaires `// N. Titre` (utile si une version a été modifiée directement dans Grist).
 
-Le banc simule aussi les permissions avancées (`activerACL`, option `acl` de `banc/banc.js`) : `t3`, `t5`, `t8`, `t9`, `t10`, `t17`, `t20`, `t21` et `t22` vérifient ce que des profils reçoivent et écrivent sous les règles de `REGLES`, colonnes protégées comprises. Depuis le lot 4, `t22` vérifie les deux nouvelles familles (l'enseignant ne reçoit ni besoins particuliers ni situation familiale, le secrétariat les deux, l'infirmerie les besoins sans la situation familiale ; PAP et PPS jamais lus « Non » ; installation à compléter signalée) et `t23` les colonnes et champs de courrier marqués de leur famille ; `t17` vérifie les pièces annexes réservées. Les vérifications de `t23` qui supposaient la profession et la résidence ouvertes à tous ont été adaptées. Lot 5 (alpha 0.73.5) : `t24` vérifie les sorties de données (cellules CSV neutralisées par `celluleCSV`, export Excel en texte, adresse du webmail et liens `mailto` contrôlés, destinataires par personne) ; `t25` vérifie le chargement des bibliothèques de `lib/` (le banc fournit le fichier de `lib/` quand le widget ajoute sa balise `<script>`, après avoir comparé l'empreinte qu'elle porte), le refus d'un fichier altéré et le filtrage des logos (aucune requête pour une adresse web).
+Le banc simule aussi les permissions avancées (`activerACL`, option `acl` de `banc/banc.js`) : `t3`, `t5`, `t8`, `t9`, `t10`, `t17`, `t20`, `t21` et `t22` vérifient ce que des profils reçoivent et écrivent sous les règles de `REGLES`, colonnes protégées comprises. Depuis le lot 4, `t22` vérifie les deux nouvelles familles (l'enseignant ne reçoit ni besoins particuliers ni situation familiale, le secrétariat les deux, l'infirmerie les besoins sans la situation familiale ; PAP et PPS jamais lus « Non » ; installation à compléter signalée) et `t23` les colonnes et champs de courrier marqués de leur famille ; `t17` vérifie les pièces annexes réservées. Les vérifications de `t23` qui supposaient la profession et la résidence ouvertes à tous ont été adaptées.
 
 Pour livrer, voir « Procédure de changement de version » ci-dessous : la publication se fait sur la branche `main`, que GitHub Pages sert à l'adresse du widget.
 
@@ -181,7 +122,7 @@ Toute écriture passe par `appliquerActions(actions, opts)` (module 02) :
 - les autres actions passent par `executerSuivi` (module 20). Avant d'écrire, il relit l'état des tables touchées par une modification ou une suppression ; il copie chaque ligne supprimée dans la table `Corbeille` (sauf pour `Corrections_DM`, `Journal_modifications`, `Connexions`, `Journal_acces` et `Corbeille` elle-même, et seulement si la table `Corbeille` existe), dans la même transaction ; il calcule les actions inverses et les empile pour le bouton « ↶ Annuler » (20 actions au plus, en mémoire, pour la session) ;
 - options : `sansAnnulation`, `sansCorbeille`, `libelle` (texte affiché dans le bouton d'annulation). `Connexions`, `Journal_acces` et `Corbeille` ne sont jamais suivies.
 
-La corbeille garde les lignes jusqu'à leur purge par l'administration, proposée après 30 jours (`JOURS_CORBEILLE`) ; la purge, la restauration et la suppression définitive se font depuis la page Corbeille et l'onglet « Données et RGPD » (module 20).
+La corbeille garde les lignes 30 jours (`JOURS_CORBEILLE`) ; la purge, la restauration et la suppression définitive se font depuis la page Corbeille et l'onglet « Données et RGPD » (module 20).
 
 ### Procédure de changement de version
 
@@ -194,7 +135,9 @@ D'après le README (« Modifier le widget ») et les décisions du 3 décembre 2
 5. compléter `docs/NOTE_VERSION_0.73.md` (ce qui change à l'écran, règles à ressaisir dans Grist, contrôles avec « Voir en tant que ») ;
 6. publier sur `main` seulement avec l'accord de l'auteur. GitHub Pages sert alors la nouvelle `index.html` à l'adresse du widget en quelques minutes ; chaque document Grist la charge au prochain rechargement (Ctrl + F5 si le navigateur garde l'ancienne). Le numéro affiché dans la barre est la seule façon sûre de savoir quelle version tourne.
 
-Constats : chaque version récente a ajouté un test au banc (`t14_alpha060.js` … `t24_alpha073.js`, puis `t25_bibliotheques.js` au lot 5 et `t26_propositions_a.js`, `t27_propositions_b.js`, `t28_propositions_c.js` pour les propositions P1 à P51, inscrits dans le script `test` de `package.json` et dans `banc/releve_tests.js`) ; les publications d'essai de l'alpha 0.73 complètent les tests existants (`t17`, `t21`, `t22`, `t23`, `t4`) plutôt que d'en ajouter. `package.json` porte un numéro à part (`0.73.0-alpha`) que les publications d'essai ne changent pas. À compléter : où se trouve le document « Versions et tests » cité par le commentaire de `VERSION_WIDGET` ?
+Installation de secours : coller `dist/widget_eleves_HTML.html` et `dist/widget_eleves_JS.js` dans les deux onglets du Custom Widget Builder, puis « Preview » et « Enregistrer » ; une installation faite ainsi ne suit pas les publications.
+
+Constats : chaque version récente a ajouté un test au banc (`t14_alpha060.js` … `t23_alpha072.js`, inscrit dans le script `test` de `package.json` et dans `banc/releve_tests.js`) ; les publications d'essai de l'alpha 0.73 complètent les tests existants (`t17`, `t21`, `t22`, `t23`, `t4`) plutôt que d'en ajouter. `package.json` porte un numéro à part (`0.73.0-alpha`) que les publications d'essai ne changent pas. À compléter : où se trouve le document « Versions et tests » cité par le commentaire de `VERSION_WIDGET` ?
 
 ## Modèle de sécurité
 
@@ -203,24 +146,6 @@ Constats : chaque version récente a ajouté un test au banc (`t14_alpha060.js` 
 La sécurité repose sur les **permissions avancées de Grist**, appliquées par le serveur. Le widget ne fait que masquer et désactiver : `peutVoir(page)` retire les pages et les tuiles d'un domaine en « Aucun », `verrouillerLecture` (module 20) désactive les champs et les boutons d'écriture d'un domaine en « Lecture » (bandeau « Consultation seule »). Ces protections d'interface se contournent facilement ; seules les règles saisies dans Grist protègent réellement les données. Tant que `S.droits` vaut `null`, `niveau()` répond « Modification » pour tout domaine : tout reste ouvert. Depuis les corrections de l'alpha 0.73, le module 30 enveloppe `chargerProfil` (« profil fermé par défaut ») : `S.droits` ne reste `null` que pour un document sans les tables du widget (premiers pas, installation) ou pendant l'installation ; un compte non reconnu reçoit « Aucun » partout, sauf le propriétaire du document (reconnu parce qu'il lit les règles), qui reçoit les droits du profil Administrateur pour pouvoir se déclarer.
 
 Le widget demande l'accès complet au document (`requiredAccess: 'full'`) : il lit et écrit avec les droits de la personne connectée, que les règles Grist limitent.
-
-### Content-Security-Policy de la page (alpha 0.73.5)
-
-`construire.js` écrit en tête de `index.html` et de `dist/index.html`, avant tout script, une balise `<meta http-equiv="Content-Security-Policy">` (constante `CSP` de `construire.js`) :
-
-```
-default-src 'none'; script-src 'self' https://docs.getgrist.com/grist-plugin-api.js; style-src 'self' 'unsafe-inline'; font-src 'self';
-img-src 'self' data: blob:; connect-src 'self'; worker-src blob:; object-src 'none'; base-uri 'none'; form-action 'none'
-```
-
-- **Scripts** : seulement le site du widget (`dist/widget_eleves_JS.js`, les bibliothèques de `lib/`, pdf.js en module ES) et le seul fichier de l'API de Grist (`https://docs.getgrist.com/grist-plugin-api.js`, chemin exact : un autre fichier de ce site, par exemple une pièce déposée par quelqu'un, est refusé ; `npm run verifier` refuse un site entier sans chemin dans `script-src`). Ni `'unsafe-inline'` ni `'unsafe-eval'` : le widget n'a aucun gestionnaire écrit dans le HTML (le seul, `onsubmit="return false"` de la fiche santé, module 19, est remplacé par un écouteur `submit` posé sur tout le document, module 30) ni aucun `eval`, `new Function` ou `setTimeout('texte')`. Les bibliothèques n'en utilisent pas non plus (pdf.js ne garde qu'un repli `Function("return this")` jamais atteint dans un navigateur récent). `construire.js` refuse de construire si un gestionnaire `onclick="…"` (et semblables), un `eval`, un `new Function`, un `setTimeout('texte')`, une adresse `javascript:…` ou un `<script>` en ligne apparaît dans les sources.
-- **Styles** : `'unsafe-inline'`, parce que le widget écrit beaucoup d'attributs `style="…"` et que l'API de Grist pose une balise `<style>` pour le thème.
-- **Réseau** (`connect-src 'self'`) : le seul `fetch` est celui du worker de pdf.js, vérifié par son empreinte (`fichierLibVerifie`, module 14). L'API de Grist ne fait aucune requête : tout passe par `postMessage` vers la page de Grist (vérifié dans les sources de grist-core, `app/plugin/grist-plugin-api.ts`). Aucune `XMLHttpRequest`, `WebSocket` ni `sendBeacon` dans le widget.
-- **Worker** (`worker-src blob:`) : pdf.js lance son worker depuis l'adresse `blob:` du fichier vérifié (module 22). Si la création du worker échouait, pdf.js se replierait sur un `import()` de cette adresse dans la page, que la politique bloque : seul l'aperçu échouerait.
-- **Images** : `data:` (logos, icônes de la feuille de style), `blob:` (pdf.js). **Polices** : `lib/polices/` du site du widget.
-- **Envois de formulaire** : `form-action 'none'` ; aucun formulaire du widget ne s'envoie.
-- **Limites** : dans une balise meta, `frame-ancestors`, `report-uri` et `sandbox` sont ignorés ; ils demanderaient un en-tête HTTP, que GitHub Pages ne permet pas de poser. `'self'` vaut `https://juliancoline.github.io`, c'est-à-dire tous les sites GitHub Pages de ce compte (sites statiques, qui ne reçoivent pas de données), et aussi les fichiers de node publiés avec le dépôt (`banc/`, `construire.js`), sans effet dans un navigateur : ne pas publier sur ce compte un autre site contenant du JavaScript, ou, plus tard, limiter les scripts de `index.html` à `/IBR/dist/` et `/IBR/lib/`.
-- **Vérification** : `npm run verifier` contrôle que la balise est en tête des deux pages et non affaiblie ; `node banc/navigateur_csp.js` (Chromium, voir « Construire, vérifier et tester ») ouvre `index.html` et exige zéro violation.
 
 ### Domaines, profils et propriété d'utilisateur
 
@@ -410,7 +335,7 @@ Le chapitre « Les modules » suit l’ordre d’assemblage. Les rappels écrits
 | 11 | `11_section_12_tarifs_remises_de_stage.js` | 12 | Tarifs (remises de stage, tarifs, bilan par classe) |
 | 12 | `12_section_13_pensions_calcul_eleve_par.js` | 13 | Pensions : calcul élève par élève |
 | 13 | `13_section_14_import_du_tableau_de.js` | 14 | Données d'intendance par élève (tiers payeur, échéances, mandat, RIB) — l'import du tableau annexe est retiré en alpha 0.61 : le mode de paiement vient désormais de la démarche (question « mode de paiement »), de FREGATA ou d'une saisie |
-| 14 | `14_section_15_export_pdf_jspdf_charge.js` | 15 | Export PDF (jsPDF chargé à la demande depuis `lib/`) |
+| 14 | `14_section_15_export_pdf_jspdf_charge.js` | 15 | Export PDF (jsPDF chargé à la demande depuis cdnjs) |
 | 15 | `15_section_16_vie_scolaire_recapitulatif_des.js` | 16 | Vie scolaire : récapitulatif des autorisations et cahiers |
 | 16 | `16_section_17_options_meme_principe_que.js` | 17 | Options (même principe que le récapitulatif des autorisations) |
 | 17 | `17_section_18_profils_droits_et_administration.js` | 18 | Profils, droits et administration |
@@ -556,9 +481,7 @@ Aucune table n'est lue ni écrite ici. Le module nomme les colonnes de `Demarche
 **Petits morceaux de HTML**
 
 - `champ(label, valeur, html)` : bloc « libellé / valeur », « Non renseigné » si vide.
-- `lienTel(t)`, `lienMail(m)` : liens `tel:` et `mailto:`. Depuis l'alpha 0.73.5, `lienMail` ne pose un lien que pour une adresse acceptée par `adresseMailSure` ; sinon l'adresse est affichée en texte, sans lien.
-- `adresseMailSure(m)` (alpha 0.73.5) : rend l'adresse nettoyée des espaces de bord si elle a la forme `x@domaine.tld` (domaine en lettres, chiffres et tirets), sans espace, retour à la ligne, caractère de contrôle, ni `? & # , ; : % < > " ( ) [ ] \`, 64 caractères au plus avant `@` et 254 en tout ; sinon `''`. L'apostrophe est admise avant `@` (o'neil@…). La forme « Nom <adresse> » est acceptée : seule l'adresse entre chevrons est contrôlée et rendue. Domaines accentués : à écrire sous leur forme `xn--…`. `listeMailsSures(s)` découpe une liste (virgules, points-virgules, retours à la ligne) en `{ ok, ko }` ; `hrefMailto(m)` écrit le `mailto:` encodé. Toute adresse venue des données (famille, élève, réglage) passe par là avant un lien `mailto:` ou webmail (`lienMail`, `lienMailto`, `lienBnum`, publipostage).
-- `celluleCSV(v)`, `texteCSV(entetes, lignes)` (alpha 0.73.5) : la seule fonction de cellule CSV du widget. Cellule entre guillemets, guillemets doublés ; un texte qui commence par `=`, `+`, `-`, `@` (même après des espaces), une tabulation ou un retour chariot reçoit une apostrophe devant, pour qu'un tableur ne le lise jamais comme une formule. Restent tels quels : un nombre pur, éventuellement négatif (`-12,50`, `-3`, `-1 234,50 €`, motif `NOMBRE_CSV`), et un tiret seul. Un téléphone `+33 …` est neutralisé (il s'affiche avec l'apostrophe). `texteCSV` ajoute la marque d'ordre UTF-8, le point-virgule et les fins de ligne Windows ; il sert à `telechargerCSV` (module 10) et à `csvIntendanceObsolete` (module 13).
+- `lienTel(t)`, `lienMail(m)` : liens `tel:` et `mailto:`.
 
 **Accès à Grist**
 
@@ -772,7 +695,7 @@ Aucune lecture ni écriture directe : l'accueil affiche ce que les autres module
 
 - Chaque fonction de chiffre clé appelle des fonctions d'autres modules (`changementsSansDate`, `sortieInterdite`, `estInterne`, `refDossier`, `bilanEleve`, `classesExamen`, `bilanExamen`, `tousAmenagements`, `sante`, `piecesService`, `etatPiece`, `candidaturesParents`, `courriersPublipostage`…). Un `try / catch` protège chaque calcul : une erreur donne un chiffre vide, sans message.
 - Le chiffre de la tuile Statistiques compte les élèves dont le régime s'appelle exactement « Interne », alors que le reste du widget passe par les catégories (`estCategorie`).
-- Les textes de l'accueil et de l'aide prennent le nom du service des inscriptions dans `SERVICE_INSCRIPTION` (module 01), comme l'écran des premiers pas (module 29).
+- Les textes de l'accueil et de l'aide disent « Démarches Simplifiées » ; l'écran des premiers pas (module 29) dit « Démarche Numérique ».
 - `vueMenu` est rappelée après le préchargement des chapitres (`prechargerChapitres`, module 20) pour afficher les chiffres, et à chaque rafraîchissement des données.
 - La recherche de l'aide redessine toute la page à chaque frappe, sans le délai de `rechercheVive`.
 - L'aide est écrite dans le code : toute évolution d'une fonction demande de relire `FAQ`. L'alpha 0.73.3 y a ajouté la question « Je ne vois pas les PAP, PAI, PPS ou la situation familiale d'un élève » et mis à jour celles sur les aménagements d'épreuve, la santé, les informations reliées et les colonnes protégées.
@@ -826,10 +749,10 @@ Champs de l'objet global `S` :
 
 **Fiche**
 
-- `afficherFiche()` : redessine `#fiche` pour `S.selection`. Construit les badges (statut, cas particulier, régime, inscription, majeur, émancipé, PAP, PAI, PPS, aménagement, « Sans dossier Démarche Numérique », données corrigées, étiquettes de la colonne `COL.labels`) ; depuis l'alpha 0.73.3, « Émancipé » demande `voitFamille()` et PAP, PAI, PPS, aménagement `voitBesoins()` (module 28), les boutons d'action et l'onglet courant (`PANNEAUX[S.onglet]`). En mode modification, affiche `formulaireEdition(e)` et appelle `brancherEdition(e)` (module 09). Effets des boutons :
+- `afficherFiche()` : redessine `#fiche` pour `S.selection`. Construit les badges (statut, cas particulier, régime, inscription, majeur, émancipé, PAP, PAI, PPS, aménagement, « Sans dossier Démarches Simplifiées », données corrigées, étiquettes de la colonne `COL.labels`) ; depuis l'alpha 0.73.3, « Émancipé » demande `voitFamille()` et PAP, PAI, PPS, aménagement `voitBesoins()` (module 28), les boutons d'action et l'onglet courant (`PANNEAUX[S.onglet]`). En mode modification, affiche `formulaireEdition(e)` et appelle `brancherEdition(e)` (module 09). Effets des boutons :
   - « PDF de la fiche » : `pdfFiche(e)` (module 20, qui relit chaque fonction de `PANNEAUX`) ;
   - « Modifier les données » : `S.edition = true` ;
-  - « Marquer non venu » (alpha 0.73.2 ; « Supprimer (élève non venu) » avant), en deux clics (« Confirmer : non venu ») : `actionsModif` avec `P.statut = NON_VENU`, origine « Élève marqué non venu » (« Suppression : élève non venu » dans les lignes écrites par les versions précédentes) ;
+  - « Marquer non venu » (alpha 0.73.2 ; « Supprimer (élève non venu) » avant), en deux clics (« Confirmer : élève non venu ») : `actionsModif` avec `P.statut = NON_VENU`, origine « Suppression : élève non venu » ;
   - « Réintégrer l'élève » : vide `P.statut`, `P.sortie`, `P.motif` ;
   - « Retirer cet élève ajouté », en deux clics : `retirerHors(e)` (module 09) ;
   - onglet « Vie scolaire » : « Enregistrer la vie scolaire » compose une liste de changements (autorisations, langue vivante, options) et appelle `lancer(actionsModif(e, …, 'Modification manuelle (vie scolaire)'))`.
@@ -844,7 +767,7 @@ Champs de l'objet global `S` :
 - `vueEffectifs()` : tableau par classe (lignes de `EFFECTIFS`, plus les classes rencontrées hors référentiel), colonnes par catégorie de régime (`categorieRegime` : demi-pension, interne, externe, map) et par sexe (`sexe`, déduit de la civilité), démissionnaires, arrivés, boursiers (« / » pour une classe post-bac, `estPostBac`). Tuiles de synthèse, notes d'alerte (démissionnaires sans date, régimes hors colonnes), effectif mensuel cliquable (`S.effDate`). Exports : `telechargerCSV` et `exporterPDF` (module 14, modèle `effectifs`).
 - `vueListeGenerale()` : tous les élèves présents aujourd'hui, par classe, nom coloré selon le sexe, code de régime. Bouton PDF : `pdfListeGenerale`.
 - `pdfListeGenerale(classes, F, G, total)` : PDF A4 paysage d'une seule page, dessiné directement avec jsPDF (`chargerJsPDF`, module 14). Cherche la plus grande hauteur de ligne qui fait tenir toutes les classes en 5 à 7 colonnes, puis jusqu'à 40 colonnes étroites ; échoue avec « trop d'élèves pour une seule page » au-delà. Titre pris dans le modèle `liste-classes` (`titreModele`, module 22).
-- `vueListeClasse()` : liste d'une classe (inscrits, puis « Sortis de la classe »). Les choix « Boursier » sont comptés puis envoyés en une fois par le bouton « Enregistrer les boursiers » (`actionsModif` sur `P.boursier`, origine « Saisie des boursiers »). Les choix en attente sont gardés dans `S.boursiersAttente` (classe et choix par élève) : un nouvel affichage (`onRecords`, « Annuler ») les remet dans les cases. `S.gardeQuitter` demande un second clic avant de quitter la liste et vide ces choix. Export CSV.
+- `vueListeClasse()` : liste d'une classe (inscrits, puis « Sortis de la classe »). La liste déroulante « Boursier » enregistre aussitôt (`actionsModif` sur `P.boursier`, origine « Saisie des boursiers »). Export CSV.
 
 ### Tables Grist
 
@@ -864,7 +787,7 @@ Aucun.
 
 - Ordre d'appel : `vueEleves` → `vueEffectifs` → `vueListeGenerale` s'enchaînent par retours anticipés ; pour changer de sous-vue, on modifie `S.modeEleves` ou `S.classeListe` puis on rappelle `vueEleves()`.
 - `ouvrirFiche(id, onglet)` (module 04) force `S.modeEleves = 'fiches'`, remet les filtres à zéro et passe le filtre de statut à `tous`. `ouvrir('eleves')` remet au contraire `effectifs`.
-- Les droits de la fiche sont appliqués après coup par `appliquerProfil` (module 04), pas dans ce module : sans « Élèves = Modification », les boutons `#fi-modifier`, `#fi-supprimer`, `#fi-reintegrer` sont retirés ; les listes de l'onglet Vie scolaire restent actives si « Vie scolaire = Modification » ; la liste « Boursier » si « Intendance = Modification ». Le bouton `#fi-retirer-hors` est retiré avec eux.
+- Les droits de la fiche sont appliqués après coup par `appliquerProfil` (module 04), pas dans ce module : sans « Élèves = Modification », les boutons `#fi-modifier`, `#fi-supprimer`, `#fi-reintegrer` sont retirés ; les listes de l'onglet Vie scolaire restent actives si « Vie scolaire = Modification » ; la liste « Boursier » si « Intendance = Modification ». Le bouton `#fi-retirer-hors` n'est pas dans cette liste (il reste affiché ; Grist refusera l'écriture).
 - `tracerAffichage` (module 20), appelée après chaque affichage, ajoute une ligne à `Journal_acces` quand `S.page === 'eleves'`, `S.modeEleves === 'fiches'` et `S.onglet === 'besoins'`, pour un élève dont une colonne de `COLS_MEDICALES` est lisible et remplie. Renommer la clé d'onglet `besoins` ou la valeur `fiches` ferait disparaître cette trace sans erreur.
 - Le module 28 remplace au chargement cinq fonctions de `PANNEAUX` par une version qui ajoute les autres réponses du formulaire (`autresReponsesHTML`, `enteteFamillesHTML`). Toute nouvelle clé de `PANNEAUX` doit rester une fonction `e => html`.
 - L'onglet Vie scolaire reconstruit le texte des options à partir des cases cochées. Trois libellés y sont écrits en dur (« Tir à l'arc », « Langue des Signes », « Section Européenne ») et la liste des langues commence par « Anglais », « Espagnol ». La note « Deux options au maximum » n'empêche pas d'enregistrer trois options.
@@ -981,7 +904,7 @@ Par année : effectif par libellé court de classe. `_annees` et `_classes` : aj
 - Le total d'octobre des années passées vient de l'historique mensuel (onglet pluriannuel), le détail par classe de `effectifs_octobre_classes` : deux saisies distinctes. Quand elles diffèrent, le pied du tableau affiche « effectif total : n ».
 - Pour l'année en cours, le total d'octobre reste vide tant que le 1er octobre n'est pas atteint, alors que le détail par classe est calculé à la date du jour.
 - `vueOctobre` redessine toute la page à chaque cellule modifiée (événement `change`) ; `vuePluriannuel` met à jour sur place (événement `input`).
-- `vueOctobre` masque les boutons d'ajout et de retrait sans « Statistiques = Modification » (`peutOct`) ; `vuePluriannuel` ne teste rien et compte sur `verrouillerLecture` (module 20), qui reconnaît les boutons d'écriture à leur libellé (« Enregistrer », « Ajouter »…) ou à leur attribut (`BOUTONS_ECRITURE`, dont `data-ecriture`). Renommer un bouton sans attribut peut donc le sortir du verrouillage.
+- `vueOctobre` masque les boutons d'ajout et de retrait sans « Statistiques = Modification » (`peutOct`) ; `vuePluriannuel` ne teste rien et compte sur `verrouillerLecture` (module 20), qui reconnaît les boutons d'écriture à leur libellé (« Enregistrer », « Ajouter »…). Renommer un bouton peut donc le sortir du verrouillage.
 - `paramEcrire` reçoit la ligne connue (`S.historiqueLigne`, `S.octLigne`) pour mettre à jour plutôt qu'ajouter ; après enregistrement il faut relire (`chargerHistorique`, `chargerOctobreClasses`) pour connaître la ligne créée.
 - Reprise d'anciennes versions : depuis l'alpha 0.73, `paramLire` ne relit plus rien dans `Pension_parametres` (`ANCIENNES_CLES_PARAM` vide, module 17) ; des effectifs encore rangés dans cette table ne sont repris que par « Compléter l'installation », et seulement vers une table `Parametres_generaux` que cette installation crée.
 - Le tri de « Démissions par mois » recherche un élève par comparaison (`dem.find` dans le comparateur) : correct, mais coûteux si la liste grandit.
@@ -1063,8 +986,8 @@ Champs de `S` :
 **Exports**
 
 - `pdfTableau(t, parPage)` : sections par classe (`sectionsTravail`, module 22), options du modèle `tableau-travail` (une classe par page, lignes et colonnes vides), `exporterPDF`. Ne sort que la classe affichée si un onglet de classe est choisi.
-- `excelTableau(t)` : charge SheetJS depuis `lib/` (`chargerLib`, module 14 ; version 0.18.5, écriture seule : ne jamais y ajouter de lecture de classeur), un onglet « Toutes les classes » puis un par classe, filtre automatique.
-- `exporterCSV(t)` : CSV point-virgule avec BOM, toutes les classes. Depuis l'alpha 0.73.5, passe par `telechargerCSV` (module 10) : cellules neutralisées par `celluleCSV`.
+- `excelTableau(t)` : charge SheetJS depuis cdnjs (`chargerScript`, module 14), un onglet « Toutes les classes » puis un par classe, filtre automatique.
+- `exporterCSV(t)` : CSV point-virgule avec BOM, toutes les classes.
 - `valeurTravail(t, e, c)` : valeur pour l'impression ; une case cochée devient « X ».
 
 ### Tables Grist
@@ -1118,7 +1041,7 @@ Toutes les écritures passent par `appliquerActions` (module 02) : chaque action
 - Seuls les élèves inscrits apparaissent (`estInscrit`). Les valeurs d'un élève retiré d'un tableau, ou sorti de l'établissement, restent dans `Tableaux_valeurs`.
 - Retirer une colonne de travail supprime ses valeurs à l'enregistrement. Depuis l'alpha 0.73 (lot 3), l'éditeur l'annonce avec le nombre de valeurs (`colonnesRetirees`), `enregistrerTableau` relit le tableau et ses valeurs juste avant d'écrire, s'arrête sur un message (valeurs qui partiront, ou tableau modifié par une autre personne depuis l'ouverture : `Modifie_le` comparé à `B.modifie`) et attend un second clic (`B.confirme`) ; un nom de colonne vidé pour une colonne déjà enregistrée est refusé.
 - `exporterCSV` écrit la valeur brute (« Oui ») et toutes les classes ; `pdfTableau` et `excelTableau` écrivent « X » ; seul le PDF suit l'onglet de classe affiché. Aucun export ne suit le filtre des lignes.
-- `exporterCSV` nettoie le nom de fichier (`\ / : * ? " < > |`) puis appelle `telechargerCSV` (module 10). L'export Excel (`excelTableau`, `aoa_to_sheet`) écrit chaque texte en chaîne (type `s`), jamais en formule, même s'il commence par `=` (vérifié par le banc t24).
+- `exporterCSV` refait ce que fait `telechargerCSV` (module 10), avec un autre nettoyage du nom de fichier.
 - `creerTablesSiBesoin` ne fait rien si la structure n'est pas modifiable par le compte : l'écriture suivante échoue alors et `erreur()` (module 02) ajoute la consigne « Compléter l'installation ».
 - Reprises : tableaux d'avant l'alpha 0.62 sans `proprietaire` (partage réglable par tout profil qui modifie les tableaux), d'avant l'alpha 0.70 sans `cible` (lus comme `classes`).
 - `S.brouillon` est partagé avec la visite guidée (module 27), qui crée un brouillon de démonstration puis le nettoie.
@@ -1252,7 +1175,7 @@ Les formules de date et d’auteur sont posées avec `recalcWhen: 0` pour le jou
 
 Aucun JSON n’est rangé dans une cellule par ce module, sauf les adresses : la valeur d’une correction d’adresse est le JSON produit par `adrJSON` (module 02).
 
-Valeurs de `Origine` écrites dans le journal : « Modification manuelle (fiche élève) », « Anomalie FREGATA : valeur FREGATA reprise », « Anomalie FREGATA : valeur saisie », « FREGATA : responsable ajouté », « FREGATA : sortie saisie dans FREGATA », « FREGATA : entrée en formation après la rentrée », « Réintégration (présent dans FREGATA) », « Élève marqué non venu (absent de FREGATA) » (« Suppression : élève non venu (absent de FREGATA) » avant l’alpha 0.73), « Intégration depuis FREGATA (sans dossier Démarche Numérique) », « Retrait d’un élève intégré sans dossier Démarche Numérique ». D’autres modules ajoutent les leurs. Depuis la proposition P1, les origines qui citent le service des inscriptions l’écrivent « Démarche Numérique » ; les lignes plus anciennes gardent « Démarches Simplifiées » (le code ne relit que le préfixe « Annulation »). L’origine de « Marquer non venu » sur la fiche est « Élève marqué non venu » (« Suppression : élève non venu » auparavant).
+Valeurs de `Origine` écrites dans le journal : « Modification manuelle (fiche élève) », « Anomalie FREGATA : valeur FREGATA reprise », « Anomalie FREGATA : valeur saisie », « FREGATA : responsable ajouté », « FREGATA : sortie saisie dans FREGATA », « FREGATA : entrée en formation après la rentrée », « Réintégration (présent dans FREGATA) », « Élève marqué non venu (absent de FREGATA) » (« Suppression : élève non venu (absent de FREGATA) » avant l’alpha 0.73), « Intégration depuis FREGATA (sans dossier Démarches Simplifiées) », « Retrait d’un élève intégré sans dossier Démarches Simplifiées ». D’autres modules ajoutent les leurs.
 
 ### Points délicats
 
@@ -1294,22 +1217,20 @@ Ce module dessine la page « Modifications » (`modifs`) : le journal en cours e
 **Outils communs**
 
 - `dateHeure(v)` : date et heure courtes à partir d’un nombre de secondes (format des dates Grist) ou d’un texte de date. Utilisée dans de nombreux modules.
-- `telechargerCSV(nom, entetes, lignes)` : fait télécharger `<nom>.csv` (UTF-8 avec marque d’ordre, point-virgule, cellules entre guillemets, fins de ligne Windows), texte écrit par `texteCSV` (module 02 : cellules commençant par `= + - @` neutralisées depuis l'alpha 0.73.5). Utilisée par une quinzaine de modules, et par `exporterCSV` (module 08).
+- `telechargerCSV(nom, entetes, lignes)` : fait télécharger `<nom>.csv` (UTF-8 avec marque d’ordre, point-virgule, cellules entre guillemets, fins de ligne Windows). Utilisée par une quinzaine de modules.
 
 **Annulation**
 
-- `annulerCorrection(entree)` : reçoit une ligne du journal ; supprime la correction du même dossier et de la même colonne, ajoute une ligne de journal d’origine « Annulation : retour à la valeur Démarche Numérique », relit le suivi, recalcule, redessine.
+- `annulerCorrection(entree)` : reçoit une ligne du journal ; supprime la correction du même dossier et de la même colonne, ajoute une ligne de journal d’origine « Annulation : retour à la valeur Démarches Simplifiées », relit le suivi, recalcule, redessine.
 
 **Messagerie**
 
-- `chargerMessagerie()` : lit la clé `messagerie` de `Parametres_generaux` par `paramLire` et la fusionne avec les valeurs par défaut ; l’adresse du webmail relue passe par `urlBnum` (contrôle décrit ci-dessous, sinon `MESSAGERIE_DEFAUT.url`). Appelée à l’ouverture des pages `modifs` et `publipostage` (`PAGE_CHARGE`, module 20), par `rechargerTables` (module 20) après une annulation ou une restauration qui touche `Parametres_generaux`, et après l’installation (module 17).
-- `urlBnumValide(u)`, `urlBnum(u)` (contrôle renforcé à l'alpha 0.73.5) : l'adresse du webmail n'est gardée que si elle commence par `https://`, a un nom d'hôte valide (au moins un point, lettres, chiffres, tirets), sans identifiants (`x:y@hôte`), sans paramètres ni ancre, sans espace ni guillemet ni chevron, 300 caractères au plus. `urlBnumValide` rend l'adresse normalisée ou `''`, `urlBnum` rend sinon `MESSAGERIE_DEFAUT.url` (« javascript: », « http:// » ou « data: » ne passent donc jamais). Utilisé à la relecture du réglage, pour l'adresse saisie dans la fenêtre de signalement et par le publipostage (module 23), et par `lienBnum` lui-même.
-- `hoteBnum(u)` : texte « → hôte » affiché à côté des boutons d'ouverture du webmail (`#mail-hote`, `#ppm-hote`), avec « adresse saisie refusée » si l'adresse tapée n'est pas acceptée.
-- `destinatairesDefaut(m)` (alpha 0.73.5) : destinataires proposés à l'ouverture d'un signalement ou d'un courriel groupé. Pour un compte reconnu (`S.moi`), ceux rangés sous son adresse dans `m.parPersonne` ; tant qu'il n'en a pas mémorisé (ou pour un compte non reconnu), l'ancien réglage commun `m.a` / `m.cc` sert de point de départ : rien ne disparaît à la mise à jour.
-- `enregistrerMessagerie(m)` : écrit la clé par `paramEcrire`, puis relit. « Marquer comme signalé » n'enregistre l'adresse du webmail (contrôlée par `urlBnum`) et les destinataires (adresses sûres seulement, sous `parPersonne[S.moi]`) que si « Mémoriser » est coché ; le mode d'affichage seul est toujours retenu (alpha 0.73.5).
+- `chargerMessagerie()` : lit la clé `messagerie` de `Parametres_generaux` par `paramLire` et la fusionne avec les valeurs par défaut ; l’adresse du webmail relue passe par `urlBnum` (seule une adresse `http://` ou `https://` est gardée, sinon `MESSAGERIE_DEFAUT.url`). Appelée à l’ouverture des pages `modifs` et `publipostage` (`PAGE_CHARGE`, module 20), par `rechargerTables` (module 20) après une annulation ou une restauration qui touche `Parametres_generaux`, et après l’installation (module 17).
+- `urlBnum(u)` : contrôle de l’adresse du webmail décrit ci-dessus ; utilisé aussi pour l’adresse saisie dans la fenêtre de signalement et par le publipostage (module 23).
+- `enregistrerMessagerie(m)` : écrit la clé par `paramEcrire`, puis relit.
 - `redigerMail(lignes)` : renvoie `{ sujet, corps }`. Le sujet porte le nom de l’établissement entre crochets, l’élève (ou le nombre d’élèves) et jusqu’à trois champs. Le corps regroupe les lignes par élève : champ, ancienne valeur → nouvelle valeur, date d’effet, date, auteur et origine.
-- `lienBnum(m, a, cc, sujet, corps, bcc)` : adresse d’ouverture d’un message prérempli dans le webmail (`?_task=mail&_action=compose`, `&_extwin=1` en mode fenêtre autonome, `&_bcc=` en dernier si `bcc`). L'adresse de base repasse par `urlBnum` ; les destinataires (listes séparées par des virgules) ne gardent que les adresses sûres (`listeMailsSures`, module 02). L'objet et le texte restent dans l'adresse : le webmail ne sait préremplir un message que par elle, et c'est ce même serveur qui reçoit le message.
-- `lienMailto(a, cc, sujet, corps, bcc)` : lien `mailto:`, mêmes contrôles des destinataires. Ces deux fonctions servent aussi au publipostage (module 23), où une adresse de famille mal formée est comptée « sans adresse mail » et n'entre dans aucun lien.
+- `lienBnum(m, a, cc, sujet, corps)` : adresse d’ouverture d’un message prérempli dans le webmail (`?_task=mail&_action=compose`, `&_extwin=1` en mode fenêtre autonome). Tout le message est dans l’adresse.
+- `lienMailto(a, cc, sujet, corps)` : lien `mailto:`. Ces deux fonctions servent aussi au publipostage (module 23).
 - `groupeChangement(ligne, toutes)` : identifiants des lignes du même changement (même dossier, même origine, moins de deux minutes d’écart).
 
 **Page**
@@ -1592,7 +1513,7 @@ Il garde la migration « Unifier les données » qui retire les coordonnées du 
 ### Rôle
 
 Le moteur commun de tous les PDF « en tableaux » du widget : listes, effectifs, cahiers, statistiques, pensions, examens…
-Il charge à la demande les bibliothèques jsPDF et jspdf-autotable depuis le dossier `lib/` du widget, vérifiées par empreinte, applique la mise en page du modèle du document (module 22) et télécharge le fichier, ou renvoie son contenu pour l’aperçu.
+Il charge à la demande les bibliothèques jsPDF et jspdf-autotable depuis cdnjs, applique la mise en page du modèle du document (module 22) et télécharge le fichier, ou renvoie son contenu pour l’aperçu.
 Les lettres (conseil de discipline, publipostage, avoirs) n’utilisent pas `exporterPDF` : elles dessinent leurs pages elles-mêmes, mais réutilisent `chargerJsPDF` et `pdfTexte`.
 
 ### Constantes et état
@@ -1609,10 +1530,8 @@ Champs de `S` lus : `S.page` (un export lancé depuis la page `infirmerie` est t
 
 **Chargement des bibliothèques**
 
-- `ADRESSE_LIB`, `ADRESSE_PUBLIQUE_LIB`, `EMPREINTES_LIB` (alpha 0.73.5) : adresse du dossier `lib/` (à côté du script quand le widget est servi par `index.html` ; sinon, dans le banc jsdom seulement, `https://juliancoline.github.io/IBR/lib/`) et empreintes sha384 des fichiers, écrites par `construire.js` (jamais à la main).
-- `chargerLib(chemin, { module = false, delai = 30000 })` (remplace `chargerScript`, supprimé à l'alpha 0.73.5) : ajoute une balise `<script>` vers `lib/<chemin>` avec `integrity`, `crossorigin="anonymous"` et `referrerpolicy="no-referrer"` ; une fois par chemin et par session ; rejetée si le fichier est inaccessible, altéré (empreinte différente) ou trop lent.
-- `fichierLibVerifie(chemin)` : télécharge un fichier de `lib/` avec vérification d’empreinte (`fetch` et son option `integrity`) et le renvoie en `Blob` (worker de pdf.js).
-- `chargerJsPDF()` : charge `jspdf@4.2.1` puis `jspdf-autotable@5.0.9` s’ils ne sont pas déjà présents dans `window.jspdf`, puis neutralise `loadFile` et `loadImageFile` : jsPDF ne va plus chercher d’image par une adresse web.
+- `chargerScript(src, delai = 20000)` : ajoute une balise `<script>` et renvoie une promesse, rejetée si le chargement échoue ou dépasse le délai.
+- `chargerJsPDF()` : charge `jspdf@2.5.1` puis `jspdf-autotable@3.8.2` (cdnjs) s’ils ne sont pas déjà présents dans `window.jspdf`.
 
 **Texte**
 
@@ -1650,7 +1569,7 @@ Aucune.
 - Le pied de page et les numéros (« Page 2 sur 5 ») sont dessinés à la fin, quand le nombre total de pages est connu.
 - En deux colonnes, les sections vont par paires consécutives et seulement si la paire tient sur une page ; un nombre d’éléments par page impair est arrondi au pair supérieur.
 - `pdfTexte` efface sans prévenir les lettres hors Latin-1 (par exemple ł, ş, ğ, lettres cyrilliques) : un nom qui en contient sort amputé dans tous les PDF.
-- Les bibliothèques viennent du dossier `lib/`, publié avec le widget : un fichier remplacé sans relancer `construire.js` est refusé par le navigateur (empreinte différente) et plus aucun PDF n’est possible.
+- Les bibliothèques viennent de `cdnjs.cloudflare.com` : sans accès à ce site, aucun PDF n’est possible.
 
 ---
 
@@ -1719,7 +1638,7 @@ C’est le plus gros module de cette part ; il fournit aussi des fonctions utili
 - `vueCahiers()` : sans cahier choisi, écran de tuiles (six cahiers, tuile « Présences du week-end », tuile vers la page des plans). Avec un cahier : recherche, filtre de classe, tri, export CSV et PDF (modèle `cahier-<clé>`). Contenu selon le cahier :
   - internats (`garcons`, `filles`, `bts`) : champs « Chambre » et « Remarque » modifiables dans le tableau (écriture à la sortie du champ, par `majVieScolaire`) ; une chambre saisie comme un nombre seul devient « CH n » ; PDF « appel du soir » avec colonnes Lundi à Jeudi, case du mercredi grisée pour les élèves qui partent le mercredi ;
   - `mercredi` : liste simple, PDF avec colonne « Pointage » ;
-  - `etude-soir` : un onglet par salle, ajout et retrait de classes (une classe ajoutée est retirée des autres salles), boutons « + Ajouter une salle » et « Supprimer la salle » (second clic de confirmation si la salle a des classes : `S.esConfSuppr`, remis à zéro quand on quitte le cahier ou la page), bouton « PDF des n études » (n = nombre de salles) qui sort toutes les salles ;
+  - `etude-soir` : un onglet par salle, ajout et retrait de classes (une classe ajoutée est retirée des autres salles), bouton « PDF des 3 études » qui sort toutes les salles ;
   - `etude` : date, créneaux, choix des classes encadrées (cases désactivées sans droit de modification Vie scolaire), deux tableaux (classes encadrées, élèves non autorisés à sortir) ; PDF avec une colonne par créneau.
 - `enregistrerParamVS(maj)` : relit la clé `vie_scolaire` (`relireReglageVS`), remet `S.etudeCreneaux`, `S.etudeSoir`, `S.classesEncadrees` à jour (`lireParamVS`), applique `maj()` (le seul réglage changé), puis écrit `{ creneaux, etudeSoir, classesEncadrees? }` (table `Parametres_vie_scolaire`, via `paramEcrire`). Alpha 0.73, lot 3.
 
@@ -1789,9 +1708,9 @@ C’est le plus gros module de cette part ; il fournit aussi des fonctions utili
 - `vueCahiers` redirige vers la page des plans si `S.cahier` commence par « plan » (reprise d’anciennes versions où les plans étaient des cahiers).
 - `integrerWeekends` écrit dans trois tables : `Pension_ajustements` (règle proposée : Intendance en Modification), `Weekends_BTS` dont la colonne `Integre` (règle de colonne : Intendance en Modification ; les lignes elles-mêmes acceptent Vie scolaire ou Intendance en Modification, mais une ligne déjà intégrée ne se crée ni ne se supprime qu’avec Intendance en Modification) et `Journal_modifications` (création ouverte à Élèves, Vie scolaire ou Intendance en Modification). D’après les règles du module 17, le seul droit Intendance en Modification suffit donc ; l’écran ne montre d’ailleurs le bloc d’intégration qu’avec `peutModifier('Intendance')`. Les écritures partent en un seul appel par tranche de 300 actions : un refus de Grist annule toute la tranche.
 - `vueWeekends` lit `S.tarifs.trimestres` sans le secours `tarifsDefaut()` utilisé partout ailleurs dans le module (`enTrimestre`, `trimestreDe`, `prixNuit`) : la page suppose que `chargerPension` (déclaré pour la page `cahiers` dans le module 20) a déjà rempli `S.tarifs`.
-- Les salles d’étude du soir (`S.etudeSoir`) ne s’écrivent que par `majSalles` dans `vueCahiers`, qui déplace des classes entre salles, ajoute une salle (« + Ajouter une salle ») ou en supprime une (« Supprimer la salle » : ses classes vont dans la première salle restante). Sans réglage enregistré, `groupesEtudeSoir()` renvoie une seule salle (toutes les classes). Le bouton d’impression s’intitule « PDF des n études », ou « PDF de l’étude » avec une seule salle.
-- Les données personnelles rangées par ce module dans `Plans_temporaires` (numéros de dossier dans `Donnees.placements`) ne sont pas dans `TABLES_PAR_DOSSIER` (module 20) : la purge des « élèves qui ne sont plus dans Démarche Numérique » de l’onglet « Données et RGPD » ne les touche pas. `Vie_scolaire_eleves` et `Weekends_BTS`, elles, y sont.
-- Le titre par défaut d’un plan créé sans titre est « Plan sans titre » (« Nouveau plan » auparavant). Les tuiles `[data-plan]` et `[data-plan-temp]` figurent dans `BOUTONS_NAVIGATION` (module 20) : `verrouillerLecture` ne les grise jamais, quel que soit le titre du plan.
+- Les salles d’étude du soir (`S.etudeSoir`) ne s’écrivent que par `majSalles` dans `vueCahiers`, qui déplace des classes entre salles existantes : aucun écran ne crée ni ne supprime une salle. Sans réglage enregistré, `groupesEtudeSoir()` renvoie une seule salle (toutes les classes) et l’on ne peut pas en obtenir davantage sans modifier le JSON de la clé `vie_scolaire` dans Grist. Le bouton s’intitule pourtant « PDF des 3 études ».
+- Les données personnelles rangées par ce module dans `Plans_temporaires` (numéros de dossier dans `Donnees.placements`) ne sont pas dans `TABLES_PAR_DOSSIER` (module 20) : la purge des « élèves qui ne sont plus dans Démarches Simplifiées » de l’onglet « Données et RGPD » ne les touche pas. `Vie_scolaire_eleves` et `Weekends_BTS`, elles, y sont.
+- Le titre par défaut d’un plan créé sans titre est « Nouveau plan ». En consultation seule, `verrouillerLecture` (module 20) désactive tout bouton dont le texte commence par un mot de `BOUTON_ECRITURE` (« Nouveau », « Modifier », « Créer »…) : la tuile d’un tel plan devient inopérante pour un profil en Lecture.
 - Code mort ou inutile : dans `normaliserPlan`, le filtre `r => r.length || true` garde toujours tout ; `nomInvite(p, i)` n’utilise pas `p` ; `S.plansAvant` (module 04) n’est jamais lu ni écrit.
 - `estDicoJSON` et `isoJ` sont définis ici mais servent à d’autres modules ; comme ce sont des `const`, ils ne doivent pas être appelés pendant le chargement d’un module placé avant le 15.
 - En consultation seule, `verrouillerLecture` (module 20) laisse actifs `#etude-date` et `#etude-creneaux` (liste `FILTRES_LECTURE`) : changer les créneaux tente une écriture qui échoue (« Enregistrement des créneaux impossible »), mais les créneaux restent appliqués au PDF de la session.
@@ -2005,7 +1924,7 @@ Ce module ne range lui-même aucun JSON : il transporte le texte que lui donnent
 - **Table masquée ou table absente.** Pour un compte qui n'est pas propriétaire, `structureModifiable` renvoie faux : aucune table n'est recréée. Si une table manque vraiment (version plus récente que l'installation), l'écriture échoue et `erreur` (module 02) invite le propriétaire à cliquer sur « Compléter l'installation ».
 - **Anciennes versions.** Depuis l'alpha 0.73, `paramLire` ne relit plus rien dans `Pension_parametres` (`ANCIENNES_CLES_PARAM` vide). Un document dont des réglages y sont encore rangés (année, classes, messagerie, plans…) les voit ignorés. `preparerDocument` ne les déplace que vers une table de réglages que la même installation vient de créer : si `Parametres_generaux` (ou `Parametres_vie_scolaire`, `Parametres_secretariat`) existe déjà, ils restent dans `Pension_parametres` sans être lus. Le titre de section au-dessus de `TABLE_PARAM` (« les anciennes valeurs de Pension_parametres restent lues en secours ») n'est plus exact. Un domaine ajouté après l'installation (colonne absente) prend la valeur de `PROFILS_DEFAUT`.
 - **`vueAdmin` est enveloppée par `avecProfil` (module 19)**, qui rappelle `appliquerProfil` après chaque affichage ; `rendre` (module 04) le fait aussi. Les fonctions `incoherences` (avertissements de l'onglet Profils) et `confirmerAuto` (double clic pour se retirer soi-même) sont définies au module 19.
-- **Onglets désactivés.** Tant que `Utilisateurs`, `Droits_profils` et `Connexions` n'existent pas toutes les trois, seuls « Liste de mise en place » et « Installation » sont cliquables.
+- **Onglets désactivés.** Tant que `Utilisateurs`, `Droits_profils` et `Connexions` n'existent pas toutes les trois, seuls « Premiers pas » et « Installation » sont cliquables.
 - **Listes de tables à tenir à jour ensemble.** `attendues` (onglet Installation), `aTester` (`vueAcces`) et `REGLES` sont trois listes distinctes. `Eleves_hors_demarche` et `Fregata_import` figurent dans `REGLES` et dans `attendues` ; `Eleves_hors_demarche` manque dans `aTester` (elle est dans `TABLES_WIDGET`, module 20, depuis l'alpha 0.73.2).
 - **Nouveau domaine.** Ajouter un domaine demande : une entrée de `DOMAINES` et de `PROFILS_DEFAUT` ; « Compléter l'installation » sur chaque document (colonnes de `Droits_profils` et `Utilisateurs`) **avant** la saisie de sa règle ; pour une famille de colonnes protégées, une entrée de `FAMILLES_PROT` et de `PRIORITE_PROT`, un bloc `protege` dans `REGLES`, l'expression de détection `RE_PROT` et les `prot` d'`INFOS_BASE` (module 28).
 
@@ -2026,8 +1945,7 @@ Il fournit aussi des fonctions de mise en forme reprises par les modules 19, 22 
 | `T_DMEM`, `T_DCON`, `T_PSEC` | `'Discipline_membres'`, `'Discipline_conseils'`, `'Parametres_secretariat'`. |
 | `QUALITES` | Les six qualités possibles d’un membre ; la première (« Président(e) ») sert à proposer la présidence d’un conseil. |
 | `CIVILITES` | `['Mme', 'M.']`. |
-| `DATA_IMAGE`, `LOGO_MAX` | Expression qui n’accepte qu’une image `data:image/(png|jpeg|gif|webp);base64,…` (alpha 0.73.5 : ni SVG ni autre type), et longueur maximale (1 500 000 caractères : garde les logos enregistrés avant la limite d’envoi de 400 Ko ; le danger visé est l’adresse web, pas la taille). |
-| `normImage(v)`, `LOGOS_CLES`, `logosRefuses(l)`, `AVIS_LOGO_REFUSE`, `logoChoisi(f, donnee)` | `normImage` ramène `image/jpg`, `image/pjpeg` et `image/x-png` au bon type. `logosRefuses` liste les logos enregistrés mais écartés (adresse web, SVG, type inconnu, trop lourd) : `chargerDiscipline` les range dans `S.disc.logosRefuses`, `chargerModeles` dans l’entrée du modèle (`logosRefuses`), et les pages Conseil de discipline › Paramètres et Modèles › Réglages communs affichent en rouge `AVIS_LOGO_REFUSE`. `logoChoisi` contrôle un fichier choisi et donne le type reçu dans le message d’erreur. |
+| `DATA_IMAGE` | Expression qui n’accepte qu’une image `data:…;base64,…`. |
 | `RECOURS_DEFAUT` | Deux paragraphes de voies de recours (code rural, DRAAF d’Occitanie, Toulouse), utilisés quand les paramètres n’en ont pas. |
 | `EFFACEMENT_DEFAUT` | Mention d’effacement de la sanction du dossier administratif. |
 
@@ -2042,15 +1960,14 @@ Il fournit aussi des fonctions de mise en forme reprises par les modules 19, 22 
 **Chargement et tables**
 
 - `paramDiscDefaut()` : paramètres de départ (ville et nom repris de `ETAB`, signataire « Le chef d’établissement », une salle « Salle du conseil », pied de page fait du nom et de l’adresse de l’établissement).
-- `imageSure(v)` (alpha 0.73.5) : vrai pour une image `data:image/…` valide (`DATA_IMAGE`, `LOGO_MAX`) ; une image déjà vérifiée n’est pas relue. Vérifie aussi le fichier choisi avant d’enregistrer un logo.
-- `logosSurs(l)` : ne garde des logos relus dans Grist que les images `data:` valides (`imageSure`), avec largeur et hauteur en nombres. Utilisée aussi par `chargerModeles` et `logosCourrier` (module 22), et à chaque dessin de logo des convocations et notifications : aucune adresse web n’atteint jsPDF (qui irait la chercher) ni une balise `<img>`.
+- `logosSurs(l)` : ne garde des logos relus dans Grist que les images `data:` valides, avec largeur et hauteur en nombres. Utilisée aussi par `chargerModeles` (module 22).
 - `chargerDiscipline()` : lit `Discipline_membres`, `Discipline_conseils` (colonne `Donnees` en JSON) et la clé `discipline` (via `paramLire`, table `Parametres_secretariat`). Ramène chaque réglage connu à son type (texte ou liste de textes). Toute erreur est ignorée (profil sans droit).
 - `assurerTablesDiscipline()` : si la structure est modifiable, crée les deux tables manquantes et `Parametres_secretariat` (via `assurerTableParam`), puis transforme `Eleve` en colonne de formule (`colonneEleveCalculee`).
 
 **Mise en forme (partagée)**
 
 - `ordreQualite(m)`, `salutation(civ)` (« Madame », « Monsieur » ou « Madame, Monsieur »), `civEleve(e)`, `civResp(c)`, `dateLongue(iso)` (« Jeudi 3 décembre 2026 »), `dateLettre(iso)`, `heureFr(h)` (« 14h30 »).
-- `adresseLignes(v)` : transforme une adresse Démarche Numérique (JSON `address` / `commune`, ou texte) en deux lignes en majuscules.
+- `adresseLignes(v)` : transforme une adresse Démarches Simplifiées (JSON `address` / `commune`, ou texte) en deux lignes en majuscules.
 - `texteRiche(doc, segments, x, y, largeur, options)` : écrit un paragraphe justifié à gauche, mot par mot, en gras ou italique par segment ; renvoie l’ordonnée suivante. Corrige l’espacement après du gras.
 
 **Destinataires et lettres**
@@ -2133,7 +2050,7 @@ En fin de fichier, il contient aussi trois éléments sans rapport avec ces page
 
 **Maître au pair**
 
-- `vueMap()` : élèves non « Non venu » ayant répondu Oui à la candidature ; filtres « Toutes », « À traiter », « Recrutés », « Classées sans suite » ; date d’effet (par défaut la rentrée) ; une carte par candidat avec la lettre de motivation (`lettreMAP`, alpha 0.73.3, constat 58 : une adresse ou un nom de fichier s'affiche « Pièce déposée (lettre jointe au dossier Démarche Numérique) », aussi dans le PDF). « Recruté » : statut `Recruté` dans `Candidatures` et, si l’élève n’est pas déjà en régime maître au pair, correction du régime vers `regimeMAP()` à la date d’effet (`actionsModif`, module 09 : `Corrections_DM` et `Journal_modifications`, origine « Vie scolaire : recrutement maître au pair »). « Classé sans suite » : statut `Sans suite`. « Rouvrir » : statut vide, sans toucher au régime. PDF modèle `candidatures-map`.
+- `vueMap()` : élèves non « Non venu » ayant répondu Oui à la candidature ; filtres « Toutes », « À traiter », « Recrutés », « Classées sans suite » ; date d’effet (par défaut la rentrée) ; une carte par candidat avec la lettre de motivation (`lettreMAP`, alpha 0.73.3, constat 58 : une adresse ou un nom de fichier s'affiche « Pièce déposée (lettre jointe au dossier Démarches Simplifiées) », aussi dans le PDF). « Recruté » : statut `Recruté` dans `Candidatures` et, si l’élève n’est pas déjà en régime maître au pair, correction du régime vers `regimeMAP()` à la date d’effet (`actionsModif`, module 09 : `Corrections_DM` et `Journal_modifications`, origine « Vie scolaire : recrutement maître au pair »). « Classé sans suite » : statut `Sans suite`. « Rouvrir » : statut vide, sans toucher au régime. PDF modèle `candidatures-map`.
 
 **Candidatures des parents aux instances**
 
@@ -2184,7 +2101,7 @@ Lues aussi : les colonnes du dossier (`COL_SANTE`, `COL_MAP`, `COL_INSTANCES`, `
 - La dispense d’EPS et les aménagements ne sont pas dans `Infirmerie_sante` mais dans le dossier scolaire (module 25), visibles du secrétariat.
 - La datalist `liste-reperes` (suggestions de repères) n’est dessinée que dans l’onglet « Listes par classe » ; dans la fiche santé, le champ « + repère » n’a donc pas de suggestions.
 - `exporterPDF` (module 14) inscrit les exports PDF faits depuis la page Infirmerie dans `Journal_acces`, et `tracerAffichage` (module 20) y inscrit l’ouverture d’une fiche santé ; `tracerConsultation` n’écrit qu’une fois par élève, type de données et contexte tant que la page du widget n’est pas rechargée (ensemble `_consultations` en mémoire).
-- En consultation seule (Vie scolaire en Lecture), `verrouillerLecture` (module 20) désactive « Recruté », « Classé sans suite » et « Rouvrir » grâce à leurs attributs (`data-map-recruter`, `data-map-sans-suite`, `data-map-rouvrir` dans `BOUTONS_ECRITURE`).
+- En consultation seule (Vie scolaire en Lecture), `verrouillerLecture` (module 20) désactive « Recruté » et « Rouvrir » grâce à leurs attributs, mais pas « Classé sans suite » : la liste d’attributs cite `data-map-classer` alors que le bouton porte `data-map-sans-suite`, et son texte « Classé » ne correspond pas à « Classer » dans `BOUTON_ECRITURE`. Le clic aboutit alors à l’erreur « Action impossible (droits insuffisants ?) ».
 - `transfererAmenagementsSante` (module 25) n’appelle plus `majSante` depuis l’alpha 0.73 (lot 3) : un seul envoi pour tous les élèves.
 - `chargerCandidatures` lit toujours les trois tables, même pour les pages qui n’en ont pas besoin : `map` n’utilise que `Candidatures`, et `elections` n’en utilise aucune (elle ne lit que les dossiers), alors que le module 20 déclare `chargerCandidatures` pour ces deux pages.
 - `incoherences`, `confirmerAuto` et les `avecProfil` sont utilisés par l’administration et par toutes les pages : les déplacer vers le module 17 ou 20 ne demande que de garder leur place après les déclarations des vues dans l’ordre d’assemblage.
@@ -2253,7 +2170,7 @@ Mémoire du navigateur : clé `gestion-eleves:filtres:<adresse ou « anonyme »>
 - Alternance : `joursEntreprise(c)` (jours ouvrés en entreprise), `periodesDeJours(J)` (regroupe des jours en périodes), `semainesAlternance(c, T)` (état de chaque semaine : `lycee`, `entreprise`, `vacances`, `mixte`, `hors`), `editeurAlternance(c, i, T)` (frise cliquable et saisie au jour près). S'appuient sur les trimestres et vacances des tarifs.
 - `anneeScolaire()` : texte « 2026-2027 » tiré de la date de rentrée.
 - `ongletAnnee()` / `brancherAnnee()` : date de rentrée, numéro de démarche, délai d'alerte ; liste « À vérifier » (trimestres et vacances hors de l'année, semaines facturées, classes nouvelles, filtres de synchronisation, numéro de démarche). Enregistre la clé `annee`.
-- `etapesDemarrage()` : calcule les dix étapes de l'onglet « Liste de mise en place » de l'Administration (appelé « Premiers pas » auparavant) et leur état (dont `verifierRegles`). « Régler les services utilisés » n'est plus une étape : trois liens sous la liste (`REGLAGES_SERVICES`). L'étape « Créer les tables du widget » reste à faire tant que `S.domainesAbsents` n'est pas vide (alpha 0.73.3).
+- `etapesDemarrage()` : calcule les onze étapes de l'onglet Premiers pas de l'Administration et leur état (dont `verifierRegles`). L'étape « Créer les tables du widget » reste à faire tant que `S.domainesAbsents` n'est pas vide (alpha 0.73.3).
 - `ongletDemarrage()` / `brancherDemarrage()` : liste des étapes, fiche de l'établissement, boutons pour masquer ou réafficher le rappel de l'accueil.
 - `enregistrerEtab(maj, msg)` : fusionne `maj` dans `ETAB`, écrit la clé `etablissement`, relit les tarifs et redessine.
 
@@ -2276,7 +2193,7 @@ Mémoire du navigateur : clé `gestion-eleves:filtres:<adresse ou « anonyme »>
 
 **21.6 Consultation seule**
 
-- `verrouillerLecture(v)` : désactive, dans l'élément `v`, les boutons d'écriture et tous les champs sauf les filtres. Un bouton d'écriture est reconnu au premier mot de son texte (`BOUTON_ECRITURE`), à la classe `retirer` ou à son attribut (`BOUTONS_ECRITURE` : `data-ecriture`, `data-act`, `#f-mouvements`, `#dp-reinit`…). Un bouton de `BOUTONS_NAVIGATION` (onglets, liens, tuiles `data-plan`…) ou de `FILTRES_LECTURE` n'est jamais grisé, quel que soit son texte. Appelée par `appliquerProfil` (module 04) et par l'observateur du module 30, quand le domaine de la page est en `Lecture` (sauf la page Élèves).
+- `verrouillerLecture(v)` : désactive, dans l'élément `v`, les boutons d'écriture et tous les champs sauf les filtres. Appelée par `appliquerProfil` (module 04) et par l'observateur du module 30, quand le domaine de la page est en `Lecture` (sauf la page Élèves).
 
 **21.7 Tri et filtres mémorisés**
 
@@ -2370,7 +2287,7 @@ Mémoire du navigateur : clé `gestion-eleves:filtres:<adresse ou « anonyme »>
 - **Annulation partielle possible.** Si l'état d'avant d'une ligne n'a pas pu être lu, `inverser` saute cette action sans prévenir. L'annulation ne vérifie pas non plus que les données n'ont pas changé entre-temps (le message d'erreur le rappelle si Grist refuse).
 - **La pile d'annulation vit en mémoire.** Elle est perdue au rechargement de la page. Les purges, la restauration d'une sauvegarde, la suppression définitive et les écritures dans `Connexions`, `Journal_acces` et `Corbeille` ne sont pas annulables.
 - **Corbeille et écriture dans le même envoi.** Les lignes de corbeille sont ajoutées dans le même appel que la suppression ; `executerSuivi` retire leur retour pour que l'appelant retrouve ses propres identifiants. Si la table `Corbeille` n'est pas listée pour le compte, la suppression se fait sans corbeille.
-- **Durée de la corbeille.** Aucune purge automatique n'existe : les lignes restent jusqu'au clic sur « Purger » de l'onglet Données et RGPD. Les textes le disent (« jusqu'à la purge par l'administration, proposée après 30 jours »).
+- **Durée de la corbeille.** La page annonce 30 jours, mais aucune purge automatique n'existe : les lignes restent jusqu'au clic sur « Purger » de l'onglet Données et RGPD.
 - **Colonnes calculées et restauration depuis la corbeille.** `colonnesRestituables` ne connaît que `FORMULES_CONNUES` (trois tables). Or la colonne `Eleve` est aussi transformée en formule par `colonneEleveCalculee` (module 13) dans `Vie_scolaire_eleves`, `Weekends_BTS`, `Discipline_conseils`, `Candidatures`, `Infirmerie_sante`, `Infirmerie_carnet` et `Dossier_scolaire`. La restauration d'une sauvegarde, elle, lit les vraies colonnes calculées dans les tables système. À compléter : ce que fait Grist quand on lui envoie une valeur pour une colonne calculée (le banc d'essai recalcule sans refuser).
 - **Formules de déclenchement.** `Le`, `Auteur`, `Email`, `Modifie_le`, `Modifie_par` ne sont pas des colonnes calculées : la restauration renvoie leurs anciennes valeurs. À compléter : Grist les conserve-t-il ou les recalcule-t-il ? La réponse décide de qui « possède » une ligne de corbeille restaurée.
 - **Purge des élèves partis.** Depuis l'alpha 0.73 (lot 3), `calculerPurges` relit la table source entière, la vue reçue et `Eleves_hors_demarche` (`dossiersVivants`) et ne propose que des numéros de dossier faits de chiffres. Refus sans bouton si la table source n'est pas lue ou est vide (`refus`) ; au-delà de `max(PLANCHER_PURGE_PARTIS, SEUIL_PURGE_PARTIS × lignes)` (10 lignes, 30 %), `alerte` en rouge et la confirmation exige de taper le nombre de lignes (`data-purge-nombre`). Une sauvegarde « Avant purge » est téléchargée avant toute suppression.
@@ -2381,9 +2298,9 @@ Mémoire du navigateur : clé `gestion-eleves:filtres:<adresse ou « anonyme »>
 - **Lecture ratée non retentée.** `chargerUneFois` marque faite une lecture en échec ; il faut recharger la page (ou passer par `rechargerTables`) pour la refaire.
 - **Ordre au démarrage (module 30).** `chargerProfil` et `chargerAnnee` d'abord, puis `appliquerAnnee`, `restaurerFiltres`, les corrections, `recalculer`. `appliquerAnnee` ne recalcule pas les élèves : l'appelant doit enchaîner avec `recalculer`.
 - **Constantes écrites comme des fonctions.** `FORMULES_CONNUES`, `CHARGEUR_TABLE` et `TABLES_WIDGET` sont des fonctions pour n'être évaluées qu'à l'usage (elles citent des fonctions et des tables de modules ultérieurs, par exemple `chargerNotes`).
-- **Nom de la plateforme.** Le nom affiché vient de `SERVICE_INSCRIPTION` et `SERVICE_COURT` (module 01) ; le lien de l'onglet Synchronisation est construit avec `ADRESSE_SERVICE`, qui vaut toujours `https://www.demarches-simplifiees.fr`. À compléter : l'adresse à utiliser depuis le changement de nom en Démarche Numérique (une seule constante à changer).
+- **Nom de la plateforme.** Les textes et le lien de l'onglet Synchronisation disent « Démarches Simplifiées » et pointent vers `www.demarches-simplifiees.fr`. À compléter : l'adresse à utiliser depuis le changement de nom en Démarche Numérique.
 - **Message d'échec de synchronisation.** `ongletSynchro` cite une erreur Python (`AttributeError: 'NoneType'…`) propre à l'outil de synchronisation. À compléter : sa validité avec la version actuelle d'OTP.
-- **Deux écrans de mise en place.** L'onglet d'Administration « Liste de mise en place » (`ongletDemarrage`, dix étapes à cocher) et la page guidée « Premiers pas » du module 29 (sept étapes, sans menu) enregistrent tous deux l'établissement, avec le même formulaire (`formulaireEtabHTML`, `lireFormulaireEtab`, `ecrireEtab`).
+- **Deux « Premiers pas ».** L'onglet d'Administration (`ongletDemarrage`, onze étapes à cocher) et la page guidée du module 29 (sept étapes, sans menu) portent le même nom et enregistrent tous deux l'établissement et l'année.
 
 ---
 
@@ -2490,7 +2407,7 @@ Variables du module : `_apercuJeton`, `_apercuMinuterie` (un seul aperçu à la 
 - `segmentsGras(t)` : découpe `**gras**`. `paragraphesPDF(doc, texte, x, y, largeur, options)` : une ligne = un paragraphe, ligne vide = espace, « - » = puce ; renvoie l’ordonnée suivante.
 - `texteLettre(modele, cle, vars)` : paragraphe enregistré, sinon celui de `TEXTES_LETTRES`.
 - `couleurModele(M)` : couleur des en-têtes en RVB (document, sinon charte, sinon `#000091`).
-- `logosCourrier(C)`, `piedLignes(C)` : logos et pied des courriers (charte, sinon paramètres du conseil, sinon pied par défaut) ; les logos repassent par `logosSurs` (alpha 0.73.5).
+- `logosCourrier(C)`, `piedLignes(C)` : logos et pied des courriers (charte, sinon paramètres du conseil, sinon pied par défaut).
 - `enteteCourrier(doc, M)`, `piedCourrier(doc, M)` : en-tête et pied des courriers (publipostage, avoirs du module 21).
 - `titreModele(cle, defaut, extra)` : titre des PDF à mise en page propre (modules 06 et 15).
 
@@ -2505,7 +2422,7 @@ Variables du module : `_apercuJeton`, `_apercuMinuterie` (un seul aperçu à la 
 - `lettreExemple(cle, d, telecharger)` : dessine une convocation ou une notification avec un élève fictif (ajouté à `S.eleves` puis retiré dans `finally`) et les réglages non enregistrés. Elle lève une erreur si `S.disc` manque ; en pratique `chargerDiscipline` crée toujours `S.disc` (avant de lire les tables), si bien qu’un profil sans droit sur le conseil voit la lettre avec les paramètres par défaut.
 - `pdfExemple(cle, d, telecharger)` : PDF d’exemple de n’importe quel document (avoir → `pdfAvoirs` du module 21, lettre → `lettreExemple`, sinon `exporterPDF` en aperçu).
 - `apercuPossible()` : faux dans le banc (jsdom) ou si `window.SANS_APERCU_PDF`.
-- `chargerPdfJs()` : charge pdf.js 6.5.438 (version « legacy », module ES, `lib/pdfjs/6.5.438/`) par `chargerLib`, puis télécharge son worker avec vérification d’empreinte et le lance depuis un blob, une seule fois par session (`PDFWorker` partagé, passé à `getDocument`). `pagesPDFDans` donne à pdf.js une copie des octets (il les cède au worker) et libère chaque document après l’aperçu.
+- `chargerPdfJs()` : charge pdf.js 3.11.174 (cdnjs).
 - `pagesPDFDans(zone, buffer, { max, encore, legende })` : dessine les premières pages d’un PDF dans des `<canvas>` ; s’arrête si `encore()` devient faux. Partagée avec le publipostage.
 - `planifierApercu(delai)`, `rendreApercuModele()` : aperçu différé de 450 ms après chaque réglage ; seul le dernier demandé s’affiche.
 
@@ -2620,7 +2537,7 @@ Lectures indirectes (par les valeurs des champs) : pensions, intendance, vie sco
 - `pageCourrier` appelle `varsPubli` à chaque essai de taille : pour un destinataire, la pension peut être recalculée jusqu’à sept fois (le cache `_pension` est porté par un objet recréé à chaque appel).
 - `indexChamps` recalcule sa signature (avec `JSON.stringify(S.droits)`, les tableaux, le formulaire) à chaque champ remplacé.
 - La fenêtre des courriels calcule `mailPubli` deux fois par destinataire (tableau, puis liens).
-- En Lecture sur `Secretariat`, les listes `#pp-statut`, `#pp-classe`, `#pp-regime`, la case `#pp-tout` et les cases des élèves (`data-pp-el`) restent actives : elles figurent dans `FILTRES_LECTURE` depuis l'alpha 0.73.6 (proposition P13). On peut donc choisir les élèves avant de faire le PDF.
+- En Lecture sur `Secretariat`, `verrouillerLecture` désactive aussi les listes `#pp-statut`, `#pp-classe`, `#pp-regime` et les cases des élèves (absentes de `FILTRES_LECTURE`) : seuls la recherche et le choix du destinataire restent actifs, et les PDF partent pour toute la sélection.
 - L’adresse du Mél saisie dans la fenêtre des courriels sert pour la session et n’est pas enregistrée.
 - `optionsEleve` (utilisée par le champ « Options ») est définie dans le module 25.
 
@@ -2776,7 +2693,7 @@ Il fournit `dispenseEPS`, `libDispense`, `amenagementsDe`, `libStatutAm`, `tousA
 
 **Reprise**
 
-- `amenagementsSante(e)`, `transfererAmenagementsSante()` : recopie les aménagements saisis dans la fiche santé par une ancienne version (alpha 0.67) vers `examen:amenagements`, puis les efface de la fiche santé, en un seul envoi qui réussit ou échoue d’un bloc (alpha 0.73, lot 3, proposition P42) ; un aménagement déjà présent au secrétariat (même contenu) n’est pas recopié. Appelée par le bouton « Les transférer » de l’infirmerie (module 19).
+- `amenagementsSante(e)`, `transfererAmenagementsSante()` : recopie les aménagements saisis dans la fiche santé en alpha 0.67 vers `examen:amenagements`, puis les efface de la fiche santé, en un seul envoi qui réussit ou échoue d’un bloc (alpha 0.73, lot 3, proposition P42) ; un aménagement déjà présent au secrétariat (même contenu) n’est pas recopié. Appelée par le bouton « Les transférer » de l’infirmerie (module 19).
 
 ### Tables Grist
 
@@ -2913,7 +2830,7 @@ Les notes sont relues toutes les 90 secondes quand la page est visible.
 **Déroulé**
 
 - `lancerVisite(id, depart)` : ferme le panneau des notes, marque la visite « vue », dessine le cadre, montre la première étape.
-- `montrerEtape(i)` : prépare et ouvre la page, attend l'élément (`attendreElement` : tant qu'un affichage est en cours, puis 600 ms de calme, 4 secondes au plus), remplit la bulle, la place (`placerVisite`), annonce l'étape aux lecteurs d'écran. Un élément introuvable fait passer à l'étape suivante dans le sens de la marche.
+- `montrerEtape(i)` : prépare et ouvre la page, attend l'élément (`attendreElement`, 4 secondes au plus), remplit la bulle, la place (`placerVisite`), annonce l'étape aux lecteurs d'écran. Un élément introuvable fait passer à l'étape suivante dans le sens de la marche.
 - `actionVisite(a)` : « quitter », « prec », « suiv ».
 - `dessinerCadreVisite()` : crée la boîte de dialogue `#visite` et, une seule fois, les écouteurs clavier (Échap, flèches, Tab gardé dans la bulle), de redimensionnement et de défilement.
 - `placerVisite()` : éclaire la cible et place la bulle dessous, sinon dessus, sinon au mieux.
@@ -3150,7 +3067,7 @@ Une information sans entrée dans `liens` est lue « automatiquement » dans la 
 
 ### Formats JSON
 
-- Clé « etablissement » : `{ "nom", "ville", "adresse", "titre", "termine" }`. Cet écran saisit `nom`, `ville` et `adresse` ; `titre` et `termine` se règlent dans Administration › Liste de mise en place (module 20).
+- Clé « etablissement » : `{ "nom", "ville", "adresse", "titre", "termine" }`. Cet écran saisit `nom`, `ville` et `adresse` ; `titre` et `termine` se règlent dans Administration › Premiers pas (module 20).
 - Clé « annee » : `{ "rentree": "JJ/MM/AAAA", "demarche", "colonnes", "alerteJours" }`. Cet écran ne modifie que `rentree`.
 
 ### Points délicats
@@ -3172,12 +3089,11 @@ Une information sans entrée dans `liens` est lue « automatiquement » dans la 
 
 - Clic sur `#vue` → `actionAnomalie` (module 09) ; clic sur « Annuler » → `annulerDerniere` (module 20).
 - Un `MutationObserver` sur `#vue` et tout son contenu : à chaque partie de page redessinée sans passer par la navigation, il rapplique la consultation seule (`verrouillerLecture`) et les tris (`preparerTris`).
-- Écouteur `submit` sur tout le document (phase de capture, alpha 0.73.5) : aucun formulaire du widget ne s'envoie. Il remplace l'attribut `onsubmit="return false"` de la fiche santé (module 19), que la Content-Security-Policy bloquerait.
 - Écouteur `unhandledrejection` : toute action qui échoue sans message est affichée dans le bandeau d'erreur (« Action non aboutie… », avec la mention des droits insuffisants si Grist a bloqué l'écriture).
 - Ajouts de l'alpha 0.73 (relus le 3 décembre 2026, corrections en cours) : deux fonctions d'autres modules sont **remplacées** par une enveloppe, ce que permet leur déclaration `function` :
   - `erreur` (module 02) : si le message est un refus de Grist sur la structure (`RE_REFUS_STRUCTURE`, module 20) et ne nomme pas déjà le propriétaire, `EXPLICATION_STRUCTURE` y est ajoutée (seul le propriétaire du document crée tables et colonnes) ;
   - `chargerProfil` (module 17) : « profil fermé par défaut ». Après l'appel d'origine, et hors installation (`S.installation`) : si `S.droits` est resté `null`, tables illisibles → « tables illisibles », tous les domaines à `Aucun` ; `Connexions` listée sans `Utilisateurs` (table masquée par les règles) et compte qui n'est pas propriétaire → « compte non déclaré ». Si un seul utilisateur est visible et que son adresse n'est pas celle du compte connu : le propriétaire (`lireRegles().lisible`, module 20) reçoit les droits du profil Administrateur, les autres « compte non déclaré ».
-- Si `window.grist` est absent (la page `index.html` le charge d'ordinaire avant ce script), redemande `https://docs.getgrist.com/grist-plugin-api.js` puis démarre.
+- Si `window.grist` est absent, charge `https://docs.getgrist.com/grist-plugin-api.js` puis démarre.
 
 ### Fonctions
 
@@ -3203,36 +3119,6 @@ Une information sans entrée dans `liens` est lue « automatiquement » dans la 
 - Deux observateurs surveillent `#vue` : celui du module 04 (enfants directs, pour le logo d'espace) et celui-ci (tout le sous-arbre).
 - Le widget demande l'accès complet au document : sans lui, Grist ne transmet rien et l'écran « Aucun dossier reçu » s'affiche au bout de 6 secondes.
 - Le contenu et les colonnes des tables de la synchronisation dépendent du widget de synchronisation, absent de ce dépôt. À compléter : description des tables `Sync_metadata`, `Demarche_<numéro>_dossiers`, `_demandeurs` et `_instructeurs` d'après sa documentation.
-
-## Propositions P1 à P51 : ce qui a changé dans le code
-
-Cette section résume, module par module, les fonctions et réglages ajoutés en réalisant les propositions P1 à P51 de `docs/PROPOSITIONS.md` (publication alpha 0.73.6 ; l'état de chaque proposition et les écarts sont notés dans ce fichier). Aucune table ni colonne Grist n'est ajoutée, et `REGLES` ne change pas : la mise à jour ne demande ni « Compléter l'installation » ni règle à ressaisir. La même publication retire l'installation de secours : `construire.js` n'écrit plus `dist/widget_eleves_HTML.html` (voir « Construction »). Les tests correspondants sont `banc/t26_propositions_a.js`, `banc/t27_propositions_b.js` et `banc/t28_propositions_c.js` (inscrits dans `npm test`).
-
-| Module | Ajouts | Proposition |
-|---|---|---|
-| 01 | `SERVICE_INSCRIPTION`, `SERVICE_COURT`, `ADRESSE_SERVICE` : nom affiché du service des inscriptions et adresse de son site. | P1 |
-| 02 | `dureeEtat(msg)` : le message d'état s'efface seul (8 à 30 s ; jamais un message qui finit par « … ») ; `erreur()` écrit dans `#erreur-texte`, bouton `#erreur-fermer`. | P18 |
-| 04 | `CONTEXTE_PAGE`, `REPERE_PAGE`, `lieuIci`, `lieuQuitte`, `suivreLieu`, `remettreLieu` (« ← Retour » ramène à l'endroit quitté) ; `bandeauLecture(v)` ; `MODES_ELEVES`, `noterModeEleves` (dernier mode de l'espace Élèves) ; `affichageEnCours` ; `peutQuitterPage()` et `S.gardeQuitter` (saisie en attente : second clic avant de quitter la page, par la barre, « ← Retour », le logo ou un lien). Les nouvelles informations d'état sont déclarées dans `S`. | P13, P27, P44, P47, P51 |
-| 05 | Alertes bloquantes en tête de l'accueil (`.alertes-bloquantes`) ; rappel « dont M sortie(s) ou arrivée(s) à reporter » sur la tuile FREGATA (`S._mvtFregata`) ; rappel « Mise en place » ; question de l'aide sur la duplication d'un tableau. | P14, P21, P43, P48 |
-| 06 | `vueListeClasse` : boursiers enregistrés en une fois (`#lc-boursiers`), garde de sortie ; `vueListeGenerale`, `pdfListeGenerale` : lettre F ou G (`.lettre-sexe`), date reprise de `S.effDate` ; origine « Élève marqué non venu ». | P9, P33, P44 |
-| 07 | `vueOctobre` : `majSurPlace`, `totalSaisi`, `totalEstSomme` ; `vueStats` : `THEMES`, sommaire, mention « Graphique cliquable » ; `ANCIENS_TITRES_GRAPHES`. | P8, P32, P34, P50 |
-| 08 | `preparerExportTableau`, `contenuExportTableau` (mêmes lignes pour PDF, Excel, CSV ; case cochée « X ») ; `daterSaisieTableau`, `relireValeursTableau`, `signatureTableau` ; bouton « Dupliquer » ; flèches `data-monter` / `data-descendre` ; message du nombre refusé (`S.tabMsgNombre`) ; deux messages de lecture seule (profil ou partage). | P2, P11, P12, P26, P30, P35, P36, P48 |
-| 09 | `prochainNumeroHors()` : numéro négatif suivant d'après les élèves présents, les corrections et le journal. Limite connue : un profil personnalisé qui modifie « Élèves » et « FREGATA » sans lire le journal reçoit un journal vide ; après le retrait du dernier élève intégré, le suivant peut reprendre son numéro (les profils de départ lisent le journal et ne sont pas concernés). | P4 |
-| 10 | `marquer` en deux écritures ; `archiverSelection` (« Archiver la sélection », « Désarchiver la sélection »). | P22, P31 |
-| 11, 12 | `montantSaisi`, `marquerMontant`, `MSG_MONTANT` ; `lignesVerrou`, `ligneExport` (CSV, PDF et écran identiques) ; rangée « Élèves affichés » ; `#dp-reinit`, `[data-we-annuler]` et `#p-unifier` émis seulement si `peutModifier('Intendance')`. | P2, P6, P39, P41 |
-| 14 | `LETTRES_SIMPLES`, `adapterLettresPDF`, `signalerAdaptationsPDF`. | P46 |
-| 15 | `autsAutres()` et onglet « Autres autorisations » ; salles d'étude (`#es-salle-ajouter`, `S.esConfSuppr`) ; titre par défaut « Plan sans titre ». | P13, P28, P29 |
-| 17 | `installerDocument` (enveloppé par `preparerDocument`, qui retire les annulations de l'installation) ; `refusAdresseUtilisateur`, `ADRESSE_UTILISATEUR` ; `T_HORS` dans « Mon accès » ; onglet « Liste de mise en place ». | P2, P5, P15, P21, P23 |
-| 18 | `logosConseil`, `piedConseil`, `piedHerite`, `LOGO_ENVOI_MAX`, `MSG_LOGO_LOURD` ; mention recommandée réservée à l'élève et à sa famille, « Dossier suivi par ». `S.disc.piedPropre` est vrai dès que le réglage enregistré porte la clé `pied`, même vide (pied vidé exprès : pas de pied sur les lettres). `#dp-pied-commun` n'est émis qu'avec « Discipline = Modification » et porte `data-ecriture`. | P17, P45 |
-| 19 | `listeReperesHTML()` ; libellés de l'infirmerie. | P34, P38 |
-| 20 | `BOUTONS_NAVIGATION`, `BOUTONS_ECRITURE` (étiquette `data-ecriture`) ; `FILTRES_LECTURE` complété ; `formulaireEtabHTML`, `lireFormulaireEtab`, `ecrireEtab` ; `REGLAGES_SERVICES` ; `modeElevesMemo` dans `FILTRES_MEMO`. | P2, P13, P21, P25, P27 |
-| 21 | `creerAvoirNumerote`, `numeroAvoirMax`, `compteurAvoirsSur`, `numeroAvoir` ; réglage `compteur_avoirs` de `Pension_parametres`. Une fois l'avoir écrit, `creerAvoirNumerote` ne rejette plus : si la relecture de contrôle échoue, le numéro écrit est rendu et `S.avoirNonVerifie` le signale ; « creer » relit toujours la liste. | P40 |
-| 22 | `GRAPHES_STATS` dans l'ordre de l'écran, `titreGrapheActuel` ; champs de l'établissement « repris de la fiche établissement ». | P24, P34, P50 |
-| 23 | Brouillon de courrier non enregistré (`S.ppNouveau`, `courriersAvecBrouillon`, `estBrouillonPP`). | P49 |
-| 25 | `champDateAm`, `dateChampAm` (calendriers des dates de demande et de décision). | P37 |
-| 26 | Onglet « Pour moi » : total, et pastille « n non lues ». | P34 |
-| 27 | Visite « Découverte de l'interface » ; `pageEnAffichage`, `DELAI_ELEMENT_VISITE`. | P21, P51 |
-| 29, 30 | `etatPremiersPas` (« Bienvenue » sautée) ; `recevoirDossiers`, `lignesRecues` (« Vérifier de nouveau »). | P19, P20 |
 
 # Annexes
 
@@ -3264,7 +3150,7 @@ Chaque page est dessinée par une fonction `vue…` appelée par `rendre()` (mod
 
 Lecture faite sur l’alpha 0.72 en cours de correction (branche de travail, modules lus en entier). Les trois modules partagent les variables globales des autres modules : `S` (état, module 04), `COL`, `RESP(n)`, `P`, `AUTORISATIONS`, `BOOL_COLS` (module 01), `ADRESSE_COLS`, `listerTables`, `appliquerActions`, `enLignes` (module 02), `paramLire`, `paramEcrire`, `REGLES`, `niveau`, `COLS_MEDICALES`, `COLS_BANCAIRES` (module 17), `COL_SANTE`, `COL_MAP`, `COL_INSTANCES` (module 19), `ANNEE`, `COL_DEFAUT`, `motifColonne`, `aliaser`, `tableDS`, `appliquerAnnee`, `telechargerTexte` (module 20).
 
-Vocabulaire du code : « DS » et « Démarches Simplifiées » désignent, dans les commentaires anciens et les noms internes, les dossiers synchronisés (aujourd’hui Démarche Numérique) ; « DM » reste dans les noms (`Corrections_DM`, `colDM`, `Valeur_DM`) pour désigner la valeur du dossier telle que le widget l’affiche. À l'écran, seuls « Démarche Numérique » et « DN » apparaissent (`SERVICE_INSCRIPTION`, `SERVICE_COURT`). À compléter : l’origine exacte de l’abréviation « DM » n’est écrite nulle part dans le code.
+Vocabulaire du code : « DS » et « Démarches Simplifiées » désignent les dossiers synchronisés (aujourd’hui Démarche Numérique) ; « DM » apparaît dans les libellés et les noms (`Corrections_DM`, `colDM`, « Corriger DM avec FREGATA ») pour désigner la valeur du dossier telle que le widget l’affiche. À compléter : l’origine exacte de l’abréviation « DM » n’est écrite nulle part dans le code.
 
 ### Profils, droits, administration et outils transverses (modules 17 et 20)
 
@@ -3285,7 +3171,7 @@ Ces quatre modules forment l'espace « Intendance » du widget (sous-espaces « 
 
 Rappels communs aux quatre modules :
 
-- **Droits** : les pages `tarifs` et `pension` dépendent du domaine `Intendance` (`DOMAINE_PAGE`, module 17). En « Lecture », le module 04 (`appliquerProfil`) ajoute le bandeau « Consultation seule » et le module 20 (`verrouillerLecture`) désactive les champs de saisie et les boutons dont le texte commence par un verbe d'écriture (`BOUTON_ECRITURE` : Enregistrer, Ajouter, Supprimer, Verrouiller, Déverrouiller, Créer, Ignorer, En faire…) ou qui portent un attribut de `BOUTONS_ECRITURE`. « Revenir au calcul automatique », « Annuler l'intégration » et « Unifier les données » ne sont émis qu'avec `peutModifier('Intendance')`. Les filtres de la page Pensions et de l'explorateur restent actifs (`FILTRES_LECTURE`). La page Avoirs teste elle-même `peutModifier('Intendance')`.
+- **Droits** : les pages `tarifs` et `pension` dépendent du domaine `Intendance` (`DOMAINE_PAGE`, module 17). En « Lecture », le module 04 (`appliquerProfil`) ajoute le bandeau « Consultation seule » et le module 20 (`verrouillerLecture`) désactive les champs de saisie et les boutons dont le texte commence par un verbe d'écriture (`BOUTON_ECRITURE` : Enregistrer, Ajouter, Supprimer, Verrouiller, Déverrouiller, Créer, Ignorer, En faire…). Les filtres de la page Pensions et de l'explorateur restent actifs (`FILTRES_LECTURE`). La page Avoirs teste elle-même `peutModifier('Intendance')`.
 - **Profils par défaut** (module 17, `PROFILS_DEFAUT`) : Intendance en Modification pour « Administrateur » et « Intendance », en Lecture pour « Direction », Aucun pour les autres. Les colonnes IBAN, BIC, Banque, Bureau, RIB, Lien_RIB, Mandat et Lien_mandat d'`Intendance_eleves` relèvent du domaine `Donnees_bancaires` (règle de colonnes, module 17).
 - **Écritures** : toutes passent par `appliquerActions` (module 02). Les ajouts, modifications et suppressions de lignes passent par `executerSuivi` (module 20) : une suppression est copiée dans la table `Corbeille` (sauf `Corrections_DM` et `Journal_modifications`) et l'action peut être annulée par le bouton « ↶ Annuler » de la barre. Les créations de tables et de colonnes ne sont ni annulables ni mises en corbeille.
 - **Création des tables** : chaque fonction `assurer…` ne crée rien si `structureModifiable()` (module 17) répond non, c'est-à-dire, une fois les profils actifs, pour tout compte qui n'est pas propriétaire du document. Une table « absente » de `listerTables()` peut en réalité être masquée par les règles d'accès.
@@ -3318,9 +3204,9 @@ Lecture faite sur l’alpha 0.72 en cours de correction (préparation de l’alp
 
 Rappels communs :
 
-- **Écritures.** Toute écriture passe par `appliquerActions` (module 02) : une création de table ou de colonne part directement vers Grist ; les autres actions passent par `executerSuivi` (module 20), qui les ajoute à la pile du bouton « ↶ Annuler » et copie les lignes supprimées dans la table `Corbeille` (gardées jusqu'à la purge par l'administration, proposée après 30 jours : `JOURS_CORBEILLE`). L’option `libelle` donne le texte affiché dans l’historique d’annulation.
+- **Écritures.** Toute écriture passe par `appliquerActions` (module 02) : une création de table ou de colonne part directement vers Grist ; les autres actions passent par `executerSuivi` (module 20), qui les ajoute à la pile du bouton « ↶ Annuler » et copie les lignes supprimées dans la table `Corbeille` (30 jours, `JOURS_CORBEILLE`). L’option `libelle` donne le texte affiché dans l’historique d’annulation.
 - **Chargement.** `PAGE_CHARGE` (module 20) dit quelles fonctions de chargement tournent à l’ouverture d’une page : `discipline` → `chargerDiscipline` ; `modeles` → `chargerModeles`, `chargerDiscipline` ; `publipostage` → `chargerModeles`, `chargerDiscipline`, `chargerMessagerie`, `chargerDossierScolaire`, `chargerVieScolaire`, `chargerPension`, `chargerIntendance`, `chargerTableaux` ; `dossier` → `chargerDossierScolaire`, `chargerIntendance`, `chargerCandidatures` ; `examens` → `chargerDossierScolaire`, `chargerCandidatures`. `chargerDossierScolaire` tourne aussi pour `eleves`, `pension` et `infirmerie` (raccourcis des services).
-- **Droits.** `DOMAINE_PAGE` (module 17) : `discipline` → `Discipline` ; `modeles`, `publipostage` → `Secretariat` ; `dossier`, `examens` → `Dossier_scolaire`. Quand le domaine de la page est en Lecture, `appliquerProfil` (module 04) pose le bandeau « Consultation seule » et `verrouillerLecture` (module 20) désactive les champs (sauf les filtres listés dans `FILTRES_LECTURE`) et les boutons dont le texte commence par un verbe d’écriture (`BOUTON_ECRITURE` : « Enregistrer », « Ajouter », « Modifier », « Nouveau », « Supprimer », « Retirer », « ✕ »…) ou qui portent un attribut de `BOUTONS_ECRITURE` (`data-ecriture`…). Les vraies protections sont les règles Grist décrites dans `REGLES` (module 17) : `Discipline_membres`, `Discipline_conseils`, `Parametres_secretariat` suivent le domaine `Discipline` ; `Dossier_scolaire` suit `Dossier_scolaire` et, ligne par ligne, la colonne `Service` ; `Modeles_documents` est lisible par tous.
+- **Droits.** `DOMAINE_PAGE` (module 17) : `discipline` → `Discipline` ; `modeles`, `publipostage` → `Secretariat` ; `dossier`, `examens` → `Dossier_scolaire`. Quand le domaine de la page est en Lecture, `appliquerProfil` (module 04) pose le bandeau « Consultation seule » et `verrouillerLecture` (module 20) désactive les champs (sauf les filtres listés dans `FILTRES_LECTURE`) et les boutons dont le texte commence par un verbe d’écriture (`BOUTON_ECRITURE` : « Enregistrer », « Ajouter », « Modifier », « Nouveau », « Supprimer », « Retirer », « ✕ »…). Les vraies protections sont les règles Grist décrites dans `REGLES` (module 17) : `Discipline_membres`, `Discipline_conseils`, `Parametres_secretariat` suivent le domaine `Discipline` ; `Dossier_scolaire` suit `Dossier_scolaire` et, ligne par ligne, la colonne `Service` ; `Modeles_documents` est lisible par tous.
 - **Profil appliqué après affichage.** `vueDiscipline`, `vueModeles`, `vuePublipostage`, `vueExamens` sont enveloppées par `avecProfil` dans le module 19 ; `vueDossier` l’est à la fin du module 24.
 
 ## Ce que le socle attend de `src/widget.html`
@@ -3328,7 +3214,7 @@ Rappels communs :
 - `#erreur` : bandeau d'erreur, au-dessus de la barre.
 - `#barre` : `#barre-logo`, `#barre-retour` (« ← Retour »), le bouton `[data-aller="menu"]` (« Accueil »), `#barre-services` (rempli par `rendreBarre`), `#annuler-derniere` (« ↶ Annuler », caché au départ), `#etat`, `#barre-version`, `#barre-notes` (« ✉ Notes »), `#barre-aide` (« ? Aide »).
 - `#vue` : conteneur de la page, qui défile ; contient « Chargement des données… » au départ.
-- Les titres utilisent la police Albert Sans, hébergée dans `lib/polices/` (trois graisses) ; les logos sont dessinés en SVG et ne chargent rien.
+- Les titres utilisent la police Albert Sans, chargée depuis `cdn.jsdelivr.net` (trois graisses) ; les logos sont dessinés en SVG et ne chargent rien.
 
 ## Ce que le navigateur garde (hors Grist)
 

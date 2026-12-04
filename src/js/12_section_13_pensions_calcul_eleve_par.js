@@ -98,7 +98,7 @@ function infosPaiement(e, fParDossier) {
     if (p.id === 'mandat' && st.statut === 'nc' && !st.auto && (e[P.paiement] || modeF) === 'Prélevé') suivi.push('Prélevé sans mandat de prélèvement'); });
   if (I && /\?/.test(I.Echeances || '')) suivi.push('Date de prélèvement (le 5 ou le 10) à préciser');
   const vDM = String(e[COL.modePaiement] || '').trim(), modeDM = !vDM ? '' : /pr[ée]l[eè]v|banque|sepa|mandat/i.test(vDM) ? 'Prélevé' : /factur|ch[eè]que|virement|esp[eè]ce|carte/i.test(vDM) ? 'Facturé' : '';
-  return { tiers, mode: e[P.paiement] || modeDM || modeF || 'À définir', source: e[P.paiement] ? 'saisi' : modeDM ? SERVICE_INSCRIPTION : modeF ? 'FREGATA' : '', alerte, suivi,
+  return { tiers, mode: e[P.paiement] || modeDM || modeF || 'À définir', source: e[P.paiement] ? 'saisi' : modeDM ? 'Démarches Simplifiées' : modeF ? 'FREGATA' : '', alerte, suivi,
     echeances: I ? I.Echeances || '' : '', commentaire: I ? I.Commentaire || '' : '' };
 }
 
@@ -507,19 +507,10 @@ function vuePension() {
     <tfoot><tr>${pied(l)}</tr></tfoot></table></div>`;
 
   // Vue d'un lot verrouillé : montants figés au moment de la validation
-  // Lignes d'un lot verrouillé retenues par les filtres (classe, régime, démissionnaires, recherche) : la même liste pour l'écran, le CSV et le PDF (P41)
-  const actuels = new Map(base.map(x => [String(x.e[COL.dossier]), x]));
-  const demZ = z => (actuels.get(String(z.dossier)) || { e: {} }).e[P.statut] === DEMISSION;
-  const lignesVerrou = v => v.lignes.filter(z => (!S.pClasse || z.classe === S.pClasse) && (!S.pRegime || z.regime === S.pRegime) && (!S.pDem || (S.pDem === 'seuls') === demZ(z)) && (!q || norm(`${z.eleve} ${z.tiers}`).includes(q)));
-  // Lignes exportées (P41), préparées une seule fois : lot verrouillé = lignes validées et filtrées ; sinon la liste affichée, avec pour chaque élève
-  // le montant facturé s'il est figé dans un lot verrouillé, sinon le calcul (détail et total viennent de la même source : les colonnes s'additionnent)
-  const ZV = verrou ? lignesVerrou(verrou) : [];
-  const ligneExport = x => (x.figes[k] ? x.figes[k].l : x.calc.lignes[k]);
-  const nbExport = verrou ? ZV.length : L.length, plurielExp = nbExport > 1 ? 's' : '';
-  const quoiExport = verrou ? `${nbExport} élève${plurielExp} du lot verrouillé${ZV.length < verrou.lignes.length ? ` sur ${verrou.lignes.length} (filtres appliqués)` : ''}, avec les montants validés`
-    : `${nbExport} élève${plurielExp} affiché${plurielExp} (filtres compris)${annuel ? '' : ' ; pour un élève déjà facturé dans un lot verrouillé, les montants facturés'}`;
   const tableauVerrouille = v => {
-    const lignes = lignesVerrou(v);
+    const actuels = new Map(base.map(x => [String(x.e[COL.dossier]), x]));
+    const demZ = z => (actuels.get(String(z.dossier)) || { e: {} }).e[P.statut] === DEMISSION;
+    const lignes = v.lignes.filter(z => (!S.pClasse || z.classe === S.pClasse) && (!S.pRegime || z.regime === S.pRegime) && (!S.pDem || (S.pDem === 'seuls') === demZ(z)) && (!q || norm(`${z.eleve} ${z.tiers}`).includes(q)));
     const nouveaux = /^comp/.test(v.Lot) ? [] : membres.filter(x => !v.lignes.some(z => String(z.dossier) === String(x.e[COL.dossier])));
     const nomX = x => `${maj(x.e[COL.nom])} ${x.e[COL.prenom] || ''}`;
     const lotC = v.Lot === 'nf' || v.Lot === 'bf' ? 'compF' : 'compP';
@@ -574,14 +565,11 @@ function vuePension() {
       <button class="bouton second" data-pvue="avoirs">Voir les avoirs</button></div>` : ''}
     ${intendanceEnDouble() ? `<div class="import-zone" style="border-style:solid;background:#fff3dc">
       <span>Les coordonnées des tiers payeurs sont encore copiées dans la table d’intendance (ancienne version). Unifie-les pour qu’elles ne vivent plus que dans la base élèves.</span>
-      ${peutModifier('Intendance') ? '<button class="bouton" id="p-unifier">Unifier les données</button>' : ''}</div>${S.pUnifier ? recapUnification(S.pUnifier) : ''}` : ''}
+      <button class="bouton" id="p-unifier">Unifier les données</button></div>${S.pUnifier ? recapUnification(S.pUnifier) : ''}` : ''}
     <div class="lots-titre">Période</div>
     <div class="lots">
       ${tri.map((t, i) => tuilePeriode(t.nom, t.nom, `${t.debut} au ${t.fin}`, eur(somme(B, x => x.totalT(i))), periode === t.nom)).join('')}
       ${tuilePeriode('annuel', 'Estimation annuelle', `${semainesTotal(S.tarifs)} semaines`, eur(somme(B, x => x.annuelAff)), annuel)}
-    </div>
-    <div class="lots-titre">Élèves affichés</div>
-    <div class="lots">
       <button class="lot periode" data-cas="0" aria-pressed="${!S.pCas}"><strong>Élèves</strong><b>${base.length}</b><span>tous les élèves facturés</span></button>
       <button class="lot periode" data-cas="1" aria-pressed="${!!S.pCas}"><strong>Cas particuliers</strong><b>${base.filter(x => cas(x.e).length).length}</b><span>et calculs modifiés : ${base.filter(x => cas(x.e).length || x.calc.modifie).length}</span></button>
     </div>
@@ -606,7 +594,7 @@ function vuePension() {
       <select id="p-boursf" aria-label="Bourse">${[['', 'Boursiers et non boursiers'], ['oui', 'Boursiers'], ['non', 'Non boursiers']].map(([v, l]) => `<option value="${v}" ${(S.pBoursF || '') === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
       <select id="p-lott" aria-label="Lot au trimestre"><option value="">Tous les lots (par trimestre)</option>${optionsLotT.map(([v, l]) => `<option value="${esc(v)}" ${S.pLotT === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>
       ${S.pModeF || S.pBoursF || S.pLotT || S.pClasse || S.pRegime || S.pDem || S.qPension ? '<button class="lien-bouton" id="p-raz">Effacer les filtres</button>' : ''}
-      <span style="flex:1"></span><button class="bouton second" id="p-csv" title="${esc(`CSV : ${quoiExport}`)}">Télécharger ce lot (CSV)</button><button class="bouton second" id="p-pdf" title="${esc(`PDF : ${quoiExport}`)}">Éditer la vue en PDF</button></div>
+      <span style="flex:1"></span><button class="bouton second" id="p-csv">Télécharger ce lot (CSV)</button><button class="bouton second" id="p-pdf">Éditer la vue en PDF</button></div>
     ${verrou ? tableauVerrouille(verrou) : tableau(L)}
   </div>
   ${ouvert ? `<div class="modale-fond" id="modale"><div class="modale" role="dialog" aria-modal="true" aria-label="Détail de la pension">
@@ -662,13 +650,11 @@ function vuePension() {
   // Bourse annuelle (estimation) : enregistrée dès que l'on quitte la case
   $('#vue').querySelectorAll('[data-bourse-an]').forEach(i => i.addEventListener('change', async () => {
     const e = S.eleves.find(y => y.id === Number(i.dataset.bourseAn)), d = String(e[COL.dossier]), v = i.value.trim();
-    const mB = montantSaisi(v);   // P6 : une saisie illisible n'est plus enregistrée comme 0 €
-    if (!marquerMontant(i, !Number.isNaN(mB))) return erreur(`${MSG_MONTANT}.`);
-    if ($('#erreur-texte') && $('#erreur-texte').textContent === `${MSG_MONTANT}.`) erreur('');   // saisie corrigée : le refus précédent s'efface
+    if (v !== '' && isNaN(nombre(v))) { i.style.borderColor = 'var(--rouge)'; return; }
     try {
       await assurerTablesPension(); await assurerTablesSuivi();
       const ex = await relireAjust(d), data = ex ? cloner(ex.d) : {}, avant = bourseAnnuelle(e);   // relue juste avant : le reste de la ligne n'est pas écrasé (constat 84)
-      if (mB === null) delete data._annuel; else data._annuel = { bourse: r2(mB) };
+      if (v === '') delete data._annuel; else data._annuel = { bourse: r2(nombre(v)) };
       await appliquerActions([ex ? ['UpdateRecord', T_AJU, ex.id, { Donnees: JSON.stringify(data) }] : ['AddRecord', T_AJU, null, { Dossier: d, Donnees: JSON.stringify(data) }],
         ['AddRecord', T_JOU, null, { Dossier: d, Eleve: `${maj(e[COL.nom])} ${e[COL.prenom] || ''}`.trim(), Classe: e[COL.classe] || '', Champ: 'Pension : bourse annuelle', Colonne: '_pension',
           Ancienne_valeur: avant !== null ? 'montant saisi' : '', Nouvelle_valeur: v === '' ? 'retirée' : JOURNAL_DISCRET, Origine: 'Pension : estimation annuelle', Date_effet: '', Saisi_le: new Date().toISOString() }]]);
@@ -723,17 +709,16 @@ function vuePension() {
 
   $('#p-pdf').addEventListener('click', () => {
     const lib = `${titreLot} · ${annuel ? 'estimation annuelle' : periode}`;
-    // lot verrouillé : seuls la classe, le régime, les démissionnaires et la recherche s'appliquent (comme à l'écran) ; les autres filtres ne sont pas annoncés
-    const filtres = [!verrou && S.pModeF && (S.pModeF === 'P*' ? 'Prélevés' : libMode(S.pModeF)), !verrou && S.pBoursF && (S.pBoursF === 'oui' ? 'Boursiers' : 'Non boursiers'),
-      !verrou && S.pLotT && `Lot ${S.pLotT.split('|')[0]} : ${libLotP(S.pLotT.split('|')[1])}`, S.pClasse && `Classe : ${courtClasse(S.pClasse)}`, S.pRegime && `Régime : ${S.pRegime}`, S.pDem && (S.pDem === 'seuls' ? 'Démissionnaires uniquement' : 'Sans les démissionnaires'),
-      !verrou && S.pCas && 'Cas particuliers et calculs modifiés seulement', q && `Recherche : ${S.qPension}`].filter(Boolean).join(' · ');
+    const filtres = [S.pModeF && (S.pModeF === 'P*' ? 'Prélevés' : libMode(S.pModeF)), S.pBoursF && (S.pBoursF === 'oui' ? 'Boursiers' : 'Non boursiers'),
+      S.pLotT && `Lot ${S.pLotT.split('|')[0]} : ${libLotP(S.pLotT.split('|')[1])}`, S.pClasse && `Classe : ${courtClasse(S.pClasse)}`, S.pRegime && `Régime : ${S.pRegime}`, S.pDem && (S.pDem === 'seuls' ? 'Démissionnaires uniquement' : 'Sans les démissionnaires'),
+      S.pCas && 'Cas particuliers et calculs modifiés seulement', q && `Recherche : ${S.qPension}`].filter(Boolean).join(' · ');
     const nomT = x => `${maj(x.e[COL.nom])} ${x.e[COL.prenom] || ''}\n${courtClasse(x.e[COL.classe] || '')}${cas(x.e).length ? ' · cas particulier' : ''}`;
     const tiersT = p => `${p.tiers.nom}\n${p.tiers.lien}${p.tiers.tel ? ` · ${p.tiers.tel}` : ''}`;
     const e2 = v => v ? eur(v) : '-', m2 = v => v ? `-${eur(v)}` : '-';
     let entetes, lignes, pied, droite;
     if (verrou) {
       entetes = ['Élève', 'Régime', 'Tiers payeur', 'Mode', 'Pension / DP', 'Prolong.', 'Photocopie', 'Autres frais', 'Week-ends', 'Remise stage', 'Remise bourse', 'Remise maladie', 'Ajust.', `Total ${periode}`];
-      const Z = ZV;   // P41 : la liste filtrée de l'écran
+      const Z = verrou.lignes.filter(z => (!S.pClasse || z.classe === S.pClasse) && (!S.pRegime || z.regime === S.pRegime));
       lignes = Z.map(z => [`${z.eleve}\n${courtClasse(z.classe || '')}`, z.regime, z.tiers, libMode(z.mode), eur(z.montant), e2(z.supplement), e2(z.photocopie), e2(z.modulesTotal), e2(z.weekend), m2(z.remise), m2(z.bourse), m2(z.maladie), e2(z.ajustement), eur(z.total)]);
       pied = [`Total validé (${Z.length} élèves)`, '', '', '', '', '', '', '', '', '', '', '', eur(Z.reduce((s, z) => s + z.total, 0))]; droite = [4, 5, 6, 7, 8, 9, 10, 11, 12, 13];
     } else if (annuel) {
@@ -742,7 +727,7 @@ function vuePension() {
       pied = [`Total (${L.length} élèves)`, '', '', '', ...tri.map((t, i) => eur(somme(L, x => x.totalT(i)))), eur(somme(L, x => x.annuelAff))]; droite = [4, 5, 6, 7];
     } else {
       entetes = ['Élève', 'Régime', 'Tiers payeur', 'Mode', 'Pension / DP', 'Prolong.', 'Photocopie', 'Autres frais', 'Week-ends', 'Remise stage', 'Remise bourse', 'Remise maladie', 'Ajust.', `Total ${periode}`];
-      lignes = L.map(x => { const l = ligneExport(x);
+      lignes = L.map(x => { const l = x.figes[k] ? x.figes[k].l : x.calc.lignes[k];
         return [nomT(x), x.e[COL.regime] || '', tiersT(x.pay), libMode(codeMode(x.pay)), eur(l.montant), e2(l.supplement), e2(l.photocopie), e2(l.modulesTotal), e2(l.weekend), m2(l.remise), m2(l.bourse), m2(l.maladie), e2(l.ajustement), eur(x.totalT(k))]; });
       pied = [`Total ${periode} (${L.length} élèves)`, '', '', '', '', '', '', '', '', '', '', '', eur(somme(L, x => x.totalT(k)))]; droite = [4, 5, 6, 7, 8, 9, 10, 11, 12, 13];
     }
@@ -751,19 +736,18 @@ function vuePension() {
       entetes, lignes, pied, droite, largeurs: { 0: 38, 2: 44 } });
   });
   $('#p-csv').addEventListener('click', () => {
-    // P41 : mêmes lignes que l'écran et le PDF (lignesVerrou, ligneExport) ; un lot verrouillé exporté en partie le dit dans son nom
-    const nomFichier = `Pensions_${titreLot}_${annuel ? 'annuel' : periode}${verrou ? `_verrouille${ZV.length < verrou.lignes.length ? '_filtre' : ''}` : ''}`.replace(/[^\p{L}\d]+/gu, '_');
+    const nomFichier = `Pensions_${titreLot}_${annuel ? 'annuel' : periode}${verrou ? '_verrouille' : ''}`.replace(/[^\p{L}\d]+/gu, '_');
     if (verrou) return telechargerCSV(nomFichier, ['Nom et prénom', 'Classe', 'Régime', 'Mode de paiement', 'Tiers payeur', 'Pension / DP', 'Prolongation', 'Photocopie', 'Autres frais', 'Week-ends', 'Remise de stage', 'Remise de bourse', 'Remise maladie', 'Ajustement', `Total ${periode}`],
-      ZV.map(z => [z.eleve, z.classe, z.regime, libMode(z.mode), z.tiers, ...[z.montant, z.supplement, z.photocopie, z.modulesTotal || 0, z.weekend, z.remise, z.bourse, z.maladie, z.ajustement, z.total].map(n => String(n || 0).replace('.', ','))]));
+      verrou.lignes.map(z => [z.eleve, z.classe, z.regime, libMode(z.mode), z.tiers, ...[z.montant, z.supplement, z.photocopie, z.modulesTotal || 0, z.weekend, z.remise, z.bourse, z.maladie, z.ajustement, z.total].map(n => String(n || 0).replace('.', ','))]));
     const n = v => String(v || 0).replace('.', ',');
     telechargerCSV(nomFichier, ['Nom', 'Prénom', 'Classe', 'Régime', 'Statut', 'Boursier', 'Mode de paiement', 'Tiers payeur', 'Lien', 'Adresse', 'Téléphone', 'Email', 'Banque',
       ...(annuel ? ['Remise de bourse', ...tri.map(t => t.nom), 'Estimation annuelle'] : ['Pension / DP', 'Prolongation', 'Photocopie', 'Autres frais', 'Week-ends', 'Remise de stage', 'Remise de bourse', 'Remise maladie', 'Ajustement', `Total ${periode}`]),
       'Cas particulier', 'Suivi comptable', 'Commentaire', 'Ajustements / remarques'],
-      L.map(x => { const { e, calc, pay } = x, l = annuel ? null : ligneExport(x);
+      L.map(x => { const { e, calc, pay } = x, l = annuel ? null : calc.lignes[k];
         return [maj(e[COL.nom]), e[COL.prenom], e[COL.classe], e[COL.regime], statutEleve(e), boursier(e) ? 'Oui' : 'Non', libMode(codeMode(pay)),
           pay.tiers.nom, pay.tiers.lien, pay.tiers.adresse || '', pay.tiers.tel, pay.tiers.email, pay.tiers.banque || '',
-          ...(annuel ? [n(x.bT), ...tri.map((t, i) => n(x.totalT(i))), n(x.annuelAff)]
-            : [n(l.montant), n(l.supplement), n(l.photocopie), n(l.modulesTotal), n(l.weekend), n(l.remise), n(l.bourse), n(l.maladie), n(l.ajustement), n(l.total)]),
+          ...(annuel ? [n(r2(calc.lignes.reduce((s, z) => s + z.bourse, 0))), ...tri.map((t, i) => n(x.totalT(i))), n(x.annuelAff)]
+            : [n(l.montant), n(l.supplement), n(l.photocopie), n(l.modulesTotal), n(l.weekend), n(l.remise), n(l.bourse), n(l.maladie), n(l.ajustement), n(x.totalT(k))]),
           cas(e).join(' ; '), pay.suivi.join(' ; '), pay.commentaire, calc.lignes.filter(z => z.force || z.note).map(z => `${z.t.nom} : ${z.note || 'calcul modifié'}`).join(' ; ')]; }));
   });
 }
@@ -888,7 +872,7 @@ function detailPension({ e, calc, pay }) {
       <tr><td class="s">Photocopie (€)</td>${calc.lignes.map(l => `<td>${saisie(l.t.nom, 'photocopie', auto(l.photocopieAuto))}</td>`).join('')}</tr>
       ${[...new Set(calc.lignes.flatMap(l => [...Object.keys(l.modulesAuto || {}), ...Object.keys(l.modules || {})]))].map(id => `<tr><td class="s">${esc(nomModule(id))} (€) <span class="note">${((S.tarifs && S.tarifs.modules) || []).some(m => (m.id || m.nom) === id && estAide(m)) ? 'aide déduite' : 'module'}</span></td>${calc.lignes.map(l => `<td>${saisie(l.t.nom, `m:${segK(id)}`, auto((l.modulesAuto || {})[id]))}</td>`).join('')}</tr>`).join('')}
       ${estBTS(e) || calc.lignes.some(l => l.weekend) ? `<tr><td class="s">Nuitées de week-end (BTS)</td>${calc.lignes.map(l => `<td class="montant">${l.weekend ? `${eur(l.weekend)}<div class="note" style="margin:2px 0;white-space:normal;text-align:left">${l.weekendNuits.length} nuit${l.weekendNuits.length > 1 ? 's' : ''} : ${esc(l.weekendNuits.map(jourFr).join(', '))}</div>
-        ${figes.has(l.t.nom) || !peutModifier('Intendance') ? '' : `<button class="lien-bouton" style="font-size:12px" data-we-annuler="${esc(l.t.nom)}">Annuler l’intégration</button>`}` : '–'}</td>`).join('')}</tr>` : ''}
+        ${figes.has(l.t.nom) ? '' : `<button class="lien-bouton" style="font-size:12px" data-we-annuler="${esc(l.t.nom)}">Annuler l’intégration</button>`}` : '–'}</td>`).join('')}</tr>` : ''}
       <tr><td class="s">Semaines de stage</td>${calc.lignes.map(l => `<td>${saisie(l.t.nom, 'semainesStage', l.stagePrevu, 60)}</td>`).join('')}</tr>
       <tr><td class="s">Remise de stage (€, déduite)</td>${calc.lignes.map(l => `<td>${saisie(l.t.nom, 'remise', auto(l.remiseAuto))}</td>`).join('')}</tr>
       ${boursier(e) ? `<tr><td class="s">Remise de bourse (€, déduite)</td>${calc.lignes.map(l => `<td>${saisie(l.t.nom, 'bourse', 'à venir')}</td>`).join('')}</tr>` : ''}
@@ -904,7 +888,7 @@ function detailPension({ e, calc, pay }) {
         <p class="note" style="margin:6px 0">${r === 'calcul automatique' ? 'Aucune saisie manuelle à effacer sur les trimestres non verrouillés.' : `Saisies effacées : ${esc(r)}.`}
           ${figes.size ? `Trimestre${figes.size > 1 ? 's' : ''} verrouillé${figes.size > 1 ? 's' : ''} (${esc([...figes.keys()].join(', '))}) : rien n’y est touché.` : ''} Les nuitées de week-end intégrées et la bourse annuelle sont gardées. « ↶ Annuler » rétablit les saisies tant que la page n’est pas rechargée.</p>
         <div class="actions"><button class="bouton second" id="dp-reinit-non">Ne pas effacer</button></div></div>`; })() : ''}
-    <div class="actions"><button class="bouton" id="dp-enregistrer">Enregistrer</button>${peutModifier('Intendance') ? `<button class="bouton ${S.pConfReinit === String(e[COL.dossier]) ? 'danger' : 'second'}" id="dp-reinit">${S.pConfReinit === String(e[COL.dossier]) ? 'Confirmer : revenir au calcul automatique' : 'Revenir au calcul automatique'}</button>` : ''}</div></div>`;
+    <div class="actions"><button class="bouton" id="dp-enregistrer">Enregistrer</button><button class="bouton ${S.pConfReinit === String(e[COL.dossier]) ? 'danger' : 'second'}" id="dp-reinit">${S.pConfReinit === String(e[COL.dossier]) ? 'Confirmer : revenir au calcul automatique' : 'Revenir au calcul automatique'}</button></div></div>`;
 }
 
 function brancherDetail(x) {
@@ -948,21 +932,16 @@ function brancherDetail(x) {
     } catch (err) { erreur('Enregistrement impossible (droits insuffisants ?) : ' + err.message); }
   };
   $('#dp-enregistrer').addEventListener('click', () => {
-    const d = {}, illisibles = [];
+    const d = {};
     $('#vue').querySelectorAll('[data-aj]').forEach(el => {
       const [t, c0] = el.dataset.aj.split('.'), champ = /^m:/.test(c0) ? `m:${deSegK(c0.slice(2))}` : c0, v = el.value.trim();
-      if (champ === 'note') { if (v !== '') (d[t] ??= {}).note = v; return; }
-      // P6 : une saisie illisible (« 1 2OO », « abc ») ne devient plus un 0 imposé : rien n'est enregistré tant qu'elle n'est pas corrigée
-      const n = montantSaisi(v);
-      if (!marquerMontant(el, !Number.isNaN(n))) { illisibles.push(el); return; }
-      if (n === null) return;
-      (d[t] ??= {})[champ] = /semaines/.test(champ) ? Math.max(0, Math.round(n)) : r2(n);
+      if (v === '') return;
+      (d[t] ??= {})[champ] = champ === 'note' ? v : /semaines/.test(champ) ? Math.max(0, Math.round(nombre(v))) : r2(nombre(v));
     });
-    if (illisibles.length) { illisibles[0].focus(); return erreur(`${MSG_MONTANT} : ${illisibles.length > 1 ? `${illisibles.length} cases en rouge, rien n’a été enregistré` : 'case en rouge, rien n’a été enregistré'}.`); }
     sauver(d, true);
   });
   // « Revenir au calcul automatique » : premier clic = ce qui sera effacé, affiché dans la fenêtre ; second clic = effacement (trimestres verrouillés intacts)
-  if ($('#dp-reinit')) $('#dp-reinit').addEventListener('click', () => { if (S.pConfReinit !== dossier) { S.pConfReinit = dossier; return vuePension(); } sauver({}, false); });
+  $('#dp-reinit').addEventListener('click', () => { if (S.pConfReinit !== dossier) { S.pConfReinit = dossier; return vuePension(); } sauver({}, false); });
   if ($('#dp-reinit-non')) $('#dp-reinit-non').addEventListener('click', () => { S.pConfReinit = null; vuePension(); });
   $('#vue').querySelectorAll('[data-we-annuler]').forEach(b => b.addEventListener('click', () => annulerIntegrationWE(e, b.dataset.weAnnuler)));
 }

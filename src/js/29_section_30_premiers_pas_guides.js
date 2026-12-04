@@ -3,8 +3,7 @@
 // Tant que les élèves ne sont pas reconnus (aucun dossier reçu, ou formulaire de la démarche pas encore relié), le menu est caché :
 // un écran pas à pas accompagne la mise en place, une étape à la fois (dossiers, tables du widget, établissement, année scolaire,
 // formulaire). Les élèves reconnus, « Ouvrir le widget » fait apparaître le menu ; la suite (classes, régimes, tarifs, utilisateurs,
-// règles Grist) reste proposée sur l'accueil et dans Administration › Liste de mise en place.
-// P21 : « Premiers pas » ne désigne plus que cet écran ; la visite guidée s'appelle « Découverte de l'interface ».
+// règles Grist) reste proposée sur l'accueil et dans Administration › Premiers pas.
 // =====================================================================
 const PAGES_PREMIERS_PAS = new Set(['premiers', 'aide', 'admin', 'acces']);
 // La table reçue ressemble aux réponses d'une démarche (colonne du numéro de dossier)
@@ -28,11 +27,8 @@ const PREALABLES_PP = { etablissement: ['tables'], annee: ['tables'], formulaire
 async function etatPremiersPas() {
   const tables = await listerTables().catch(() => []);
   const ok = {
-    source: sourceDemarche(), tables: [T_USR, T_DRT, T_CNX, T_PGEN].every(t => tables.includes(t)),
+    bienvenue: !!S.ppCommence, source: sourceDemarche(), tables: [T_USR, T_DRT, T_CNX, T_PGEN].every(t => tables.includes(t)),
     etablissement: !!ETAB.nom, annee: !!S.anneeLigne, formulaire: elevesReconnus() };
-  // P19 : « Bienvenue » est passée dès qu'une étape réelle est faite (dossiers reçus, tables créées ou établissement saisi) : après un rechargement
-  // du widget, l'écran s'ouvre sur la première étape non faite, sans recliquer « Commencer »
-  ok.bienvenue = !!S.ppCommence || ok.source || ok.tables || ok.etablissement;
   ok.fin = ok.formulaire;
   return ok;
 }
@@ -48,7 +44,7 @@ async function vuePremiersPas() {
   }
   const ok = await etatPremiersPas(), n = ETAPES_PP.length;
   const bloque = cle => (PREALABLES_PP[cle] || []).filter(p => !ok[p]);
-  let cle = S.ppEtape && ETAPES_PP.some(e => e.cle === S.ppEtape) ? S.ppEtape : !ok.bienvenue ? 'bienvenue' : (ETAPES_PP.find(e => e.cle !== 'bienvenue' && !ok[e.cle]) || ETAPES_PP[n - 1]).cle;
+  let cle = S.ppEtape && ETAPES_PP.some(e => e.cle === S.ppEtape) ? S.ppEtape : !S.ppCommence ? 'bienvenue' : (ETAPES_PP.find(e => e.cle !== 'bienvenue' && !ok[e.cle]) || ETAPES_PP[n - 1]).cle;
   if (cle === 'fin' && !ok.fin) cle = 'formulaire';
   S.ppEtape = cle;
   const i = ETAPES_PP.findIndex(e => e.cle === cle), E = ETAPES_PP[i], manque = bloque(cle);
@@ -72,7 +68,7 @@ async function vuePremiersPas() {
 }
 async function corpsEtapePP(cle, ok) {
   const nbDos = (S.source || []).length;
-  if (cle === 'bienvenue') return `<p>Ce widget rassemble les dossiers d’inscription de ta démarche (${SERVICE_INSCRIPTION}, synchronisée dans ce document Grist) pour tous les services : élèves, statistiques, tableaux de travail, intendance, vie scolaire, secrétariat, infirmerie.</p>
+  if (cle === 'bienvenue') return `<p>Ce widget rassemble les dossiers d’inscription de ta démarche (Démarche Numérique, synchronisée dans ce document Grist) pour tous les services : élèves, statistiques, tableaux de travail, intendance, vie scolaire, secrétariat, infirmerie.</p>
     <p>En cinq étapes, le widget apprend à lire tes dossiers. Compte une dizaine de minutes. Il te faut :</p>
     <ul class="pp-liste"><li>être <strong>propriétaire</strong> du document Grist (pour créer les tables du widget) ;</li><li>la table des dossiers remplie par la synchronisation (<code>${esc(tableDS())}</code>) ;</li><li>le nom et l’adresse de l’établissement.</li></ul>
     <p class="note">Rien n’est écrit dans le code : tout ce que tu règles est enregistré dans les tables du document, et se modifie ensuite dans l’Administration.</p>`;
@@ -94,7 +90,9 @@ async function corpsEtapePP(cle, ok) {
       <p style="margin-top:12px"><button type="button" class="bouton" id="pp-installer">Créer les tables</button></p>`;
   }
   if (cle === 'etablissement') return `<p>Son nom et son adresse figurent sur l’accueil, les PDF et les courriers.</p>
-    ${formulaireEtabHTML()}
+    <div class="grille" style="grid-template-columns:2fr 1fr"><label class="champ"><div class="lbl">Nom de l’établissement</div><input type="text" id="pp-nom" value="${esc(ETAB.nom || '')}" placeholder="ex. Lycée agricole de …" style="width:100%"></label>
+      <label class="champ"><div class="lbl">Ville</div><input type="text" id="pp-ville" value="${esc(ETAB.ville || '')}" style="width:100%"></label></div>
+    <label class="champ" style="display:block;margin-top:8px"><div class="lbl">Adresse (une ligne par ligne)</div><textarea id="pp-adresse" rows="3" style="width:100%">${esc(ETAB.adresse || '')}</textarea></label>
     <p style="margin-top:12px"><button type="button" class="bouton" id="pp-etab-ok">Enregistrer${ok.etablissement ? '' : ' et continuer'}</button></p>`;
   if (cle === 'annee') { const r = dmy(DATE_RENTREE) || new Date();
     return `<p>La date de rentrée sert aux effectifs, aux pensions et au calendrier. La démarche suivie est lue dans la synchronisation.</p>
@@ -108,7 +106,7 @@ async function corpsEtapePP(cle, ok) {
   }
   if (cle === 'fin') { const classes = new Set((S.eleves || []).map(e => e[COL.classe]).filter(Boolean)).size;
     return `<p class="pp-reussi pp-grand">✓ ${plF((S.eleves || []).length, 'élève')} reconnu${(S.eleves || []).length > 1 ? 's' : ''}, dans ${plF(classes, 'classe')}.</p>
-      <p>Le widget est prêt. Quelques réglages restent à faire quand tu veux : ils sont rappelés sur l’accueil et rangés dans Administration › Liste de mise en place.</p>
+      <p>Le widget est prêt. Quelques réglages restent à faire quand tu veux : ils sont rappelés sur l’accueil (« Premiers pas »).</p>
       <ul class="pp-liste">${ok.etablissement ? '' : '<li>renseigner l’établissement (étape 4) ;</li>'}${ok.annee ? '' : '<li>régler l’année scolaire (étape 5) ;</li>'}<li>valider les classes et les régimes (libellés courts, internat, facturation) ;</li><li>saisir le calendrier et les tarifs ;</li><li>déclarer les utilisateurs et leurs profils ;</li><li>protéger les données dans les règles de Grist.</li></ul>
       <p style="margin-top:14px"><button type="button" class="bouton" id="pp-ouvrir">Ouvrir le widget</button></p>`; }
   return '';
@@ -120,16 +118,7 @@ function brancherPremiersPas(cle, ok) {
   if ($('#pp-prec')) $('#pp-prec').addEventListener('click', () => aller_(ETAPES_PP[i - 1].cle));
   if ($('#pp-suiv')) $('#pp-suiv').addEventListener('click', () => { if (cle === 'bienvenue') S.ppCommence = true; aller_(ETAPES_PP[i + 1].cle); });
   if ($('#pp-admin')) $('#pp-admin').addEventListener('click', () => { S.adminOnglet = 'demarrage'; aller('admin'); });
-  // P20 : la réponse de Grist devient la liste des dossiers, par le même chemin que le chargement habituel (recevoirDossiers, module 11), puis l'écran
-  // est redessiné et le résultat est dit. Sans réponse (table source non choisie, accès non accordé), la liste déjà reçue est gardée.
-  if ($('#pp-verifier')) $('#pp-verifier').addEventListener('click', async ev => {
-    const b = ev.currentTarget; b.disabled = true; let recus = null;
-    if (typeof grist.fetchSelectedTable === 'function') { try { recus = lignesRecues(await grist.fetchSelectedTable({ format: 'rows' })); } catch (e) { recus = null; } }
-    if (recus) recevoirDossiers(recus);
-    const n = (S.source || []).length;
-    etat(n ? `${plF(n, 'dossier')} reçu${n > 1 ? 's' : ''}` : 'Toujours aucun dossier reçu');
-    vuePremiersPas();
-  });
+  if ($('#pp-verifier')) $('#pp-verifier').addEventListener('click', async () => { if (grist.docApi && typeof grist.fetchSelectedTable === 'function') { try { await grist.fetchSelectedTable(); } catch (e) { /* */ } } vuePremiersPas(); });
   if ($('#pp-installer')) $('#pp-installer').addEventListener('click', async () => {
     const email = $('#pp-email').value.trim();
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return erreur('Indique l’adresse de ton compte Grist.');
@@ -139,7 +128,10 @@ function brancherPremiersPas(cle, ok) {
     aller_('etablissement');
   });
   if ($('#pp-etab-ok')) $('#pp-etab-ok').addEventListener('click', async () => {
-    const maj = lireFormulaireEtab(); if (!maj || !(await ecrireEtab(maj))) return;   // même lecture et même enregistrement que la liste de mise en place (module 21)
+    const nom = $('#pp-nom').value.trim(); if (!nom) return erreur('Indique le nom de l’établissement.');
+    ETAB = { ...ETAB, nom, ville: $('#pp-ville').value.trim(), adresse: $('#pp-adresse').value.trim() };
+    try { await paramEcrire('etablissement', JSON.stringify(ETAB), S.etabLigne); const l = await paramLire('etablissement'); S.etabLigne = l.ligne; S.etabSauve = { ...ETAB }; }
+    catch (err) { return erreur('Enregistrement impossible : ' + err.message); }
     erreur(''); recalculer(); etat('Établissement enregistré'); aller_('annee');
   });
   if ($('#pp-annee-ok')) $('#pp-annee-ok').addEventListener('click', async () => {

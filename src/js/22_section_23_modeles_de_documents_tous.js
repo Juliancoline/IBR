@@ -6,8 +6,8 @@
 // Les données elles-mêmes (listes, montants) restent calculées par le widget au moment de l'impression.
 // [clé, service, nom, où le trouver, type] — type : tableau, special (mise en page propre : titre seul), lettre, avoir
 const CATALOGUE_PDF = [
-  ['effectifs', 'Élèves', 'Effectif de l’année', 'Élèves › Effectif › « PDF du tableau »', 'tableau'],
-  ['liste-classes', 'Élèves', 'Élèves par classe (colonnes de couleur)', 'Élèves › Liste des élèves par classe › « PDF (une page) »', 'special'],
+  ['effectifs', 'Élèves', 'Effectif de l’année', 'Élèves › liste › « PDF de l’effectif »', 'tableau'],
+  ['liste-classes', 'Élèves', 'Élèves par classe (colonnes de couleur)', 'Élèves › liste › « PDF par classe »', 'special'],
   ['fiche-eleve', 'Élèves', 'Fiche élève', 'Fiche d’un élève › PDF', 'tableau'],
   ['statistiques', 'Statistiques', 'Statistiques (page complète)', 'Statistiques › « PDF de la page »', 'tableau'],
   ['stats-liste', 'Statistiques', 'Listes des statistiques (internes, démissions, cas particuliers…)', 'Statistiques › clic sur un chiffre › PDF', 'tableau'],
@@ -48,11 +48,8 @@ const CATALOGUE_PDF = [
 ];
 const COULEUR_SERVICE_PDF = { 'Élèves': COULEURS_ESPACE.eleves, Statistiques: COULEURS_ESPACE.stats, Tableaux: COULEURS_ESPACE.tableaux, Intendance: COULEURS_ESPACE.intendance, 'Vie scolaire': COULEURS_ESPACE.viesco, 'Secrétariat': COULEURS_ESPACE.secretariat, Infirmerie: COULEURS_ESPACE.infirmerie };
 // Graphiques de la page Statistiques (cases à cocher du modèle « statistiques »)
-// Même ordre et mêmes titres que les graphiques de Statistiques › Vue d'ensemble (module 07, vueStats : P34, P50)
-const GRAPHES_STATS = ['Effectif par classe', 'Régime', 'Inscription ou réinscription', 'Filles et garçons', 'Âge', 'Démissions par classe', 'Démissions par mois', 'Motifs de démission', 'Cas particuliers (pensions)',
-  'Besoins éducatifs particuliers', 'Région de résidence', 'Département de résidence', 'Commune de résidence', 'Nationalité', 'Établissement d’origine', 'Langue vivante', 'Options demandées', 'Lien du responsable n°1'];
-// Un modèle enregistré avant le renommage de deux graphiques garde leurs anciens titres : ils sont traduits pour cocher les bonnes cases
-const titreGrapheActuel = t => (Object.prototype.hasOwnProperty.call(ANCIENS_TITRES_GRAPHES, t) ? ANCIENS_TITRES_GRAPHES[t] : t);
+const GRAPHES_STATS = ['Effectif par classe', 'Régime', 'Démissions par classe', 'Démissions par mois', 'Motifs de démission', 'Cas particuliers (pensions)', 'Besoins éducatifs particuliers',
+  'Inscription ou réinscription', 'Civilité', 'Région de résidence', 'Département de résidence', 'Commune de résidence', 'Établissement d’origine', 'Âge', 'Langue vivante', 'Options demandées', 'Nationalité', 'Responsable n°1'];
 const OUI_NON = [['oui', 'Oui'], ['non', 'Non']];
 const OPT_ANNOT = { k: 'annotations', l: 'Page d’annotations des surveillants', choix: OUI_NON, defaut: 'oui', aide: 'Une page en fin de cahier, une case par soir, pour les remarques des surveillants.' };
 // Détails de chaque document : gabarit de l'exemple, réglages qui ont un sens pour lui (éléments par page, deux colonnes, une page par classe), options de contenu
@@ -149,8 +146,8 @@ async function chargerModeles() {
   try {
     if (!(await listerTables()).includes(T_MOD)) return;
     enLignes(await grist.docApi.fetchTable(T_MOD)).forEach(r => { let d = {}; try { d = JSON.parse(r.Donnees || '{}'); } catch (e) { /* ignoré */ }
-      let refuses = []; if (!estDicoJSON(d)) d = {}; if ('logos' in d) { refuses = logosRefuses(d.logos); d.logos = logosSurs(d.logos); }   // logos relus de Grist : images « data: » seulement (voir logosSurs)
-      S.modeles.set(r.Cle, { id: r.id, d, le: r.Modifie_le, par: r.Modifie_par, logosRefuses: refuses }); });
+      if (!estDicoJSON(d)) d = {}; if ('logos' in d) d.logos = logosSurs(d.logos);   // logos relus de Grist : images « data: » seulement (voir logosSurs)
+      S.modeles.set(r.Cle, { id: r.id, d, le: r.Modifie_le, par: r.Modifie_par }); });
   } catch (e) { /* modèles facultatifs : les PDF gardent leur présentation d'origine */ }
 }
 const modeleBrut = cle => ((S.modeles || new Map()).get(cle) || {}).d || {};
@@ -209,9 +206,7 @@ function texteLettre(modele, cle, vars) {
 // Couleur des en-têtes : celle du document s'il en a une, sinon celle des réglages communs
 const couleurModele = M => { const c = (M && M.couleur) || ((M && M.commun) || communModeles()).couleur || '#000091'; const m = /^#?([0-9a-f]{6})$/i.exec(String(c).trim()); const h = m ? m[1] : '000091'; return [0, 2, 4].map(i => parseInt(h.slice(i, i + 2), 16)); };
 // Logos et pied des courriers : réglages communs, sinon ceux du conseil de discipline s'ils sont chargés
-// Logos des courriers : ceux des réglages communs, sinon ceux du conseil de discipline ; toujours repassés par logosSurs (alpha 0.73.5),
-// pour qu'aucune valeur autre qu'une image « data:image/… » n'atteigne jsPDF ou une balise <img>, d'où qu'elle vienne
-const logosCourrier = C => logosSurs(Object.keys((C || {}).logos || {}).length ? C.logos : ((S.disc || {}).param || {}).logos);
+const logosCourrier = C => Object.keys(C.logos || {}).length ? C.logos : ((S.disc || {}).param || {}).logos || {};
 const piedLignes = C => (C.pied && C.pied.length ? C.pied : ((S.disc || {}).param || {}).pied) || paramDiscDefaut().pied;
 function enteteCourrier(doc, M) {
   const C = M.commun || communModeles(), logo = logosCourrier(C).entete;
@@ -236,7 +231,7 @@ async function titreModele(cle, defaut, extra = {}) { const M = await modelePDF(
 // ----- Sections partagées entre l'impression réelle et l'aperçu -----
 // Statistiques : chiffres clés, puis chaque graphique (barres et nombres, ou nombres seuls), sans les graphiques décochés dans le modèle
 function sectionsStatistiques(chiffres, graphes, O = {}) {
-  const exclus = new Set((O.exclus || []).map(titreGrapheActuel)), barresOk = O.rendu !== 'nombres';
+  const exclus = new Set(O.exclus || []), barresOk = O.rendu !== 'nombres';
   return [...(O.chiffres === 'non' ? [] : [{ titre: 'Chiffres clés', entetes: ['Indicateur', 'Valeur'], lignes: chiffres.map(c => [c[1], String(c[0])]), droite: [1], largeurs: { 0: 110, 1: 40 } }]),
     ...graphes.filter(g => !exclus.has(g.titre)).map(g => { const tot = g.total || g.d.reduce((s, x) => s + x[1], 0) || 1, plus = Math.max(1, ...g.d.map(x => x[1]));
       return barresOk ? { titre: g.titre, entetes: ['', 'Élèves', '%', ''], lignes: g.d.map(([l, n]) => [l, String(n), `${Math.round(n / tot * 100)} %`, '']),
@@ -276,7 +271,7 @@ const EXEMPLES_PDF = {
   stats: (nom, O) => { const cl = classesEx();
     const g = [['Effectif par classe', cl.map((c, i) => [c, 18 + i * 5])], ['Régime', [['Interne', 46], ['Demi-pensionnaire', 38], ['Externe', 12]]], ['Démissions par classe', cl.map((c, i) => [c, i + 1])],
       ['Démissions par mois', [['septembre', 2], ['octobre', 1], ['novembre', 3]]], ['Motifs de démission', [['Réorientation', 3], ['Déménagement', 2], ['Motif non précisé', 1]]],
-      ['Inscription ou réinscription', [['Réinscription', 52], ['Inscription', 44]]], ['Filles et garçons', [['Filles', 49], ['Garçons', 47]]], ['Département de résidence', [['Département A', 51], ['Département B', 30], ['Département C', 15]]],
+      ['Inscription ou réinscription', [['Réinscription', 52], ['Inscription', 44]]], ['Civilité', [['Filles', 49], ['Garçons', 47]]], ['Département de résidence', [['Département A', 51], ['Département B', 30], ['Département C', 15]]],
       ['Âge', [['15 ans', 20], ['16 ans', 31], ['17 ans', 28], ['18 ans', 17]]], ['Langue vivante', [['Anglais', 70], ['Espagnol', 26]]], ['Nationalité', [['Française', 93], ['Autre', 3]]]]
       .map(([titre, d]) => ({ titre, d, total: d.reduce((s, x) => s + x[1], 0) }));
     return { titre: 'Statistiques', sousTitre: SOUS_EX, paysage: true, compact: true, pageParSection: true, sections: sectionsStatistiques([[96, 'élèves'], [46, 'internes'], [38, 'demi-pensionnaires'], [12, 'externes'], [6, 'démissions']], g, O) }; },
@@ -331,38 +326,25 @@ async function pdfExemple(cle, d, telecharger = false) {
   return exporterPDF({ modele: cle, nom: `Exemple ${nom}`, apercu: !telecharger, modeleForce: d, ...ex });
 }
 const apercuPossible = () => !/jsdom/i.test((navigator || {}).userAgent || '') && !window.SANS_APERCU_PDF;
-// pdf.js (alpha 0.73.5 : version 6, hébergée dans lib/) : module ES chargé avec son empreinte ; son worker est téléchargé avec vérification
-// d'empreinte puis lancé depuis la mémoire (blob), une seule fois par session et partagé par tous les aperçus
-let _workerPdfJs = null;
 async function chargerPdfJs() {
-  if (!window.pdfjsLib) await chargerLib('pdfjs/6.5.438/pdf.min.js', { module: true });
-  if (!window.pdfjsLib) throw new Error('bibliothèque d’aperçu illisible');
-  if (!_workerPdfJs) _workerPdfJs = (async () => {
-    const u = URL.createObjectURL(new Blob([await fichierLibVerifie('pdfjs/6.5.438/pdf.worker.min.js')], { type: 'text/javascript' }));
-    window.pdfjsLib.GlobalWorkerOptions.workerSrc = u; return new window.pdfjsLib.PDFWorker({ name: 'apercus' });   // donné à getDocument : jamais détruit avec un document
-  })();
-  try { return await _workerPdfJs; } catch (e) { _workerPdfJs = null; throw e; }
+  if (!window.pdfjsLib) await chargerScript('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js');
+  window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
 }
 // Dessine les premières pages d'un PDF (pdf.js) dans une zone ; s'arrête si un aperçu plus récent est demandé (alpha 0.67 : partagé avec le publipostage)
 async function pagesPDFDans(zone, buffer, { max = 8, encore = () => true, legende = i => `Page ${i}` } = {}) {
-  const worker = await chargerPdfJs();
-  // PDF fabriqué sur place par jsPDF ; ni WebAssembly ni formulaires XFA (rien à télécharger en plus, surface réduite) ;
-  // isEvalSupported : sans effet en version 6, protège (CVE-2024-4367) si l'on revenait à une version 3 ou 4
-  const tache = window.pdfjsLib.getDocument({ data: new Uint8Array(buffer).slice(), worker, isEvalSupported: false, enableXfa: false, useWasm: false });   // copie : pdf.js cède les octets au worker
-  try {
-    const pdf = await tache.promise;
-    const n = Math.min(pdf.numPages, max), r = window.devicePixelRatio || 1, figures = [];
-    for (let i = 1; i <= n; i++) {
-      const page = await pdf.getPage(i), v1 = page.getViewport({ scale: 1 }), largeur = Math.min(Math.max(zone.clientWidth - 24, 220), 520);
-      const vp = page.getViewport({ scale: largeur / v1.width * r }), c = document.createElement('canvas');
-      c.width = Math.round(vp.width); c.height = Math.round(vp.height); c.style.width = `${Math.round(vp.width / r)}px`;
-      await page.render({ canvas: c, viewport: vp }).promise;
-      if (!encore()) return null;
-      const f = document.createElement('figure'); f.className = 'mod-page'; f.appendChild(c); const cap = document.createElement('figcaption'); cap.textContent = legende(i); f.appendChild(cap); figures.push(f);
-    }
-    zone.innerHTML = ''; figures.forEach(f => zone.appendChild(f));
-    return { n, total: pdf.numPages };
-  } finally { tache.destroy(); }   // libère le document dans le worker partagé, qui reste ouvert pour l'aperçu suivant
+  await chargerPdfJs();
+  const pdf = await window.pdfjsLib.getDocument({ data: new Uint8Array(buffer) }).promise;
+  const n = Math.min(pdf.numPages, max), r = window.devicePixelRatio || 1, figures = [];
+  for (let i = 1; i <= n; i++) {
+    const page = await pdf.getPage(i), v1 = page.getViewport({ scale: 1 }), largeur = Math.min(Math.max(zone.clientWidth - 24, 220), 520);
+    const vp = page.getViewport({ scale: largeur / v1.width * r }), c = document.createElement('canvas');
+    c.width = Math.round(vp.width); c.height = Math.round(vp.height); c.style.width = `${Math.round(vp.width / r)}px`;
+    await page.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise;
+    if (!encore()) return null;
+    const f = document.createElement('figure'); f.className = 'mod-page'; f.appendChild(c); const cap = document.createElement('figcaption'); cap.textContent = legende(i); f.appendChild(cap); figures.push(f);
+  }
+  zone.innerHTML = ''; figures.forEach(f => zone.appendChild(f));
+  return { n, total: pdf.numPages };
 }
 let _apercuJeton = 0, _apercuMinuterie = null;
 function planifierApercu(delai = 450) { clearTimeout(_apercuMinuterie); _apercuMinuterie = setTimeout(rendreApercuModele, delai); }
@@ -427,7 +409,7 @@ function reglagesContenu(cle, d, peut) {
   if (!(D.options || []).length) return '';
   return D.options.map(o => {
     let ctl = '';
-    if (o.type === 'liste') ctl = `<div class="cases mod-liste-cases">${o.liste.map(x => `<label><input type="checkbox" data-opt-liste="${o.k}" value="${esc(x)}" ${(O[o.k] || []).map(titreGrapheActuel).includes(x) ? '' : 'checked'} ${dis}>${esc(x)}</label>`).join('')}</div>
+    if (o.type === 'liste') ctl = `<div class="cases mod-liste-cases">${o.liste.map(x => `<label><input type="checkbox" data-opt-liste="${o.k}" value="${esc(x)}" ${(O[o.k] || []).includes(x) ? '' : 'checked'} ${dis}>${esc(x)}</label>`).join('')}</div>
       <div class="actions" style="margin-top:6px"><button type="button" class="lien-bouton" style="margin:0" data-opt-tout="${o.k}" ${dis}>Tout cocher</button><button type="button" class="lien-bouton" style="margin:0" data-opt-rien="${o.k}" ${dis}>Tout décocher</button></div>`;
     else if (o.type === 'nombre') ctl = `<div class="pas-a-pas"><button type="button" data-opt-moins="${o.k}" ${dis} aria-label="Moins">−</button><input type="text" inputmode="numeric" class="num" data-opt="${o.k}" value="${esc(String(O[o.k] ?? 0))}" ${dis} aria-label="${esc(o.l)}"><button type="button" data-opt-plus="${o.k}" ${dis} aria-label="Plus">+</button></div>`;
     else if (o.type === 'texte') ctl = `<input type="text" data-opt="${o.k}" value="${esc(O[o.k] || '')}" placeholder="${esc(o.ph || '')}" ${dis} style="width:100%;max-width:280px">`;
@@ -571,22 +553,15 @@ function brancherModeles(cle, nom, type, peut) {
     catch (err) { etat(''); erreur(`Exemple impossible : ${err.message}`); }
   });
 }
-// Nom, ville et adresse (P24) : repris de la fiche établissement tant qu'ils ne sont pas modifiés ici ; ils ne sont enregistrés que s'ils en diffèrent
-const CHAMPS_FICHE_ETAB = ['etablissement', 'ville', 'adresse'];
-const memeTexteFiche = (a, b) => String(a ?? '').replace(/\r/g, '').trim() === String(b ?? '').replace(/\r/g, '').trim();
-const TXT_REPRIS_FICHE = 'repris de la fiche établissement', TXT_PROPRE_FICHE = 'modifié ici : ne suivra plus la fiche établissement';
 function formulaireCommun(peut) {
   const C = communModeles(), dis = peut ? '' : 'disabled', L = logosCourrier(C), propres = Object.keys(C.logos || {}).length;
-  const brut = modeleBrut('_commun'), fiche = communDefaut();
-  const origine = k => `<div class="note" style="margin:3px 0 0" data-modc-origine="${k}">${!(k in brut) || memeTexteFiche(brut[k], fiche[k]) ? TXT_REPRIS_FICHE
-    : `propre aux documents (fiche établissement : « ${esc(String(fiche[k] || '').replace(/\n/g, ', ')) || 'vide'} »)${peut ? ` <button class="lien-bouton" data-modc-fiche="${k}">Reprendre la fiche</button>` : ''}`}</div>`;
-  const logo = (k, l) => `<div class="champ"><div class="lbl">${esc(l)}</div>${L[k] ? `<img src="${esc(L[k].data)}" alt="" style="max-height:60px;max-width:160px;display:block;margin:4px 0">` : '<p class="note" style="margin:4px 0">aucune image</p>'}${(((S.modeles || new Map()).get('_commun') || {}).logosRefuses || []).includes(k) ? AVIS_LOGO_REFUSE : ''}
+  const logo = (k, l) => `<div class="champ"><div class="lbl">${esc(l)}</div>${L[k] ? `<img src="${esc(L[k].data)}" alt="" style="max-height:60px;max-width:160px;display:block;margin:4px 0">` : '<p class="note" style="margin:4px 0">aucune image</p>'}
     ${peut ? `<input type="file" accept="image/png,image/jpeg" data-mod-logo="${k}">${(C.logos || {})[k] ? ` <button class="lien-bouton" data-mod-logo-suppr="${k}">retirer</button>` : ''}` : ''}</div>`;
   return `<p class="intro">La charte de tous les documents : nom et adresse de l’établissement, logos, pied de page, couleur des tableaux. Chaque document peut ensuite avoir sa propre mise en page (onglet Documents).</p>
     <fieldset><legend>Établissement</legend><div class="grille" style="grid-template-columns:1fr 1fr">
-      <label class="champ"><div class="lbl">Nom affiché</div><input type="text" data-modc="etablissement" value="${esc(C.etablissement)}" ${dis} style="width:100%">${origine('etablissement')}</label>
-      <label class="champ"><div class="lbl">Ville (pour « Fait à … »)</div><input type="text" data-modc="ville" value="${esc(C.ville)}" ${dis} style="width:100%">${origine('ville')}</label></div>
-      <label class="champ" style="display:block;margin-top:10px"><div class="lbl">Adresse (en-tête des documents sans logo)</div><textarea data-modc="adresse" rows="3" ${dis} style="width:100%">${esc(C.adresse)}</textarea>${origine('adresse')}</label></fieldset>
+      <label class="champ"><div class="lbl">Nom affiché</div><input type="text" data-modc="etablissement" value="${esc(C.etablissement)}" ${dis} style="width:100%"></label>
+      <label class="champ"><div class="lbl">Ville (pour « Fait à … »)</div><input type="text" data-modc="ville" value="${esc(C.ville)}" ${dis} style="width:100%"></label></div>
+      <label class="champ" style="display:block;margin-top:10px"><div class="lbl">Adresse (en-tête des documents sans logo)</div><textarea data-modc="adresse" rows="3" ${dis} style="width:100%">${esc(C.adresse)}</textarea></label></fieldset>
     <fieldset><legend>Tableaux et listes</legend><div class="grille" style="grid-template-columns:2fr 1fr 1fr">
       <label class="champ"><div class="lbl">Pied de page</div><input type="text" data-modc="piedTableaux" value="${esc(C.piedTableaux)}" ${dis} style="width:100%"></label>
       <label class="champ"><div class="lbl">Couleur des en-têtes de tableau</div><input type="color" data-modc="couleur" value="${esc(C.couleur)}" ${dis}></label>
@@ -603,24 +578,13 @@ function brancherCommun(peut) {
   const lire = () => { const C = { ...modeleBrut('_commun') };
     $('#vue').querySelectorAll('[data-modc]').forEach(el => { const k = el.dataset.modc;
       C[k] = k === 'enteteTableaux' ? el.value === 'oui' : k === 'pied' ? el.value.split('\n').map(x => x.trim()).filter(Boolean) : el.value.trim(); });
-    // P24 : nom, ville et adresse identiques à la fiche établissement ne sont pas copiés (une copie déjà enregistrée et identique est retirée) :
-    // une correction de la fiche arrivera sur les courriers. Même règle pour le pied laissé tel qu'il était proposé.
-    const fiche = communDefaut(); CHAMPS_FICHE_ETAB.forEach(k => { if (memeTexteFiche(C[k], fiche[k])) delete C[k]; });
-    if (!(modeleBrut('_commun').pied || []).length && JSON.stringify(C.pied) === JSON.stringify(piedLignes({}))) delete C.pied;
     return C; };
   const sauver = async (C, msg) => { try { await enregistrerModele('_commun', C, 'Réglages communs'); etat(msg); vueModeles(); } catch (err) { erreur('Enregistrement impossible (droits insuffisants ?) : ' + err.message); } };
   $('#modc-enregistrer').addEventListener('click', () => sauver(lire(), 'Réglages communs enregistrés'));
-  // P24 : sous chaque champ repris de la fiche établissement, la mention suit la saisie ; « Reprendre la fiche » retire la copie enregistrée
-  CHAMPS_FICHE_ETAB.forEach(k => { const el = $(`[data-modc="${k}"]`), note = $(`[data-modc-origine="${k}"]`); if (!el || !note) return;
-    el.addEventListener('input', () => { if (!note.querySelector('button')) note.textContent = memeTexteFiche(el.value, communDefaut()[k]) ? TXT_REPRIS_FICHE : TXT_PROPRE_FICHE; }); });
-  $('#vue').querySelectorAll('[data-modc-fiche]').forEach(b => b.addEventListener('click', ev => { ev.preventDefault(); const k = b.dataset.modcFiche, C = lire(); delete C[k]; sauver(C, 'Repris de la fiche établissement'); }));
   $('#vue').querySelectorAll('[data-var][data-cible]').forEach(b => b.addEventListener('click', () => { const el = $(`[data-modc="${b.dataset.cible}"]`); if (el) { el.value += ` {${b.dataset.var}}`; el.focus(); } }));
   $('#vue').querySelectorAll('[data-mod-logo]').forEach(inp => inp.addEventListener('change', () => {
     const f = inp.files[0]; if (!f) return;
-    if (f.size > LOGO_ENVOI_MAX) return erreur(MSG_LOGO_LOURD);
-    const r = new FileReader(); r.onload = () => { const data = logoChoisi(f, r.result); if (!data) return;
-      const img = new Image(); img.onerror = () => erreur('Image illisible : choisis un autre fichier PNG ou JPEG.');
-      img.onload = () => { const C = lire(); C.logos = { ...(C.logos || {}), [inp.dataset.modLogo]: { data, w: img.width, h: img.height } }; sauver(C, 'Logo enregistré'); }; img.src = data; };
+    const r = new FileReader(); r.onload = () => { const img = new Image(); img.onload = () => { const C = lire(); C.logos = { ...(C.logos || {}), [inp.dataset.modLogo]: { data: r.result, w: img.width, h: img.height } }; sauver(C, 'Logo enregistré'); }; img.src = r.result; };
     r.readAsDataURL(f);
   }));
   $('#vue').querySelectorAll('[data-mod-logo-suppr]').forEach(b => b.addEventListener('click', () => { const C = lire(); const l = { ...(C.logos || {}) }; delete l[b.dataset.modLogoSuppr]; C.logos = l; sauver(C, 'Logo retiré'); }));

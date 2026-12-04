@@ -27,10 +27,6 @@ const S = {
   aQ: '', aClasse: '', aRegime: '', aAut: '', aVal: 'Oui', aTri: null, cahier: null, cQ: '', cClasse: '', cTri: null, vsco: new Map(),
   mSel: new Set(), mMail: null, mBrouillon: null, messagerie: null, messagerieLigne: null,
   source: [], alias: [], colonnesSource: [], syncMeta: null, annulations: [], tris: {}, accQ: '', accMode: 'eleves', consultFiltre: '',
-  // informations ajoutées avec les propositions P1 à P51 (déclarées ici pour qu'on les trouve : voir P108)
-  tabSaisies: 0, tabEnCours: 0, tabDates: null, valeursLuesLe: 0, tabMsgNombre: null, _minuteurTableau: null,   // tableaux de travail (P12, P36)
-  _mvtFregata: 0, compteurAvoirs: {}, avoirNonVerifie: false, ppNouveau: null, esConfSuppr: null,   // rappel FREGATA (P43), avoirs (P40), brouillon de courrier (P49), salle d'étude (P29)
-  modeElevesMemo: null, ficheDirecte: false, lieuAffiche: null, pilePages: null, gardeQuitter: null, boursiersAttente: null,   // navigation (P27, P47, P44) ; choix « Boursier » en attente (P44)
 };
 const trierEleves = l => [...l].sort((a, b) => triClasses(a[COL.classe], b[COL.classe]) ||
   String(a[COL.nom]).localeCompare(String(b[COL.nom]), 'fr') || String(a[COL.prenom]).localeCompare(String(b[COL.prenom]), 'fr'));
@@ -109,8 +105,7 @@ function filEspace() {
   return `<div class="fil-espace" style="--c:${c}"><button type="button" class="fil-logo" data-fil-espace="${e}" title="${e === 'accueil' ? 'Retour à l’accueil' : `Ouvrir l’espace ${esc(NOMS_ESPACE[e])}`}">${monoIBR(22, c)}<span class="fil-nom">${esc(e === 'accueil' ? 'interface beau regard' : NOMS_ESPACE[e].toLowerCase())}</span></button>${sous ? `<span class="fil-sous">${esc(sous)}</span>` : ''}</div>`;
 }
 function poserFil() {
-  // le bandeau « Consultation seule » et le retour aux premiers pas sont posés avant la page : le fil va dans la page, pas dans le bandeau (P13)
-  const p = $('#vue') && [...$('#vue').children].find(x => !x.matches('.bandeau-lecture, .pp-retour'));
+  const p = $('#vue') && $('#vue').firstElementChild;
   if (!p || S.page === 'menu' || S.page === 'premiers' || p.classList.contains('eleves') || p.classList.contains('vide') || (p.firstElementChild && p.firstElementChild.classList.contains('fil-espace'))) return;
   p.insertAdjacentHTML('afterbegin', filEspace());
   p.style.setProperty('--espace', COULEURS_ESPACE[espaceDePage(S.page)] || COULEURS_ESPACE.accueil);   // couleur de l'espace pour les accents de la page (alpha 0.67)
@@ -154,106 +149,45 @@ function ajusterBarre() {
 let attenteBarre = null;
 window.addEventListener('resize', () => { if (attenteBarre) return; attenteBarre = setTimeout(() => { attenteBarre = null; ajusterBarre(); }, 120); });
 // Retour : la page précédente (et le service affiché sur l'accueil), dans l'ordre inverse des visites
-// P47 : chaque page est mémorisée avec ce qui y était ouvert (mode et élève choisi, fiche santé, cahier, plan, tableau, onglet), remis au retour.
-// CONTEXTE_PAGE : les réglages gardés avec la page ; REPERE_PAGE : ceux qui distinguent deux endroits d'une même page (effectifs, liste d'une classe,
-// fiches ; liste ou fiche santé ; choix ou cahier ; choix ou plan) : passer de l'un à l'autre est mémorisé comme un changement de page.
-const CONTEXTE_PAGE = { eleves: ['modeEleves', 'classeListe', 'selection', 'onglet', 'fStatutE', 'q', 'fClasse', 'fRegime'], infirmerie: ['infFiche', 'infOnglet'], cahiers: ['cahier'],
-  plans: ['planCourant', 'planTemp'], tableau: ['tableauId'], admin: ['adminOnglet'] };
-const REPERE_PAGE = { eleves: ['modeEleves', 'classeListe'], infirmerie: ['infFiche'], cahiers: ['cahier'], plans: ['planCourant', 'planTemp'] };
-const lieuIci = () => ({ page: S.page, service: S.page === 'menu' ? S.service : null, ctx: Object.fromEntries((CONTEXTE_PAGE[S.page] || []).map(k => [k, S[k]])) });
-const repereLieu = l => JSON.stringify((REPERE_PAGE[l.page] || []).map(k => { const v = (l.ctx || {})[k]; return v && typeof v === 'object' ? v.id ?? null : v ?? null; }));
-const memeLieu = (a, b) => !!a && !!b && a.page === b.page && a.service === b.service && repereLieu(a) === repereLieu(b);
-// L'endroit quitté, tel qu'il était à son dernier affichage : ouvrir et ouvrirFiche changent déjà les réglages avant de naviguer
-const lieuQuitte = () => (S.lieuAffiche && S.lieuAffiche.page === S.page ? S.lieuAffiche : lieuIci());
-const empilerLieu = l => { const P = (S.pilePages ??= []); if (!memeLieu(P[P.length - 1], l)) P.push(l); if (P.length > 40) P.shift(); };
 function memoriserPage(page) {
-  if (S.navRetour || S.page === page) return;
-  empilerLieu(lieuQuitte());
+  const ici = { page: S.page, service: S.page === 'menu' ? S.service : null };
+  if (S.navRetour || (ici.page === page && (page !== 'menu' || ici.service === S.service))) return;
+  const P = (S.pilePages ??= []); const d = P[P.length - 1];
+  if (!d || d.page !== ici.page || d.service !== ici.service) P.push(ici);
+  if (P.length > 40) P.shift();
 }
-const pousserIci = () => empilerLieu(lieuQuitte());
-// Après chaque affichage : l'endroit affiché est noté ; s'il a changé sans changer de page (une fiche ouverte depuis une liste, un plan, un cahier),
-// l'endroit précédent rejoint la pile, pour que « ← Retour » y ramène. Rien pendant une visite guidée, ni pour l'affichage qui suit un retour.
-function suivreLieu() {
-  const ici = lieuIci(), avant = S.lieuAffiche; S.lieuAffiche = ici;
-  if (S.retourEnCours) { S.retourEnCours = false; return; }
-  if (!avant || S.navRetour || S.visite || avant.page !== ici.page || avant.service !== ici.service || memeLieu(avant, ici)) return;
-  empilerLieu(avant);
-  if ($('#barre-retour')) $('#barre-retour').disabled = false;
-}
-// Remet ce qui était ouvert sur la page retrouvée et rend la page à afficher. Un élément disparu entre-temps fait retomber sur la liste :
-// élève (fiches sans élève choisi), tableau (liste des tableaux), plan temporaire (choix des plans) ; les vues écartent d'elles-mêmes
-// une fiche santé ou un plan qui n'existe plus.
-function remettreLieu(d) {
-  const c = { ...(d.ctx || {}) }; let page = d.page;
-  if (page === 'eleves') { S.edition = false; S.confSuppr = false; if (!vide(c.selection) && !S.eleves.some(e => e.id === c.selection)) c.selection = null; }
-  if (page === 'infirmerie') S.santeEdition = false;
-  if (page === 'plans') { S.planEdition = null; if (c.planTemp) c.planTemp = (S.plansTemp || []).find(x => x.id === c.planTemp.id) || null; }
-  if (page === 'tableau' && !(S.tableaux || []).some(t => t.id === c.tableauId)) { page = 'tableaux'; delete c.tableauId; }
-  Object.assign(S, c);
-  return page;
-}
-// Saisie en attente (P44) : une page qui garde des choix non enregistrés pose S.gardeQuitter, une fonction qui répond « vrai » si l'on peut partir
-// (elle affiche elle-même l'avertissement et accepte le second clic). Consultée avant tout changement de page : barre du haut, « ← Retour », logo, liens.
-function peutQuitterPage() {
-  const g = S.gardeQuitter; if (typeof g !== 'function') return true;
-  let ok = true; try { ok = g() !== false; } catch { ok = true; }
-  if (ok) S.gardeQuitter = null;
-  return ok;
-}
+const pousserIci = () => { const P = (S.pilePages ??= []); const ici = { page: S.page, service: S.page === 'menu' ? S.service : null }; const d = P[P.length - 1]; if (!d || d.page !== ici.page || d.service !== ici.service) P.push(ici); };
 function retourArriere() {
-  if (!(S.pilePages || []).length || !peutQuitterPage()) return;
   const P = S.pilePages || []; const d = P.pop(); if (!d) return;
-  S.navRetour = true; S.retourEnCours = true; S.service = d.service;
-  try { aller(remettreLieu(d)); } finally { S.navRetour = false; }
+  S.navRetour = true; S.service = d.service;
+  try { if (d.page === 'menu') aller('menu'); else ouvrir(d.page); } finally { S.navRetour = false; }
 }
-// P51 : nombre d'affichages en cours (chapitre en lecture, vue asynchrone). La visite guidée attend qu'il n'y en ait plus avant de conclure
-// qu'un élément manque (attendreElement, module 28).
-let _affichages = 0;
-const affichageEnCours = () => _affichages > 0;
-const finAffichage = () => { _affichages = Math.max(0, _affichages - 1); };
 function aller(page) {
-  if (!peutQuitterPage()) return;   // P44 : saisie en attente sur la page quittée
   // premiers pas (alpha 0.72) : tant que les élèves ne sont pas reconnus, seules la mise en place, l'aide et l'administration s'ouvrent
   // une fois les élèves reconnus (formulaire relié depuis l'administration), la navigation redevient libre
   if (S.premiersPas && S.pret) { if (page !== 'premiers' && elevesReconnus()) S.premiersPas = false; else if (!PAGES_PREMIERS_PAS.has(page)) page = 'premiers'; }
   memoriserPage(page);
   if (!peutVoir(page)) { etat('Ce chapitre n’est pas ouvert à ton profil.'); page = 'menu'; }
   const nouvelle = S.page !== page;   // une autre page s'ouvre en haut, pas à la hauteur de la précédente (alpha 0.67)
-  S.page = page; S.confirmer = false; S.esConfSuppr = null; if (page !== 'menu' && serviceDePage(page)) S.service = serviceDePage(page); else if (page !== 'menu') S.service = null;
+  S.page = page; S.confirmer = false; if (page !== 'menu' && serviceDePage(page)) S.service = serviceDePage(page); else if (page !== 'menu') S.service = null;
   $('#barre').classList.add('visible'); rendreBarre();
   erreur('');
   // Chapitre pas encore lu : on le lit avant de l'afficher (au démarrage, seules les corrections sont lues)
   if (S.pret && !chapitrePret(page)) {
     $('#vue').innerHTML = '<div class="page"><p class="vide">Chargement…</p></div>'; if (nouvelle) $('#vue').scrollTop = 0;
-    _affichages++;
-    chargerChapitre(page).then(ko => { if (S.page !== page) return; rendre(); if (ko.length) erreur(`Certaines données de ce chapitre n’ont pas pu être lues : ${String((ko[0].reason || {}).message || ko[0].reason).slice(0, 120)}`); }).finally(finAffichage);
+    chargerChapitre(page).then(ko => { if (S.page !== page) return; rendre(); if (ko.length) erreur(`Certaines données de ce chapitre n’ont pas pu être lues : ${String((ko[0].reason || {}).message || ko[0].reason).slice(0, 120)}`); });
     return;
   }
   rendre(); if (nouvelle) $('#vue').scrollTop = 0;
 }
 // Après chaque affichage : masque ce que le profil ne permet pas, et signale la consultation seule
-// Bandeau « Consultation seule » : posé en tête de la vue s'il n'y est pas. Appelé après chaque affichage, et par l'observateur du module 30
-// pour les pages qui se redessinent d'elles-mêmes (week-ends, plan de classe, plan temporaire : P13)
-function bandeauLecture(v) {
-  const d = DOMAINE_PAGE[S.page];
-  if (d && niveau(d) === 'Lecture' && v && !v.querySelector('.bandeau-lecture')) v.insertAdjacentHTML('afterbegin', '<div class="bandeau-lecture">Consultation seule : ton profil permet de consulter ces données, pas de les modifier.</div>');
-}
-// P27 : le dernier mode choisi dans l'espace Élèves (effectifs, fiches ou liste générale) est gardé par personne, avec les filtres (FILTRES_MEMO, module 21).
-// Une fiche ouverte directement (recherche de l'accueil, lien d'une autre page) ne compte pas comme un choix.
-const MODES_ELEVES = ['effectifs', 'fiches', 'liste'];
-function noterModeEleves() {
-  if (S.page !== 'eleves') return;
-  if (S.modeEleves !== 'fiches') S.ficheDirecte = false;
-  if (!S.ficheDirecte && !S.classeListe && MODES_ELEVES.includes(S.modeEleves)) S.modeElevesMemo = S.modeEleves;
-}
 function appliquerProfil() {
   const v = $('#vue');
   v.querySelectorAll('[data-aller]').forEach(b => { if (!peutVoir(b.dataset.aller)) b.remove(); });
   v.querySelectorAll('.tuiles').forEach(t => { if (!t.children.length) { const h = t.previousElementSibling; if (h && h.classList.contains('menu-section')) h.remove(); t.remove(); } });
   const d = DOMAINE_PAGE[S.page];
-  bandeauLecture(v);
+  if (d && niveau(d) === 'Lecture' && !v.querySelector('.bandeau-lecture')) v.insertAdjacentHTML('afterbegin', '<div class="bandeau-lecture">Consultation seule : ton profil permet de consulter ces données, pas de les modifier.</div>');
   if (d && niveau(d) === 'Lecture' && S.page !== 'eleves') verrouillerLecture(v);   // la fiche élève mêle plusieurs domaines : traitée ci-dessous
-  noterModeEleves(); suivreLieu();
   preparerTris(v); memoriserFiltres(); tracerAffichage(); majBoutonAnnuler(); proposerVisite(); bandeauPremiersPas();
   if (S.page === 'eleves' && !peutModifier('Eleves')) {
     ['#fi-modifier', '#fi-supprimer', '#fi-reintegrer', '#fi-retirer-hors'].forEach(id => { const b = v.querySelector(id); if (b) b.remove(); });
@@ -261,9 +195,9 @@ function appliquerProfil() {
     if (!peutModifier('Intendance')) v.querySelectorAll('[data-boursier]').forEach(x => { x.disabled = true; x.title = 'Ton profil ne permet pas de modifier cette information'; });
   }
 }
-function ouvrir(page) { if (!peutQuitterPage()) return; if (page === 'infirmerie') S.infFiche = null; if (page === 'eleves') { S.modeEleves = MODES_ELEVES.includes(S.modeElevesMemo) ? S.modeElevesMemo : 'effectifs'; S.classeListe = null; S.ficheDirecte = false; } if (page === 'cahiers') S.cahier = null; if (page === 'plans') { S.planCourant = null; S.planTemp = null; S.planEdition = null; } aller(page); }
+function ouvrir(page) { if (page === 'infirmerie') S.infFiche = null; if (page === 'eleves') { S.modeEleves = 'effectifs'; S.classeListe = null; } if (page === 'cahiers') S.cahier = null; if (page === 'plans') { S.planCourant = null; S.planTemp = null; S.planEdition = null; } aller(page); }
 // Ouvre la fiche d'un élève sur l'onglet voulu (sans effet si le profil n'ouvre pas la page Élèves)
-function ouvrirFiche(id, onglet = 'eleve') { if (!peutQuitterPage()) return; S.ficheDirecte = true; S.selection = id; S.edition = false; S.confSuppr = false; S.modeEleves = 'fiches'; S.fStatutE = 'tous'; S.q = ''; S.fClasse = ''; S.fRegime = ''; S.onglet = onglet; aller('eleves'); }
+function ouvrirFiche(id, onglet = 'eleve') { S.selection = id; S.edition = false; S.confSuppr = false; S.modeEleves = 'fiches'; S.fStatutE = 'tous'; S.q = ''; S.fClasse = ''; S.fRegime = ''; S.onglet = onglet; aller('eleves'); }
 document.querySelectorAll('#barre [data-aller]').forEach(b => b.addEventListener('click', () => { if (b.dataset.aller === 'menu') S.service = null; ouvrir(b.dataset.aller); }));
 if ($('#barre-retour')) $('#barre-retour').addEventListener('click', retourArriere);
 if ($('#barre-logo')) $('#barre-logo').addEventListener('click', () => { S.service = null; ouvrir(S.premiersPas ? 'premiers' : 'menu'); });
@@ -271,6 +205,6 @@ if ($('#barre-aide')) $('#barre-aide').addEventListener('click', () => { S.aideR
 
 function rendre() {
   const r = ({ aide: vueAide, menu: vueMenu, eleves: vueEleves, stats: vueStats, tableaux: vueTableaux, editeur: vueEditeur, tableau: vueTableau, fregata: vueFregata, modifs: vueModifs, tarifs: vueTarifs, pension: vuePension, autorisations: vueAutorisations, cahiers: vueCahiers, options: vueOptions, plans: vuePlans, discipline: vueDiscipline, elections: vueElections, infirmerie: vueInfirmerie, map: vueMap, admin: vueAdmin, acces: vueAcces, premiers: vuePremiersPas, corbeille: vueCorbeille, modeles: vueModeles, publipostage: vuePublipostage, dossier: vueDossier, examens: vueExamens })[S.page]();
-  if (r && r.then) { _affichages++; r.then(appliquerProfil).finally(finAffichage); } else appliquerProfil();
+  if (r && r.then) r.then(appliquerProfil); else appliquerProfil();
 }
 

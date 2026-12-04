@@ -1,5 +1,4 @@
-Interface Beau Regard (widget « Gestion des élèves ») alpha 0.73 : sources et banc d'essai.
-Le widget s'installe dans Grist par son adresse, https://juliancoline.github.io/IBR/ (URL personnalisée) : aucun fichier à copier (voir README.md) ;
-le widget charge ses bibliothèques et ses polices dans le dossier lib/, publié avec lui sur GitHub Pages.
+Interface Beau Regard (widget « Gestion des élèves ») alpha 0.72 : sources et banc d'essai.
+Pour installer ou mettre à jour le widget dans Grist, seuls les deux fichiers du dossier dist/ servent (voir README.md).
 Pour faire tourner le banc d'essai, crée le dossier banc/donnees/ et dépose-y db.json (créé par extraire_donnees.py), fregata.csv et intendance.xlsx.
 Ces fichiers contiennent des données personnelles : ne les partage pas.

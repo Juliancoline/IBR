@@ -62,7 +62,7 @@ async function prechargerChapitres() {
 const COL_DEFAUT = { ...COL };
 let ANNEE = { rentree: DATE_RENTREE, demarche: '', colonnes: {}, alerteJours: 7 };
 // La correspondance des colonnes (alpha 0.71) : module « Formulaire de la démarche » (infosFormulaire, resoudreFormulaire, appliquerFormulaire)
-// Une colonne dont le nom contient l'année (« 2026_2027 ») ou un suffixe ajouté par Démarche Numérique est retrouvée d'une année sur l'autre
+// Une colonne dont le nom contient l'année (« 2026_2027 ») ou un suffixe ajouté par Démarches Simplifiées est retrouvée d'une année sur l'autre
 function motifColonne(c) {
   const s = c.replace(/_[0-9a-f]{6}$/, '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\d{4}_\d{4}/g, '\\d{4}_\\d{4}').replace(/(^|_)20\d\d(?=_|$)/g, '$120\\d\\d');
   return new RegExp(`^${s}(_[0-9a-f]{6})?$`);
@@ -396,7 +396,7 @@ function brancherAnnee() {
   });
 }
 
-// ----- 21.2 ter Liste de mise en place (onglet de l'administration, appelé « Premiers pas » avant P21) : paramétrer le widget pour un établissement -----
+// ----- 21.2 ter Premiers pas : paramétrer le widget pour un établissement -----
 // Liste des étapes, chacune avec son état constaté (fait / à faire) et le lien vers l'endroit où la régler.
 async function etapesDemarrage() {
   const tables = await listerTables().catch(() => []);
@@ -427,32 +427,9 @@ async function etapesDemarrage() {
       detail: v.lisible ? (v.ecarts ? `${v.ecarts} écart${v.ecarts > 1 ? 's' : ''} avec les règles attendues${v.aucune ? ' : aucune règle n’est encore posée' : ''}${(v.speciaux || []).some(x => x.bloquant) ? ', dont un bloquant (règles avancées)' : ''}.` : 'Toutes les règles installées correspondent.') : 'Vérification réservée au propriétaire du document.', aller: ['admin', 'regles'] },
     { cle: 'modeles', titre: 'Personnaliser les documents (logos, pied de page)', ok: !!(S.modeles && S.modeles.has('_commun')), facultatif: true,
       detail: 'Logos et pied de page des PDF et des courriers ; textes des lettres du conseil de discipline.', aller: ['modeles'] },
+    { cle: 'services', titre: 'Régler les services utilisés', ok: false, facultatif: true,
+      detail: 'Selon tes besoins : paramètres des courriers du conseil de discipline, plans d’internat, messagerie pour les courriels.', liens: [['discipline', 'Conseil de discipline'], ['plans', 'Plans d’internat'], ['modifs', 'Messagerie (page Modifications)']] },
   ];
-}
-// Réglages propres à chaque service : rien ne permet de constater qu'ils sont faits, ce ne sont donc pas des étapes à cocher (P21)
-const REGLAGES_SERVICES = [['discipline', 'Conseil de discipline'], ['plans', 'Plans d’internat'], ['modifs', 'Messagerie (page Modifications)']];
-// Formulaire de l'établissement, partagé par la liste de mise en place (Administration) et par l'écran des premiers pas (P21) :
-// mêmes champs, même lecture, même enregistrement. « titre » : avec le titre de l'accueil (liste de mise en place seulement).
-function formulaireEtabHTML({ titre = false } = {}) {
-  return `<div class="grille" style="grid-template-columns:2fr 1fr">
-      <label class="champ"><div class="lbl">Nom de l’établissement</div><input type="text" id="pp-nom" value="${esc(ETAB.nom || '')}" placeholder="ex. Lycée agricole de …" style="width:100%"></label>
-      <label class="champ"><div class="lbl">Ville</div><input type="text" id="pp-ville" value="${esc(ETAB.ville || '')}" style="width:100%"></label></div>
-    <label class="champ" style="display:block;margin-top:8px"><div class="lbl">Adresse (une ligne par ligne)</div><textarea id="pp-adresse" rows="3" style="width:100%">${esc(ETAB.adresse || '')}</textarea></label>
-    ${titre ? `<label class="champ" style="display:block;margin-top:8px"><div class="lbl">Titre de l’accueil (facultatif, sinon le nom)</div><input type="text" id="pp-titre" value="${esc(ETAB.titre || '')}" placeholder="ex. EPLEFPA de …" style="width:100%"></label>` : ''}`;
-}
-// Rend ce qui est saisi, ou null (avec le message) si le nom manque
-function lireFormulaireEtab() {
-  const nom = $('#pp-nom').value.trim(); if (!nom) { erreur('Indique le nom de l’établissement.'); return null; }
-  const maj = { nom, ville: $('#pp-ville').value.trim(), adresse: $('#pp-adresse').value.trim() };
-  const t = $('input#pp-titre'); if (t) maj.titre = t.value.trim();   // l'écran des premiers pas a un titre de section du même nom : seul le champ compte
-  return maj;
-}
-// Enregistre la fiche établissement ; rend false (avec le message) si Grist refuse
-async function ecrireEtab(maj) {
-  ETAB = { ...ETAB, ...maj }; delete ETAB.modele;   // « modele » : réglage de la v50.8, abandonné
-  try { await paramEcrire('etablissement', JSON.stringify(ETAB), S.etabLigne); const l = await paramLire('etablissement'); S.etabLigne = l.ligne; S.etabSauve = { ...ETAB }; }
-  catch (err) { erreur('Enregistrement impossible (droits insuffisants ?) : ' + err.message); return false; }
-  return true;
 }
 async function ongletDemarrage() {
   await chargerUneFois(chargerModeles).catch(() => {});
@@ -466,28 +443,34 @@ async function ongletDemarrage() {
       <p class="note" style="margin:4px 0 0 38px">${esc(e.detail)}</p>
       ${e.aide && !e.ok ? `<p class="motifs-cas" style="margin:6px 0 0 38px">${e.aide}</p>` : ''}
       ${e.liens ? `<p style="margin:6px 0 0 38px">${e.liens.filter(([p]) => peutVoir(p)).map(([p, l]) => `<a href="#" data-pp-page="${p}">${esc(l)}</a>`).join(' · ')}</p>` : ''}
-      ${e.formulaire ? `<div class="pp-form">${formulaireEtabHTML({ titre: true })}
+      ${e.formulaire ? `<div class="pp-form"><div class="grille" style="grid-template-columns:2fr 1fr">
+          <label class="champ"><div class="lbl">Nom de l’établissement</div><input type="text" id="pp-nom" value="${esc(ETAB.nom || '')}" placeholder="ex. Lycée agricole de …" style="width:100%"></label>
+          <label class="champ"><div class="lbl">Ville</div><input type="text" id="pp-ville" value="${esc(ETAB.ville || '')}" style="width:100%"></label></div>
+        <label class="champ" style="display:block;margin-top:8px"><div class="lbl">Adresse (une ligne par ligne)</div><textarea id="pp-adresse" rows="3" style="width:100%">${esc(ETAB.adresse || '')}</textarea></label>
+        <label class="champ" style="display:block;margin-top:8px"><div class="lbl">Titre de l’accueil (facultatif, sinon le nom)</div><input type="text" id="pp-titre" value="${esc(ETAB.titre || '')}" placeholder="ex. EPLEFPA de …" style="width:100%"></label>
         <div class="actions" style="margin-top:8px"><button class="bouton" id="pp-etab">Enregistrer l’établissement</button></div></div>` : ''}</li>`).join('')}</ol>
-    ${(() => { const L = REGLAGES_SERVICES.filter(([pg]) => peutVoir(pg));
-      return L.length ? `<p class="note" style="margin-top:12px">Ensuite, selon tes besoins, les réglages propres à chaque service (courriers du conseil de discipline, plans d’internat, messagerie pour les courriels) : ${L.map(([pg, l]) => `<a href="#" data-pp-page="${pg}">${esc(l)}</a>`).join(' · ')}.</p>` : ''; })()}
-    <div class="actions" style="margin-top:14px">${ETAB.termine ? '<span class="note" style="margin:0">Le rappel de mise en place est masqué sur l’accueil.</span>' : ''}
-      ${!peutModifier('Administration') ? '' : ETAB.termine ? '<button class="bouton second" id="pp-rappel">Afficher de nouveau le rappel</button>'
-      : '<button class="bouton second" id="pp-terminer">J’ai terminé : masquer le rappel sur l’accueil</button>'}</div>`;   // P2 : ces deux boutons enregistrent, ils ne s'affichent que pour qui peut modifier l'administration
+    <div class="actions" style="margin-top:14px">${ETAB.termine ? '<span class="note" style="margin:0">Le rappel « Premiers pas » est masqué sur l’accueil.</span> <button class="bouton second" id="pp-rappel">Afficher de nouveau le rappel</button>'
+      : '<button class="bouton second" id="pp-terminer">J’ai terminé : masquer le rappel sur l’accueil</button>'}</div>`;
 }
 async function enregistrerEtab(maj, msg) {
-  if (!(await ecrireEtab(maj))) return;
+  ETAB = { ...ETAB, ...maj }; delete ETAB.modele;   // « modele » : réglage de la v50.8, abandonné
+  try { await paramEcrire('etablissement', JSON.stringify(ETAB), S.etabLigne); const l = await paramLire('etablissement'); S.etabLigne = l.ligne; S.etabSauve = { ...ETAB }; }
+  catch (err) { return erreur('Enregistrement impossible (droits insuffisants ?) : ' + err.message); }
   recalculer(); await chargerPension().catch(() => {}); etat(msg); vueAdmin();
 }
 function brancherDemarrage() {
   $('#vue').querySelectorAll('[data-pp-aller]').forEach(b => b.addEventListener('click', () => {
     const [page, onglet] = b.dataset.ppAller.split('|'); if (page === 'admin') { S.adminOnglet = onglet; S.classesBrouillon = null; vueAdmin(); } else aller(page); }));
   $('#vue').querySelectorAll('[data-pp-page]').forEach(a => a.addEventListener('click', ev => { ev.preventDefault(); aller(a.dataset.ppPage); }));
-  if ($('#pp-etab')) $('#pp-etab').addEventListener('click', () => { const maj = lireFormulaireEtab(); if (maj) enregistrerEtab(maj, 'Établissement enregistré'); });
-  if ($('#pp-terminer')) $('#pp-terminer').addEventListener('click', () => enregistrerEtab({ termine: true }, 'Rappel masqué : la liste de mise en place reste dans Administration'));
+  if ($('#pp-etab')) $('#pp-etab').addEventListener('click', () => {
+    const nom = $('#pp-nom').value.trim(); if (!nom) return erreur('Indique le nom de l’établissement.');
+    enregistrerEtab({ nom, ville: $('#pp-ville').value.trim(), adresse: $('#pp-adresse').value.trim(), titre: $('#pp-titre').value.trim() }, 'Établissement enregistré');
+  });
+  if ($('#pp-terminer')) $('#pp-terminer').addEventListener('click', () => enregistrerEtab({ termine: true }, 'Rappel masqué : les Premiers pas restent dans Administration'));
   if ($('#pp-rappel')) $('#pp-rappel').addEventListener('click', () => enregistrerEtab({ termine: false }, 'Rappel affiché sur l’accueil'));
 }
 
-// ----- 21.3 Contrôle de la synchronisation avec Démarche Numérique -----
+// ----- 21.3 Contrôle de la synchronisation avec Démarches Simplifiées -----
 function etatSynchro() {
   const m = S.syncMeta; if (!m) return null;
   const le = m.last_sync_at ? new Date(m.last_sync_at) : null, jours = le && !isNaN(le) ? (Date.now() - le) / 864e5 : null;
@@ -501,7 +484,7 @@ function alerteSynchro() {
   const quand = sy.le ? sy.le.toLocaleString('fr-FR', { dateStyle: 'long', timeStyle: 'short' }) : 'date inconnue';
   const lien = peutVoir('admin') ? ' <a href="#" data-voir-synchro>Voir le détail</a>' : '';
   return sy.echec
-    ? `<div class="import-zone" style="border-style:solid;background:#fdecea;margin-bottom:16px"><span><strong>La dernière synchronisation avec ${SERVICE_INSCRIPTION} a échoué</strong> (statut « ${esc(sy.statut)} », ${esc(quand)}). Les nouveaux dossiers et les corrections des familles n’apparaissent pas.${lien}</span></div>`
+    ? `<div class="import-zone" style="border-style:solid;background:#fdecea;margin-bottom:16px"><span><strong>La dernière synchronisation avec Démarches Simplifiées a échoué</strong> (statut « ${esc(sy.statut)} », ${esc(quand)}). Les nouveaux dossiers et les corrections des familles n’apparaissent pas.${lien}</span></div>`
     : `<div class="import-zone" style="border-style:solid;background:#fff7e6;margin-bottom:16px"><span><strong>Pas de synchronisation depuis ${sy.jours === null ? 'une date inconnue' : `${Math.floor(sy.jours)} jours`}</strong> (dernière le ${esc(quand)}). Lance une synchronisation pour récupérer les nouveaux dossiers.${lien}</span></div>`;
 }
 async function ongletSynchro() {
@@ -513,7 +496,7 @@ async function ongletSynchro() {
   const nonImportes = retenus.filter(d => !dansChamps.has(String(d.dossier_number)));
   const modifies = sy && sy.le ? retenus.filter(d => { const x = new Date(d.date_derniere_modification_champs || d.date_derniere_modification || 0); return !isNaN(x) && x > sy.le; }) : [];
   const autres = compter((dossiers || []).filter(d => !statuts.includes(d.state)), d => d.state || 'sans état');
-  const lienDS = n => Number(n) < 0 ? '<span class="note">sans dossier</span>' : `<a href="${esc(ADRESSE_SERVICE)}/procedures/${esc(NUM_DEMARCHE)}/dossiers/${esc(n)}" target="_blank" rel="noopener">n°${esc(n)}</a>`;
+  const lienDS = n => Number(n) < 0 ? '<span class="note">sans dossier</span>' : `<a href="https://www.demarches-simplifiees.fr/procedures/${esc(NUM_DEMARCHE)}/dossiers/${esc(n)}" target="_blank" rel="noopener">n°${esc(n)}</a>`;
   const dt = v => { const x = new Date(v); return v && !isNaN(x) ? x.toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }) : ''; };
   return `<p class="intro">État de la dernière synchronisation des dossiers de la démarche n°${esc(NUM_DEMARCHE)} et dossiers qui méritent un coup d’œil.</p>
     ${!sy ? '<p class="motifs-cas">La table « Sync_metadata » n’est pas lisible : état inconnu.</p>' : `<div class="conteneur-table"><table class="travail"><tbody>
@@ -527,10 +510,10 @@ async function ongletSynchro() {
       ${nonImportes.length && nonImportes.length === retenus.length && retenus.length > 1 ? `<p class="motifs-cas"><strong>Aucun des dossiers retenus n’arrive dans le widget : ce n’est pas un dossier qui bloque.</strong>
         ${!(S.source || []).length ? `Le widget ne reçoit aucune ligne. Vérifie que sa table source (panneau de droite du widget, « Données de la vue ») est <strong>${esc(tableDS())}</strong>, que son accès est « Accès complet au document », et que cette table est remplie dans Grist.`
           : `Le widget reçoit ${(S.source || []).length} lignes, mais aucune ne porte le numéro de ces dossiers : sa table source n’est sans doute pas ${esc(tableDS())} (autre démarche ou autre table).`}</p>` : ''}
-      ${nonImportes.length ? `${nonImportes.length === retenus.length && retenus.length > 1 ? '' : `<p class="motifs-cas">Ces dossiers figurent dans la liste mais leurs réponses n’ont pas été importées. C’est le signe typique d’un dossier qui bloque la synchronisation (champ vide inattendu, adresse saisie à la main…). Ouvre-le dans ${SERVICE_INSCRIPTION} et fais corriger la famille si besoin.</p>`}
+      ${nonImportes.length ? `${nonImportes.length === retenus.length && retenus.length > 1 ? '' : `<p class="motifs-cas">Ces dossiers figurent dans la liste mais leurs réponses n’ont pas été importées. C’est le signe typique d’un dossier qui bloque la synchronisation (champ vide inattendu, adresse saisie à la main…). Ouvre-le dans Démarches Simplifiées et fais corriger la famille si besoin.</p>`}
         <table class="travail"><thead><tr><th>Dossier</th><th>État</th><th>Déposé le</th><th>Modifié le</th></tr></thead><tbody>${nonImportes.map(d => `<tr><td class="s">${lienDS(d.dossier_number)}</td><td class="s">${esc(d.state)}</td><td class="s">${esc(dt(d.date_depot))}</td><td class="s">${esc(dt(d.date_derniere_modification))}</td></tr>`).join('')}</tbody></table>` : '<p class="note">✓ Tous les dossiers retenus ont leurs réponses.</p>'}
       <h2 class="section">Modifiés depuis la dernière synchronisation (${modifies.length})</h2>
-      ${modifies.length ? `<p class="note">Ces dossiers ont changé dans ${SERVICE_INSCRIPTION} : les changements arriveront à la prochaine synchronisation.</p>
+      ${modifies.length ? `<p class="note">Ces dossiers ont changé dans Démarches Simplifiées : les changements arriveront à la prochaine synchronisation.</p>
         <table class="travail"><thead><tr><th>Dossier</th><th>Modifié le</th></tr></thead><tbody>${modifies.slice(0, 50).map(d => `<tr><td class="s">${lienDS(d.dossier_number)}</td><td class="s">${esc(dt(d.date_derniere_modification_champs || d.date_derniere_modification))}</td></tr>`).join('')}</tbody></table>` : '<p class="note">✓ Aucun.</p>'}
       ${autres.length ? `<h2 class="section">Dossiers non retenus</h2><p class="note">${autres.map(([s, n]) => `${n} « ${esc(s)} »`).join(', ')} : ils seront synchronisés une fois acceptés.</p>` : ''}`}
     <h2 class="section">En cas d’échec</h2>
@@ -634,18 +617,13 @@ function pdfFiche(e) {
 }
 
 // ----- 21.6 Consultation seule : les commandes d'écriture sont désactivées -----
-const FILTRES_LECTURE = '[type=search], #exa-incomplets, #am-classe, #am-examens-seuls, #a-aut, #a-classe, #a-regime, #a-val, #c-classe, #c-tri, #f-champ, #f-classe, #filtre-classe, #filtre-regime, #filtre-statut, #inf-classe, #inf-regime, #o-classe, #o-regime, #oct-classe, #p-boursf, #p-classe, #p-dem, #p-lott, #p-modef, #p-regime, #stat-classe, #we-classe, #we-semaine, #we-trim, #inf-manquantes, #we-futur, #tab-parpage, #m-tout, [data-sel], [data-conv], [data-px], [data-px-lot], [data-px-mes], [data-px-per], [data-px-vides], #etude-date, #etude-creneaux, [data-acc-mode], #acc-q, #dsc-incomplets, #pp-statut, #pp-classe, #pp-regime, #pp-tout, [data-pp-el]';
+const FILTRES_LECTURE = '[type=search], #exa-incomplets, #am-classe, #am-examens-seuls, #a-aut, #a-classe, #a-regime, #a-val, #c-classe, #c-tri, #f-champ, #f-classe, #filtre-classe, #filtre-regime, #filtre-statut, #inf-classe, #inf-regime, #o-classe, #o-regime, #oct-classe, #p-boursf, #p-classe, #p-dem, #p-lott, #p-modef, #p-regime, #stat-classe, #we-classe, #we-semaine, #we-trim, #inf-manquantes, #we-futur, #tab-parpage, #m-tout, [data-sel], [data-conv], [data-px], [data-px-lot], [data-px-mes], [data-px-per], [data-px-vides], #etude-date, #etude-creneaux, [data-acc-mode], #acc-q, #dsc-incomplets';
 const BOUTON_ECRITURE = /^\s*(✕|×|\+\s|Enregistrer|Ajouter|Supprimer|Retirer|Verrouiller|Déverrouiller|Importer|Valider|Recruter|Classer|Rouvrir|Archiver|Désarchiver|Intégrer|Placer|Placement|Créer|Nouveau|Nouvelle|Dupliquer|Modifier|Corriger|Marquer|Appliquer|Réintégrer|Restaurer|Purger|Remplacer|Vider|Effacer|Réinitialiser les|Confirmer|Ignorer|Laisser tel quel|À corriger|En faire|Mettre à jour|Déplacer|Retenir|Enlever|Libérer|Attribuer|Saisir la décision|Signaler)/i;
-// Un bouton qui écrit est reconnu au premier mot de son texte (BOUTON_ECRITURE) ou, plus sûrement, à son attribut (BOUTONS_ECRITURE) :
-// tout nouveau bouton qui enregistre peut porter data-ecriture, quel que soit son texte (P2). À l'inverse, BOUTONS_NAVIGATION ne sont jamais grisés,
-// même si leur texte commence comme une écriture : la tuile d'un plan appelé « Nouveau plan » ouvre le plan, elle ne crée rien (P13).
-const BOUTONS_NAVIGATION = '[role=tab], [data-aller], [data-service], .lien-eleve, [data-fiche-vie], [data-fiche-opt], [data-fiche-el], .gommette, .trombone, [data-dsc-voir], [data-dsc-rub], [data-dsc-mode], .puce-rubrique, [data-plan], [data-plan-temp], [data-lecture]';
-const BOUTONS_ECRITURE = '[data-ecriture], [data-act], [data-tiers-set], [data-ignorer], [data-map-recruter], [data-map-sans-suite], [data-map-rouvrir], [data-annuler], [data-signaler], #f-mouvements, #dp-reinit, #p-unifier, [data-we-annuler]';
 function verrouillerLecture(v) {
   const titre = 'Consultation seule : ton profil ne permet pas de modifier ces données';
   v.querySelectorAll('button').forEach(b => {
-    if (b.matches(BOUTONS_NAVIGATION) || b.matches(FILTRES_LECTURE)) return;
-    if (BOUTON_ECRITURE.test(b.textContent) || b.classList.contains('retirer') || b.matches(BOUTONS_ECRITURE)) { b.disabled = true; b.title = titre; }
+    if (b.matches('[role=tab], [data-aller], [data-service], .lien-eleve, [data-fiche-vie], [data-fiche-opt], [data-fiche-el], .gommette, .trombone, [data-dsc-voir], [data-dsc-rub], [data-dsc-mode], .puce-rubrique') || b.matches(FILTRES_LECTURE)) return;
+    if (BOUTON_ECRITURE.test(b.textContent) || b.classList.contains('retirer') || b.matches('[data-act], [data-tiers-set], [data-ignorer], [data-map-recruter], [data-map-classer], [data-map-rouvrir], [data-annuler], [data-signaler]')) { b.disabled = true; b.title = titre; }
   });
   v.querySelectorAll('input, select, textarea').forEach(x => { if (x.type === 'file' || x.matches(FILTRES_LECTURE)) return; x.disabled = true; x.title = titre; });
   v.querySelectorAll('input[type=file]').forEach(x => { x.disabled = true; });
@@ -700,7 +678,7 @@ function preparerTris(v) {
     });
   });
 }
-const FILTRES_MEMO = ['modeElevesMemo', 'fClasse', 'fRegime', 'fStatutE', 'statClasse', 'fStatut', 'fClasseF', 'fChamp', 'pClasse', 'pCas', 'pLot', 'pPeriode', 'pRegime', 'pDem', 'pBoursF', 'pLotT', 'pModeF', 'pVue',
+const FILTRES_MEMO = ['fClasse', 'fRegime', 'fStatutE', 'statClasse', 'fStatut', 'fClasseF', 'fChamp', 'pClasse', 'pCas', 'pLot', 'pPeriode', 'pRegime', 'pDem', 'pBoursF', 'pLotT', 'pModeF', 'pVue',
   'ongletStats', 'vuePluri', 'ongletTarifs', 'aOnglet', 'aClasse', 'aRegime', 'aAut', 'aVal', 'aTri', 'cClasse', 'cTri', 'oOnglet', 'oClasse', 'oRegime', 'infOnglet', 'infClasse', 'infRegime',
   'mapFiltre', 'elOnglet', 'discOnglet', 'weClasse', 'tabParPage', 'ongletJournal', 'accMode', 'tris', 'dscClasse', 'dscMode', 'dscIncomplets', 'exaOnglet', 'exaClasse', 'exaIncomplets', 'amClasse', 'amExamens', 'ppGroupe'];
 const cleFiltres = () => `gestion-eleves:filtres:${S.moi || 'anonyme'}`;
@@ -847,7 +825,7 @@ async function vueCorbeille() {
   lots.forEach(o => { o.examen = examinerLot(o); });
   const conf = lots.find(o => o.lot === S.corbConf && !o.examen.refus.length && o.examen.groupes.size) || null; if (!conf) S.corbConf = null;
   $('#vue').innerHTML = `<div class="page"><h1>Corbeille</h1>
-    <p class="intro">Ce qui a été supprimé dans le widget (tableaux, conseils, membres, candidatures, ajustements…) est gardé ici jusqu’à la purge par l’administration, proposée après ${JOURS_CORBEILLE} jours. ${peutModifier('Administration') ? 'Tu vois les suppressions de tout le monde.' : 'Tu vois tes propres suppressions.'} Les corrections des fiches se rattrapent avec « Annuler » ou depuis la fiche.</p>
+    <p class="intro">Ce qui a été supprimé dans le widget (tableaux, conseils, membres, candidatures, ajustements…) est gardé ici ${JOURS_CORBEILLE} jours. ${peutModifier('Administration') ? 'Tu vois les suppressions de tout le monde.' : 'Tu vois tes propres suppressions.'} Les corrections des fiches se rattrapent avec « Annuler » ou depuis la fiche.</p>
     ${!tables.includes(T_CORB) ? '<p class="motifs-cas">La corbeille n’est pas encore installée : le propriétaire doit cliquer sur « Compléter l’installation » (Administration).</p>'
       : !lots.length ? '<p class="vide">La corbeille est vide.</p>'
       : `<div class="conteneur-table plein"><table class="travail sans-tri"><thead><tr><th>Supprimé le</th><th class="t">Par</th><th class="t">Contenu</th><th class="t">Sera restauré dans</th><th></th></tr></thead><tbody>${lots.map(o => { const x = o.examen; return `<tr>
@@ -1083,7 +1061,7 @@ function tracerAffichage() {
     if (S.page === 'pension' && S.pOuvert) { const e = S.eleves.find(x => x.id === S.pOuvert), I = e && S.intendance.get(String(e[COL.dossier])); if (I && I.IBAN) tracerConsultation(e, 'bancaires', 'Pensions : détail du tiers payeur'); }
   } catch (e) { /* trace facultative */ }
 }
-const JOURS_CORBEILLE = 30;   // durée après laquelle la purge de la corbeille est proposée (Données et RGPD) ; rien n'est vidé automatiquement (P25)
+const JOURS_CORBEILLE = 30;
 const DUREES = { consultations: 365, connexions: 183, corbeille: JOURS_CORBEILLE, archives: 730 };
 const TABLES_PAR_DOSSIER = [T_COR, T_DEC, T_AJU, T_INT, T_VSC, T_WE, T_CAND, T_INF, T_SANTE, T_DSC];
 const SEUIL_PURGE_PARTIS = 0.3, PLANCHER_PURGE_PARTIS = 10;   // au-delà de max(10 lignes, 30 % d'une table), la purge « élèves partis » demande de taper le nombre de lignes (source incomplète possible)
@@ -1101,7 +1079,7 @@ async function dossiersVivants(tables) {
   return { vus, lue };
 }
 // Tout ce que l'onglet Données propose de purger, relu à chaque appel (affichage, puis de nouveau au clic de confirmation).
-// Une ligne « partie » a un numéro de dossier Démarche Numérique (chiffres seuls : jamais « _referentiel », « _examens » ni un élève sans dossier « -n »)
+// Une ligne « partie » a un numéro de dossier Démarches Simplifiées (chiffres seuls : jamais « _referentiel », « _examens » ni un élève sans dossier « -n »)
 // absent de tous les dossiers vivants. Refus (sans bouton) si la source complète n'est pas lue ; volume anormal : alerte en rouge et confirmation renforcée.
 async function calculerPurges() {
   const tables = await listerTables().catch(() => []);
@@ -1128,7 +1106,7 @@ async function calculerPurges() {
     connexions: { t: T_CNX, ids: vieux(cnx, 'Le', DUREES.connexions).map(r => r.id), lib: 'Connexions de plus de 6 mois', lisible: cnx !== null },
     corbeille: { t: T_CORB, ids: vieux(corb, 'Le', DUREES.corbeille).map(r => r.id), lib: `Corbeille : éléments de plus de ${DUREES.corbeille} jours`, lisible: corb !== null },
     archives: { t: T_JOU, ids: (jou || []).filter(r => r.Archive_le && (Date.now() - (enDate(r.Archive_le) || Date.now())) / 864e5 > DUREES.archives).map(r => r.id), lib: 'Journal des modifications : archives de plus de 2 ans', lisible: jou !== null },
-    ...Object.fromEntries(partis.map(({ t, l, refus, alerte, eleves }) => [`partis-${t}`, { t, ids: (l || []).map(r => r.id), lib: `Élèves qui ne sont plus dans ${SERVICE_INSCRIPTION} : ${LIB_TABLE[t] || t}`, lisible: l !== null, partis: true, refus, alerte, eleves: eleves || [] }])),
+    ...Object.fromEntries(partis.map(({ t, l, refus, alerte, eleves }) => [`partis-${t}`, { t, ids: (l || []).map(r => r.id), lib: `Élèves qui ne sont plus dans Démarches Simplifiées : ${LIB_TABLE[t] || t}`, lisible: l !== null, partis: true, refus, alerte, eleves: eleves || [] }])),
     _consult: consult,
   };
 }
@@ -1150,7 +1128,7 @@ async function ongletDonnees() {
   let sauv = null; try { sauv = JSON.parse((await paramLire('sauvegarde')).valeur || 'null'); } catch (e) { /* */ }
   return `<p class="intro">Sauvegarde des données du widget, traçabilité des consultations de données sensibles et durées de conservation (RGPD). Les durées proposées sont indicatives : à valider avec le délégué à la protection des données.</p>
     <h2 class="section">Sauvegarde</h2>
-    <p class="note">${sauv && sauv.le ? `Dernière sauvegarde le ${esc(new Date(sauv.le).toLocaleString('fr-FR', { dateStyle: 'long', timeStyle: 'short' }))}${sauv.par ? ` par ${esc(sauv.par)}` : ''}.` : 'Aucune sauvegarde enregistrée.'} La sauvegarde contient toutes les tables du widget (pas les dossiers de ${SERVICE_INSCRIPTION}, que la synchronisation sait retrouver) ; seules les tables lisibles avec ton profil y figurent.</p>
+    <p class="note">${sauv && sauv.le ? `Dernière sauvegarde le ${esc(new Date(sauv.le).toLocaleString('fr-FR', { dateStyle: 'long', timeStyle: 'short' }))}${sauv.par ? ` par ${esc(sauv.par)}` : ''}.` : 'Aucune sauvegarde enregistrée.'} La sauvegarde contient toutes les tables du widget (pas les dossiers de Démarches Simplifiées, que la synchronisation sait retrouver) ; seules les tables lisibles avec ton profil y figurent.</p>
     <div class="actions"><button class="bouton" id="sv-telecharger">Télécharger une sauvegarde (.json)</button>
       <label class="bouton second" style="cursor:pointer">Restaurer depuis un fichier…<input type="file" id="sv-fichier" accept=".json,application/json" hidden></label></div>
     <div id="sv-apercu"></div>
@@ -1158,10 +1136,7 @@ async function ongletDonnees() {
     <div class="conteneur-table"><table class="travail sans-tri"><thead><tr><th class="t">Données</th><th>À purger</th><th></th></tr></thead><tbody>${Object.entries(S._purges).filter(([k, p]) => p.lisible || !k.startsWith('partis')).map(([k, p]) => `<tr>
       <td class="t" style="white-space:normal">${esc(p.lib)}${p.refus ? `<br><span class="note" style="margin:0;color:var(--rouge)">Purge refusée : ${esc(p.refus)}.</span>` : p.alerte && p.ids.length ? `<br><span class="note" style="margin:0;color:var(--rouge)">Attention : ${esc(p.alerte)}.</span>` : ''}</td><td class="s">${p.lisible ? p.ids.length : '<span class="note">non lisible avec ton profil</span>'}</td>
       <td class="s">${p.lisible && p.ids.length && !p.refus && peutModifier('Administration') ? `<button class="bouton danger petit" data-purger="${esc(k)}">Purger</button>` : ''}</td></tr>`).join('')}</tbody></table></div>
-    <p class="note">Une purge retire les lignes des tables du widget, sans corbeille ni « Annuler ». Elle n’efface pas tout : Grist garde une trace des données supprimées dans l’historique du document et dans ses versions enregistrées (instantanés), que le propriétaire peut encore consulter. Pour un effacement complet (données de santé notamment), le propriétaire supprime aussi les anciennes versions du document dans Grist ; les durées sont à valider avec le délégué à la protection des données. Pour les élèves qui ne sont plus dans ${SERVICE_INSCRIPTION}, la liste des élèves s’affiche avant la confirmation et une sauvegarde est téléchargée juste avant la purge.</p>
-    <h2 class="section">Sites contactés par le widget</h2>
-    <p class="note">Depuis le poste de chaque utilisateur, le widget ne contacte que deux sites : celui qui le publie, juliancoline.github.io (son code, les outils de PDF, d’aperçu et d’Excel, les polices ; chaque outil est vérifié par son empreinte avant usage), et docs.getgrist.com (bibliothèque de liaison avec Grist, chargée à chaque ouverture du widget). Aucune donnée d’élève ne leur est envoyée ; ils voient l’adresse IP du poste et l’heure. Ne sont pas comptés les liens que tu ouvres toi-même (pièces, webmail, messagerie). La page du widget interdit en plus au navigateur de charger un script ou d’envoyer des données ailleurs (règle de sécurité « Content-Security-Policy »).</p>
-    <p class="note">Fichiers CSV : une valeur qui commence par = + - ou @ reçoit une apostrophe devant (par exemple « '+33 6… »), pour qu’un tableur ne la prenne pas pour une formule. C’est voulu : retire l’apostrophe si tu recopies la valeur ailleurs. L’export Excel n’en a pas besoin et n’en met pas.</p>
+    <p class="note">Une purge retire les lignes des tables du widget, sans corbeille ni « Annuler ». Elle n’efface pas tout : Grist garde une trace des données supprimées dans l’historique du document et dans ses versions enregistrées (instantanés), que le propriétaire peut encore consulter. Pour un effacement complet (données de santé notamment), le propriétaire supprime aussi les anciennes versions du document dans Grist ; les durées sont à valider avec le délégué à la protection des données. Pour les élèves qui ne sont plus dans Démarches Simplifiées, la liste des élèves s’affiche avant la confirmation et une sauvegarde est téléchargée juste avant la purge.</p>
     <h2 class="section">Journal des consultations (${(consult || []).length})</h2>
     ${consult === null ? '<p class="note">Journal non installé ou non lisible : le propriétaire doit cliquer sur « Compléter l’installation ».</p>' : `
       <p class="note">Chaque ouverture d’une fiche santé, d’une fiche avec antécédents médicaux, besoins particuliers ou situation familiale, du détail bancaire d’un tiers payeur, d’un export de l’infirmerie ou des réponses protégées dans Administration › Formulaire est notée une fois par session.</p>

@@ -1,11 +1,9 @@
 <!DOCTYPE html>
-<html lang="fr"><head><meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://docs.getgrist.com/grist-plugin-api.js; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; connect-src 'self'; worker-src blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Gestion des élèves (Interface Beau Regard) · alpha 0.73.6</title>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gestion des élèves (Interface Beau Regard) · alpha 0.73.4</title>
 <script src="https://docs.getgrist.com/grist-plugin-api.js"></script></head>
 <body>
-<!-- Corps de la page du widget : Gestion des élèves alpha 0.73.6 (Interface Beau Regard : sécurité renforcée, installation par URL) -->
+<!-- Onglet HTML du widget : Gestion des élèves alpha 0.73.4 (Interface Beau Regard : sécurité renforcée, installation par URL) -->
 <style>
   /* ===================================================================
      Charte graphique v49 : inspirée du Système de design de l'État (DSFR),
@@ -13,17 +11,15 @@
      soulignés, boutons à angles droits. Les couleurs de service restent
      portées par --c (tuiles, en-têtes de service).
      =================================================================== */
-  /* Polices hébergées avec le widget (alpha 0.73.5) : dossier lib/polices/, copies de @gouvfr/dsfr 1.12.1 et @fontsource/albert-sans 5.1.0
-     (licences à côté). Adresses relatives à la page ; construire.js les réécrit pour dist/index.html. */
-  @font-face { font-family: Marianne; font-weight: 300; font-display: swap; src: url(lib/polices/Marianne-Light.woff2) format("woff2"); }
-  @font-face { font-family: Marianne; font-weight: 400; font-display: swap; src: url(lib/polices/Marianne-Regular.woff2) format("woff2"); }
-  @font-face { font-family: Marianne; font-weight: 400; font-style: italic; font-display: swap; src: url(lib/polices/Marianne-Regular_Italic.woff2) format("woff2"); }
-  @font-face { font-family: Marianne; font-weight: 500; font-display: swap; src: url(lib/polices/Marianne-Medium.woff2) format("woff2"); }
-  @font-face { font-family: Marianne; font-weight: 700; font-display: swap; src: url(lib/polices/Marianne-Bold.woff2) format("woff2"); }
+  @font-face { font-family: Marianne; font-weight: 300; font-display: swap; src: url(https://cdn.jsdelivr.net/npm/@gouvfr/dsfr@1.12.1/dist/fonts/Marianne-Light.woff2) format("woff2"); }
+  @font-face { font-family: Marianne; font-weight: 400; font-display: swap; src: url(https://cdn.jsdelivr.net/npm/@gouvfr/dsfr@1.12.1/dist/fonts/Marianne-Regular.woff2) format("woff2"); }
+  @font-face { font-family: Marianne; font-weight: 400; font-style: italic; font-display: swap; src: url(https://cdn.jsdelivr.net/npm/@gouvfr/dsfr@1.12.1/dist/fonts/Marianne-Regular_Italic.woff2) format("woff2"); }
+  @font-face { font-family: Marianne; font-weight: 500; font-display: swap; src: url(https://cdn.jsdelivr.net/npm/@gouvfr/dsfr@1.12.1/dist/fonts/Marianne-Medium.woff2) format("woff2"); }
+  @font-face { font-family: Marianne; font-weight: 700; font-display: swap; src: url(https://cdn.jsdelivr.net/npm/@gouvfr/dsfr@1.12.1/dist/fonts/Marianne-Bold.woff2) format("woff2"); }
   /* Albert Sans (alpha 0.66) : police de l'identité Interface Beau Regard, pour les titres ; licence SIL Open Font License */
-  @font-face { font-family: "Albert Sans"; font-weight: 500; font-display: swap; src: url(lib/polices/albert-sans-latin-500-normal.woff2) format("woff2"); }
-  @font-face { font-family: "Albert Sans"; font-weight: 600; font-display: swap; src: url(lib/polices/albert-sans-latin-600-normal.woff2) format("woff2"); }
-  @font-face { font-family: "Albert Sans"; font-weight: 800; font-display: swap; src: url(lib/polices/albert-sans-latin-800-normal.woff2) format("woff2"); }
+  @font-face { font-family: "Albert Sans"; font-weight: 500; font-display: swap; src: url(https://cdn.jsdelivr.net/npm/@fontsource/albert-sans@5.1.0/files/albert-sans-latin-500-normal.woff2) format("woff2"); }
+  @font-face { font-family: "Albert Sans"; font-weight: 600; font-display: swap; src: url(https://cdn.jsdelivr.net/npm/@fontsource/albert-sans@5.1.0/files/albert-sans-latin-600-normal.woff2) format("woff2"); }
+  @font-face { font-family: "Albert Sans"; font-weight: 800; font-display: swap; src: url(https://cdn.jsdelivr.net/npm/@fontsource/albert-sans@5.1.0/files/albert-sans-latin-800-normal.woff2) format("woff2"); }
   :root {
     /* Couleurs de la charte */
     --primaire: #000091; --primaire-survol: #1212ff; --primaire-actif: #2323ff;
@@ -54,12 +50,8 @@
   code { font-family: "Marianne", ui-monospace, monospace; background: var(--fond-champ); padding: 1px 5px; font-size: .9em; }
 
   /* ----- Messages ----- */
-  #erreur { display: none; padding: 10px 52px 10px 52px; background: var(--erreur-fond); color: var(--erreur); border-bottom: 1px solid var(--erreur); position: relative; font-weight: 500; }
+  #erreur { display: none; padding: 10px 16px 10px 52px; background: var(--erreur-fond); color: var(--erreur); border-bottom: 1px solid var(--erreur); position: relative; font-weight: 500; }
   #erreur::before { content: "!"; position: absolute; left: 16px; top: 50%; transform: translateY(-50%); width: 22px; height: 22px; border-radius: 50%; background: var(--erreur); color: #fff; font-weight: 700; display: grid; place-items: center; font-size: 13px; }
-  /* P18 : fermeture du bandeau d'erreur ; le ✕ est dessiné ici pour que le texte du bandeau reste le message seul */
-  #erreur-fermer { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); width: 30px; height: 30px; border: 0; border-radius: 4px; background: none; color: var(--erreur); cursor: pointer; font-size: 16px; font-weight: 700; line-height: 1; }
-  #erreur-fermer::before { content: "✕"; }
-  #erreur-fermer:hover, #erreur-fermer:focus-visible { background: rgba(0,0,18,.08); }
 
   /* ----- Barre de navigation (en-tête des pages) ----- */
   #barre { display: none; align-items: stretch; gap: 0; padding: 0 12px; border-bottom: 1px solid var(--contour); background: #fff; box-shadow: 0 1px 3px rgba(0,0,18,.12); position: relative; z-index: 10;
@@ -275,13 +267,6 @@
   button.chiffre:hover { background: var(--primaire-950); }
   button.chiffre[aria-pressed="true"] { outline: 2px solid var(--primaire); outline-offset: -2px; background: var(--primaire-950); }
   .graphes { display: grid; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: 20px; }
-  /* P50 : titres de thème sur toute la largeur, sommaire, mention des graphiques cliquables */
-  .graphes > h2.section { grid-column: 1 / -1; margin: 6px 0 -6px; }
-  .sommaire-stats { margin: 0 0 12px; }
-  .graphe-cliquable { margin: -8px 0 8px; }
-  @media (max-width: 420px) { .graphes { grid-template-columns: 1fr; } }
-  /* P33 : repère F ou G, lisible sans la couleur */
-  .lettre-sexe { font-size: 11px; font-weight: 700; color: var(--mention); }
   .graphe { border: 1px solid var(--contour); padding: 18px 20px; background: #fff; }
   .graphe h2 { font-size: 16px; margin: 0 0 14px; font-weight: 700; }
   .barre-ligne { display: grid; grid-template-columns: minmax(90px, 40%) 1fr 64px; align-items: center; gap: 10px; padding: 3px 0; font-size: 13px; width: 100%; border: 0; background: none; text-align: left; color: inherit; }
@@ -373,7 +358,6 @@
   .carte-tableau span { color: var(--mention); font-size: 13px; }
   .col-travail { display: grid; grid-template-columns: 1fr 160px 1fr auto; gap: 8px; margin-bottom: 8px; align-items: center; }
   @media (max-width: 720px) { .col-travail { grid-template-columns: 1fr 1fr; } }
-  .col-actions { display: flex; gap: 4px; align-items: center; }   /* P30 : flèches monter, descendre, et « Retirer » */
   .page-classeur { padding-bottom: 70px; }
   .onglets-feuilles { position: sticky; bottom: 0; display: flex; gap: 2px; overflow-x: auto; background: var(--fond-alt); border-top: 1px solid var(--contour); padding: 0 6px; margin: 0 -32px; z-index: 5; }
   .onglets-feuilles button { border: 0; border-top: 0; background: var(--fond-alt); color: var(--texte-2); padding: 8px 16px; font-size: 13px; cursor: pointer; white-space: nowrap; font-weight: 500; }
@@ -538,9 +522,9 @@
   /* Infirmerie */
   .reperes { display: inline-flex; flex-wrap: wrap; gap: 4px; align-items: center; }
   .reperes .mini button { border: 0; background: none; color: inherit; cursor: pointer; font-size: 10px; padding: 0 0 0 4px; }
-  .note-rapide { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+  .note-rapide { display: flex; gap: 4px; align-items: center; }
   .note-rapide input[type=text] { width: 200px; font-size: 12.5px; padding: 3px 8px; min-height: 30px; }
-  .note-rapide label { font-size: 11px; color: var(--mention); display: flex; gap: 3px; align-items: center; white-space: nowrap; }
+  .note-rapide label { font-size: 11px; color: var(--mention); display: flex; gap: 3px; align-items: center; }
   .fs-form { border: 1px solid var(--contour); border-top: 4px solid var(--primaire); padding: 18px 22px; background: #fff; margin: 4px 0 18px; }
   .fs-colonnes { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 18px 24px; }
   .fs-champ { display: flex; flex-direction: column; gap: 6px; }
@@ -1074,8 +1058,6 @@
   .accueil-ibr .dernieres-tete h2 { font-family: var(--police-titre); font-size: 18px; font-weight: 800; letter-spacing: -.01em; color: var(--primaire); }
   .accueil-ibr .dernieres li { padding: 10px 0; border-top-color: var(--ibr-contour); }
   .accueil-ibr .dernieres .quand { margin-left: auto; }
-  /* P14 : alertes qui empêchent de travailler, en tête de l'accueil ; le haut du bloc passe sous l'en-tête (marge négative de .corps-accueil) */
-  .alertes-bloquantes { padding-top: 44px; margin-bottom: 8px; }
   .alertes-accueil .import-zone { border-radius: 12px; padding: 12px 18px; font-size: 13.5px; margin-bottom: 12px !important; }
   .accueil-ibr .pied-menu { margin-top: 34px; padding-top: 18px; border-top: 1px solid var(--ibr-contour); text-align: center; }
   .accueil-ibr .pied-menu p { margin: 4px 0; }
@@ -1331,7 +1313,7 @@
 </style>
 
 <div id="racine">
-  <div id="erreur" role="alert"><span id="erreur-texte"></span><button type="button" id="erreur-fermer" aria-label="Fermer ce message" title="Fermer ce message"></button></div>
+  <div id="erreur"></div>
   <nav id="barre" aria-label="Navigation">
     <button id="barre-logo" class="logo-barre" title="Interface Beau Regard : retour à l’accueil" aria-label="Interface Beau Regard, accueil"></button>
     <button class="retour-arriere" id="barre-retour" title="Revenir à la page précédente" disabled>← <span class="mot">Retour</span></button>
@@ -1339,7 +1321,7 @@
     <span id="barre-services"></span>
     <span class="ressort"></span>
     <button id="annuler-derniere" class="annuler" hidden>↶ Annuler</button>
-    <span id="etat" role="status" aria-live="polite"></span>
+    <span id="etat"></span>
     <span id="barre-version" class="version-widget" title="Nom de la mise à jour installée"></span>
     <button id="barre-notes" class="notes-bouton" title="Notes entre services" aria-expanded="false" aria-controls="notes-tiroir"><span aria-hidden="true">✉</span> <span class="mot">Notes</span><span class="badge-notes" hidden></span></button>
     <button id="barre-aide" class="aide-bouton" title="Aide : questions fréquentes par service">? Aide</button>
@@ -1347,5 +1329,5 @@
   <div id="vue"><div class="vide">Chargement des données…</div></div>
 </div>
 
-<script src="dist/widget_eleves_JS.js?v=alpha-0.73.6"></script>
+<script src="dist/widget_eleves_JS.js?v=alpha-0.73.4"></script>
 </body></html>

@@ -34,28 +34,23 @@ const RESP = n => ({
   tel: `numero_de_telephone_du_responsable_ou_referent_n_${n}`,
   telPro: `numero_de_telephone_professionnel_du_responsable_ou_referent_n_${n}`,
 });
-// Données de suivi propres au lycée (stockées comme des corrections, jamais dans les tables de Démarche Numérique)
+// Données de suivi propres au lycée (stockées comme des corrections, jamais dans les tables DS)
 const P = { statut: '_statut', sortie: '_date_sortie', motif: '_motif_sortie', arrivee: '_date_arrivee', boursier: '_boursier', paiement: '_paiement' };
 const NON_VENU = 'Non venu', DEMISSION = 'Démissionnaire';
 let DATE_RENTREE = '01/09/2026';   // réglable dans Administration › Année scolaire
 let NUM_DEMARCHE = '143979';        // lu dans Sync_metadata ou réglé dans Administration
-// Nom du service en ligne des inscriptions (proposition P1) : un seul nom dans tous les libellés, sous sa forme longue et sa forme courte,
-// et l'adresse de son site (lien vers un dossier, onglet Synchronisation). Le service s'appelait « Démarches Simplifiées » : les noms internes
-// (Corrections_DM, Valeur_DM, modeDM, lienDS…) et les origines déjà écrites au journal gardent leur ancienne abréviation, sans effet à l'écran.
-const SERVICE_INSCRIPTION = 'Démarche Numérique', SERVICE_COURT = 'DN';
-const ADRESSE_SERVICE = 'https://www.demarches-simplifiees.fr';
-// Établissement : nom, ville, adresse et titre de l'accueil, enregistrés dans Parametres_generaux (Administration › Liste de mise en place, ou écran des premiers pas).
+// Établissement : nom, ville, adresse et titre de l'accueil, enregistrés dans Parametres_generaux (Administration › Premiers pas).
 // Aucun réglage d'un établissement particulier n'est écrit dans le code : tout ce qui se saisit est rangé dans les tables du document.
 let ETAB = { nom: '', ville: '', adresse: '', titre: '', termine: false };
 const nomEtab = () => ETAB.nom || '';
 const titreEtab = () => (ETAB.titre || ETAB.nom || 'Gestion des élèves').toUpperCase();
-const VERSION_WIDGET = 'alpha 0.73.6';   // nom de la mise à jour, affiché dans la barre et sur l'accueil (historique : document « Versions et tests »)
+const VERSION_WIDGET = 'alpha 0.73.4';   // nom de la mise à jour, affiché dans la barre et sur l'accueil (historique : document « Versions et tests »)
 // Identité « Interface Beau Regard » (alpha 0.65, espaces complétés en alpha 0.66) : une couleur de pastille par espace, le monogramme reste en bleu France
 const COULEURS_ESPACE = { accueil: '#6A6AF4', eleves: '#CF96A5', stats: '#868696', tableaux: '#A3876A', intendance: '#B5830A', viesco: '#00877A', secretariat: '#6B3D96', infirmerie: '#A3305A', admin: '#6A6AF4' };
 const SANS_OBJET = 'sans objet';
 // Réponse d'une colonne protégée que le profil ne lit pas (règle de colonnes de Grist : la colonne est absente des données reçues) : jamais « Non » ni « aucun »
 const NON_COMMUNIQUE = 'non communiqué';
-const T_HORS = 'Eleves_hors_demarche';   // alpha 0.60 : élèves sans dossier Démarche Numérique (intégrés depuis FREGATA)
+const T_HORS = 'Eleves_hors_demarche';   // alpha 0.60 : élèves sans dossier Démarches Simplifiées (intégrés depuis FREGATA)
 const T_AVO = 'Pension_avoirs', T_MOD = 'Modeles_documents';   // tables ajoutées en v50 (avoirs de pension, modèles de documents)
 const T_NOTES = 'Notes_services';   // alpha 0.69 : notes entre services (panneau de l'accueil)
 const T_DSC = 'Dossier_scolaire';   // alpha 0.63 : pièces du dossier scolaire (liens vers Fichiers), une ligne par élève et par pièce
@@ -99,7 +94,7 @@ const AUTORISATIONS = [
   ['Droit à l’image (documents promotionnels)', 'autorisez_vous_la_prise_de_vue_et_l_utilisation_d_images_representant_votre_enfant_dans_les_documents_promotionnels_du_lycee'],
   ['Captation et diffusion de la voix', 'autorisez_vous_la_captation_et_la_diffusion_de_la_voix_de_votre_enfant_pour_des_usages_de_communication_interne_ou_externe_a_vocation_educative_b39a47'],
 ];
-// Colonnes Oui/Non de Démarche Numérique : corrigées sous forme « Oui » / « Non »
+// Colonnes Oui/Non de Démarches Simplifiées : corrigées sous forme « Oui » / « Non »
 const BOOL_COLS = new Set([...AUTORISATIONS.map(a => a[1]), COL.vehicule]);
 // Options, classes et libellés courts : vides au départ, remplis par le référentiel enregistré (appliquerClasses)
 const OPTIONS = [];

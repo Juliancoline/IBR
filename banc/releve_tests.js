@@ -1,7 +1,7 @@
 // Relevé des tests du banc : lance chaque test l'un après l'autre contre dist/ (sans reconstruire) et écrit un fichier JSON
 // (commande, code de sortie, vérifications réussies et en échec, dernières lignes). Sert de référence avant une correction du widget,
 // puis de comparaison après :
-//   node banc/releve_tests.js avant.json                    tous les tests (t1 à t28, singe court, nav : essai dans Chromium)
+//   node banc/releve_tests.js avant.json                    tous les tests (t1 à t23, singe court)
 //   node banc/releve_tests.js apres.json t9 t17              seulement ceux-là
 //   node banc/releve_tests.js --comparer avant.json apres.json    vérifications qui ont changé de résultat
 // Les sorties complètes sont gardées dans banc/resultats/releve/ (dossier ignoré par git).
@@ -10,8 +10,7 @@ const RACINE = path.join(__dirname, '..'), TRACES = path.join(__dirname, 'result
 const TESTS = [['t1', 'banc/t1_fumee.js'], ['t2', 'banc/t2_singe.js', '1', '300'], ['t3', 'banc/t3_profils.js'], ['t4', 'banc/t4_imports.js'], ['t5', 'banc/t5_ecritures_profils.js'], ['t6', 'banc/t6_pensions.js'],
   ['t7', 'banc/t7_effectifs.js'], ['t8', 'banc/t8_proprietaire.js'], ['t9', 'banc/t9_fonctions_v48.js'], ['t10', 'banc/t10_fonctions_v50.js'], ['t11', 'banc/t11_classes.js'], ['t12', 'banc/t12_neutre.js'],
   ['t14', 'banc/t14_alpha060.js'], ['t15', 'banc/t15_alpha061.js'], ['t16', 'banc/t16_alpha062.js'], ['t17', 'banc/t17_alpha063.js'], ['t18', 'banc/t18_alpha067.js'], ['t19', 'banc/t19_alpha068.js'],
-  ['t20', 'banc/t20_alpha069.js'], ['t21', 'banc/t21_alpha070.js'], ['t22', 'banc/t22_alpha071.js'], ['t23', 'banc/t23_alpha072.js'], ['t24', 'banc/t24_alpha073.js'], ['t25', 'banc/t25_bibliotheques.js'],
-  ['t26', 'banc/t26_propositions_a.js'], ['t27', 'banc/t27_propositions_b.js'], ['t28', 'banc/t28_propositions_c.js'], ['nav', 'banc/navigateur_csp.js']];
+  ['t20', 'banc/t20_alpha069.js'], ['t21', 'banc/t21_alpha070.js'], ['t22', 'banc/t22_alpha071.js'], ['t23', 'banc/t23_alpha072.js']];
 const DELAI = Number(process.env.DELAI || 420) * 1000;   // par test, en secondes (DELAI=600 node banc/releve_tests.js …)
 
 if (process.argv[2] === '--comparer') {
@@ -21,19 +20,13 @@ if (process.argv[2] === '--comparer') {
     // une vérification est reconnue par son libellé, nombres mis à part (« 3 page(s) » ou « 4 page(s) » : la même), et par son rang si le libellé revient
     const parLibelle = V => { const n = new Map(); return new Map(V.map(v => { const k = v.libelle.replace(/\d+([.,]\d+)?/g, '#'), i = (n.get(k) || 0) + 1; n.set(k, i); return [i > 1 ? `${k} (${i})` : k, v.ok]; })); };
     const avant = parLibelle(x.verifications), apres = parLibelle(y.verifications);
-    // … sauf le nombre de pages d'un PDF (« 3 page(s) » → « 4 page(s) ») : une mise en page changée (jsPDF, autoTable) est signalée
-    const pagesDe = V => { const n = new Map(), m = new Map(); V.forEach(v => { const k = v.libelle.replace(/\d+([.,]\d+)?/g, '#'), i = (n.get(k) || 0) + 1; n.set(k, i);
-      const p = (v.libelle.match(/\d+\s*pages?\b/gi) || []).join(' '); if (p) m.set(i > 1 ? `${k} (${i})` : k, p); }); return m; };
-    const pagesAvant = pagesDe(x.verifications), pagesApres = pagesDe(y.verifications);
-    const pagesChangees = [...pagesAvant].filter(([l, p]) => pagesApres.has(l) && pagesApres.get(l) !== p).map(([l, p]) => `${l} : ${p} → ${pagesApres.get(l)}`);
     const perdues = [...avant].filter(([l, ok]) => ok && apres.get(l) === false).map(([l]) => l), gagnees = [...apres].filter(([l, ok]) => ok && avant.get(l) === false).map(([l]) => l);
     const disparues = [...avant.keys()].filter(l => !apres.has(l)), nouvelles = [...apres.keys()].filter(l => !avant.has(l));
     // tests sans compteur (fumée, singe, profils, imports…) : lignes de sortie qui ont changé, durées mises à part
     const net = l => l.replace(/\d+ ms/g, '… ms').replace(/\s+/g, ' ').trim(), sx = (x.sortie || []).map(net), sy = (y.sortie || []).map(net);
     const lignesAvant = sx.filter(l => !sy.includes(l)), lignesApres = sy.filter(l => !sx.includes(l));
-    if (x.code !== y.code || pagesChangees.length || perdues.length || gagnees.length || disparues.length || nouvelles.length || x.problemes !== y.problemes || lignesAvant.length || lignesApres.length) { ecarts++;
+    if (x.code !== y.code || perdues.length || gagnees.length || disparues.length || nouvelles.length || x.problemes !== y.problemes || lignesAvant.length || lignesApres.length) { ecarts++;
       console.log(`\n■ ${t} : code ${x.code} → ${y.code} · réussies ${x.reussies ?? '–'} → ${y.reussies ?? '–'} · en échec ${x.echecs ?? '–'} → ${y.echecs ?? '–'}${x.problemes !== y.problemes ? ` · problèmes signalés ${x.problemes} → ${y.problemes}` : ''}`);
-      pagesChangees.forEach(l => console.log('   ≠ nombre de pages changé :', l));
       perdues.forEach(l => console.log('   ✗ RÉGRESSION :', l)); gagnees.forEach(l => console.log('   ✓ réparée :', l));
       disparues.forEach(l => console.log('   – plus exécutée (ou libellé changé) :', l)); nouvelles.forEach(l => console.log('   + nouvelle (ou libellé changé) :', l));
       lignesAvant.slice(0, 12).forEach(l => console.log('   avant :', l.slice(0, 300))); lignesApres.slice(0, 12).forEach(l => console.log('   après :', l.slice(0, 300)));

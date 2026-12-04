@@ -139,16 +139,7 @@ async function chargerProfil() {
 }
 
 // ----- Installation : création des tables et migration des paramètres -----
-// P15 : rien de ce que l'installation ajoute (profils de départ, réglages, ligne de l'administrateur) ne s'inscrit dans « ↶ Annuler » :
-// annuler « ajout (utilisateur) » retirerait l'administrateur qui vient d'être inscrit. Les ajouts faits ici portent sansAnnulation et sansCorbeille ;
-// ceux des fonctions « assurer… » des autres modules sont retirés de la liste à la fin. Les annulations d'avant l'installation restent.
 async function preparerDocument(emailAdmin) {
-  const avant = new Set(S.annulations);
-  try { return await installerDocument(emailAdmin); }
-  finally { S.annulations = S.annulations.filter(a => avant.has(a)); majBoutonAnnuler(); }
-}
-const SANS_SUIVI = { sansAnnulation: true, sansCorbeille: true };
-async function installerDocument(emailAdmin) {
   const tables = await listerTables(), actions = [];
   if (!tables.includes(T_DRT)) {
     await appliquerActions([['AddTable', T_DRT, [col('Profil'), ...DOMAINES.map(([d]) => col(d))]]]);
@@ -159,7 +150,7 @@ async function installerDocument(emailAdmin) {
     const drt = await grist.docApi.fetchTable(T_DRT), manquants = DOMAINES.map(d => d[0]).filter(d => !(d in drt));
     if (manquants.length) {
       await appliquerActions(manquants.map(d => ['AddColumn', T_DRT, d, { type: 'Text', isFormula: false }]));
-      await appliquerActions([['BulkUpdateRecord', T_DRT, drt.id, Object.fromEntries(manquants.map(d => [d, drt.Profil.map(p => (PROFILS_DEFAUT[p] || {})[d] || 'Aucun')]))]], SANS_SUIVI);
+      await appliquerActions([['BulkUpdateRecord', T_DRT, drt.id, Object.fromEntries(manquants.map(d => [d, drt.Profil.map(p => (PROFILS_DEFAUT[p] || {})[d] || 'Aucun')]))]]);
     }
   }
   if (tables.includes(T_USR)) {
@@ -177,7 +168,7 @@ async function installerDocument(emailAdmin) {
       try { await appliquerActions([d]); } catch (e) { /* ignoré */ }
     }
   }
-  if (actions.length) await appliquerActions(actions, SANS_SUIVI);
+  if (actions.length) await appliquerActions(actions);
   await assurerTableParam(T_PGEN); await assurerTableParam(T_PVS);
   // Tables des autres fonctions (pour que les règles puissent être posées dès maintenant)
   await assurerTablesSuivi(); await assurerTablesPension(); await assurerTableIntendance(); await assurerTableVerrous();
@@ -192,16 +183,16 @@ async function installerDocument(emailAdmin) {
   const anciens = enLignes(await grist.docApi.fetchTable('Pension_parametres')).filter(r => TABLE_PARAM[r.Cle] && TABLE_PARAM[r.Cle] !== 'Pension_parametres' && !tables.includes(TABLE_PARAM[r.Cle]));
   for (const r of anciens) {
     const cible = TABLE_PARAM[r.Cle], deja = enLignes(await grist.docApi.fetchTable(cible)).find(x => x.Cle === r.Cle);
-    if (!deja) await appliquerActions([['AddRecord', cible, null, { Cle: r.Cle, Valeur: r.Valeur }]], SANS_SUIVI);
+    if (!deja) await appliquerActions([['AddRecord', cible, null, { Cle: r.Cle, Valeur: r.Valeur }]]);
   }
-  if (anciens.length) await appliquerActions([['BulkRemoveRecord', 'Pension_parametres', anciens.map(r => r.id)]], { sansAnnulation: true });   // les lignes déplacées restent dans la corbeille
+  if (anciens.length) await appliquerActions([['BulkRemoveRecord', 'Pension_parametres', anciens.map(r => r.id)]]);
   // L'installateur devient administrateur
   const saisi = String(emailAdmin || '').trim(), email = S.moiExact && (!saisi || saisi.toLowerCase() === S.moi) ? S.moiExact : saisi || S.moiExact || '';
   if (email) {
     const users = enLignes(await grist.docApi.fetchTable(T_USR));
     const ex = users.find(u => String(u.Email || '').toLowerCase() === email.toLowerCase());
-    if (!ex) await appliquerActions([['AddRecord', T_USR, null, { Email: email, Nom: '', Profil: 'Administrateur' }]], SANS_SUIVI);
-    else if (ex.Email !== email) await appliquerActions([['UpdateRecord', T_USR, ex.id, { Email: email }]], SANS_SUIVI);
+    if (!ex) await appliquerActions([['AddRecord', T_USR, null, { Email: email, Nom: '', Profil: 'Administrateur' }]]);
+    else if (ex.Email !== email) await appliquerActions([['UpdateRecord', T_USR, ex.id, { Email: email }]]);
   }
 }
 
@@ -242,7 +233,7 @@ const REGLES = [
     note: 'Sert à reconnaître la personne connectée : chacun ne crée que sa propre ligne (adresse remplie par Grist), personne ne la modifie ; l’administration voit les adresses exactes pour les déclarer sans erreur.' },
   // _demandeurs reste lu avec les élèves : une information peut être reliée au déposant du dossier (civilité, nom, prénom, courriel du responsable 1, alpha 0.71)
   { tables: ['Demarche_143979_champs', 'Demarche_143979_demandeurs', 'Sync_metadata'],
-    regles: [[R_('Eleves'), 'R'], ['user.Access != OWNER', 'C U D']], note: 'Seule la synchronisation ' + SERVICE_INSCRIPTION + ' (compte propriétaire) écrit dans ces tables.' },
+    regles: [[R_('Eleves'), 'R'], ['user.Access != OWNER', 'C U D']], note: 'Seule la synchronisation Démarches Simplifiées (compte propriétaire) écrit dans ces tables.' },
   // alpha 0.73.3 : la liste des dossiers (tous états) ne sert qu'à Administration › Synchronisation ; celle des instructeurs à aucun écran
   { tables: ['Demarche_143979_dossiers', 'Demarche_143979_instructeurs'],
     regles: [[R_('Administration'), 'R'], ['user.Access != OWNER', 'C U D']], note: 'Liste des dossiers (avec ceux non retenus) et des agents instructeurs : lue seulement par l’administration.' },
@@ -256,7 +247,7 @@ const REGLES = [
   { tables: [T_COR], regles: [[R_('Eleves'), 'R'], [EDITE_ELEVES, 'C U D'], [`${M_('Eleves')} and rec.Colonne in ["_statut", "_date_sortie", "_motif_sortie", "_date_arrivee"]`, 'C U D'],
     ['newRec.Colonne in ["id", "dossier_number"] or newRec.Colonne != rec.Colonne', 'C U']],
     note: 'Corrections des fiches, lues partout : le statut, la sortie et l’arrivée (effectifs, pensions) ne changent qu’avec le droit Élèves en modification ; une correction ne vise jamais l’identifiant ni le numéro de dossier et ne change pas de colonne.' },
-  { tables: [T_HORS], regles: [[R_('Eleves'), 'R'], [M_('Eleves'), 'C U D']], note: 'Élèves intégrés sans dossier ' + SERVICE_INSCRIPTION + ' : lus partout, ajoutés et retirés avec le droit Élèves en modification.' },
+  { tables: [T_HORS], regles: [[R_('Eleves'), 'R'], [M_('Eleves'), 'C U D']], note: 'Élèves intégrés sans dossier Démarches Simplifiées : lus partout, ajoutés et retirés avec le droit Élèves en modification.' },
   { tables: [T_JOU], regles: [[`${R_('Journal')} and ${R_('Administration')}`, 'R'], [EDITE_ELEVES, 'C'], ['user.Access != OWNER', 'U'], [M_('Administration'), 'D']],
     note: 'Journal des modifications : une fois écrite, une entrée ne change plus (seuls l’archivage et le signalement, règle de colonnes suivante).' },
   { tables: [T_JOU], colonnes: ['Archive_le', 'Signale_le', 'Signale_a'], regles: [['user.Acces.Journal == "Modification" or user.Acces.Administration == "Modification"', 'U', 'autoriser']],
@@ -326,14 +317,6 @@ const alertesMedicales = p => [
   ...(ouvre(p, 'Besoins_particuliers') && !PROFILS_BESOINS.includes(p.Profil) ? ['« Besoins particuliers » est ouvert : ce profil lit les PAI, PAP, PPS et aménagements d’épreuve de tous les élèves. L’établissement les réserve à l’administration, la direction, le secrétariat, le CPE et l’infirmerie ; mets-le à Aucun si ce n’est pas voulu.'] : []),
   ...(ouvre(p, 'Donnees_familiales') && !PROFILS_FAMILIAUX.includes(p.Profil) ? ['« Situation familiale et pièces » est ouvert : ce profil lit la situation familiale, les jugements, le suivi par l’aide sociale à l’enfance et les pièces d’identité. L’établissement les réserve à l’administration, la direction, le secrétariat, le CPE et la vie scolaire ; mets-le à Aucun si ce n’est pas voulu.'] : [])];
 
-// Adresse d'un utilisateur (P23) : même contrôle à l'ajout, à l'ajout d'une liste et à la modification dans le tableau.
-// Rend le message du refus, ou '' ; saufId : la ligne en cours de modification, qui n'est pas son propre doublon.
-const ADRESSE_UTILISATEUR = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
-function refusAdresseUtilisateur(email, saufId = null) {
-  if (!ADRESSE_UTILISATEUR.test(email)) return 'Adresse email invalide.';
-  if (S.utilisateurs.some(u => u.id !== saufId && String(u.Email || '').trim().toLowerCase() === email.toLowerCase())) return 'Cette adresse est déjà déclarée.';
-  return '';
-}
 async function vueAdmin() {
   const onglet = S.adminOnglet || (ETAB.termine ? (S.profilsActifs ? 'utilisateurs' : 'installation') : 'demarrage');
   const tables = await listerTables().catch(() => []);
@@ -352,8 +335,7 @@ async function vueAdmin() {
       <div class="conteneur-table"><table class="travail"><thead><tr><th>Table</th><th>État</th></tr></thead><tbody>${attendues.map(t => `<tr><td class="s">${esc(t)}</td><td class="s">${tables.includes(t) ? ([T_DRT, T_USR].includes(t) && absents.length ? '<span style="color:var(--rouge)">présente, colonnes de droits à ajouter</span>' : '✓ présente') : !S.profilsActifs || etatR.complet ? '<span style="color:var(--rouge)">à créer</span>' : '<span class="note" style="margin:0">non visible avec ton profil</span>'}</td></tr>`).join('')}</tbody></table></div>
       <fieldset style="margin-top:14px"><legend>Installer</legend>
         <label class="champ"><div class="lbl">Ton adresse (compte Grist), qui sera administrateur</div><input type="text" id="adm-email" value="${esc(S.moi || '')}" placeholder="prenom.nom@educagri.fr" style="width:320px"></label>
-        <div class="actions" style="margin-top:10px">${peutModifier('Administration') ? `<button class="bouton" id="adm-installer">${installe ? 'Compléter l’installation' : 'Installer les profils'}</button>`
-          : '<span class="note" style="margin:0">Ton profil consulte l’administration sans la modifier : l’installation se lance avec un profil qui peut la modifier.</span>'}</div></fieldset>`;
+        <div class="actions" style="margin-top:10px"><button class="bouton" id="adm-installer">${installe ? 'Compléter l’installation' : 'Installer les profils'}</button></div></fieldset>`;
   } else if (onglet === 'utilisateurs') {
     let connexions = [];
     try { if (tables.includes(T_CNX)) connexions = enLignes(await grist.docApi.fetchTable(T_CNX)).filter(c => c.Email).sort((a, b) => (b.Le || 0) - (a.Le || 0)); } catch (e) { /* non autorisé */ }
@@ -429,7 +411,7 @@ async function vueAdmin() {
       return moi && moi.Email !== S.moiExact ? `<div class="import-zone" style="border-style:solid;background:#fdecea"><span><strong>Attention :</strong> ton adresse est enregistrée « ${esc(moi.Email)} » mais Grist te connaît sous « ${esc(S.moiExact)} ». Grist applique bien les droits de ton profil (il ignore les majuscules), mais la règle « chacun voit sa propre ligne » compare l’adresse exactement : corrige-la.</span>
         <button class="bouton" data-cnx-corriger="${moi.id}" data-email="${esc(S.moiExact)}">Corriger</button></div>` : ''; })()}
     <p class="note" style="margin:0 0 8px">Connecté : <strong>${esc(S.moiExact || S.moi || 'adresse non détectée')}</strong> · profil : <strong>${esc(S.profil || '–')}</strong>${!S.profilsActifs ? ' · <span style="color:var(--ocre)">profils pas encore actifs : tout le monde voit tout</span>' : ''}</p>
-    <div class="statuts" role="tablist">${[['demarrage', 'Liste de mise en place'], ['installation', 'Installation'], ['utilisateurs', `Utilisateurs (${S.utilisateurs.length})`], ['profils', `Profils et droits (${S.droitsProfils.length})`], ['regles', 'Règles Grist'], ['annee', 'Année scolaire'], ['formulaire', `Formulaire${(S.colonnesSource || []).some(c => ['manquante', 'ambiguë'].includes(c.etat)) ? ' <span class="compteur-alerte">!</span>' : ''}`], ['classes', `Classes${(S.classes || []).some(c => c.nouvelle) ? ` <span class="compteur-alerte">${S.classes.filter(c => c.nouvelle).length}</span>` : ''}`], ['regimes', `Régimes${nouveauxRegimes().length ? ` <span class="compteur-alerte">${nouveauxRegimes().length}</span>` : ''}`], ['synchro', 'Synchronisation'], ['donnees', 'Données et RGPD']].map(([k, l]) =>
+    <div class="statuts" role="tablist">${[['demarrage', 'Premiers pas'], ['installation', 'Installation'], ['utilisateurs', `Utilisateurs (${S.utilisateurs.length})`], ['profils', `Profils et droits (${S.droitsProfils.length})`], ['regles', 'Règles Grist'], ['annee', 'Année scolaire'], ['formulaire', `Formulaire${(S.colonnesSource || []).some(c => ['manquante', 'ambiguë'].includes(c.etat)) ? ' <span class="compteur-alerte">!</span>' : ''}`], ['classes', `Classes${(S.classes || []).some(c => c.nouvelle) ? ` <span class="compteur-alerte">${S.classes.filter(c => c.nouvelle).length}</span>` : ''}`], ['regimes', `Régimes${nouveauxRegimes().length ? ` <span class="compteur-alerte">${nouveauxRegimes().length}</span>` : ''}`], ['synchro', 'Synchronisation'], ['donnees', 'Données et RGPD']].map(([k, l]) =>
       `<button role="tab" data-adm="${k}" aria-selected="${onglet === k}" ${!['installation', 'demarrage'].includes(k) && !installe ? 'disabled' : ''}>${l}</button>`).join('')}</div>
     ${corps}</div>`;
   $('#vue').querySelectorAll('[data-adm]').forEach(b => b.addEventListener('click', () => { S.adminOnglet = b.dataset.adm; S.classesBrouillon = null; S.regimesBrouillon = null; vueAdmin(); }));
@@ -447,10 +429,6 @@ async function vueAdmin() {
   });
   $('#vue').querySelectorAll('[data-usr]').forEach(el => el.addEventListener('change', () => {
     const v = el.value.trim();
-    if (el.dataset.champ === 'Email') {   // P23 : forme de l'adresse et doublon (sans tenir compte des majuscules) ; refusée, l'adresse enregistrée revient dans la case
-      const id = Number(el.dataset.usr), u = S.utilisateurs.find(x => x.id === id), refus = refusAdresseUtilisateur(v, id);
-      if (refus) { el.value = u ? u.Email || '' : ''; return erreur(`${refus} L’adresse n’a pas été modifiée.`); }
-    }
     agir([['UpdateRecord', T_USR, Number(el.dataset.usr), { [el.dataset.champ]: v }]], 'Utilisateur mis à jour');
   }));
   $('#vue').querySelectorAll('[data-usr-suppr]').forEach(b => b.addEventListener('click', () => {
@@ -459,8 +437,9 @@ async function vueAdmin() {
     agir([['RemoveRecord', T_USR, Number(b.dataset.usrSuppr)]], 'Utilisateur retiré');
   }));
   if ($('#nv-ajouter')) $('#nv-ajouter').addEventListener('click', () => {
-    const email = $('#nv-email').value.trim(), refus = refusAdresseUtilisateur(email);
-    if (refus) return erreur(refus);
+    const email = $('#nv-email').value.trim();
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return erreur('Adresse email invalide.');
+    if (S.utilisateurs.some(u => String(u.Email || '').toLowerCase() === email.toLowerCase())) return erreur('Cette adresse est déjà déclarée.');
     agir([['AddRecord', T_USR, null, { Nom: $('#nv-nom').value.trim(), Email: email, Profil: $('#nv-profil').value }]], 'Utilisateur ajouté');
   });
   $('#vue').querySelectorAll('[data-cnx-ajouter]').forEach(b => b.addEventListener('click', () => { $('#nv-email').value = b.dataset.cnxAjouter; $('#nv-nom').focus(); etat('Choisis le nom et le profil, puis clique sur Ajouter.'); }));
@@ -470,7 +449,7 @@ async function vueAdmin() {
     $('#nv-lot').value.split('\n').map(l => l.trim()).filter(Boolean).forEach(l => {
       const [nom, email, profil] = l.split(/[;\t]/).map(x => (x || '').trim()), em = (email || '');
       const p = profils.find(x => norm(x) === norm(profil)) || null;
-      if (!ADRESSE_UTILISATEUR.test(em) || connus.has(em.toLowerCase()) || !p) { refus.push(l); return; }
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em) || connus.has(em.toLowerCase()) || !p) { refus.push(l); return; }
       connus.add(em.toLowerCase()); ajouts.push({ Nom: nom, Email: em, Profil: p });
     });
     if (refus.length) erreur(`Lignes ignorées (adresse invalide, déjà déclarée ou profil inconnu) : ${refus.join(' | ')}`);
@@ -497,7 +476,7 @@ async function vueAcces() {
   await chargerProfil();
   let tables = []; try { tables = await listerTables(); } catch (e) { /* ignoré */ }
   // [table, domaine(s) qui ouvrent la lecture] ; « soi » = chacun lit au moins sa propre ligne ; '' = lisible par tous
-  const aTester = [[tableDS(), 'Eleves'], [tableDS('dossiers'), 'Administration'], [T_COR, 'Eleves'], [T_HORS, 'Eleves'], [T_JOU, 'Journal|Administration'], ['Fregata_import', 'Fregata'], [T_DEC, 'Fregata'], ['Pension_parametres', 'Intendance'], [T_AJU, 'Intendance'],
+  const aTester = [[tableDS(), 'Eleves'], [tableDS('dossiers'), 'Administration'], [T_COR, 'Eleves'], [T_JOU, 'Journal|Administration'], ['Fregata_import', 'Fregata'], [T_DEC, 'Fregata'], ['Pension_parametres', 'Intendance'], [T_AJU, 'Intendance'],
     [T_INT, 'Intendance'], [T_VER, 'Intendance'], [T_AVO, 'Intendance'], [T_VSC, 'Vie_scolaire'], [T_PVS, 'Vie_scolaire'], [T_PTMP, 'Vie_scolaire'], [T_WE, 'Vie_scolaire|Intendance'], [T_CAND, 'Vie_scolaire|Secretariat'], [T_TAB, 'Tableaux'], [T_VAL, 'Tableaux'],
     [T_DMEM, 'Discipline'], [T_DCON, 'Discipline'], [T_PSEC, 'Discipline'], [T_INF, 'Infirmerie'], [T_SANTE, 'Infirmerie'], [T_PGEN, ''], [T_MOD, ''], [T_DSC, ''], [T_USR, 'soi'], [T_DRT, 'Administration'], [T_CNX, 'soi'], [T_CORB, 'soi'], [T_JACC, 'soi'], [T_NOTES, '']];
   // Sous permissions avancées, Grist ne liste pas une table refusée : elle apparaît « masquée » (équivalent de « refusée »)

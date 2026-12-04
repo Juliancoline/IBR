@@ -231,13 +231,13 @@ function vueAmenagementsExamens() {
       <label class="champ"><div class="lbl">Élève</div>${modif ? `<input type="text" value="${esc(`${maj(eEd[COL.nom])} ${eEd[COL.prenom] || ''} · ${courtClasse(eEd[COL.classe] || '')}`)}" disabled>`
         : `<select id="am-eleve"><option value="">Choisir un élève…</option>${choixEleves.map(e => `<option value="${idSur(e.id)}" ${eEd === e ? 'selected' : ''}>${esc(`${maj(e[COL.nom])} ${e[COL.prenom] || ''} · ${courtClasse(e[COL.classe] || '')}`)}${dispositifsDe(e).length ? ` (${dispositifsDe(e).join(', ')})` : ''}</option>`).join('')}</select>`}</label>
       <label class="champ"><div class="lbl">Examen ou session</div><input type="text" id="am-examen" list="am-examens" value="${esc(a0.examen || '')}" placeholder="Ex. Baccalauréat, session ${an}"></label>
-      <label class="champ"><div class="lbl">Date de la demande</div>${champDateAm('am-demande', a0.dateDemande)}</label></div>
+      <label class="champ"><div class="lbl">Date de la demande</div><input type="text" id="am-demande" value="${esc(a0.dateDemande || '')}" placeholder="jj/mm/aaaa"></label></div>
     <datalist id="am-examens">${[...new Set([...CL.map(c => `${examenDeClasse(c)} ${an}`), ...EXAMENS_SUGGERES.map(x => `${x} ${an}`), ...tousAmenagements().map(a => a.examen).filter(Boolean)])].map(x => `<option value="${esc(x)}">`).join('')}</datalist>
     <div class="am-ligne"><span class="lbl">Dispositif à l’origine</span><div class="seg" role="radiogroup" data-am-seg="origine">${ORIGINES_AMENAGEMENT.map(([v, l]) => `<button type="button" role="radio" data-v="${v}" aria-checked="${a0.origine === v}"><span>${esc(l)}</span></button>`).join('')}</div></div>
     <div class="am-ligne"><span class="lbl">Mesures</span><div class="cases am-mesures">${mesuresConnues().map(m => `<label><input type="checkbox" data-am-mesure value="${esc(m)}" ${(a0.mesures || []).includes(m) ? 'checked' : ''}>${esc(m)}</label>`).join('')}</div></div>
     <div class="grille" style="grid-template-columns:minmax(220px,2fr) minmax(160px,1fr)">
       <label class="champ"><div class="lbl">Autre mesure (séparer par des virgules)</div><input type="text" id="am-autres" placeholder="Ex. éclairage adapté"></label>
-      <label class="champ"><div class="lbl">Date de la décision</div>${champDateAm('am-decision', a0.dateDecision)}</label></div>
+      <label class="champ"><div class="lbl">Date de la décision</div><input type="text" id="am-decision" value="${esc(a0.dateDecision || '')}" placeholder="jj/mm/aaaa"></label></div>
     <div class="am-ligne"><span class="lbl">Statut</span><div class="seg" role="radiogroup" data-am-seg="statut">${STATUTS_AMENAGEMENT.map(([v, l]) => `<button type="button" role="radio" data-v="${v}" aria-checked="${(a0.statut || 'a_demander') === v}"><span>${esc(l)}</span></button>`).join('')}</div></div>
     <label class="champ" style="display:block;margin-top:8px"><div class="lbl">Notes (organisation, contact avec le centre d’examen…)</div><textarea id="am-notes" rows="2" style="width:100%">${esc(a0.notes || '')}</textarea></label>
     <p class="erreur-champ" id="am-erreur" hidden></p>
@@ -298,7 +298,7 @@ function vueAmenagementsExamens() {
     const seg = k => (v.querySelector(`[data-am-seg="${k}"] [aria-checked="true"]`) || {}).dataset?.v || '';
     const autres = $('#am-autres').value.split(',').map(x => x.trim()).filter(Boolean);
     const mesures = [...new Set([...[...v.querySelectorAll('[data-am-mesure]:checked')].map(c => c.value), ...autres])];
-    const dd = dateChampAm($('#am-demande')), dc = dateChampAm($('#am-decision'));
+    const dd = $('#am-demande').value.trim(), dc = $('#am-decision').value.trim();
     if ((dd && !dmy(dd)) || (dc && !dmy(dc))) return dire('Dates au format jj/mm/aaaa.');
     if (!mesures.length && !$('#am-examen').value.trim()) return dire('Indique au moins l’examen ou une mesure.');
     const a = { examen: $('#am-examen').value.trim(), mesures, origine: seg('origine'), statut: seg('statut') || 'a_demander', dateDemande: dd, dateDecision: dc, notes: $('#am-notes').value.trim(),
@@ -313,10 +313,6 @@ function vueAmenagementsExamens() {
 const amenagementsSante = e => ((S.santeMaj && S.santeMaj.get(String(e[COL.dossier]))) || {}).amenagements || [];
 // alpha 0.73 (lot 3, proposition P42) : tout part en un seul envoi (dossier scolaire et fiches santé), qui réussit ou échoue d'un bloc ; les deux
 // tables sont relues juste avant. Un aménagement déjà présent au secrétariat (même contenu, après un ancien transfert interrompu) n'est pas recopié.
-// Dates d'un aménagement (P37) : un calendrier, comme pour la date limite d'inscription ; la date reste enregistrée au format jj/mm/aaaa.
-// Une ancienne valeur qui n'est pas une date reste dans un champ de texte, pour ne pas disparaître à l'enregistrement suivant.
-const champDateAm = (id, v) => (!v || isoDeFr(v) ? `<input type="date" id="${id}" value="${esc(isoDeFr(v || ''))}">` : `<input type="text" id="${id}" value="${esc(v)}" placeholder="jj/mm/aaaa">`);
-const dateChampAm = el => (el.type === 'date' ? frDeIso(el.value) : el.value.trim());
 async function transfererAmenagementsSante() {
   await assurerTableDossier(); await chargerDossierScolaire(); await chargerCandidatures();
   const L = S.eleves.filter(e => amenagementsSante(e).length); if (!L.length) return 0;

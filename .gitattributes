@@ -1,4 +1,0 @@
-# Bibliothèques et polices hébergées (lib/) : octets servis tels quels, sans conversion des fins de ligne,
-# car construire.js calcule leurs empreintes sha384 que le navigateur vérifie
-lib/**/*.js -text -diff
-lib/**/*.woff2 binary

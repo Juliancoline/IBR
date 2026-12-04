@@ -1,15 +1,11 @@
 // =====================================================================
 // 5. Menu
 // =====================================================================
-// Anomalies FREGATA sans décision ; au passage, les sorties et arrivées pas encore reportées (rappel de la tuile, P43) : un seul rapprochement pour les deux
-function aTraiter() {
-  if (S._aTraiter === undefined) { const L = calculerAnomalies().liste.filter(a => !a.decision); S._aTraiter = L.length; S._mvtFregata = L.filter(a => a.special && (a.champId === 'sortie' || a.champId === 'arrivee')).length; }
-  return S._aTraiter;
-}
+function aTraiter() { if (S._aTraiter === undefined) S._aTraiter = calculerAnomalies().liste.filter(a => !a.decision).length; return S._aTraiter; }
 function vueMenu() {
   S._aTraiter = undefined;
   const inscrits = S.eleves.filter(estInscrit);
-  const sync = S.sync ? `, synchronisé avec ${SERVICE_INSCRIPTION} le ${new Date(S.sync).toLocaleString('fr-FR', { dateStyle: 'long', timeStyle: 'short' })}` : '';
+  const sync = S.sync ? `, synchronisé avec Démarches Simplifiées le ${new Date(S.sync).toLocaleString('fr-FR', { dateStyle: 'long', timeStyle: 'short' })}` : '';
   // Chaque tuile : [couleur, titre, description, chiffre clé (calculé à la demande), onglet de l'infirmerie]
   const T = {
     eleves: [COULEURS_ESPACE.eleves, 'Élèves', 'Rechercher un élève et consulter sa fiche : identité, familles, scolarité, autorisations.', () => `${inscrits.length} inscrits, ${S.eleves.filter(e => cas(e).length).length} cas particuliers`],
@@ -23,7 +19,7 @@ function vueMenu() {
     map: [COULEURS_ESPACE.viesco, 'Candidatures maître au pair', 'Candidatures et lettres de motivation ; recruter ou classer sans suite.', () => `${S.eleves.filter(e => e[P.statut] !== NON_VENU && bool(e[COL_MAP.candidat]) === true && !(S.cand.get(`MAP|${e[COL.dossier]}|`) || {}).Statut).length} à traiter`],
     options: [COULEURS_ESPACE.viesco, 'Options', 'Options et langues vivantes : cliquer sur une option pour voir les élèves.', () => `${S.eleves.filter(e => estInscrit(e) && OPTIONS.some(([k]) => String(e[COL.options] || '').includes(k))).length} élèves avec au moins une option`],
     dossier: [COULEURS_ESPACE.secretariat, 'Dossier scolaire', 'Toutes les pièces numérisées du dossier d’inscription, élève par élève, avec le lien vers Fichiers.', () => { const R = refDossier(), P = R.pieces.filter(p => peutVoirServiceDsc(servicePiece(R, p))), L = S.eleves.filter(estInscrit), n = L.filter(e => bilanEleve(e, P).complet).length; return `${n} dossier${n > 1 ? 's' : ''} complet${n > 1 ? 's' : ''} sur ${L.length}`; }],
-    fregata: [COULEURS_ESPACE.secretariat, 'Synchronisation FREGATA', 'Importer l’export FREGATA, rapprocher les élèves et traiter les écarts avec ' + SERVICE_INSCRIPTION + '.', () => S.fregata.length ? `${aTraiter()} anomalie${aTraiter() > 1 ? 's' : ''} à traiter${S._mvtFregata ? `, dont ${S._mvtFregata} sortie${S._mvtFregata > 1 ? 's' : ''} ou arrivée${S._mvtFregata > 1 ? 's' : ''} à reporter` : ''}` : 'Aucun export importé'],
+    fregata: [COULEURS_ESPACE.secretariat, 'Synchronisation FREGATA', 'Importer l’export FREGATA, rapprocher les élèves et traiter les écarts avec Démarches Simplifiées.', () => S.fregata.length ? `${aTraiter()} anomalie${aTraiter() > 1 ? 's' : ''} à traiter` : 'Aucun export importé'],
     modifs: [COULEURS_ESPACE.secretariat, 'Modifications', 'Historique des corrections apportées aux données : date, auteur, ancienne et nouvelle valeur.', () => `${(S.journal || []).length} entrée${(S.journal || []).length > 1 ? 's' : ''} au journal`],
     discipline: [COULEURS_ESPACE.secretariat, 'Conseil de discipline', 'Composition du conseil, séances, convocations, décisions et notifications.', () => { const n = (S.disc || { conseils: [] }).conseils.length; return `${n} conseil${n > 1 ? 's' : ''} enregistré${n > 1 ? 's' : ''}`; }],
     publipostage: [COULEURS_ESPACE.secretariat, 'Publipostage', 'Certificats de scolarité, attestations, courriers aux familles : PDF en série et courriels.', () => `${courriersPublipostage().length} courriers prêts`],
@@ -48,9 +44,9 @@ function vueMenu() {
   const service = SERVICES.find(s => s.id === S.service) || null; if (!service) S.service = null;
   const nvCl = typeof nouvellesClasses === 'function' ? nouvellesClasses() : [];
   const alerteClasses = nvCl.length && peutModifier('Administration') ? `<div class="import-zone" style="border-style:solid;background:#fff7e6;margin-bottom:16px"><span><strong>${nvCl.length === 1 ? 'Une classe nouvelle' : `${nvCl.length} classes nouvelles`} dans la démarche</strong> (${esc(nvCl.map(c => c.nom).join(', '))}) : tout fonctionne, mais vérifie ${nvCl.length === 1 ? 'son libellé, sa couleur et ses tarifs' : 'leurs libellés, couleurs et tarifs'}.</span> <a href="#" id="voir-classes">Voir les classes</a></div>` : '';
-  // Mise en place (onglet « Liste de mise en place » de l'administration, P21) : rappel pour l'administration tant que le paramétrage n'est pas déclaré terminé
+  // Premiers pas : rappel pour l'administration tant que le paramétrage n'est pas déclaré terminé
   const premiersPas = !ETAB.termine && (peutModifier('Administration') || !S.profilsActifs)
-    ? `<div class="import-zone premiers-pas-cta" style="border-style:solid;background:var(--fond-info, #e8edff);margin-bottom:16px"><span><strong>Mise en place :</strong> paramètre le widget pour ${ETAB.nom ? esc(ETAB.nom) : 'ton établissement'} (dossiers, classes, tarifs, utilisateurs, règles), étape par étape.</span>
+    ? `<div class="import-zone premiers-pas-cta" style="border-style:solid;background:var(--fond-info, #e8edff);margin-bottom:16px"><span><strong>Premiers pas :</strong> paramètre le widget pour ${ETAB.nom ? esc(ETAB.nom) : 'ton établissement'} (dossiers, classes, tarifs, utilisateurs, règles), étape par étape.</span>
       <button class="bouton" id="ouvrir-premiers-pas">Paramétrer le widget</button></div>` : '';
   // Données pas encore protégées (alerte posée par la vérification des règles, ou par une table témoin lisible) : rouge, sans bouton pour la masquer
   const alerteProtection = (() => { const a = S.alerteProtection; if (!a) return '';
@@ -60,15 +56,10 @@ function vueMenu() {
       bloquants && v.structureFermee ? 'une règle avancée ouvre tout le document' : '', demarche && !v.aucune ? `la table « ${tableDS()} » n’a pas de règle` : '', !v.attribut && !v.aucune ? 'la propriété d’utilisateur « Acces » manque' : ''].filter(Boolean);
     return `<div class="import-zone" style="border-style:solid;background:#fdecea;margin-bottom:16px"><span><strong>Les données des élèves ne sont pas encore protégées :</strong> ${esc(quoi.join(', '))}. Tant que la vérification des règles Grist n’est pas au vert, tout compte invité sur le document peut lire ce que le widget lui masque (santé, IBAN compris) : n’invite personne d’autre avant.</span>
       <button class="bouton" id="voir-regles">Voir les règles Grist</button></div>`; })();
-  // Alertes qui empêchent de travailler (P14) : affichées juste sous l'en-tête. Les simples rappels (premiers pas, classes nouvelles,
-  // synchronisation ancienne mais réussie) restent en bas de l'accueil.
-  const synchro = alerteSynchro(), synchroEchec = !!synchro && !!(etatSynchro() || {}).echec;
-  const alerteCorrections = S.correctionsIllisibles ? `<div class="import-zone" style="border-style:solid;background:#fdecea;margin-bottom:16px"><span><strong>Attention :</strong> ton profil ne peut pas lire la table « Corrections_DM ».
-      Les chiffres affichés sont ceux de ${SERVICE_INSCRIPTION}, sans les démissions, non venus et corrections saisis depuis. Préviens l’administrateur.</span></div>` : '';
-  const alerteCompte = S.profil === 'compte non déclaré' ? `<div class="import-zone" style="border-style:solid;background:#fdecea;margin-bottom:16px"><span><strong>Ton compte n’est pas déclaré dans le widget.</strong> Demande à l’administrateur de t’ajouter (Administration, onglet Utilisateurs) avec exactement cette adresse : <code>${esc(S.moiExact || 'adresse non détectée')}</code>.</span></div>`
-    : S.profilsActifs && !S.eleves.length ? '<div class="import-zone" style="border-style:solid;background:#fdecea;margin-bottom:16px"><span><strong>Aucun élève n’est lisible avec ton profil.</strong> Il faut au moins le droit « Élèves » en lecture (Administration, Profils et droits). Vérifie avec « Mon accès », en bas de la page.</span></div>' : '';
-  const bloquantes = `${alerteCompte}${alerteProtection}${synchroEchec ? synchro : ''}${alerteCorrections}`;
-  const alertes = `${premiersPas}${alerteClasses}${synchroEchec ? '' : synchro}`;
+  const alertes = `${alerteProtection}${premiersPas}${alerteClasses}${alerteSynchro()}${S.correctionsIllisibles ? `<div class="import-zone" style="border-style:solid;background:#fdecea;margin-bottom:16px"><span><strong>Attention :</strong> ton profil ne peut pas lire la table « Corrections_DM ».
+      Les chiffres affichés sont ceux de Démarches Simplifiées, sans les démissions, non venus et corrections saisis depuis. Préviens l’administrateur.</span></div>` : ''}
+    ${S.profil === 'compte non déclaré' ? `<div class="import-zone" style="border-style:solid;background:#fdecea;margin-bottom:16px"><span><strong>Ton compte n’est pas déclaré dans le widget.</strong> Demande à l’administrateur de t’ajouter (Administration, onglet Utilisateurs) avec exactement cette adresse : <code>${esc(S.moiExact || 'adresse non détectée')}</code>.</span></div>`
+    : S.profilsActifs && !S.eleves.length ? '<div class="import-zone" style="border-style:solid;background:#fdecea;margin-bottom:16px"><span><strong>Aucun élève n’est lisible avec ton profil.</strong> Il faut au moins le droit « Élèves » en lecture (Administration, Profils et droits). Vérifie avec « Mon accès » ci-dessous.</span></div>' : ''}`;
   const an = dmy(DATE_RENTREE).getUTCFullYear();
   const liens = `<p class="liens-pied"><a href="#" id="lien-acces">Mon accès : vérifier ce que mon profil me permet de voir</a>
     · <a href="#" id="lien-corbeille">Corbeille</a> · <a href="#" id="lien-filtres" title="Les filtres, onglets et tris choisis sont retenus d’une visite à l’autre sur ce navigateur">Effacer mes filtres mémorisés</a>
@@ -93,7 +84,7 @@ function vueMenu() {
       <footer class="pied-menu pied-espace">${liens}</footer>
     </div>`;
   } else {
-    // Accueil (alpha 0.66) : la page de présentation de l'identité, puis les alertes bloquantes, la recherche, les trois dernières modifications et les rappels
+    // Accueil (alpha 0.66) : la page de présentation de l'identité, puis la recherche, les trois dernières modifications et les alertes
     const infoEspace = s => { const n = s.general ? chiffreDe(s.pages[0]) : `${s.tuiles.length} espace${s.tuiles.length > 1 ? 's' : ''} : ${s.tuiles.map(k => T[k][1]).join(', ')}`; return `${s.desc}${n ? ` · ${n}` : ''}`; };
     const puces = [...ESPACES.map(s => `<button class="espace-puce" style="--c:${s.c}" data-espace="${s.id}" title="${esc(infoEspace(s))}"><i aria-hidden="true"></i>${esc(s.titre)}</button>`),
       ...(peutVoir('admin') ? [`<button class="espace-puce" style="--c:${COULEURS_ESPACE.admin}" data-espace="admin" title="${esc(`Utilisateurs, profils, droits et réglages · ${chiffreDe('admin')}`)}"><i aria-hidden="true"></i>Administration</button>`] : [])].join('');
@@ -105,7 +96,6 @@ function vueMenu() {
         ${puces ? `<nav class="espaces-ibr" aria-label="Espaces">${puces}</nav>` : ''}
       </section>
       <div class="corps-accueil">
-        ${bloquantes ? `<div class="alertes-accueil alertes-bloquantes" role="region" aria-label="Alertes">${bloquantes}</div>` : ''}
         ${zoneRecherche()}
         ${carteNotesAccueil()}
         ${derniers}
@@ -133,9 +123,9 @@ function vueMenu() {
 // ----- Aide : questions fréquentes par service, mise en place et recherche (alpha 0.62) -----
 const FAQ = {
   miseenplace: ['Mise en place', '#000091', [
-    ['Quelles sont les étapes pour installer le widget ?', 'Ajouter un widget personnalisé, choisir « URL personnalisée » et saisir l’adresse https://juliancoline.github.io/IBR/, accorder l’accès complet et brancher la source sur la table « Demarche_<numéro>_champs » (Données source). Le widget s’ouvre alors sur les Premiers pas, une étape à la fois : dossiers reçus, tables du widget, établissement, année scolaire, formulaire de la démarche. Le menu apparaît dès que les élèves sont reconnus ; la suite (classes, régimes, tarifs, utilisateurs, règles Grist) est rappelée sur l’accueil.'],
+    ['Quelles sont les étapes pour installer le widget ?', 'Ajouter un widget personnalisé, coller les onglets HTML et JavaScript dans le Custom Widget Builder, accorder l’accès complet et brancher la source sur la table « Demarche_<numéro>_champs » (Données source). Le widget s’ouvre alors sur les Premiers pas, une étape à la fois : dossiers reçus, tables du widget, établissement, année scolaire, formulaire de la démarche. Le menu apparaît dès que les élèves sont reconnus ; la suite (classes, régimes, tarifs, utilisateurs, règles Grist) est rappelée sur l’accueil.'],
     ['Pourquoi le menu n’apparaît-il pas ?', 'Tant que les élèves ne sont pas reconnus (aucun dossier reçu, ou formulaire de la démarche pas encore relié), le widget n’affiche que les Premiers pas, pour ne pas montrer des pages vides. Termine l’étape en cours : le menu apparaît avec « Ouvrir le widget ». « Administration complète », en bas de l’écran, reste ouvert pour un réglage particulier (restaurer une sauvegarde…).'],
-    ['Comment mettre à jour le widget ?', 'Il n’y a rien à copier : une nouvelle version est mise en ligne à la même adresse. Recharge la page du document (F5, ou Ctrl + F5 si l’ancienne version s’affiche encore). Le nom de la mise à jour s’affiche dans la barre. Si elle ajoute une table, le propriétaire clique sur « Compléter l’installation » et ajoute ses règles (onglet Règles Grist).'],
+    ['Comment mettre à jour le widget ?', 'Remplacer le contenu des deux onglets du Custom Widget Builder, puis Preview et Enregistrer. Le nom de la mise à jour s’affiche dans la barre. Si elle ajoute une table, le propriétaire clique sur « Compléter l’installation » et ajoute ses règles (onglet Règles Grist).'],
     ['Comment donner accès à une nouvelle personne ?', 'D’abord, vérifier que les règles Grist sont au vert (Administration › Règles Grist) : avant, toute personne invitée lit toutes les données, quel que soit son profil. Ensuite, l’inviter sur le document avec le rôle Éditeur, puis la déclarer dans Administration › Utilisateurs avec son profil. Elle vérifie ce qu’elle voit avec « Mon accès ».'],
     ['Que faire au changement d’année scolaire ?', 'Sauvegarder (Administration › Données et RGPD), régler la nouvelle date de rentrée et la démarche (Année scolaire), vérifier la correspondance avec le formulaire (Administration › Formulaire), mettre à jour calendrier, vacances et tarifs, valider les classes et régimes nouveaux.'],
     ['Notre démarche n’est pas celle de Beauregard : comment brancher le widget ?', 'Administration › Formulaire : le widget lit le texte de chaque question et propose d’office la correspondance (en orange). Vérifie-la groupe par groupe en regardant la « Réponse lue » d’un ou plusieurs dossiers (flèches ◀ ▶), corrige ce qui ne va pas, puis « Enregistrer la correspondance ». Seuls le nom, le prénom, la classe et le numéro de dossier sont indispensables ; le reste est facultatif.'],
@@ -146,7 +136,7 @@ const FAQ = {
     ['Comment me déplacer dans le widget ?', 'L’accueil présente tous les espaces : Élèves, Statistiques, Tableaux de travail, Intendance, Vie scolaire, Secrétariat, Infirmerie et Administration. La barre du haut donne les mêmes espaces, toujours à portée. Un service ouvre son accueil, avec une tuile par sous-espace ; le petit logo en tête de chaque page ramène à l’accueil de son espace, et « ← Retour » revient à la page précédente.'],
     ['Comment suivre une visite guidée ?', 'Chaque espace a sa visite : elle ouvre les pages et éclaire, étape par étape, ce qu’il faut connaître. Elle est proposée la première fois que tu entres dans un espace ; ensuite, Aide › « Visites guidées », ou le lien « Visite guidée » en bas de l’accueil et de chaque service. Flèches du clavier pour avancer ou reculer, Échap pour quitter. « Ne plus me proposer de visites » arrête les propositions ; l’aide permet de les proposer à nouveau.'],
     ['Je ne vois pas un chapitre dont j’ai besoin.', 'Ton profil ne l’ouvre pas. « Mon accès », en bas de l’accueil, montre ce que ton profil permet ; l’administrateur règle les droits dans Administration › Profils et droits.'],
-    ['J’ai fait une erreur : comment revenir en arrière ?', 'Le bouton « ↶ Annuler » de la barre annule la dernière action enregistrée (jusqu’à 20). Une suppression passe par la Corbeille (lien en bas de l’accueil), d’où l’on peut restaurer jusqu’à la purge par l’administration (proposée après 30 jours).'],
+    ['J’ai fait une erreur : comment revenir en arrière ?', 'Le bouton « ↶ Annuler » de la barre annule la dernière action enregistrée (jusqu’à 20). Une suppression passe par la Corbeille (lien en bas de l’accueil), d’où l’on peut restaurer pendant 30 jours.'],
     ['Mes filtres reviennent à chaque visite.', 'Les filtres, onglets et tris sont retenus sur ce navigateur. « Effacer mes filtres mémorisés », en bas de l’accueil, les remet à zéro.'],
     ['Comment retrouver vite un élève ?', 'Le champ de recherche de l’accueil, sous le logo, cherche par nom, prénom ou numéro de dossier ; Entrée ouvre la fiche du premier élève trouvé.'],
     ['Comment laisser un message à un autre service ?', 'Bouton « ✉ Notes » de la barre, ou carte « Notes entre services » de l’accueil › « Écrire une note » : choisis le service (ou « Tout le monde »), écris le message, ajoute si besoin l’élève concerné, puis « Envoyer » (Ctrl + Entrée). Les personnes de ce service voient un compteur rouge sur « Notes » tant qu’elles n’ont pas ouvert la note.'],
@@ -156,13 +146,12 @@ const FAQ = {
     ['Que signifie le nom affiché à droite de la barre ?', 'C’est le nom de la mise à jour installée (alpha 0.xx). L’historique des mises à jour et des tests est tenu dans le document « Versions et tests ».'],
   ]],
   eleves: ['Élèves et tableaux', COULEURS_ESPACE.eleves, [
-    ['Comment corriger une information d’un élève ?', 'Fiche de l’élève › « Modifier les données ». Les données ' + SERVICE_INSCRIPTION + ' ne sont jamais écrasées : chaque changement devient une correction, visible et annulable dans « Modifications ».'],
+    ['Comment corriger une information d’un élève ?', 'Fiche de l’élève › « Modifier les données ». Les données Démarches Simplifiées ne sont jamais écrasées : chaque changement devient une correction, visible et annulable dans « Modifications ».'],
     ['Comment modifier l’adresse d’un responsable ?', 'Fiche › « Modifier les données » : chaque responsable et l’élève ont trois champs d’adresse (numéro et rue, code postal, commune).'],
     ['Un élève change de classe ou de régime.', 'Fiche › « Modifier les données » : nouvelle classe ou nouveau régime avec sa date d’effet. Effectifs mensuels et pensions en tiennent compte à cette date.'],
     ['Un élève démissionne ou n’est jamais venu.', 'Fiche › « Modifier les données » › Statut, avec la date de sortie ; ou « Marquer non venu ».'],
-    ['Un élève n’a pas de dossier d’inscription.', 'S’il figure dans FREGATA : Secrétariat › FREGATA, écart « Présence dans ' + SERVICE_INSCRIPTION + ' », bouton « Intégrer l’élève ». Sa fiche porte la mention « Sans dossier ' + SERVICE_INSCRIPTION + ' ».'],
+    ['Un élève n’a pas de dossier d’inscription.', 'S’il figure dans FREGATA : Secrétariat › FREGATA, écart « Présence dans Démarches Simplifiées », bouton « Intégrer l’élève ». Sa fiche porte la mention « Sans dossier Démarches Simplifiées ».'],
     ['Mon tableau ne concerne que quelques élèves de classes différentes.', 'Dans le tableau, « Modifier colonnes, élèves et partage » › Élèves concernés › « Élèves choisis un par un » : cherche chaque élève par son nom (Entrée ajoute le premier trouvé) ou ajoute toute une classe d’un coup, puis retire ceux qui ne sont pas concernés avec ✕. Si des classes étaient cochées, leurs élèves sont repris. Ensuite, le bouton « Élèves » du tableau ajoute ou retire un élève sans quitter la page ; les valeurs saisies pour un élève retiré sont gardées s’il revient.'],
-    ['Comment refaire le même tableau pour une autre classe ou une autre période ?', 'Dans le tableau, « Dupliquer » ouvre un nouveau tableau avec les mêmes élèves, informations et colonnes, sans les valeurs saisies ; son nom est suivi de « (copie) ». Change les classes ou les élèves, puis « Créer le tableau ». Dans l’éditeur, les flèches ↑ et ↓ changent l’ordre des colonnes.'],
     ['Comment ranger les tableaux de travail ?', 'Tableaux de travail : les dossiers s’affichent sous « Créer un tableau ici », au-dessus des tableaux. « Nouveau dossier » crée un dossier dans le dossier ouvert (sous-dossiers possibles) ; on y range un tableau en glissant sa carte sur le dossier, ou par « Modifier colonnes, élèves et partage › Dossier ». Supprimer un dossier fait remonter son contenu d’un niveau.'],
     ['Comment donner une couleur à un dossier ou à un tableau ?', 'Dossier : ouvre-le, puis choisis une pastille de couleur dans sa barre (à côté de « Renommer »). Tableau : « Modifier colonnes, élèves et partage › Rangement et couleur ». La recherche, en haut à droite, retrouve un tableau dans tous les dossiers.'],
     ['Comment choisir qui voit mon tableau de travail ?', 'Dans le tableau, « Modifier colonnes, élèves et partage » › Partage : « Seulement les profils cochés », puis « Voir » ou « Modifier » par profil. Le créateur et l’administration gardent toujours l’accès ; la pastille de couleur indique le profil du créateur.'],
@@ -192,7 +181,7 @@ const FAQ = {
   ]],
   secretariat: ['Secrétariat', COULEURS_ESPACE.secretariat, [
     ['Comment comparer avec FREGATA ?', 'Secrétariat › FREGATA : importe l’export FREGATA (seul fichier importé par le widget), puis traite chaque écart (corriger, laisser tel quel, ou signaler à corriger dans FREGATA).'],
-    ['Un apprenant est dans FREGATA mais pas dans ' + SERVICE_INSCRIPTION + '.', 'Bouton « Intégrer l’élève » sur l’écart : choisis sa classe et son régime ; sa fiche est créée à partir de FREGATA, sans dossier d’inscription.'],
+    ['Un apprenant est dans FREGATA mais pas dans Démarches Simplifiées.', 'Bouton « Intégrer l’élève » sur l’écart : choisis sa classe et son régime ; sa fiche est créée à partir de FREGATA, sans dossier d’inscription.'],
     ['Où retrouver qui a modifié quoi ?', 'Secrétariat › Modifications : le journal de tous les changements, avec l’auteur et la date.'],
     ['Comment produire des certificats de scolarité ?', 'Secrétariat › Publipostage : choisir le courrier, filtrer les élèves, puis PDF (une page par élève) ou courriels.'],
     ['Quelle différence entre « Lettre (PDF) » et « Courriel » ?', 'La lettre est le courrier imprimé : en-tête, adresse du destinataire, signature, une page par destinataire (bouton PDF). Le courriel est le message envoyé par le bouton « Courriels » : objet et texte simple, sans mise en page. Par défaut, le courriel reprend le texte de la lettre ; décoche « Le message reprend le texte de la lettre » pour écrire un message différent (par exemple « vous trouverez ci-joint… »).'],
@@ -212,12 +201,12 @@ const FAQ = {
   infirmerie: ['Infirmerie', COULEURS_ESPACE.infirmerie, [
     ['Qui voit les informations de santé ?', 'La page Infirmerie et ses fiches santé : les profils qui ont le droit « Infirmerie » (par défaut le CPE et l’infirmerie). Les réponses de santé du formulaire (antécédents, allergies, traitements) : le droit « Données médicales ». PAI, PAP, PPS et aménagements d’épreuve : le droit « Besoins particuliers » (administration, direction, secrétariat, CPE et infirmerie). Chaque consultation de ces données est tracée.'],
     ['Comment indiquer qu’un élève est dispensé d’EPS ?', 'Fiche santé › Éducation physique et sportive : coche « Dispensé d’EPS », précise totale ou partielle et la période, puis colle le lien du certificat dans la pastille. Le secrétariat le voit dans l’inscription aux examens.'],
-    ['Où sont passés les aménagements d’épreuve ?', 'Depuis l’alpha 0.68, ils sont suivis par le secrétariat (Secrétariat › Aménagement d’épreuve) et restent visibles dans la fiche santé. Ceux saisis à l’infirmerie dans une ancienne version du widget se transfèrent d’un clic depuis la page de l’infirmerie.'],
+    ['Où sont passés les aménagements d’épreuve ?', 'Depuis l’alpha 0.68, ils sont suivis par le secrétariat (Secrétariat › Aménagement d’épreuve) et restent visibles dans la fiche santé. Ceux saisis ici en alpha 0.67 se transfèrent d’un clic depuis la page de l’infirmerie.'],
     ['Comment tenir le carnet de bord ?', 'Infirmerie › Carnet de bord : chaque passage est daté et rattaché à l’élève.'],
     ['Comment repérer les autorisations manquantes ?', 'Infirmerie › Listes par classe : « dossiers de santé incomplets ». Les documents (autorisation d’hospitalisation, carnet de vaccination, sécurité sociale…) viennent du dossier scolaire, rubrique Infirmerie : un clic sur une gommette ouvre le document, « Modifier » dans la fiche santé change son lien ou son état.'],
   ]],
   admin: ['Administration', COULEURS_ESPACE.admin, [
-    ['Par où commencer dans un nouvel établissement ?', 'À la première ouverture, le widget guide la mise en place pas à pas (dossiers, tables, établissement, année, formulaire). Ensuite, Administration › Liste de mise en place reprend toutes les étapes, qui se cochent d’elles-mêmes (classes, régimes, tarifs, utilisateurs, règles…).'],
+    ['Par où commencer dans un nouvel établissement ?', 'À la première ouverture, le widget guide la mise en place pas à pas (dossiers, tables, établissement, année, formulaire). Ensuite, Administration › Premiers pas reprend toutes les étapes, qui se cochent d’elles-mêmes (classes, régimes, tarifs, utilisateurs, règles…).'],
     ['Une classe ou un régime nouveau arrive dans la démarche.', 'Il est ajouté de lui-même et ne bloque rien. Vérifie-le dans Administration › Classes ou › Régimes, puis enregistre.'],
     ['Une classe a un calendrier différent (apprentissage, cours pendant les vacances).', 'Administration › Classes : la colonne « Apprentissage » ouvre le calendrier d’alternance de la classe (semaines en entreprise) ; décocher « Vacances scolaires » garde ses élèves présents pendant les vacances saisies dans Tarifs. Les pensions suivent la présence au lycée.'],
     ['Une question de la démarche a changé de nom.', 'Le widget la retrouve seul quand seule l’année ou un suffixe a changé. Sinon, Administration › Formulaire signale l’information « à relier » : « choisir la question », tape quelques mots de la question, Entrée, puis « Enregistrer la correspondance ».'],

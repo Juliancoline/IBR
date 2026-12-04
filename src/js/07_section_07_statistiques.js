@@ -12,7 +12,7 @@ function barres(titre, donnees, { total, max = 10, couleur, action, note } = {})
   if (d.length > max) { const reste = d.slice(max - 1).reduce((s, [, n]) => s + n, 0); d = [...d.slice(0, max - 1), [`Autres (${donnees.length - max + 1})`, reste]]; }
   const plus = Math.max(1, ...d.map(x => x[1]));
   if (S._graphes) S._graphes.push({ titre, d, total, note });
-  return `<section class="graphe"><h2>${esc(titre)}</h2>${action ? '<p class="note graphe-cliquable">Graphique cliquable : clique sur une barre pour voir les élèves.</p>' : ''}${d.map(([lib, n], i) => {
+  return `<section class="graphe"><h2>${esc(titre)}</h2>${d.map(([lib, n], i) => {
     const c = typeof couleur === 'function' ? couleur(lib, i) : couleur || '#000091';
     const cliquable = action && !String(lib).startsWith('Autres') && lib !== 'Non renseigné';
     const tag = cliquable ? 'button' : 'div';
@@ -28,7 +28,7 @@ function anneau(titre, donnees, { couleurs = PALETTE, action } = {}) {
   if (S._graphes) S._graphes.push({ titre, d: donnees, total });
   let cumul = 0;
   const arcs = donnees.map(([, n], i) => { const deb = cumul / total * 360; cumul += n; return `${couleurs[i % couleurs.length]} ${deb}deg ${cumul / total * 360}deg`; });
-  return `<section class="graphe"><h2>${esc(titre)}</h2>${action ? '<p class="note graphe-cliquable">Graphique cliquable : clique sur un libellé pour voir les élèves.</p>' : ''}<div class="anneau-bloc">
+  return `<section class="graphe"><h2>${esc(titre)}</h2><div class="anneau-bloc">
     <div class="anneau" data-total="${total}" style="background:conic-gradient(${arcs.join(',')})"></div>
     <ul class="legende">${donnees.map(([lib, n], i) => `<li><i style="background:${couleurs[i % couleurs.length]}"></i>
       ${action ? `<a href="#" data-action="${action}" data-valeur="${esc(lib)}">${esc(lib)}</a>` : esc(lib)} : <b>${n}</b> (${Math.round(n / total * 100)} %)</li>`).join('')}</ul>
@@ -175,6 +175,7 @@ function vueOctobre() {
   const an = dmy(DATE_RENTREE).getUTCFullYear(), courante = `${an}-${an + 1}`;
   if (!S.brouillonOct) S.brouillonOct = cloner(S.octClasses || {});
   const O = metaOct(S.brouillonOct), H = S.historique || {};
+  const enCours = effectifsMensuelsEnCours();
   // Années : celles qui ont des effectifs (historique mensuel ou détail par classe) et celles ajoutées à la main, sauf celles retirées, puis l'année en cours
   const annees = [...new Set([...Object.keys(H).filter(a => RE_ANNEE.test(a) && aDesValeurs(H[a])), ...anneesDe(O), ...O._annees])].filter(a => a !== courante && a < courante && !O._masquees.includes(a)).sort();
   const toutes = [...annees, courante];
@@ -182,11 +183,7 @@ function vueOctobre() {
   const photo = photoAu(dateC).filter(x => x.present);
   const actuel = {}; photo.forEach(x => { const c = courtClasse(x.classe || ''); if (c) actuel[c] = (actuel[c] || 0) + 1; });
   const valeur = (a, c) => a === courante ? (actuel[c] ?? (EFFECTIFS.some(x => x[1] === c) ? 0 : null)) : (O[a] || {})[c];
-  // P32 : le total d'une année passée est celui saisi dans « Effectif pluriannuel » (mois d'octobre) ; s'il manque, la somme du détail par classe
-  // le remplace (signalée « somme des classes »). L'année en cours prend l'effectif à la même date que le détail (dateC), même avant le 1er octobre.
-  const totalSaisi = a => (H[a] || [])[I_OCT] ?? null;
-  const totalOct = a => a === courante ? photo.length : totalSaisi(a) ?? sommeClasses(a);
-  const totalEstSomme = a => a !== courante && totalSaisi(a) === null && sommeClasses(a) !== null;
+  const totalOct = a => a === courante ? enCours[I_OCT] : (H[a] || [])[I_OCT] ?? null;
   const sommeClasses = a => { const v = Object.values(a === courante ? actuel : (O[a] || {})).filter(x => x !== null && x !== '' && x !== undefined); return v.length ? v.reduce((s, x) => s + Number(x), 0) : null; };
   // Classes : celles d'aujourd'hui dans l'ordre habituel, puis les anciennes classes
   const actuelles = EFFECTIFS.map(c => c[1]);
@@ -196,61 +193,44 @@ function vueOctobre() {
   const seriesA = toutes.map((a, i) => ({ cle: a, nom: a, c: a === courante ? '#b42318' : couleursA[(toutes.length - 2 - i + couleursA.length * 3) % couleursA.length] }));
   const vue = S.octVue || 'classes', peutOct = peutModifier('Statistiques');
   const choixClasse = S.octClasse || '';
-  // P8 : graphiques, écarts, totaux et notes sont refaits par des fonctions, pour une mise à jour sur place à chaque saisie (le tableau n'est pas redessiné)
-  const grapheClasses = () => vue === 'classes'
+  const graphe = vue === 'classes'
     ? barresGroupees(classes.filter(c => toutes.some(a => Number(valeur(a, c)) > 0)).map(c => ({ nom: c, v: Object.fromEntries(toutes.map(a => [a, valeur(a, c)])) })), seriesA, { hauteur: 300 })
     : barresGroupees(toutes.map(a => ({ nom: a, v: { n: vue === 'classe' ? valeur(a, choixClasse) : null } })), [{ cle: 'n', nom: choixClasse, c: couleurClasse(choixClasse) }]);
   const ecart = (a, c, i) => { if (i === 0) return ''; const p = valeur(toutes[i - 1], c), v = valeur(a, c); if (p === undefined || p === null || p === '' || v === undefined || v === null || v === '') return '';
     const d = Number(v) - Number(p); return d ? `<span class="${d > 0 ? 'hausse' : 'baisse'}">${d > 0 ? '+' : ''}${d}</span>` : ''; };
-  const grapheTotal = () => `${barresGroupees(toutes.map(a => ({ nom: a, v: { n: totalOct(a) } })), [{ cle: 'n', nom: 'Octobre', c: '#1d6fa3' }])}
-      <p class="note">${toutes.map((a, i) => { const v = totalOct(a), p = i ? totalOct(toutes[i - 1]) : null; return v === null ? '' : `${esc(a)} : <strong>${esc(v)}</strong>${totalEstSomme(a) ? ' (somme des classes)' : ''}${p !== null && p !== undefined ? ` (${v - p >= 0 ? '+' : ''}${v - p})` : ''}`; }).filter(Boolean).join(' · ')}</p>
-      ${toutes.some(totalEstSomme) ? '<p class="note">« Somme des classes » : le total d’octobre de cette année n’est pas saisi dans l’onglet « Effectif pluriannuel » ; le graphique prend la somme du détail par classe saisi ci-dessous.</p>' : ''}`;
-  const piedTotal = a => `${sommeClasses(a) ?? '–'}${totalOct(a) !== null && totalOct(a) !== undefined && sommeClasses(a) !== null && sommeClasses(a) !== totalOct(a) ? `<div class="note" style="margin:0">effectif total : ${esc(totalOct(a))}</div>` : ''}`;
-  const sansDetail = () => annees.filter(a => !O[a] || !Object.values(O[a]).some(x => x !== null && x !== undefined && x !== ''));
-  const noteDetail = () => (sansDetail().length ? `<p class="note">Détail par classe non renseigné pour : ${esc(sansDetail().join(', '))}. Tu peux le saisir dans le tableau.</p>` : '');
   $('#vue').innerHTML = `<div class="stats">
     <div class="stats-tete"><h1>Statistiques</h1><span style="flex:1"></span>${choixOrientation()}</div>
     ${ongletsStats()}
     <p class="aide">Effectifs au 31 octobre de chaque année. L’année ${courante} est calculée automatiquement (au ${dateC.toLocaleDateString('fr-FR', { timeZone: 'UTC' })}) ; les années passées viennent du tableau des effectifs et restent modifiables.</p>
     <section class="graphe" style="margin-bottom:16px"><div class="actions" style="margin-bottom:8px"><h2 style="margin:0">Effectif total en octobre</h2><span style="flex:1"></span><button class="bouton second" id="oct-pdf">PDF</button></div>
-      <div id="oct-total">${grapheTotal()}</div></section>
+      ${barresGroupees(toutes.map(a => ({ nom: a, v: { n: totalOct(a) } })), [{ cle: 'n', nom: 'Octobre', c: '#1d6fa3' }])}
+      <p class="note">${toutes.map((a, i) => { const v = totalOct(a), p = i ? totalOct(toutes[i - 1]) : null; return v === null ? '' : `${esc(a)} : <strong>${esc(v)}</strong>${p !== null && p !== undefined ? ` (${v - p >= 0 ? '+' : ''}${v - p})` : ''}`; }).filter(Boolean).join(' · ')}</p></section>
     <section class="graphe" style="margin-bottom:16px"><div class="actions" style="margin-bottom:8px"><h2 style="margin:0">Effectif d’octobre par classe</h2><span style="flex:1"></span>
       <div class="bascule"><button data-oct-vue="classes" aria-pressed="${vue === 'classes'}">Toutes les classes</button><button data-oct-vue="classe" aria-pressed="${vue === 'classe'}">Une classe</button></div>
       <button class="bouton second" id="oct-pdf-classes">PDF du graphique</button>
       ${vue === 'classe' ? `<select id="oct-classe">${classes.map(c => `<option ${c === choixClasse ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>` : ''}</div>
-      <div id="oct-graphe">${grapheClasses()}</div></section>
+      ${graphe}</section>
     <div class="actions" style="margin:4px 0 8px"><span style="flex:1"></span><span id="oct-etat" class="note" style="margin:0;color:var(--ocre)">${S.octModifie ? 'Modifications non enregistrées' : ''}</span>
       <button class="bouton second" id="oct-annuler" ${S.octModifie ? '' : 'disabled'}>Annuler</button><button class="bouton" id="oct-enregistrer" ${S.octModifie ? '' : 'disabled'}>Enregistrer</button></div>
     <div class="conteneur-table"><table class="eff"><thead><tr><th class="cl">Classe</th>${toutes.map(a => `<th>${esc(a)}${a === courante ? '<div class="note" style="margin:0;font-weight:400">automatique</div>'
         : peutOct ? ` <button class="retirer" data-oct-retirer-annee="${esc(a)}" title="Retirer l’année ${esc(a)} de ce tableau">${S.octConfirme === 'a:' + a ? 'Confirmer ?' : '✕'}</button>` : ''}</th>`).join('')}</tr></thead>
       <tbody>${classes.map(c => `<tr><td class="cl"><span class="pastille" style="background:${couleurClasse(c)}"></span>${esc(c)}${anciennes.includes(c) && peutOct ? ` <button class="retirer" data-oct-retirer-classe="${esc(c)}" title="Retirer la classe ${esc(c)} de ce tableau">${S.octConfirme === 'c:' + c ? 'Confirmer ?' : '✕'}</button>` : ''}</td>${toutes.map((a, i) => a === courante
-        ? `<td class="fort">${valeur(a, c) || '–'} <span data-ecart-a="${esc(a)}" data-ecart-cl="${esc(c)}" data-ecart-i="${i}">${ecart(a, c, i)}</span></td>`
-        : `<td><input type="text" inputmode="numeric" class="num" data-oct="${esc(a)}" data-cl="${esc(c)}" value="${esc(valeur(a, c) ?? '')}" style="width:48px"> <span data-ecart-a="${esc(a)}" data-ecart-cl="${esc(c)}" data-ecart-i="${i}">${ecart(a, c, i)}</span></td>`).join('')}</tr>`).join('')}</tbody>
-      <tfoot><tr><td class="cl">Total des classes</td>${toutes.map(a => `<td class="fort" data-oct-somme="${esc(a)}">${piedTotal(a)}</td>`).join('')}</tr></tfoot></table></div>
+        ? `<td class="fort">${valeur(a, c) || '–'} ${ecart(a, c, i)}</td>`
+        : `<td><input type="text" inputmode="numeric" class="num" data-oct="${esc(a)}" data-cl="${esc(c)}" value="${esc(valeur(a, c) ?? '')}" style="width:48px"> ${ecart(a, c, i)}</td>`).join('')}</tr>`).join('')}</tbody>
+      <tfoot><tr><td class="cl">Total des classes</td>${toutes.map(a => `<td class="fort">${sommeClasses(a) ?? '–'}${totalOct(a) !== null && totalOct(a) !== undefined && sommeClasses(a) !== null && sommeClasses(a) !== totalOct(a) ? `<div class="note" style="margin:0">effectif total : ${esc(totalOct(a))}</div>` : ''}</td>`).join('')}</tr></tfoot></table></div>
     ${peutOct ? `<div class="actions oct-ajouts" style="margin-top:10px">
       <label class="note" style="margin:0">Année <input type="text" id="oct-nouvelle-annee" placeholder="ex. ${an - annees.length - 1}-${an - annees.length}" style="width:100px"></label><button class="bouton second" id="oct-ajouter-annee">Ajouter l’année</button>
       <label class="note" style="margin:0 0 0 16px">Classe <input type="text" id="oct-nouvelle-classe" placeholder="ex. BTS ACSE 1" style="width:140px"></label><button class="bouton second" id="oct-ajouter-classe">Ajouter la classe</button></div>
       <p class="note">Ajoute une année passée pour saisir ses effectifs, ou une classe qui n’existe plus pour garder la trace de ses effectifs. Retirer une année ou une ancienne classe efface ses effectifs d’octobre de ce tableau (les classes actuelles viennent du référentiel des classes). Pense à enregistrer.</p>` : ''}
     ${anciennes.length ? `<p class="note">Classes qui n’existent plus : ${esc(anciennes.join(', '))}.</p>` : ''}
-    <div id="oct-notes">${noteDetail()}</div>
+    ${annees.some(a => !O[a] || !Object.keys(O[a]).length) ? `<p class="note">Détail par classe non renseigné pour : ${esc(annees.filter(a => !O[a] || !Object.keys(O[a]).length).join(', '))}. Tu peux le saisir dans le tableau.</p>` : ''}
   </div>`;
   brancherOngletsStats();
   $('#vue').querySelectorAll('[data-oct-vue]').forEach(b => b.addEventListener('click', () => { S.octVue = b.dataset.octVue; if (S.octVue === 'classe' && !S.octClasse) S.octClasse = classes[0]; vueOctobre(); }));
   if ($('#oct-classe')) $('#oct-classe').addEventListener('change', ev => { S.octClasse = ev.target.value; vueOctobre(); });
-  // P8 : comme dans l'onglet pluriannuel, la saisie met à jour le brouillon, les écarts, les totaux et les graphiques sur place ;
-  // le tableau n'est pas redessiné, le curseur reste dans la case (Tab passe à la suivante). Seuls l'ajout et le retrait d'une année ou d'une classe redessinent.
-  const majSurPlace = () => {
-    $('#oct-total').innerHTML = grapheTotal(); $('#oct-graphe').innerHTML = grapheClasses(); $('#oct-notes').innerHTML = noteDetail();
-    $('#vue').querySelectorAll('[data-ecart-a]').forEach(sp => { sp.innerHTML = ecart(sp.dataset.ecartA, sp.dataset.ecartCl, Number(sp.dataset.ecartI)); });
-    $('#vue').querySelectorAll('[data-oct-somme]').forEach(td => { td.innerHTML = piedTotal(td.dataset.octSomme); });
-    S.octModifie = true; $('#oct-etat').textContent = 'Modifications non enregistrées'; $('#oct-annuler').disabled = false; $('#oct-enregistrer').disabled = false;
-  };
-  const saisirOct = el => {
-    const v = el.value.replace(/\D/g, ''); if (v !== el.value) el.value = v;
-    const n = v === '' ? null : Number(v), L = (O[el.dataset.oct] ??= {}); if ((L[el.dataset.cl] ?? null) === n) return;
-    L[el.dataset.cl] = n; majSurPlace();
-  };
-  $('#vue').querySelectorAll('[data-oct]').forEach(el => ['input', 'change'].forEach(t => el.addEventListener(t, () => saisirOct(el))));
+  $('#vue').querySelectorAll('[data-oct]').forEach(el => el.addEventListener('change', () => {
+    const v = el.value.replace(/\D/g, ''); (O[el.dataset.oct] ??= {})[el.dataset.cl] = v === '' ? null : Number(v); S.octModifie = true; vueOctobre();
+  }));
   $('#oct-annuler').addEventListener('click', () => { S.brouillonOct = null; S.octModifie = false; S.octConfirme = null; vueOctobre(); });
   const modifie = () => { S.octModifie = true; S.octConfirme = null; vueOctobre(); };
   $('#vue').querySelectorAll('[data-oct-retirer-annee]').forEach(b => b.addEventListener('click', () => { const a = b.dataset.octRetirerAnnee;
@@ -289,9 +269,9 @@ function vueOctobre() {
       sections: [{ titre: 'Valeurs', entetes: ['Classe', ...toutes], lignes: lignesC, droite: toutes.map((a, i) => i + 1) }] });
   });
   $('#oct-pdf').addEventListener('click', () => exporterPDF({ modele: 'octobre', nom: 'Effectifs octobre', titre: 'Effectifs d’octobre, évolution pluriannuelle', compact: true, paysage: paysagePDF(), pageParSection: true,
-    sousTitre: `Effectifs au 31 octobre · ${courante} au ${dateC.toLocaleDateString('fr-FR', { timeZone: 'UTC' })}${toutes.some(totalEstSomme) ? ' · * somme des classes (total d’octobre non saisi)' : ''}`,
+    sousTitre: `Effectifs au 31 octobre · ${courante} au ${dateC.toLocaleDateString('fr-FR', { timeZone: 'UTC' })}`,
     avantTableau: { hauteur: 70, dessin: (doc, x, y, w, h) => dessinerCourbePDF(doc, x, y, w, h, [{ v: toutes.map(totalOct), c: '#1d6fa3', fort: true }], toutes) },
-    sections: [{ titre: 'Effectif total en octobre', entetes: toutes, lignes: [toutes.map(a => `${totalOct(a) ?? '-'}${totalEstSomme(a) ? '*' : ''}`)] },
+    sections: [{ titre: 'Effectif total en octobre', entetes: toutes, lignes: [toutes.map(a => String(totalOct(a) ?? '-'))] },
       { titre: 'Par classe', entetes: ['Classe', ...toutes], lignes: [...classes.filter(c => toutes.some(a => valeur(a, c) !== undefined && valeur(a, c) !== null && valeur(a, c) !== '')).map(c => [c, ...toutes.map(a => String(valeur(a, c) ?? '-'))]),
         ['Total des classes', ...toutes.map(a => String(sommeClasses(a) ?? '-'))]], droite: toutes.map((a, i) => i + 1) }] }));
 }
@@ -381,11 +361,8 @@ function brancherOngletsStats() {
 
 // ----- PDF des statistiques : chiffres clés + chaque graphique sous forme de tableau avec barres -----
 // (alpha 0.63) le modèle « Statistiques » choisit les graphiques imprimés, leur présentation et le nombre d'éléments par page
-// P34 : deux graphiques ont été renommés ; un modèle enregistré qui les décochait sous leur ancien titre continue de les écarter
-const ANCIENS_TITRES_GRAPHES = { 'Civilité': 'Filles et garçons', 'Responsable n°1': 'Lien du responsable n°1' };
 async function pdfStatistiques(chiffres, graphes, sousTitre) {
-  const O = await optionsDoc('statistiques'), exclus = Array.isArray(O && O.exclus) ? O.exclus.flatMap(t => (Object.prototype.hasOwnProperty.call(ANCIENS_TITRES_GRAPHES, t) ? [t, ANCIENS_TITRES_GRAPHES[t]] : [t])) : undefined;
-  const sections = sectionsStatistiques(chiffres, graphes, exclus ? { ...O, exclus } : O);
+  const sections = sectionsStatistiques(chiffres, graphes, await optionsDoc('statistiques'));
   await exporterPDF({ modele: 'statistiques', nom: 'Statistiques', titre: 'Statistiques', sousTitre, paysage: paysagePDF(), sections, compact: true, pageParSection: true });
 }
 // Courbe « linéaire » : tous les mois à la suite, des années passées jusqu'à aujourd'hui
@@ -456,53 +433,36 @@ function vueStats() {
     ['PPS', L.filter(e => bool(e[COL.pps])).length], ['Aménagement d’épreuve', L.filter(e => bool(e[COL.amenagement])).length]];
 
   S._graphes = [];
-  // P50 : graphiques regroupés par thème, avec un titre et un sommaire en tête ; l'ordre des graphiques ci-dessous est aussi celui du PDF de la page.
-  // Un thème sans graphique (droit absent, classe choisie) n'est pas affiché.
-  const THEMES = [
-    ['effectifs', 'Effectifs et régimes', [
-      S.statClasse ? '' : barres('Effectif par classe', compter(L, e => e[COL.classe]).sort((a, b) => triClasses(a[0], b[0])), { max: 30, couleur: lib => couleurClasse(lib), action: 'classe' }),
-      anneau('Régime', compter(L, e => e[COL.regime]), { action: 'regime' }),
-      anneau('Inscription ou réinscription', compter(L, e => e[COL.inscription]), { couleurs: ['#1d6fa3', '#5b8c2a', '#a3aea8'] }),
-      anneau('Filles et garçons', compter(L, e => e[COL.civilite] === 'Mme' ? 'Filles' : e[COL.civilite] === 'M' ? 'Garçons' : ''), { couleurs: ['#a8436b', '#1d6fa3', '#a3aea8'] }),
-      barres('Âge', compter(L, e => trancheAge(age(e[COL.naissance]))).sort((a, b) => ordreAge.indexOf(a[0]) - ordreAge.indexOf(b[0])), { total: n, couleur: '#4a5568', max: 12 }),
-    ]],
-    ['demissions', 'Démissions et cas particuliers', [
-      S.statClasse ? '' : barres('Démissions par classe', compter(dem, e => e[COL.classe]).sort((a, b) => triClasses(a[0], b[0])), { max: 30, couleur: lib => couleurClasse(lib), note: dem.length ? `Taux de démission : ${Math.round(dem.length / Math.max(1, dem.length + L.length) * 1000) / 10} %` : 'Aucune démission enregistrée.' }),
-      barres('Démissions par mois', [...compter(dem, e => mois(e[P.sortie]))].sort((a, b) => cleMois(dem.find(e => mois(e[P.sortie]) === a[0])?.[P.sortie]) - cleMois(dem.find(e => mois(e[P.sortie]) === b[0])?.[P.sortie])), { couleur: '#b42318', max: 12, note: dem.length ? '' : 'Aucune démission enregistrée.' }),
-      barres('Motifs de démission', compter(dem, e => e[P.motif] || 'Motif non précisé'), { couleur: '#b42318', max: 6, note: dem.length ? '' : 'Aucune démission enregistrée.' }),
-      barres('Cas particuliers (pensions)', compter(tous.filter(e => cas(e).length), e => cas(e).map(c => c.replace(/\s*(:|le |\().*$/, '').trim())), { couleur: '#b7791f', note: 'Un élève peut cumuler plusieurs motifs.' }),
-    ]],
-    ['besoins', 'Besoins particuliers', [
-      besoinsLus() ? barres('Besoins éducatifs particuliers', besoins, { total: n, couleur: '#b7791f', note: 'Un élève peut cumuler plusieurs dispositifs.' }) : '',
-    ]],
-    ['origine', 'Origine géographique', [
-      barres('Région de résidence', compter(L, e => adresseEleve(e).region), { total: n, couleur: '#1d6fa3' }),
-      barres('Département de résidence', compter(L, e => { const a = adresseEleve(e); return a.dep ? `${a.dep}${a.depCode ? ` (${a.depCode})` : ''}` : ''; }), { total: n, couleur: '#1d6fa3' }),
-      barres('Commune de résidence', compter(L, e => adresseEleve(e).commune), { total: n, couleur: '#5b8c2a', max: 10 }),
-      barres('Nationalité', compter(L, e => e[COL.nationalite]), { total: n, couleur: '#4a5568', max: 6 }),
-    ]],
-    ['scolarite', 'Scolarité', [
-      barres('Établissement d’origine', compter(L, etab), { total: n, couleur: '#6b4c9a', max: 12 }),
-      anneau('Langue vivante', compter(L, e => e[COL.lv])),
-      barres('Options demandées', compter(L, e => OPTIONS.filter(([k]) => String(e[COL.options] || '').includes(k)).map(o => o[1])).filter(([k]) => k !== 'Non renseigné'), { couleur: '#c05621', note: `${L.filter(e => vide(e[COL.options])).length} élèves sans option. Un élève peut en choisir deux.` }),
-    ]],
-    ['familles', 'Familles', [
-      barres('Lien du responsable n°1', compter(L, e => String(e[RESP(1).lien] || '').trim()), { total: n, couleur: '#5d6b64', max: 6 }),
-      statsFormHTML(L, n),
-    ]],
-  ].map(([id, titre, G]) => [id, titre, G.join('')]).filter(([, , h]) => h.trim());
   $('#vue').innerHTML = `<div class="stats">
     <div class="stats-tete"><h1>Statistiques</h1>${choixOrientation()}<button class="bouton second" id="stat-pdf">PDF de la page</button>
       <select id="stat-classe" aria-label="Classe"><option value="">Tout l’établissement</option>${classes.map(c => `<option ${c === S.statClasse ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></div>
     ${ongletsStats()}
-    ${THEMES.length > 1 ? `<nav class="note sommaire-stats" aria-label="Sommaire des graphiques">Aller à : ${THEMES.map(([id, titre]) => `<a href="#" data-stat-theme="${id}">${esc(titre)}</a>`).join(' · ')}</nav>` : ''}
     <div class="chiffres">${Object.entries(LISTES).map(([k, x]) =>
       `<button class="chiffre" data-liste="${k}" aria-pressed="${S.statListe === k}" title="Afficher la liste"><b>${x.l.length}</b><span>${esc(x.court)}</span></button>`).join('')}</div>
     ${S.statListe && LISTES[S.statListe] ? listeStat(LISTES[S.statListe]) : ''}
-    <div class="graphes">${THEMES.map(([id, titre, h]) => `<h2 class="section" id="stat-theme-${id}">${esc(titre)}</h2>${h}`).join('')}</div></div>`;
+    <div class="graphes">
+      ${S.statClasse ? '' : barres('Effectif par classe', compter(L, e => e[COL.classe]).sort((a, b) => triClasses(a[0], b[0])), { max: 30, couleur: lib => couleurClasse(lib), action: 'classe' })}
+      ${anneau('Régime', compter(L, e => e[COL.regime]), { action: 'regime' })}
+      ${S.statClasse ? '' : barres('Démissions par classe', compter(dem, e => e[COL.classe]).sort((a, b) => triClasses(a[0], b[0])), { max: 30, couleur: lib => couleurClasse(lib), note: dem.length ? `Taux de démission : ${Math.round(dem.length / Math.max(1, dem.length + L.length) * 1000) / 10} %` : 'Aucune démission enregistrée.' })}
+      ${barres('Démissions par mois', [...compter(dem, e => mois(e[P.sortie]))].sort((a, b) => cleMois(dem.find(e => mois(e[P.sortie]) === a[0])?.[P.sortie]) - cleMois(dem.find(e => mois(e[P.sortie]) === b[0])?.[P.sortie])), { couleur: '#b42318', max: 12, note: dem.length ? '' : 'Aucune démission enregistrée.' })}
+      ${barres('Motifs de démission', compter(dem, e => e[P.motif] || 'Motif non précisé'), { couleur: '#b42318', max: 6, note: dem.length ? '' : 'Aucune démission enregistrée.' })}
+      ${barres('Cas particuliers (pensions)', compter(tous.filter(e => cas(e).length), e => cas(e).map(c => c.replace(/\s*(:|le |\().*$/, '').trim())), { couleur: '#b7791f', note: 'Un élève peut cumuler plusieurs motifs.' })}
+      ${besoinsLus() ? barres('Besoins éducatifs particuliers', besoins, { total: n, couleur: '#b7791f', note: 'Un élève peut cumuler plusieurs dispositifs.' }) : ''}
+      ${anneau('Inscription ou réinscription', compter(L, e => e[COL.inscription]), { couleurs: ['#1d6fa3', '#5b8c2a', '#a3aea8'] })}
+      ${anneau('Civilité', compter(L, e => e[COL.civilite] === 'Mme' ? 'Filles' : e[COL.civilite] === 'M' ? 'Garçons' : ''), { couleurs: ['#a8436b', '#1d6fa3', '#a3aea8'] })}
+      ${barres('Région de résidence', compter(L, e => adresseEleve(e).region), { total: n, couleur: '#1d6fa3' })}
+      ${barres('Département de résidence', compter(L, e => { const a = adresseEleve(e); return a.dep ? `${a.dep}${a.depCode ? ` (${a.depCode})` : ''}` : ''; }), { total: n, couleur: '#1d6fa3' })}
+      ${barres('Commune de résidence', compter(L, e => adresseEleve(e).commune), { total: n, couleur: '#5b8c2a', max: 10 })}
+      ${barres('Établissement d’origine', compter(L, etab), { total: n, couleur: '#6b4c9a', max: 12 })}
+      ${barres('Âge', compter(L, e => trancheAge(age(e[COL.naissance]))).sort((a, b) => ordreAge.indexOf(a[0]) - ordreAge.indexOf(b[0])), { total: n, couleur: '#4a5568', max: 12 })}
+      ${anneau('Langue vivante', compter(L, e => e[COL.lv]))}
+      ${barres('Options demandées', compter(L, e => OPTIONS.filter(([k]) => String(e[COL.options] || '').includes(k)).map(o => o[1])).filter(([k]) => k !== 'Non renseigné'), { couleur: '#c05621', note: `${L.filter(e => vide(e[COL.options])).length} élèves sans option. Un élève peut en choisir deux.` })}
+      ${barres('Nationalité', compter(L, e => e[COL.nationalite]), { total: n, couleur: '#4a5568', max: 6 })}
+      ${barres('Responsable n°1', compter(L, e => String(e[RESP(1).lien] || '').trim()), { total: n, couleur: '#5d6b64', max: 6 })}
+      ${statsFormHTML(L, n)}
+    </div></div>`;
   const graphesPDF = S._graphes; S._graphes = null;
   $('#stat-classe').addEventListener('input', ev => { S.statClasse = ev.target.value; vueStats(); });
-  $('#vue').querySelectorAll('[data-stat-theme]').forEach(a => a.addEventListener('click', ev => { ev.preventDefault(); const h = $(`#stat-theme-${a.dataset.statTheme}`); if (h && h.scrollIntoView) h.scrollIntoView({ behavior: 'smooth', block: 'start' }); }));
   brancherOngletsStats();
   $('#stat-pdf').addEventListener('click', () => pdfStatistiques(Object.values(LISTES).map(x => [x.l.length, x.court]), graphesPDF,
     `${S.statClasse ? `Classe : ${S.statClasse}` : 'Tout l’établissement'} · élèves inscrits au ${new Date().toLocaleDateString('fr-FR')}`));
