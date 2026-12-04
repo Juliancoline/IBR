@@ -66,6 +66,12 @@ function recevoirDossiers(records) {
 }
 // Réponse de grist.fetchSelectedTable : des lignes, comme onRecords ; une version de l'API qui ne connaît pas { format: 'rows' } rend des colonnes
 const lignesRecues = t => (Array.isArray(t) ? t : t && Array.isArray(t.id) ? enLignes(t) : null);
+// Nom de la table source du widget, demandé à Grist ; '' si l'API ne le donne pas (ou ne répond pas en 2 secondes : le démarrage n'attend jamais plus)
+async function tableSourceWidget() {
+  const demander = async () => (typeof grist.getSelectedTableId === 'function' ? grist.getSelectedTableId()
+    : grist.selectedTable && typeof grist.selectedTable.getTableId === 'function' ? grist.selectedTable.getTableId() : '');
+  try { const t = await Promise.race([demander(), new Promise(r => setTimeout(() => r(''), 2000))]); return typeof t === 'string' ? t : ''; } catch (e) { return ''; }
+}
 function demarrer() {
   grist.ready({ requiredAccess: 'full', allowSelectBy: true });
   let premier = true;
@@ -82,6 +88,7 @@ function demarrer() {
         // la démarche synchronisée est connue avant de lire les réglages
         const meta = await grist.docApi.fetchTable('Sync_metadata').catch(() => null);
         if (meta) { S.syncMeta = enLignes(meta)[0] || null; S.sync = (S.syncMeta || {}).last_sync_at || null; }
+        S.tableSource = await tableSourceWidget();   // P55 : son nom donne le numéro de la démarche quand Sync_metadata ne le donne pas
         await Promise.all([chargerProfil(), chargerUneFois(chargerAnnee)]);
         appliquerAnnee(); restaurerFiltres();
         if (utiliseDeposant(S.formulaire)) { await chargerDeposants(); appliquerAnnee(); }   // une information lue chez le déposant du dossier (alpha 0.71)

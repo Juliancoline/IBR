@@ -119,7 +119,8 @@ const SIGNATAIRE_DEFAUT = { signataireFonction: 'Le Proviseur', signataireNom: '
 // P59 : le signataire saisi dans Modèles de documents › Réglages communs remplace ces valeurs de départ, et la fonction qui ouvre le certificat
 // et l'attestation d'origine (« Le chef d’établissement soussigné »). Un courrier enregistré avec son signataire ou son texte garde les siens.
 const signataireDefaut = () => { const sc = signataireCommun(); return { signataireFonction: sc.fonction || SIGNATAIRE_DEFAUT.signataireFonction, signataireNom: sc.nom || SIGNATAIRE_DEFAUT.signataireNom }; };
-const courrierOrigine = c => { const f = signataireCommun().fonction; return f && typeof c.corps === 'string' ? { ...c, corps: c.corps.replace(/^Le chef d’établissement soussigné/, `${f} soussigné`) } : c; };
+// (une fonction au féminin, « La Proviseure », « Mme la Directrice », s'accorde : « soussignée »)
+const courrierOrigine = c => { const f = signataireCommun().fonction; return f && typeof c.corps === 'string' ? { ...c, corps: c.corps.replace(/^Le chef d’établissement soussigné/, `${f} soussigné${/^(la|mme|madame)(?![a-zà-ÿ])/i.test(f.trim()) ? 'e' : ''}`) } : c; };
 
 // Courriers disponibles : modèles d'origine (éventuellement personnalisés) puis courriers créés
 function courriersPublipostage() {
@@ -294,7 +295,7 @@ function vuePublipostage() {
     <div class="mod-reglage" style="margin-top:8px"><span class="lbl">Présentation</span><div class="seg" role="radiogroup" data-pp-seg="type">${[['attestation', 'Attestation : titre centré, « Fait à… »'], ['lettre', 'Lettre : adresse du destinataire, objet']].map(([v, l]) => `<button type="button" role="radio" data-v="${v}" aria-checked="${d.type === v}" ${dis}><span>${esc(l)}</span></button>`).join('')}</div></div>
     <div class="grille" style="grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) minmax(0,1fr);margin-top:6px">${d.type === 'lettre' ? ligne('objet', 'Objet') : ligne('titre', 'Titre')}${ligne('signataireFonction', 'Signataire : fonction')}${ligne('signataireNom', 'Signataire : nom')}</div>
     ${zone('corps', 'Texte de la lettre', 12)}<div class="pp-verif" data-pp-verif="corps">${verifChampsHTML(`${d.corps || ''}\n${d.objet || ''}\n${d.titre || ''}`)}</div>${peut ? champsPubliHTML('corps') : ''}`;
-  const blocMail = `<p class="note pp-explique">Ce que reçoit la famille quand tu passes par « Courriels » (Mél ou ta messagerie) : un objet et un message. La lettre, elle, est le PDF : joins-la au courriel si besoin.</p>
+  const blocMail = `<p class="note pp-explique">Ce que reçoit la famille quand tu passes par « Courriels » (${webmailActif() ? `${formesWebmail().defaut ? 'Mél' : esc(formesWebmail().nom)} ou ta messagerie` : 'ta messagerie'}) : un objet et un message. La lettre, elle, est le PDF : joins-la au courriel si besoin.</p>
     <label class="pp-mail-lettre"><input type="checkbox" id="pp-mail-lettre" ${d.mailLettre ? 'checked' : ''} ${dis}> Le message reprend le texte de la lettre (sans la mise en forme), suivi de la signature des courriels</label>
     ${ligne('sujetMail', 'Objet du courriel')}${!d.sujetMail ? `<p class="note" style="margin:2px 0 0">Vide : l’objet du courriel reprend ${d.type === 'lettre' ? 'l’objet' : 'le titre'} de la lettre.</p>` : ''}
     ${d.mailLettre ? '<p class="note" style="margin:8px 0 0">Message : le texte de la lettre, tel qu’il est écrit dans le bloc « Lettre (PDF) ». Décoche la case pour écrire un message différent (par exemple « Veuillez trouver ci-joint… »).</p><div class="pp-verif" data-pp-verif="corpsMail"></div>'

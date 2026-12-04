@@ -200,7 +200,7 @@ async function installerDocument(emailAdmin) {
   const t2 = await listerTables();
   if (!t2.includes(T_PTMP)) await appliquerActions([['AddTable', T_PTMP, [col('Titre'), col('Date'), col('Base'), col('Donnees')]]]);
   // Export FREGATA : créé vide (colonnes fixes), pour que sa règle se pose avec les autres ; le premier import ajoute les autres colonnes
-  if (!t2.includes(T_FREG)) await appliquerActions([['AddTable', T_FREG, [{ ...col('Nom'), label: 'Nom' }, { ...col('Date_naiss'), label: 'Date naiss.' }, col('Importe_le'), col('Fichier')]]]);
+  if (!t2.includes(T_FREG)) await appliquerActions([['AddTable', T_FREG, [{ ...col(idCol(EF.nom)), label: EF.nom }, { ...col(idCol(EF.naissance)), label: EF.naissance }, col('Importe_le'), col('Fichier')]]]);
   // Migration des paramètres rangés jusqu'ici dans Pension_parametres, seulement vers une table que cette installation vient de créer :
   // Pension_parametres s'écrit avec le seul droit Intendance, une clé qui y serait posée ne doit pas compléter une table de réglages existante.
   // Les lignes non reprises restent où elles sont (plus aucun écran ne les lit).

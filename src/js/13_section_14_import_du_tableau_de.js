@@ -19,6 +19,9 @@ function formuleEleve() {
   return FORMULE_ELEVE.replace('dossier_number=', `${reel('dossier', 'dossier_number')}=`).replace('r.nom_de_famille_de_l_eleve', `r.${reel('nom', 'nom_de_famille_de_l_eleve')}`)
     .replace('r.prenom_de_l_eleve', `r.${reel('prenom', 'prenom_de_l_eleve')}`);
 }
+// Nom ou prénom relié autrement que par une question (texte fixe, information du déposant) : aucune colonne à citer, la formule ne peut pas être écrite
+// (elle retomberait sur les colonnes d'origine, absentes d'une autre démarche : la colonne resterait en erreur)
+const formuleElevePossible = () => !['nom', 'prenom'].some(cle => { const L = ((S.formulaire || {}).liens || {})[cle]; return !!L && (L.mode === 'fixe' || L.mode === 'deposant'); });
 const masquerIBAN = v => { const s = String(v || '').replace(/\s/g, ''); return s.length > 8 ? `${s.slice(0, 4)} •••• •••• ${s.slice(-4)}` : s; };
 
 async function chargerIntendance() {
@@ -45,7 +48,7 @@ async function assurerTableIntendance() {
 }
 async function colonneEleveCalculee(table, forcer = false) {
   // numéro de démarche inconnu : la formule citerait une table qui n'existe pas, rien n'est lu ni écrit (P55)
-  if (!NUM_DEMARCHE) return false;
+  if (!NUM_DEMARCHE || !formuleElevePossible()) return false;
   try {
     // Déjà calculée ? (des lignes existent et la colonne est remplie) : rien à faire, on évite une écriture à chaque session
     const t = await grist.docApi.fetchTable(table);

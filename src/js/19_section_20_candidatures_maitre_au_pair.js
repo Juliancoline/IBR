@@ -133,10 +133,13 @@ function candidaturesParents() {
   }));
   return L.sort((a, b) => triClasses(a.e[COL.classe], b.e[COL.classe]) || a.parent.localeCompare(b.parent, 'fr'));
 }
+// Le réglage des instances (P68) change le classement des candidatures des parents : il relève du secrétariat ou de l'administration, pas du seul
+// droit Discipline (qui peut pourtant écrire dans Modeles_documents, où le réglage est rangé)
+const peutReglerInstances = () => peutModifier('Secretariat') || peutModifier('Administration');
 function vueElections() {
   // P68 : les réglages des instances sont rangés avec les modèles de documents ; ils sont lus ici s'ils ne le sont pas encore
   if (!S.modeles && !S._elModelesDemandes) { S._elModelesDemandes = true; chargerUneFois(chargerModeles).catch(() => {}).then(() => { if (S.modeles && S.modeles.has(CLE_ELECTIONS) && S.page === 'elections') vueElections(); }); }
-  const INST = instancesElections(), peutRegler = peutModifierModeles();
+  const INST = instancesElections(), peutRegler = peutReglerInstances();
   const L = candidaturesParents(), onglet = S.elOnglet || 'ca', I = INST.find(i => i.k === onglet) || null;
   const F = onglet === 'tous' ? L : L.filter(c => c.inst.includes(onglet));
   const parClasse = onglet === 'cc';
@@ -169,7 +172,7 @@ function vueElections() {
   // P68 : enregistrement des instances ; seul ce qui diffère des valeurs de départ est gardé, pour que le reste continue de les suivre
   if ($('#el-reglages')) {
     $('#el-reglages').addEventListener('toggle', ev => { S.elReglages = ev.target.open; });
-    const sauver = async (instances, msg) => { try { if (!peutModifierModeles()) return;
+    const sauver = async (instances, msg) => { try { if (!peutReglerInstances()) return;
       if (Object.keys(instances).length) await enregistrerModele(CLE_ELECTIONS, { instances }, 'Instances (candidatures des parents)'); else await supprimerModele(CLE_ELECTIONS);
       etat(msg); vueElections(); } catch (err) { erreur('Enregistrement impossible (droits insuffisants ?) : ' + err.message); } };
     $('#el-enregistrer').addEventListener('click', () => { const instances = {};

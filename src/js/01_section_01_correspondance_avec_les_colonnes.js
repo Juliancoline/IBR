@@ -41,7 +41,7 @@ const NON_VENU = 'Non venu', DEMISSION = 'Démissionnaire';
 // 1er septembre de l'année scolaire en cours (comptée d'août à juillet : en août, on prépare déjà la rentrée) : toujours une date valide, tout le widget en dépend (dmy(DATE_RENTREE)).
 const rentreeParDefaut = (auj = new Date()) => `01/09/${auj.getMonth() >= 7 ? auj.getFullYear() : auj.getFullYear() - 1}`;
 let DATE_RENTREE = rentreeParDefaut();   // réglable dans Administration › Année scolaire
-let NUM_DEMARCHE = '';              // vide tant qu'il n'est ni lu dans Sync_metadata ni réglé (Administration › Année scolaire, ou premiers pas)
+let NUM_DEMARCHE = '';              // vide tant qu'il n'est ni réglé (Administration › Année scolaire, ou premiers pas), ni lu dans Sync_metadata, ni lu dans le nom de la table source
 // Nom d'une table de la démarche ; numéro inconnu : « Demarche_<numéro>_champs », un nom à lire qui n'existe dans aucun document
 const NUMERO_INCONNU = '<numéro>';
 const tableDemarche = (suffixe = 'champs', num = NUM_DEMARCHE) => `Demarche_${/^\d+$/.test(String(num)) ? num : NUMERO_INCONNU}_${suffixe}`;
@@ -132,6 +132,8 @@ function horairesQuestion(nomColonne, plage = false) {
   const heure = (h, m) => (Number(h) < 24 && Number(m || 0) < 60 ? `${Number(h)}h${m && m !== '00' ? m : ''}` : '');
   if (plage) { const m = new RegExp(`(?:^|_)${H}_a_${H}(?=_|$)`).exec(t), a = m && heure(m[1], m[2]), b = m && heure(m[3], m[4]); return a && b ? `${a}–${b}` : ''; }
   const m = new RegExp(`(?:^|_)${H}(?:_${H}_le_(lundi|mardi|mercredi|jeudi|vendredi|samedi))?(?=_|$)`).exec(t), a = m && heure(m[1], m[2]), b = m && m[3] && heure(m[3], m[4]);
+  // une autre heure dans le nom (« …de_8h00_a_17h00 ») : on ne sait pas laquelle retenir, le libellé reste sans horaire (à renommer dans Administration › Formulaire)
+  if (a && (t.match(new RegExp(`(?:^|_)${H}(?=_|$)`, 'g')) || []).length > (b ? 2 : 1)) return '';
   return a ? `${a}${b ? ` (${b} le ${m[5]})` : ''}` : '';
 }
 // Horaires d'une autorisation d'après la question réellement reliée (colonne « reel » de S.colonnesSource), et libellé qui en découle

@@ -45,7 +45,7 @@ const NON_VENU = 'Non venu', DEMISSION = 'Démissionnaire';
 // 1er septembre de l'année scolaire en cours (comptée d'août à juillet : en août, on prépare déjà la rentrée) : toujours une date valide, tout le widget en dépend (dmy(DATE_RENTREE)).
 const rentreeParDefaut = (auj = new Date()) => `01/09/${auj.getMonth() >= 7 ? auj.getFullYear() : auj.getFullYear() - 1}`;
 let DATE_RENTREE = rentreeParDefaut();   // réglable dans Administration › Année scolaire
-let NUM_DEMARCHE = '';              // vide tant qu'il n'est ni lu dans Sync_metadata ni réglé (Administration › Année scolaire, ou premiers pas)
+let NUM_DEMARCHE = '';              // vide tant qu'il n'est ni réglé (Administration › Année scolaire, ou premiers pas), ni lu dans Sync_metadata, ni lu dans le nom de la table source
 // Nom d'une table de la démarche ; numéro inconnu : « Demarche_<numéro>_champs », un nom à lire qui n'existe dans aucun document
 const NUMERO_INCONNU = '<numéro>';
 const tableDemarche = (suffixe = 'champs', num = NUM_DEMARCHE) => `Demarche_${/^\d+$/.test(String(num)) ? num : NUMERO_INCONNU}_${suffixe}`;
@@ -136,6 +136,8 @@ function horairesQuestion(nomColonne, plage = false) {
   const heure = (h, m) => (Number(h) < 24 && Number(m || 0) < 60 ? `${Number(h)}h${m && m !== '00' ? m : ''}` : '');
   if (plage) { const m = new RegExp(`(?:^|_)${H}_a_${H}(?=_|$)`).exec(t), a = m && heure(m[1], m[2]), b = m && heure(m[3], m[4]); return a && b ? `${a}–${b}` : ''; }
   const m = new RegExp(`(?:^|_)${H}(?:_${H}_le_(lundi|mardi|mercredi|jeudi|vendredi|samedi))?(?=_|$)`).exec(t), a = m && heure(m[1], m[2]), b = m && m[3] && heure(m[3], m[4]);
+  // une autre heure dans le nom (« …de_8h00_a_17h00 ») : on ne sait pas laquelle retenir, le libellé reste sans horaire (à renommer dans Administration › Formulaire)
+  if (a && (t.match(new RegExp(`(?:^|_)${H}(?=_|$)`, 'g')) || []).length > (b ? 2 : 1)) return '';
   return a ? `${a}${b ? ` (${b} le ${m[5]})` : ''}` : '';
 }
 // Horaires d'une autorisation d'après la question réellement reliée (colonne « reel » de S.colonnesSource), et libellé qui en découle
@@ -439,7 +441,7 @@ const S = {
   aOnglet: 'es', aListe: 2, esOnglet: 0,
   aQ: '', aClasse: '', aRegime: '', aAut: '', aVal: 'Oui', aTri: null, cahier: null, cQ: '', cClasse: '', cTri: null, vsco: new Map(),
   mSel: new Set(), mMail: null, mBrouillon: null, messagerie: null, messagerieLigne: null,
-  source: [], alias: [], colonnesSource: [], syncMeta: null, annulations: [], tris: {}, accQ: '', accMode: 'eleves', consultFiltre: '',
+  source: [], alias: [], colonnesSource: [], syncMeta: null, tableSource: '', annulations: [], tris: {}, accQ: '', accMode: 'eleves', consultFiltre: '',
   // informations ajoutées avec les propositions P1 à P51 (déclarées ici pour qu'on les trouve : voir P108)
   tabSaisies: 0, tabEnCours: 0, tabDates: null, valeursLuesLe: 0, tabMsgNombre: null, _minuteurTableau: null,   // tableaux de travail (P12, P36)
   _mvtFregata: 0, compteurAvoirs: {}, avoirNonVerifie: false, ppNouveau: null, esConfSuppr: null,   // rappel FREGATA (P43), avoirs (P40), brouillon de courrier (P49), salle d'étude (P29)
@@ -700,12 +702,14 @@ function vueMenu() {
   const inscrits = S.eleves.filter(estInscrit);
   const sync = S.sync ? `, synchronisé avec ${SERVICE_INSCRIPTION} le ${new Date(S.sync).toLocaleString('fr-FR', { dateStyle: 'long', timeStyle: 'short' })}` : '';
   // Chaque tuile : [couleur, titre, description, chiffre clé (calculé à la demande), onglet de l'infirmerie]
+  // P72 : la tuile Pensions cite les périodes de l'établissement (« T1, T2, T3 » au départ) ; au-delà de quatre noms, « par période »
+  const nomsPeriodes = (Array.isArray((S.tarifs || {}).trimestres) ? S.tarifs.trimestres : []).map(t => String((t || {}).nom || '').trim()).filter(Boolean);
   const T = {
     eleves: [COULEURS_ESPACE.eleves, 'Élèves', 'Rechercher un élève et consulter sa fiche : identité, familles, scolarité, autorisations.', () => `${inscrits.length} inscrits, ${S.eleves.filter(e => cas(e).length).length} cas particuliers`],
     stats: [COULEURS_ESPACE.stats, 'Statistiques', 'Effectifs par classe, régimes, origine géographique, établissements d’origine, besoins particuliers.', () => `${inscrits.filter(e => estCategorie(e, 'interne')).length} internes, ${S.eleves.filter(e => e[P.statut] === DEMISSION).length} démissions`],
     tableaux: [COULEURS_ESPACE.tableaux, 'Tableaux de travail', 'Composer une liste d’élèves avec les informations utiles et ajouter ses propres colonnes à remplir.', () => S.tablesPretes ? (n => `${n} tableau${n > 1 ? 'x' : ''} disponible${n > 1 ? 's' : ''}`)(S.tableaux.filter(peutVoirTab).length) : 'Aucun tableau pour l’instant'],
     tarifs: [COULEURS_ESPACE.intendance, 'Tarifs', 'Remises de stage, tarifs de pension et de demi-pension, bilan par classe.', () => regimesTarif().slice(0, 2).map(r => `${courtRegime(r)} ${eur((S.tarifs.regimes[r] || {}).annuel || 0)}`).join(', ') || 'Régimes à régler'],
-    pension: [COULEURS_ESPACE.intendance, 'Pensions', 'Calcul T1, T2, T3 et estimation annuelle par élève, tiers payeur, familles prélevées ou facturées, boursiers.', () => { const n = S.eleves.filter(e => e[P.statut] !== NON_VENU && changementsSansDate(e).length).length; return `${S.eleves.filter(e => cas(e).length).length} cas particuliers${n ? `, ${n} date${n > 1 ? 's' : ''} de changement manquante${n > 1 ? 's' : ''}` : ''}`; }],
+    pension: [COULEURS_ESPACE.intendance, 'Pensions', `Calcul ${nomsPeriodes.length && nomsPeriodes.length <= 4 ? nomsPeriodes.join(', ') : 'par période'} et estimation annuelle par élève, tiers payeur, familles prélevées ou facturées, boursiers.`, () => { const n = S.eleves.filter(e => e[P.statut] !== NON_VENU && changementsSansDate(e).length).length; return `${S.eleves.filter(e => cas(e).length).length} cas particuliers${n ? `, ${n} date${n > 1 ? 's' : ''} de changement manquante${n > 1 ? 's' : ''}` : ''}`; }],
     autorisations: [COULEURS_ESPACE.viesco, 'Récapitulatif des autorisations', 'Autorisations d’entrée et de sortie, droit à l’image.', () => `${S.eleves.filter(e => estInscrit(e) && sortieInterdite(e)).length} élèves ne doivent pas sortir sans cours`],
     cahiers: [COULEURS_ESPACE.viesco, 'Cahiers de vie scolaire', 'Internats, repas du mercredi midi, études, présences du week-end.', () => `${S.eleves.filter(estInterne).length} internes`],
     plans: [COULEURS_ESPACE.viesco, 'Plans d’internat', 'Placer les élèves dans les chambres, créer ou modifier les plans, plans temporaires.', () => `${Object.keys(S.plans || {}).length} plans`],
@@ -1232,10 +1236,12 @@ const codeRegime = r => r ? String(courtRegime(r)) : '?';   // le libellé court
 const STYLE_CAT_REGIME = { interne: ['INT', [107, 76, 154]], 'demi-pension': ['DP', [31, 90, 61]], externe: ['E', [93, 107, 100]], map: ['MAP', [183, 121, 31]] };
 const classeRegime = r => (STYLE_CAT_REGIME[categorieRegime(r)] || ['X'])[0];
 const couleurRegimePDF = r => (STYLE_CAT_REGIME[categorieRegime(r)] || [0, [60, 60, 60]])[1];
-// Un élément par libellé court : les régimes réglés d'une catégorie colorée, et tout autre régime porté par un élève de la liste (presents)
+// Un élément par libellé court : les régimes réglés d'une catégorie colorée, et tout autre régime porté par un élève de la liste (presents).
+// Tant que l'établissement n'a que les régimes de départ (REGIMES_CONNUS), la légende reste celle d'origine : les quatre régimes colorés, rien d'autre.
 function legendeRegimes(presents = []) {
   const ordre = ['interne', 'demi-pension', 'externe', 'interne-externe', 'map', 'autre'], vus = new Set(presents.filter(Boolean));
-  const noms = [...new Set([...listeRegimes(), ...vus])].filter(r => typeof r === 'string' && r && (STYLE_CAT_REGIME[categorieRegime(r)] || vus.has(r)));
+  const tous = [...new Set([...listeRegimes(), ...vus])].filter(r => typeof r === 'string' && r), depart = tous.every(r => REGIMES_CONNUS.includes(r));
+  const noms = tous.filter(r => STYLE_CAT_REGIME[categorieRegime(r)] || (!depart && vus.has(r)));
   const L = [];
   noms.map((r, i) => [r, i]).sort((a, b) => ordre.indexOf(categorieRegime(a[0])) - ordre.indexOf(categorieRegime(b[0])) || a[1] - b[1]).forEach(([r]) => {
     const code = codeRegime(r), lib = r.toLocaleLowerCase('fr'), deja = L.find(x => x.code === code);
@@ -1274,6 +1280,8 @@ const reglagesOptionsHTML = () => `<details class="note" id="reg-options" style=
 function brancherReglagesOptions(apres = () => {}) {
   const b = $('#reg-options-enregistrer'); if (!b) return;
   b.addEventListener('click', async () => {
+    // la fiche est redessinée après l'enregistrement : une saisie de vie scolaire en attente serait perdue, on la fait enregistrer d'abord
+    const ve = $('#vie-enregistrer'); if (ve && !ve.disabled) return erreur('Enregistre d’abord la vie scolaire de l’élève : ce réglage redessine la fiche, tes modifications en attente seraient perdues.');
     const brut = $('#reg-options-max').value.trim(), n = Number(brut);
     if (!/^\d{1,2}$/.test(brut) || n > 20) return erreur('Nombre maximal d’options : un nombre entier de 0 à 20 (0 = pas de limite).');
     const langues = [...new Set($('#reg-langues').value.split('\n').map(x => x.trim().slice(0, 60)).filter(Boolean))].slice(0, 30);
@@ -2805,7 +2813,8 @@ async function importerFregata(fichier, forcer = false) {
     garder.forEach(([h]) => { let id = idCol(h), k = 2; while (vus.has(id)) id = `${idCol(h)}_${k++}`; vus.add(id); ids.push(id); });
     const donnees = lignes.slice(1);
     const colonnes = Object.fromEntries(ids.map((id, j) => [id, donnees.map(l => (l[garder[j][1]] ?? '').trim())]));
-    colonnes.Importe_le = donnees.map(() => new Date().toISOString());
+    const importeLe = new Date().toISOString();   // une seule date pour tout l'import : elle le reconnaît ensuite (bandeau des colonnes absentes)
+    colonnes.Importe_le = donnees.map(() => importeLe);
     colonnes.Fichier = donnees.map(() => fichier.name);
     etat('Enregistrement dans Grist…');
     const tables = await listerTables();
@@ -2823,7 +2832,7 @@ async function importerFregata(fichier, forcer = false) {
     // ainsi l'ancien import est toujours copié dans la corbeille et le remplacement reste annulable
     if (structure.length) await appliquerActions(structure);
     await appliquerActions(actions, { libelle: `import FREGATA (${donnees.length} apprenants)` });
-    await chargerFregata(); S.fregManquants = { fichier: fichier.name, liste: manquants };
+    await chargerFregata(); S.fregManquants = { fichier: fichier.name, liste: manquants, importeLe };
     const mvt = S.eleves.length ? mouvementsEnAttente().length : 0;
     etat(`${donnees.length} apprenants importés${mvt ? ` · ${mvt} sortie(s) ou arrivée(s) à vérifier avant de les appliquer` : ''}`);
     vueFregata();
@@ -3289,7 +3298,7 @@ function vueFregata() {
       <p style="margin:0 0 6px"><strong>« ${esc(S.fregAttente.fichier.name)} » ne contient que ${S.fregAttente.n} apprenant(s), contre ${S.fregAttente.avant} dans l’import en place.</strong>
         Est-ce bien l’export complet de cette année ? L’importer remplacera l’import en place (qui ira dans la corbeille).</p>
       <div class="actions"><button class="bouton danger" id="f-remplacer">Remplacer quand même l’import en place</button><button class="bouton second" id="f-abandonner">Abandonner cet import</button></div></div>` : ''}
-    ${S.fregata.length && S.fregManquants && S.fregManquants.liste.length ? `<div class="import-zone" id="f-manquants" style="border-style:solid;background:#fff3dc;display:block">
+    ${S.fregata.length && S.fregManquants && S.fregManquants.liste.length && S.fregata[0].Importe_le === S.fregManquants.importeLe ? `<div class="import-zone" id="f-manquants" style="border-style:solid;background:#fff3dc;display:block">
       <p style="margin:0"><strong>${S.fregManquants.liste.length} colonne${S.fregManquants.liste.length > 1 ? 's' : ''} attendue${S.fregManquants.liste.length > 1 ? 's' : ''} absente${S.fregManquants.liste.length > 1 ? 's' : ''} de « ${esc(S.fregManquants.fichier)} » :</strong> ${esc(S.fregManquants.liste.join(', '))}.
         Les informations correspondantes restent vides et ne sont pas comparées. Vérifie que c’est bien l’export « Apprenants » complet de FREGATA.</p></div>` : ''}
     ${S.fregata.length && mouvements.length ? bandeauMouvements(mouvements) : ''}
@@ -3559,6 +3568,16 @@ function vueModifs() {
       <div class="chiffre"><b>${new Set((S.corrections || []).map(c => c.Dossier)).size}</b><span>élèves concernés</span></div>
       <div class="chiffre"><b>${courantes.filter(r => !r.Signale_le).length}</b><span>modifications en cours non signalées</span></div>
     </div>
+    ${peutModifier('Journal') ? `<details id="mail-reglages" ${S.mReglages ? 'open' : ''} style="margin:0 0 12px"><summary class="note" style="margin:0;cursor:pointer">Réglages de la messagerie (pour tous)</summary>
+      <div class="grille" style="grid-template-columns:1fr 1fr;margin-top:8px">
+        <label class="champ"><div class="lbl">Nom du webmail (affiché sur le bouton)</div><input type="text" id="mail-nom" value="${esc(W.nom)}" maxlength="40" style="width:100%"></label>
+        <label class="champ"><div class="lbl">Adresse du webmail (https://…)</div><input type="text" id="mail-reglages-url" value="${esc(m.url)}" style="width:100%"></label>
+        <label class="champ"><div class="lbl">Adresses par courriel groupé (publipostage)</div><input type="text" inputmode="numeric" id="mail-lot" value="${tailleLotMails(m)}" style="width:80px"></label></div>
+      <label class="champ" style="display:block;margin-top:8px"><div class="lbl">Signature (ajoutée à la fin de chaque message)</div>
+        <textarea id="mail-signature" rows="3" maxlength="1000" style="width:100%;font:inherit;padding:6px 10px;border:1px solid var(--trait);border-radius:6px">${esc(signatureMessagerie(m))}</textarea></label>
+      <label class="note" style="display:flex;gap:6px;align-items:center;margin:8px 0 0"><input type="checkbox" id="mail-sans-webmail" ${webmail ? '' : 'checked'}>Pas de webmail : ne proposer que la messagerie de l’ordinateur</label>
+      <div class="actions" style="margin-top:8px"><button type="button" class="bouton second" id="mail-reglages-enregistrer">Enregistrer ces réglages</button>
+        <span class="note" style="margin:0">${webmail ? 'Servent au signalement d’un changement et aux courriels du publipostage.' : 'Décoche la case pour retrouver le bouton et l’adresse du webmail.'}</span></div></details>` : ''}
     <div class="statuts" role="tablist">
       <button role="tab" data-journal="courant" aria-selected="${S.ongletJournal !== 'archives'}">Modifications en cours<span class="nb">${courantes.length}</span></button>
       <button role="tab" data-journal="archives" aria-selected="${S.ongletJournal === 'archives'}">Archives<span class="nb">${archivees.length}</span></button></div>
@@ -3609,15 +3628,7 @@ function vueModifs() {
               <option value="" ${(m.mode || 'extwin') === 'extwin' ? '' : 'selected'}>Page de rédaction simple</option></select></label>
           <label class="note" style="margin:0;display:flex;gap:6px;align-items:center" ${webmail ? '' : 'hidden'}>Adresse ${esc(W.du)} <input type="text" id="mail-url" value="${esc(m.url)}" style="width:220px"></label></div>
         <p class="note" ${webmail ? '' : 'hidden'}>Si la page de rédaction s’affiche mal ou sans bouton « Envoyer », essaie l’autre affichage, ou utilise l’étape de secours ci-dessous.</p>
-        ${peutModifier('Journal') ? `<details id="mail-reglages" ${S.mReglages ? 'open' : ''} style="margin-top:8px"><summary class="note" style="margin:0;cursor:pointer">Réglages de la messagerie (pour tous)</summary>
-          <div class="grille" style="grid-template-columns:1fr 1fr;margin-top:8px">
-            <label class="champ"><div class="lbl">Nom du webmail (affiché sur le bouton)</div><input type="text" id="mail-nom" value="${esc(W.nom)}" maxlength="40" style="width:100%"></label>
-            <label class="champ"><div class="lbl">Adresses par courriel groupé (publipostage)</div><input type="text" inputmode="numeric" id="mail-lot" value="${tailleLotMails(m)}" style="width:80px"></label></div>
-          <label class="champ" style="display:block;margin-top:8px"><div class="lbl">Signature (ajoutée à la fin de chaque message)</div>
-            <textarea id="mail-signature" rows="3" maxlength="1000" style="width:100%;font:inherit;padding:6px 10px;border:1px solid var(--trait);border-radius:6px">${esc(signatureMessagerie(m))}</textarea></label>
-          <label class="note" style="display:flex;gap:6px;align-items:center;margin:8px 0 0"><input type="checkbox" id="mail-sans-webmail" ${webmail ? '' : 'checked'}>Pas de webmail : ne proposer que la messagerie de l’ordinateur</label>
-          <div class="actions" style="margin-top:8px"><button type="button" class="bouton second" id="mail-reglages-enregistrer">Enregistrer ces réglages</button>
-            <span class="note" style="margin:0">${webmail ? 'L’adresse du webmail saisie ci-dessus est enregistrée avec ces réglages.' : 'Décoche la case pour retrouver le bouton et l’adresse du webmail.'}</span></div></details>` : ''}</fieldset>
+        ${peutModifier('Journal') ? '<p class="note">Nom du webmail, signature, taille des courriels groupés, « Pas de webmail » : bloc « Réglages de la messagerie », en haut de la page (ferme d’abord cette fenêtre).</p>' : ''}</fieldset>
       <fieldset><legend>Secours : créer le mail à la main${webmail ? ` dans ${esc(W.le)}` : ''}</legend>
         <p class="aide" style="margin:0 0 8px">${!webmail ? 'Crée un nouveau message dans ta messagerie, et colle chaque élément à sa place.' : W.defaut ? 'Dans le Bnum, clique sur « Créer » puis « Courriel », et colle chaque élément à sa place.' : `Dans ${esc(W.nom)}, crée un nouveau message, et colle chaque élément à sa place.`}</p>
         <div class="actions">
@@ -3664,6 +3675,25 @@ function vueModifs() {
   $('#m-signaler-sel').addEventListener('click', () => ouvrirMail([...S.mSel]));
   $('#vue').querySelectorAll('[data-signaler]').forEach(b => b.addEventListener('click', () => ouvrirMail(groupeChangement(toutes.find(r => r.id === Number(b.dataset.signaler)), toutes))));
 
+  // P63 : réglages communs de la messagerie (nom et adresse du webmail, signature, taille des courriels groupés, absence de webmail), enregistrés tout de suite.
+  // Le bloc est sur la page, pas dans la fenêtre « Signaler le changement » : un établissement dont le journal est encore vide peut les régler.
+  if ($('#mail-reglages')) {
+    $('#mail-reglages').addEventListener('toggle', ev => { S.mReglages = ev.currentTarget.open; });   // l'événement peut arriver après un nouvel affichage : on lit le bloc lui-même
+    $('#mail-reglages-enregistrer').addEventListener('click', async () => {
+      const brutLot = $('#mail-lot').value.trim(), lot = Number(brutLot), saisie = $('#mail-reglages-url').value.trim(), nom = $('#mail-nom').value.trim().slice(0, 40);
+      if (!/^\d{1,3}$/.test(brutLot) || lot < 1 || lot > 500) return erreur('Adresses par courriel groupé : un nombre entier de 1 à 500.');
+      if (saisie && !urlBnumValide(saisie)) return erreur('Adresse du webmail : il faut une adresse complète, qui commence par https://.');
+      erreur('');
+      const avant = brouillon ? redigerMail(aSignaler).corps : '', r = { ...m, url: urlBnum(saisie || m.url), signature: $('#mail-signature').value.trim().slice(0, 1000), lot };
+      if (nom && nom !== NOM_WEBMAIL_DEFAUT) r.nom = nom; else delete r.nom;
+      if ($('#mail-sans-webmail').checked) r.webmail = false; else delete r.webmail;
+      try { await enregistrerMessagerie(r); } catch (err) { return erreur('Enregistrement impossible (droits insuffisants ?) : ' + err.message); }
+      // le message pas encore retouché reprend la nouvelle signature ; un message déjà corrigé à la main est laissé tel quel
+      if (brouillon && brouillon.corps === avant) brouillon.corps = redigerMail(aSignaler).corps;
+      S.mReglages = true; vueModifs(); etat('Réglages de la messagerie enregistrés');
+    });
+  }
+
   if (brouillon) {
     const fermer = () => { S.mMail = null; S.mBrouillon = null; vueModifs(); };
     $('#mail-fermer').addEventListener('click', fermer);
@@ -3680,23 +3710,6 @@ function vueModifs() {
     $('#mail-url').addEventListener('input', majLiens);
     $('#mail-mode').addEventListener('change', majLiens);
     majLiens();
-    // P63 : réglages communs de la messagerie (nom du webmail, signature, taille des courriels groupés, absence de webmail), enregistrés tout de suite
-    if ($('#mail-reglages')) {
-      $('#mail-reglages').addEventListener('toggle', ev => { S.mReglages = ev.currentTarget.open; });   // l'événement peut arriver après la fermeture de la fenêtre : on lit le bloc lui-même
-      $('#mail-reglages-enregistrer').addEventListener('click', async () => {
-        const brutLot = $('#mail-lot').value.trim(), lot = Number(brutLot), saisie = $('#mail-url').value.trim(), nom = $('#mail-nom').value.trim().slice(0, 40);
-        if (!/^\d{1,3}$/.test(brutLot) || lot < 1 || lot > 500) return erreur('Adresses par courriel groupé : un nombre entier de 1 à 500.');
-        if (saisie && !urlBnumValide(saisie)) return erreur('Adresse du webmail : il faut une adresse complète, qui commence par https://.');
-        erreur('');
-        const avant = redigerMail(aSignaler).corps, r = { ...m, url: urlBnum(saisie || m.url), mode: $('#mail-mode').value, signature: $('#mail-signature').value.trim().slice(0, 1000), lot };
-        if (nom && nom !== NOM_WEBMAIL_DEFAUT) r.nom = nom; else delete r.nom;
-        if ($('#mail-sans-webmail').checked) r.webmail = false; else delete r.webmail;
-        try { await enregistrerMessagerie(r); } catch (err) { return erreur('Enregistrement impossible (droits insuffisants ?) : ' + err.message); }
-        // le message pas encore retouché reprend la nouvelle signature ; un message déjà corrigé à la main est laissé tel quel
-        if (brouillon.corps === avant) brouillon.corps = redigerMail(aSignaler).corps;
-        S.mReglages = true; vueModifs(); etat('Réglages de la messagerie enregistrés');
-      });
-    }
     // P22 : deux écritures séparées. Le marquage des lignes d'abord : s'il réussit, la fenêtre se ferme et le message l'annonce, quoi qu'il arrive ensuite.
     // La mémorisation des réglages de messagerie vient après : si elle est refusée, un avertissement à part le dit, sans parler d'échec du signalement.
     const marquer = async () => {
@@ -5175,6 +5188,9 @@ function formuleEleve() {
   return FORMULE_ELEVE.replace('dossier_number=', `${reel('dossier', 'dossier_number')}=`).replace('r.nom_de_famille_de_l_eleve', `r.${reel('nom', 'nom_de_famille_de_l_eleve')}`)
     .replace('r.prenom_de_l_eleve', `r.${reel('prenom', 'prenom_de_l_eleve')}`);
 }
+// Nom ou prénom relié autrement que par une question (texte fixe, information du déposant) : aucune colonne à citer, la formule ne peut pas être écrite
+// (elle retomberait sur les colonnes d'origine, absentes d'une autre démarche : la colonne resterait en erreur)
+const formuleElevePossible = () => !['nom', 'prenom'].some(cle => { const L = ((S.formulaire || {}).liens || {})[cle]; return !!L && (L.mode === 'fixe' || L.mode === 'deposant'); });
 const masquerIBAN = v => { const s = String(v || '').replace(/\s/g, ''); return s.length > 8 ? `${s.slice(0, 4)} •••• •••• ${s.slice(-4)}` : s; };
 
 async function chargerIntendance() {
@@ -5201,7 +5217,7 @@ async function assurerTableIntendance() {
 }
 async function colonneEleveCalculee(table, forcer = false) {
   // numéro de démarche inconnu : la formule citerait une table qui n'existe pas, rien n'est lu ni écrit (P55)
-  if (!NUM_DEMARCHE) return false;
+  if (!NUM_DEMARCHE || !formuleElevePossible()) return false;
   try {
     // Déjà calculée ? (des lignes existent et la colonne est remplie) : rien à faire, on évite une écriture à chaque session
     const t = await grist.docApi.fetchTable(table);
@@ -5638,7 +5654,7 @@ function reglagesConcerneHTML() {
   if (!L.length) return '';
   const change = Object.keys(S.reglesConcerne || {}).length;
   return `<details class="pp-form" id="a-concerne"${S.aConcerneOuvert ? ' open' : ''}><summary>Qui est concerné par chaque autorisation${change ? ` (${change} règle${change > 1 ? 's' : ''} modifiée${change > 1 ? 's' : ''})` : ''}</summary>
-    <p class="note">Un élève non concerné est noté « n/c » et n’est pas compté. Le choix est enregistré tout de suite, pour tous. Les classes encadrées se choisissent dans Cahiers › Cahier d’étude.</p>
+    <p class="note">Un élève non concerné est noté « n/c » et n’est pas compté. Le choix est enregistré tout de suite, pour tous les profils qui lisent la vie scolaire ; les autres profils (publipostage, tableaux de travail) gardent les règles de départ. Les classes encadrées se choisissent dans Cahiers › Cahier d’étude.</p>
     <div class="grille">${L.map(a => { const cle = cleAut(a.c), r = regleConcerne(cle);
       return `<label class="champ"><div class="lbl">${esc(a.long)}</div><select data-concerne="${esc(cle)}">${REGLES_CONCERNE.map(([v, l]) => `<option value="${esc(v)}" ${v === r ? 'selected' : ''}>${esc(l)}${v === (CONCERNE_DEFAUT[cle] || 'tous') ? ' (réglage de départ)' : ''}</option>`).join('')}</select></label>`; }).join('')}</div></details>`;
 }
@@ -5646,9 +5662,10 @@ function brancherReglagesConcerne() {
   const d = $('#a-concerne'); if (!d) return;
   d.addEventListener('toggle', () => { S.aConcerneOuvert = d.open; });
   d.querySelectorAll('[data-concerne]').forEach(sel => sel.addEventListener('change', async () => {
-    const cle = sel.dataset.concerne, v = sel.value; S.aConcerneOuvert = true;
-    const ok = await enregistrerParamVS(() => { S.reglesConcerne = reglesConcerneSures({ ...(S.reglesConcerne || {}), [cle]: v }); });
+    const cle = sel.dataset.concerne, v = sel.value, avant = S.reglesConcerne; S.aConcerneOuvert = true;
+    const ok = await enregistrerParamVS(() => { S.reglesConcerne = reglesConcerneSures({ ...(S.reglesConcerne || {}), [cle]: v }); }, 'de la règle');
     if (ok) etat('Règle enregistrée');
+    else S.reglesConcerne = avant;   // écriture refusée : la règle d'avant reste appliquée, la liste la remontre
     S.aListe = null; vueAutorisations();
   }));
 }
@@ -5773,8 +5790,9 @@ const reglagesWE = (T = S.tarifs) => { const t = T || {}; return { classes: text
 const classeWE = (c, T) => { const R = reglagesWE(T); return R.classes.length ? R.classes.includes(c) : estPostBac(c); };
 const concerneWE = e => classeWE(e[COL.classe]);   // sa classe relève des week-ends (pensions : nuitées à intégrer, estimation)
 const regimeWE = e => { const R = reglagesWE(); return R.regimes.length ? estInscrit(e) && R.regimes.includes(e[COL.regime]) : estInterne(e); };
-// Libellés (P60) : « BTS » tant que les classes post-bac de l'établissement sont toutes des BTS, « post-bac » sinon ; rien de tel quand les classes sont choisies
-const tagWE = T => { if (reglagesWE(T).classes.length) return ''; const pb = (EFFECTIFS || []).map(c => c[0]).filter(estPostBac); return pb.some(c => !/^BTS/i.test(c)) ? 'post-bac' : 'BTS'; };
+// Libellés (P60) : « BTS » tant que l'établissement a des classes post-bac et qu'elles sont toutes des BTS, « post-bac » sinon (aucune classe post-bac comprise) ;
+// rien de tel quand les classes ou les régimes sont choisis dans Tarifs (le public n'est alors plus « les internes des classes post-bac »)
+const tagWE = T => { const R = reglagesWE(T); if (R.classes.length || R.regimes.length) return ''; const pb = (EFFECTIFS || []).map(c => c[0]).filter(estPostBac); return pb.length && pb.every(c => /^BTS/i.test(c)) ? 'BTS' : 'post-bac'; };
 const publicWE = (T, forme = '') => { const t = tagWE(T), nom = t === 'BTS' ? 'étudiants de BTS' : t ? 'étudiants post-bac' : 'élèves concernés'; return forme === 'des' ? `des ${nom}` : nom; };
 const motEleveWE = T => (tagWE(T) ? 'étudiant' : 'élève');
 const nomsNuitsWE = T => reglagesWE(T).nuits.map(j => (NUITS_WE_POSSIBLES.find(x => x[0] === j) || [])[1]);
@@ -5852,7 +5870,8 @@ async function relireReglageVS(cle, ligneConnue) {
 const lireParamVS = j => { S.etudeCreneaux = j.creneaux || null; S.etudeSoir = j.etudeSoir || null; S.classesEncadrees = Array.isArray(j.classesEncadrees) ? j.classesEncadrees : null;
   S.reglesConcerne = reglesConcerneSures(j.concerne); };
 // maj() change en mémoire le seul réglage voulu (S.etudeCreneaux, S.etudeSoir ou S.classesEncadrees), une fois les autres remis à jour depuis Grist
-async function enregistrerParamVS(maj = () => {}) {
+// « quoi » : ce que le message d'échec nomme (« des créneaux » par défaut, « de la règle » pour « qui est concerné »)
+async function enregistrerParamVS(maj = () => {}, quoi = 'des créneaux') {
   try {
     const { ligne, j } = await relireReglageVS('vie_scolaire', S.vsParamLigne);
     lireParamVS(j); maj();
@@ -5861,7 +5880,7 @@ async function enregistrerParamVS(maj = () => {}) {
       ...(Object.keys(S.reglesConcerne || {}).length ? { concerne: S.reglesConcerne } : {}) });
     await paramEcrire('vie_scolaire', valeur, ligne);
     S.vsParamLigne = (await paramLire('vie_scolaire')).ligne;
-  } catch (e) { erreur('Enregistrement des créneaux impossible : ' + e.message); return false; }
+  } catch (e) { erreur(`Enregistrement ${quoi} impossible : ${e.message}`); return false; }
   return true;
 }
 async function chargerPlans() {
@@ -6817,7 +6836,7 @@ async function installerDocument(emailAdmin) {
   const t2 = await listerTables();
   if (!t2.includes(T_PTMP)) await appliquerActions([['AddTable', T_PTMP, [col('Titre'), col('Date'), col('Base'), col('Donnees')]]]);
   // Export FREGATA : créé vide (colonnes fixes), pour que sa règle se pose avec les autres ; le premier import ajoute les autres colonnes
-  if (!t2.includes(T_FREG)) await appliquerActions([['AddTable', T_FREG, [{ ...col('Nom'), label: 'Nom' }, { ...col('Date_naiss'), label: 'Date naiss.' }, col('Importe_le'), col('Fichier')]]]);
+  if (!t2.includes(T_FREG)) await appliquerActions([['AddTable', T_FREG, [{ ...col(idCol(EF.nom)), label: EF.nom }, { ...col(idCol(EF.naissance)), label: EF.naissance }, col('Importe_le'), col('Fichier')]]]);
   // Migration des paramètres rangés jusqu'ici dans Pension_parametres, seulement vers une table que cette installation vient de créer :
   // Pension_parametres s'écrit avec le seul droit Intendance, une clé qui y serait posée ne doit pas compléter une table de réglages existante.
   // Les lignes non reprises restent où elles sont (plus aucun écran ne les lit).
@@ -7884,10 +7903,13 @@ function candidaturesParents() {
   }));
   return L.sort((a, b) => triClasses(a.e[COL.classe], b.e[COL.classe]) || a.parent.localeCompare(b.parent, 'fr'));
 }
+// Le réglage des instances (P68) change le classement des candidatures des parents : il relève du secrétariat ou de l'administration, pas du seul
+// droit Discipline (qui peut pourtant écrire dans Modeles_documents, où le réglage est rangé)
+const peutReglerInstances = () => peutModifier('Secretariat') || peutModifier('Administration');
 function vueElections() {
   // P68 : les réglages des instances sont rangés avec les modèles de documents ; ils sont lus ici s'ils ne le sont pas encore
   if (!S.modeles && !S._elModelesDemandes) { S._elModelesDemandes = true; chargerUneFois(chargerModeles).catch(() => {}).then(() => { if (S.modeles && S.modeles.has(CLE_ELECTIONS) && S.page === 'elections') vueElections(); }); }
-  const INST = instancesElections(), peutRegler = peutModifierModeles();
+  const INST = instancesElections(), peutRegler = peutReglerInstances();
   const L = candidaturesParents(), onglet = S.elOnglet || 'ca', I = INST.find(i => i.k === onglet) || null;
   const F = onglet === 'tous' ? L : L.filter(c => c.inst.includes(onglet));
   const parClasse = onglet === 'cc';
@@ -7920,7 +7942,7 @@ function vueElections() {
   // P68 : enregistrement des instances ; seul ce qui diffère des valeurs de départ est gardé, pour que le reste continue de les suivre
   if ($('#el-reglages')) {
     $('#el-reglages').addEventListener('toggle', ev => { S.elReglages = ev.target.open; });
-    const sauver = async (instances, msg) => { try { if (!peutModifierModeles()) return;
+    const sauver = async (instances, msg) => { try { if (!peutReglerInstances()) return;
       if (Object.keys(instances).length) await enregistrerModele(CLE_ELECTIONS, { instances }, 'Instances (candidatures des parents)'); else await supprimerModele(CLE_ELECTIONS);
       etat(msg); vueElections(); } catch (err) { erreur('Enregistrement impossible (droits insuffisants ?) : ' + err.message); } };
     $('#el-enregistrer').addEventListener('click', () => { const instances = {};
@@ -8241,15 +8263,16 @@ function confirmerAuto(b) { if (b.dataset.conf) return true; b.dataset.conf = '1
 const PAGE_CHARGE = {
   eleves: [chargerVieScolaire, chargerCandidatures, chargerIntendance, chargerPlans, chargerDossierScolaire],
   stats: [chargerHistorique, chargerOctobreClasses, chargerCandidatures],
-  tableaux: [chargerTableaux, chargerVieScolaire, chargerIntendance],
-  editeur: [chargerTableaux, chargerVieScolaire, chargerIntendance],
-  tableau: [chargerTableaux, chargerVieScolaire, chargerIntendance],
+  // chargerPlans, ici et pour le publipostage : règles « qui est concerné » (P64), lues avant d'afficher le champ « Sortie sans cours »
+  tableaux: [chargerTableaux, chargerVieScolaire, chargerIntendance, chargerPlans],
+  editeur: [chargerTableaux, chargerVieScolaire, chargerIntendance, chargerPlans],
+  tableau: [chargerTableaux, chargerVieScolaire, chargerIntendance, chargerPlans],
   fregata: [chargerFregata, chargerIntendance],
   modifs: [chargerMessagerie],
   tarifs: [chargerPension],
   pension: [chargerPension, chargerIntendance, chargerVerrous, chargerWeekends, chargerFregata, chargerAvoirs, chargerDossierScolaire],
   modeles: [chargerModeles, chargerDiscipline],
-  publipostage: [chargerModeles, chargerDiscipline, chargerMessagerie, chargerDossierScolaire, chargerVieScolaire, chargerPension, chargerIntendance, chargerTableaux],
+  publipostage: [chargerModeles, chargerDiscipline, chargerMessagerie, chargerDossierScolaire, chargerVieScolaire, chargerPension, chargerIntendance, chargerTableaux, chargerPlans],
   autorisations: [chargerVieScolaire, chargerPlans],   // chargerPlans : classes encadrées et règles « qui est concerné » (réglages de la vie scolaire)
   cahiers: [chargerVieScolaire, chargerPlans, chargerWeekends, chargerPlansTemp, chargerPension],
   plans: [chargerPlans, chargerVieScolaire, chargerPlansTemp],
@@ -8313,9 +8336,12 @@ function appliquerEtab() {
   ETAB = { nom: '', ville: '', adresse: '', titre: '', termine: false, ...(objetRef(S.etabSauve) ? S.etabSauve : {}) };
   ['nom', 'ville', 'adresse', 'titre'].forEach(k => { if (typeof ETAB[k] !== 'string') ETAB[k] = ''; });
 }
+// Numéro de démarche lu dans le nom de la table source du widget, quand il a la forme « Demarche_<chiffres>_champs » (P55) : dernier recours quand
+// ni le réglage « annee » ni Sync_metadata ne le donnent (table de synchronisation illisible ou sans numéro). Aucun numéro dans le code.
+const numeroTableSource = (t = S.tableSource) => { const x = /^Demarche_(\d+)_champs$/.exec(typeof t === 'string' ? t : ''); return x ? x[1] : ''; };
 function appliquerAnnee() {
   if (dmy(ANNEE.rentree)) DATE_RENTREE = ANNEE.rentree;
-  const num = String(ANNEE.demarche || (S.syncMeta || {}).demarche_number || NUM_DEMARCHE).trim();
+  const num = String(ANNEE.demarche || (S.syncMeta || {}).demarche_number || numeroTableSource() || NUM_DEMARCHE).trim();
   if (/^\d+$/.test(num) && num !== NUM_DEMARCHE) {
     NUM_DEMARCHE = num;
     // le numéro lu remplace l'ancien, ou le repère « <numéro> » des noms de départ (P55), dans les règles et dans la formule de la colonne « Élève » (P54)
@@ -8644,6 +8670,7 @@ function brancherAnnee() {
   // P54 : les tables déjà créées gardent la formule du jour de leur création ; elle est réécrite ici, à la demande, d'après la correspondance actuelle
   if ($('#an-recalc-eleve')) $('#an-recalc-eleve').addEventListener('click', async ev => {
     if (!NUM_DEMARCHE) return erreur('Numéro de démarche inconnu : saisis-le ci-dessus avant de recalculer la colonne « Élève ».');
+    if (!formuleElevePossible()) return erreur('Colonne « Élève » non recalculée : le nom ou le prénom de l’élève n’est pas relié à une question du formulaire (onglet Formulaire). Grist n’a aucune colonne où les lire.');
     const bt = ev.currentTarget; bt.disabled = true; etat('Recalcul de la colonne « Élève »…');
     let res = null; try { res = await recalculerColonnesEleve(); } catch (err) { res = null; }
     bt.disabled = false;
@@ -8700,8 +8727,8 @@ async function etapesDemarrage() {
   ];
 }
 // Réglages propres à chaque service : rien ne permet de constater qu'ils sont faits, ce ne sont donc pas des étapes à cocher (P21)
-// (P63 : la messagerie se règle dans la fenêtre « Signaler le changement » ; P74 : le chapitre d'aide de l'établissement, dans la page d'aide)
-const REGLAGES_SERVICES = [['discipline', 'Conseil de discipline'], ['plans', 'Plans d’internat'], ['modifs', 'Messagerie (page Modifications › « Signaler le changement »)'], ['aide', 'Aide « Notre établissement »']];
+// (P63 : la messagerie se règle en haut de la page Modifications, même avec un journal vide ; P74 : le chapitre d'aide de l'établissement, dans la page d'aide)
+const REGLAGES_SERVICES = [['discipline', 'Conseil de discipline'], ['plans', 'Plans d’internat'], ['modifs', 'Messagerie (page Modifications › « Réglages de la messagerie »)'], ['aide', 'Aide « Notre établissement »']];
 // Formulaire de l'établissement, partagé par la liste de mise en place (Administration) et par l'écran des premiers pas (P21) :
 // mêmes champs, même lecture, même enregistrement. « titre » : avec le titre de l'accueil (liste de mise en place seulement).
 function formulaireEtabHTML({ titre = false } = {}) {
@@ -10649,7 +10676,8 @@ const SIGNATAIRE_DEFAUT = { signataireFonction: 'Le Proviseur', signataireNom: '
 // P59 : le signataire saisi dans Modèles de documents › Réglages communs remplace ces valeurs de départ, et la fonction qui ouvre le certificat
 // et l'attestation d'origine (« Le chef d’établissement soussigné »). Un courrier enregistré avec son signataire ou son texte garde les siens.
 const signataireDefaut = () => { const sc = signataireCommun(); return { signataireFonction: sc.fonction || SIGNATAIRE_DEFAUT.signataireFonction, signataireNom: sc.nom || SIGNATAIRE_DEFAUT.signataireNom }; };
-const courrierOrigine = c => { const f = signataireCommun().fonction; return f && typeof c.corps === 'string' ? { ...c, corps: c.corps.replace(/^Le chef d’établissement soussigné/, `${f} soussigné`) } : c; };
+// (une fonction au féminin, « La Proviseure », « Mme la Directrice », s'accorde : « soussignée »)
+const courrierOrigine = c => { const f = signataireCommun().fonction; return f && typeof c.corps === 'string' ? { ...c, corps: c.corps.replace(/^Le chef d’établissement soussigné/, `${f} soussigné${/^(la|mme|madame)(?![a-zà-ÿ])/i.test(f.trim()) ? 'e' : ''}`) } : c; };
 
 // Courriers disponibles : modèles d'origine (éventuellement personnalisés) puis courriers créés
 function courriersPublipostage() {
@@ -10824,7 +10852,7 @@ function vuePublipostage() {
     <div class="mod-reglage" style="margin-top:8px"><span class="lbl">Présentation</span><div class="seg" role="radiogroup" data-pp-seg="type">${[['attestation', 'Attestation : titre centré, « Fait à… »'], ['lettre', 'Lettre : adresse du destinataire, objet']].map(([v, l]) => `<button type="button" role="radio" data-v="${v}" aria-checked="${d.type === v}" ${dis}><span>${esc(l)}</span></button>`).join('')}</div></div>
     <div class="grille" style="grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) minmax(0,1fr);margin-top:6px">${d.type === 'lettre' ? ligne('objet', 'Objet') : ligne('titre', 'Titre')}${ligne('signataireFonction', 'Signataire : fonction')}${ligne('signataireNom', 'Signataire : nom')}</div>
     ${zone('corps', 'Texte de la lettre', 12)}<div class="pp-verif" data-pp-verif="corps">${verifChampsHTML(`${d.corps || ''}\n${d.objet || ''}\n${d.titre || ''}`)}</div>${peut ? champsPubliHTML('corps') : ''}`;
-  const blocMail = `<p class="note pp-explique">Ce que reçoit la famille quand tu passes par « Courriels » (Mél ou ta messagerie) : un objet et un message. La lettre, elle, est le PDF : joins-la au courriel si besoin.</p>
+  const blocMail = `<p class="note pp-explique">Ce que reçoit la famille quand tu passes par « Courriels » (${webmailActif() ? `${formesWebmail().defaut ? 'Mél' : esc(formesWebmail().nom)} ou ta messagerie` : 'ta messagerie'}) : un objet et un message. La lettre, elle, est le PDF : joins-la au courriel si besoin.</p>
     <label class="pp-mail-lettre"><input type="checkbox" id="pp-mail-lettre" ${d.mailLettre ? 'checked' : ''} ${dis}> Le message reprend le texte de la lettre (sans la mise en forme), suivi de la signature des courriels</label>
     ${ligne('sujetMail', 'Objet du courriel')}${!d.sujetMail ? `<p class="note" style="margin:2px 0 0">Vide : l’objet du courriel reprend ${d.type === 'lettre' ? 'l’objet' : 'le titre'} de la lettre.</p>` : ''}
     ${d.mailLettre ? '<p class="note" style="margin:8px 0 0">Message : le texte de la lettre, tel qu’il est écrit dans le bloc « Lettre (PDF) ». Décoche la case pour écrire un message différent (par exemple « Veuillez trouver ci-joint… »).</p><div class="pp-verif" data-pp-verif="corpsMail"></div>'
@@ -13746,6 +13774,12 @@ function recevoirDossiers(records) {
 }
 // Réponse de grist.fetchSelectedTable : des lignes, comme onRecords ; une version de l'API qui ne connaît pas { format: 'rows' } rend des colonnes
 const lignesRecues = t => (Array.isArray(t) ? t : t && Array.isArray(t.id) ? enLignes(t) : null);
+// Nom de la table source du widget, demandé à Grist ; '' si l'API ne le donne pas (ou ne répond pas en 2 secondes : le démarrage n'attend jamais plus)
+async function tableSourceWidget() {
+  const demander = async () => (typeof grist.getSelectedTableId === 'function' ? grist.getSelectedTableId()
+    : grist.selectedTable && typeof grist.selectedTable.getTableId === 'function' ? grist.selectedTable.getTableId() : '');
+  try { const t = await Promise.race([demander(), new Promise(r => setTimeout(() => r(''), 2000))]); return typeof t === 'string' ? t : ''; } catch (e) { return ''; }
+}
 function demarrer() {
   grist.ready({ requiredAccess: 'full', allowSelectBy: true });
   let premier = true;
@@ -13762,6 +13796,7 @@ function demarrer() {
         // la démarche synchronisée est connue avant de lire les réglages
         const meta = await grist.docApi.fetchTable('Sync_metadata').catch(() => null);
         if (meta) { S.syncMeta = enLignes(meta)[0] || null; S.sync = (S.syncMeta || {}).last_sync_at || null; }
+        S.tableSource = await tableSourceWidget();   // P55 : son nom donne le numéro de la démarche quand Sync_metadata ne le donne pas
         await Promise.all([chargerProfil(), chargerUneFois(chargerAnnee)]);
         appliquerAnnee(); restaurerFiltres();
         if (utiliseDeposant(S.formulaire)) { await chargerDeposants(); appliquerAnnee(); }   // une information lue chez le déposant du dossier (alpha 0.71)

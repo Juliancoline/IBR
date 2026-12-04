@@ -26,7 +26,7 @@ const S = {
   aOnglet: 'es', aListe: 2, esOnglet: 0,
   aQ: '', aClasse: '', aRegime: '', aAut: '', aVal: 'Oui', aTri: null, cahier: null, cQ: '', cClasse: '', cTri: null, vsco: new Map(),
   mSel: new Set(), mMail: null, mBrouillon: null, messagerie: null, messagerieLigne: null,
-  source: [], alias: [], colonnesSource: [], syncMeta: null, annulations: [], tris: {}, accQ: '', accMode: 'eleves', consultFiltre: '',
+  source: [], alias: [], colonnesSource: [], syncMeta: null, tableSource: '', annulations: [], tris: {}, accQ: '', accMode: 'eleves', consultFiltre: '',
   // informations ajoutées avec les propositions P1 à P51 (déclarées ici pour qu'on les trouve : voir P108)
   tabSaisies: 0, tabEnCours: 0, tabDates: null, valeursLuesLe: 0, tabMsgNombre: null, _minuteurTableau: null,   // tableaux de travail (P12, P36)
   _mvtFregata: 0, compteurAvoirs: {}, avoirNonVerifie: false, ppNouveau: null, esConfSuppr: null,   // rappel FREGATA (P43), avoirs (P40), brouillon de courrier (P49), salle d'étude (P29)

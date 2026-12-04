@@ -10,15 +10,16 @@
 const PAGE_CHARGE = {
   eleves: [chargerVieScolaire, chargerCandidatures, chargerIntendance, chargerPlans, chargerDossierScolaire],
   stats: [chargerHistorique, chargerOctobreClasses, chargerCandidatures],
-  tableaux: [chargerTableaux, chargerVieScolaire, chargerIntendance],
-  editeur: [chargerTableaux, chargerVieScolaire, chargerIntendance],
-  tableau: [chargerTableaux, chargerVieScolaire, chargerIntendance],
+  // chargerPlans, ici et pour le publipostage : règles « qui est concerné » (P64), lues avant d'afficher le champ « Sortie sans cours »
+  tableaux: [chargerTableaux, chargerVieScolaire, chargerIntendance, chargerPlans],
+  editeur: [chargerTableaux, chargerVieScolaire, chargerIntendance, chargerPlans],
+  tableau: [chargerTableaux, chargerVieScolaire, chargerIntendance, chargerPlans],
   fregata: [chargerFregata, chargerIntendance],
   modifs: [chargerMessagerie],
   tarifs: [chargerPension],
   pension: [chargerPension, chargerIntendance, chargerVerrous, chargerWeekends, chargerFregata, chargerAvoirs, chargerDossierScolaire],
   modeles: [chargerModeles, chargerDiscipline],
-  publipostage: [chargerModeles, chargerDiscipline, chargerMessagerie, chargerDossierScolaire, chargerVieScolaire, chargerPension, chargerIntendance, chargerTableaux],
+  publipostage: [chargerModeles, chargerDiscipline, chargerMessagerie, chargerDossierScolaire, chargerVieScolaire, chargerPension, chargerIntendance, chargerTableaux, chargerPlans],
   autorisations: [chargerVieScolaire, chargerPlans],   // chargerPlans : classes encadrées et règles « qui est concerné » (réglages de la vie scolaire)
   cahiers: [chargerVieScolaire, chargerPlans, chargerWeekends, chargerPlansTemp, chargerPension],
   plans: [chargerPlans, chargerVieScolaire, chargerPlansTemp],
@@ -82,9 +83,12 @@ function appliquerEtab() {
   ETAB = { nom: '', ville: '', adresse: '', titre: '', termine: false, ...(objetRef(S.etabSauve) ? S.etabSauve : {}) };
   ['nom', 'ville', 'adresse', 'titre'].forEach(k => { if (typeof ETAB[k] !== 'string') ETAB[k] = ''; });
 }
+// Numéro de démarche lu dans le nom de la table source du widget, quand il a la forme « Demarche_<chiffres>_champs » (P55) : dernier recours quand
+// ni le réglage « annee » ni Sync_metadata ne le donnent (table de synchronisation illisible ou sans numéro). Aucun numéro dans le code.
+const numeroTableSource = (t = S.tableSource) => { const x = /^Demarche_(\d+)_champs$/.exec(typeof t === 'string' ? t : ''); return x ? x[1] : ''; };
 function appliquerAnnee() {
   if (dmy(ANNEE.rentree)) DATE_RENTREE = ANNEE.rentree;
-  const num = String(ANNEE.demarche || (S.syncMeta || {}).demarche_number || NUM_DEMARCHE).trim();
+  const num = String(ANNEE.demarche || (S.syncMeta || {}).demarche_number || numeroTableSource() || NUM_DEMARCHE).trim();
   if (/^\d+$/.test(num) && num !== NUM_DEMARCHE) {
     NUM_DEMARCHE = num;
     // le numéro lu remplace l'ancien, ou le repère « <numéro> » des noms de départ (P55), dans les règles et dans la formule de la colonne « Élève » (P54)
@@ -413,6 +417,7 @@ function brancherAnnee() {
   // P54 : les tables déjà créées gardent la formule du jour de leur création ; elle est réécrite ici, à la demande, d'après la correspondance actuelle
   if ($('#an-recalc-eleve')) $('#an-recalc-eleve').addEventListener('click', async ev => {
     if (!NUM_DEMARCHE) return erreur('Numéro de démarche inconnu : saisis-le ci-dessus avant de recalculer la colonne « Élève ».');
+    if (!formuleElevePossible()) return erreur('Colonne « Élève » non recalculée : le nom ou le prénom de l’élève n’est pas relié à une question du formulaire (onglet Formulaire). Grist n’a aucune colonne où les lire.');
     const bt = ev.currentTarget; bt.disabled = true; etat('Recalcul de la colonne « Élève »…');
     let res = null; try { res = await recalculerColonnesEleve(); } catch (err) { res = null; }
     bt.disabled = false;
@@ -469,8 +474,8 @@ async function etapesDemarrage() {
   ];
 }
 // Réglages propres à chaque service : rien ne permet de constater qu'ils sont faits, ce ne sont donc pas des étapes à cocher (P21)
-// (P63 : la messagerie se règle dans la fenêtre « Signaler le changement » ; P74 : le chapitre d'aide de l'établissement, dans la page d'aide)
-const REGLAGES_SERVICES = [['discipline', 'Conseil de discipline'], ['plans', 'Plans d’internat'], ['modifs', 'Messagerie (page Modifications › « Signaler le changement »)'], ['aide', 'Aide « Notre établissement »']];
+// (P63 : la messagerie se règle en haut de la page Modifications, même avec un journal vide ; P74 : le chapitre d'aide de l'établissement, dans la page d'aide)
+const REGLAGES_SERVICES = [['discipline', 'Conseil de discipline'], ['plans', 'Plans d’internat'], ['modifs', 'Messagerie (page Modifications › « Réglages de la messagerie »)'], ['aide', 'Aide « Notre établissement »']];
 // Formulaire de l'établissement, partagé par la liste de mise en place (Administration) et par l'écran des premiers pas (P21) :
 // mêmes champs, même lecture, même enregistrement. « titre » : avec le titre de l'accueil (liste de mise en place seulement).
 function formulaireEtabHTML({ titre = false } = {}) {

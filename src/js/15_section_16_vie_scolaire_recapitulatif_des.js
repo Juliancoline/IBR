@@ -68,7 +68,7 @@ function reglagesConcerneHTML() {
   if (!L.length) return '';
   const change = Object.keys(S.reglesConcerne || {}).length;
   return `<details class="pp-form" id="a-concerne"${S.aConcerneOuvert ? ' open' : ''}><summary>Qui est concerné par chaque autorisation${change ? ` (${change} règle${change > 1 ? 's' : ''} modifiée${change > 1 ? 's' : ''})` : ''}</summary>
-    <p class="note">Un élève non concerné est noté « n/c » et n’est pas compté. Le choix est enregistré tout de suite, pour tous. Les classes encadrées se choisissent dans Cahiers › Cahier d’étude.</p>
+    <p class="note">Un élève non concerné est noté « n/c » et n’est pas compté. Le choix est enregistré tout de suite, pour tous les profils qui lisent la vie scolaire ; les autres profils (publipostage, tableaux de travail) gardent les règles de départ. Les classes encadrées se choisissent dans Cahiers › Cahier d’étude.</p>
     <div class="grille">${L.map(a => { const cle = cleAut(a.c), r = regleConcerne(cle);
       return `<label class="champ"><div class="lbl">${esc(a.long)}</div><select data-concerne="${esc(cle)}">${REGLES_CONCERNE.map(([v, l]) => `<option value="${esc(v)}" ${v === r ? 'selected' : ''}>${esc(l)}${v === (CONCERNE_DEFAUT[cle] || 'tous') ? ' (réglage de départ)' : ''}</option>`).join('')}</select></label>`; }).join('')}</div></details>`;
 }
@@ -76,9 +76,10 @@ function brancherReglagesConcerne() {
   const d = $('#a-concerne'); if (!d) return;
   d.addEventListener('toggle', () => { S.aConcerneOuvert = d.open; });
   d.querySelectorAll('[data-concerne]').forEach(sel => sel.addEventListener('change', async () => {
-    const cle = sel.dataset.concerne, v = sel.value; S.aConcerneOuvert = true;
-    const ok = await enregistrerParamVS(() => { S.reglesConcerne = reglesConcerneSures({ ...(S.reglesConcerne || {}), [cle]: v }); });
+    const cle = sel.dataset.concerne, v = sel.value, avant = S.reglesConcerne; S.aConcerneOuvert = true;
+    const ok = await enregistrerParamVS(() => { S.reglesConcerne = reglesConcerneSures({ ...(S.reglesConcerne || {}), [cle]: v }); }, 'de la règle');
     if (ok) etat('Règle enregistrée');
+    else S.reglesConcerne = avant;   // écriture refusée : la règle d'avant reste appliquée, la liste la remontre
     S.aListe = null; vueAutorisations();
   }));
 }
@@ -203,8 +204,9 @@ const reglagesWE = (T = S.tarifs) => { const t = T || {}; return { classes: text
 const classeWE = (c, T) => { const R = reglagesWE(T); return R.classes.length ? R.classes.includes(c) : estPostBac(c); };
 const concerneWE = e => classeWE(e[COL.classe]);   // sa classe relève des week-ends (pensions : nuitées à intégrer, estimation)
 const regimeWE = e => { const R = reglagesWE(); return R.regimes.length ? estInscrit(e) && R.regimes.includes(e[COL.regime]) : estInterne(e); };
-// Libellés (P60) : « BTS » tant que les classes post-bac de l'établissement sont toutes des BTS, « post-bac » sinon ; rien de tel quand les classes sont choisies
-const tagWE = T => { if (reglagesWE(T).classes.length) return ''; const pb = (EFFECTIFS || []).map(c => c[0]).filter(estPostBac); return pb.some(c => !/^BTS/i.test(c)) ? 'post-bac' : 'BTS'; };
+// Libellés (P60) : « BTS » tant que l'établissement a des classes post-bac et qu'elles sont toutes des BTS, « post-bac » sinon (aucune classe post-bac comprise) ;
+// rien de tel quand les classes ou les régimes sont choisis dans Tarifs (le public n'est alors plus « les internes des classes post-bac »)
+const tagWE = T => { const R = reglagesWE(T); if (R.classes.length || R.regimes.length) return ''; const pb = (EFFECTIFS || []).map(c => c[0]).filter(estPostBac); return pb.length && pb.every(c => /^BTS/i.test(c)) ? 'BTS' : 'post-bac'; };
 const publicWE = (T, forme = '') => { const t = tagWE(T), nom = t === 'BTS' ? 'étudiants de BTS' : t ? 'étudiants post-bac' : 'élèves concernés'; return forme === 'des' ? `des ${nom}` : nom; };
 const motEleveWE = T => (tagWE(T) ? 'étudiant' : 'élève');
 const nomsNuitsWE = T => reglagesWE(T).nuits.map(j => (NUITS_WE_POSSIBLES.find(x => x[0] === j) || [])[1]);
@@ -282,7 +284,8 @@ async function relireReglageVS(cle, ligneConnue) {
 const lireParamVS = j => { S.etudeCreneaux = j.creneaux || null; S.etudeSoir = j.etudeSoir || null; S.classesEncadrees = Array.isArray(j.classesEncadrees) ? j.classesEncadrees : null;
   S.reglesConcerne = reglesConcerneSures(j.concerne); };
 // maj() change en mémoire le seul réglage voulu (S.etudeCreneaux, S.etudeSoir ou S.classesEncadrees), une fois les autres remis à jour depuis Grist
-async function enregistrerParamVS(maj = () => {}) {
+// « quoi » : ce que le message d'échec nomme (« des créneaux » par défaut, « de la règle » pour « qui est concerné »)
+async function enregistrerParamVS(maj = () => {}, quoi = 'des créneaux') {
   try {
     const { ligne, j } = await relireReglageVS('vie_scolaire', S.vsParamLigne);
     lireParamVS(j); maj();
@@ -291,7 +294,7 @@ async function enregistrerParamVS(maj = () => {}) {
       ...(Object.keys(S.reglesConcerne || {}).length ? { concerne: S.reglesConcerne } : {}) });
     await paramEcrire('vie_scolaire', valeur, ligne);
     S.vsParamLigne = (await paramLire('vie_scolaire')).ligne;
-  } catch (e) { erreur('Enregistrement des créneaux impossible : ' + e.message); return false; }
+  } catch (e) { erreur(`Enregistrement ${quoi} impossible : ${e.message}`); return false; }
   return true;
 }
 async function chargerPlans() {

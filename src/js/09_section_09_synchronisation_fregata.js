@@ -95,7 +95,8 @@ async function importerFregata(fichier, forcer = false) {
     garder.forEach(([h]) => { let id = idCol(h), k = 2; while (vus.has(id)) id = `${idCol(h)}_${k++}`; vus.add(id); ids.push(id); });
     const donnees = lignes.slice(1);
     const colonnes = Object.fromEntries(ids.map((id, j) => [id, donnees.map(l => (l[garder[j][1]] ?? '').trim())]));
-    colonnes.Importe_le = donnees.map(() => new Date().toISOString());
+    const importeLe = new Date().toISOString();   // une seule date pour tout l'import : elle le reconnaît ensuite (bandeau des colonnes absentes)
+    colonnes.Importe_le = donnees.map(() => importeLe);
     colonnes.Fichier = donnees.map(() => fichier.name);
     etat('Enregistrement dans Grist…');
     const tables = await listerTables();
@@ -113,7 +114,7 @@ async function importerFregata(fichier, forcer = false) {
     // ainsi l'ancien import est toujours copié dans la corbeille et le remplacement reste annulable
     if (structure.length) await appliquerActions(structure);
     await appliquerActions(actions, { libelle: `import FREGATA (${donnees.length} apprenants)` });
-    await chargerFregata(); S.fregManquants = { fichier: fichier.name, liste: manquants };
+    await chargerFregata(); S.fregManquants = { fichier: fichier.name, liste: manquants, importeLe };
     const mvt = S.eleves.length ? mouvementsEnAttente().length : 0;
     etat(`${donnees.length} apprenants importés${mvt ? ` · ${mvt} sortie(s) ou arrivée(s) à vérifier avant de les appliquer` : ''}`);
     vueFregata();
@@ -579,7 +580,7 @@ function vueFregata() {
       <p style="margin:0 0 6px"><strong>« ${esc(S.fregAttente.fichier.name)} » ne contient que ${S.fregAttente.n} apprenant(s), contre ${S.fregAttente.avant} dans l’import en place.</strong>
         Est-ce bien l’export complet de cette année ? L’importer remplacera l’import en place (qui ira dans la corbeille).</p>
       <div class="actions"><button class="bouton danger" id="f-remplacer">Remplacer quand même l’import en place</button><button class="bouton second" id="f-abandonner">Abandonner cet import</button></div></div>` : ''}
-    ${S.fregata.length && S.fregManquants && S.fregManquants.liste.length ? `<div class="import-zone" id="f-manquants" style="border-style:solid;background:#fff3dc;display:block">
+    ${S.fregata.length && S.fregManquants && S.fregManquants.liste.length && S.fregata[0].Importe_le === S.fregManquants.importeLe ? `<div class="import-zone" id="f-manquants" style="border-style:solid;background:#fff3dc;display:block">
       <p style="margin:0"><strong>${S.fregManquants.liste.length} colonne${S.fregManquants.liste.length > 1 ? 's' : ''} attendue${S.fregManquants.liste.length > 1 ? 's' : ''} absente${S.fregManquants.liste.length > 1 ? 's' : ''} de « ${esc(S.fregManquants.fichier)} » :</strong> ${esc(S.fregManquants.liste.join(', '))}.
         Les informations correspondantes restent vides et ne sont pas comparées. Vérifie que c’est bien l’export « Apprenants » complet de FREGATA.</p></div>` : ''}
     ${S.fregata.length && mouvements.length ? bandeauMouvements(mouvements) : ''}

@@ -217,10 +217,12 @@ const codeRegime = r => r ? String(courtRegime(r)) : '?';   // le libellé court
 const STYLE_CAT_REGIME = { interne: ['INT', [107, 76, 154]], 'demi-pension': ['DP', [31, 90, 61]], externe: ['E', [93, 107, 100]], map: ['MAP', [183, 121, 31]] };
 const classeRegime = r => (STYLE_CAT_REGIME[categorieRegime(r)] || ['X'])[0];
 const couleurRegimePDF = r => (STYLE_CAT_REGIME[categorieRegime(r)] || [0, [60, 60, 60]])[1];
-// Un élément par libellé court : les régimes réglés d'une catégorie colorée, et tout autre régime porté par un élève de la liste (presents)
+// Un élément par libellé court : les régimes réglés d'une catégorie colorée, et tout autre régime porté par un élève de la liste (presents).
+// Tant que l'établissement n'a que les régimes de départ (REGIMES_CONNUS), la légende reste celle d'origine : les quatre régimes colorés, rien d'autre.
 function legendeRegimes(presents = []) {
   const ordre = ['interne', 'demi-pension', 'externe', 'interne-externe', 'map', 'autre'], vus = new Set(presents.filter(Boolean));
-  const noms = [...new Set([...listeRegimes(), ...vus])].filter(r => typeof r === 'string' && r && (STYLE_CAT_REGIME[categorieRegime(r)] || vus.has(r)));
+  const tous = [...new Set([...listeRegimes(), ...vus])].filter(r => typeof r === 'string' && r), depart = tous.every(r => REGIMES_CONNUS.includes(r));
+  const noms = tous.filter(r => STYLE_CAT_REGIME[categorieRegime(r)] || (!depart && vus.has(r)));
   const L = [];
   noms.map((r, i) => [r, i]).sort((a, b) => ordre.indexOf(categorieRegime(a[0])) - ordre.indexOf(categorieRegime(b[0])) || a[1] - b[1]).forEach(([r]) => {
     const code = codeRegime(r), lib = r.toLocaleLowerCase('fr'), deja = L.find(x => x.code === code);
@@ -259,6 +261,8 @@ const reglagesOptionsHTML = () => `<details class="note" id="reg-options" style=
 function brancherReglagesOptions(apres = () => {}) {
   const b = $('#reg-options-enregistrer'); if (!b) return;
   b.addEventListener('click', async () => {
+    // la fiche est redessinée après l'enregistrement : une saisie de vie scolaire en attente serait perdue, on la fait enregistrer d'abord
+    const ve = $('#vie-enregistrer'); if (ve && !ve.disabled) return erreur('Enregistre d’abord la vie scolaire de l’élève : ce réglage redessine la fiche, tes modifications en attente seraient perdues.');
     const brut = $('#reg-options-max').value.trim(), n = Number(brut);
     if (!/^\d{1,2}$/.test(brut) || n > 20) return erreur('Nombre maximal d’options : un nombre entier de 0 à 20 (0 = pas de limite).');
     const langues = [...new Set($('#reg-langues').value.split('\n').map(x => x.trim().slice(0, 60)).filter(Boolean))].slice(0, 30);

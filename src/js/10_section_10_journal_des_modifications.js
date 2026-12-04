@@ -118,6 +118,16 @@ function vueModifs() {
       <div class="chiffre"><b>${new Set((S.corrections || []).map(c => c.Dossier)).size}</b><span>élèves concernés</span></div>
       <div class="chiffre"><b>${courantes.filter(r => !r.Signale_le).length}</b><span>modifications en cours non signalées</span></div>
     </div>
+    ${peutModifier('Journal') ? `<details id="mail-reglages" ${S.mReglages ? 'open' : ''} style="margin:0 0 12px"><summary class="note" style="margin:0;cursor:pointer">Réglages de la messagerie (pour tous)</summary>
+      <div class="grille" style="grid-template-columns:1fr 1fr;margin-top:8px">
+        <label class="champ"><div class="lbl">Nom du webmail (affiché sur le bouton)</div><input type="text" id="mail-nom" value="${esc(W.nom)}" maxlength="40" style="width:100%"></label>
+        <label class="champ"><div class="lbl">Adresse du webmail (https://…)</div><input type="text" id="mail-reglages-url" value="${esc(m.url)}" style="width:100%"></label>
+        <label class="champ"><div class="lbl">Adresses par courriel groupé (publipostage)</div><input type="text" inputmode="numeric" id="mail-lot" value="${tailleLotMails(m)}" style="width:80px"></label></div>
+      <label class="champ" style="display:block;margin-top:8px"><div class="lbl">Signature (ajoutée à la fin de chaque message)</div>
+        <textarea id="mail-signature" rows="3" maxlength="1000" style="width:100%;font:inherit;padding:6px 10px;border:1px solid var(--trait);border-radius:6px">${esc(signatureMessagerie(m))}</textarea></label>
+      <label class="note" style="display:flex;gap:6px;align-items:center;margin:8px 0 0"><input type="checkbox" id="mail-sans-webmail" ${webmail ? '' : 'checked'}>Pas de webmail : ne proposer que la messagerie de l’ordinateur</label>
+      <div class="actions" style="margin-top:8px"><button type="button" class="bouton second" id="mail-reglages-enregistrer">Enregistrer ces réglages</button>
+        <span class="note" style="margin:0">${webmail ? 'Servent au signalement d’un changement et aux courriels du publipostage.' : 'Décoche la case pour retrouver le bouton et l’adresse du webmail.'}</span></div></details>` : ''}
     <div class="statuts" role="tablist">
       <button role="tab" data-journal="courant" aria-selected="${S.ongletJournal !== 'archives'}">Modifications en cours<span class="nb">${courantes.length}</span></button>
       <button role="tab" data-journal="archives" aria-selected="${S.ongletJournal === 'archives'}">Archives<span class="nb">${archivees.length}</span></button></div>
@@ -168,15 +178,7 @@ function vueModifs() {
               <option value="" ${(m.mode || 'extwin') === 'extwin' ? '' : 'selected'}>Page de rédaction simple</option></select></label>
           <label class="note" style="margin:0;display:flex;gap:6px;align-items:center" ${webmail ? '' : 'hidden'}>Adresse ${esc(W.du)} <input type="text" id="mail-url" value="${esc(m.url)}" style="width:220px"></label></div>
         <p class="note" ${webmail ? '' : 'hidden'}>Si la page de rédaction s’affiche mal ou sans bouton « Envoyer », essaie l’autre affichage, ou utilise l’étape de secours ci-dessous.</p>
-        ${peutModifier('Journal') ? `<details id="mail-reglages" ${S.mReglages ? 'open' : ''} style="margin-top:8px"><summary class="note" style="margin:0;cursor:pointer">Réglages de la messagerie (pour tous)</summary>
-          <div class="grille" style="grid-template-columns:1fr 1fr;margin-top:8px">
-            <label class="champ"><div class="lbl">Nom du webmail (affiché sur le bouton)</div><input type="text" id="mail-nom" value="${esc(W.nom)}" maxlength="40" style="width:100%"></label>
-            <label class="champ"><div class="lbl">Adresses par courriel groupé (publipostage)</div><input type="text" inputmode="numeric" id="mail-lot" value="${tailleLotMails(m)}" style="width:80px"></label></div>
-          <label class="champ" style="display:block;margin-top:8px"><div class="lbl">Signature (ajoutée à la fin de chaque message)</div>
-            <textarea id="mail-signature" rows="3" maxlength="1000" style="width:100%;font:inherit;padding:6px 10px;border:1px solid var(--trait);border-radius:6px">${esc(signatureMessagerie(m))}</textarea></label>
-          <label class="note" style="display:flex;gap:6px;align-items:center;margin:8px 0 0"><input type="checkbox" id="mail-sans-webmail" ${webmail ? '' : 'checked'}>Pas de webmail : ne proposer que la messagerie de l’ordinateur</label>
-          <div class="actions" style="margin-top:8px"><button type="button" class="bouton second" id="mail-reglages-enregistrer">Enregistrer ces réglages</button>
-            <span class="note" style="margin:0">${webmail ? 'L’adresse du webmail saisie ci-dessus est enregistrée avec ces réglages.' : 'Décoche la case pour retrouver le bouton et l’adresse du webmail.'}</span></div></details>` : ''}</fieldset>
+        ${peutModifier('Journal') ? '<p class="note">Nom du webmail, signature, taille des courriels groupés, « Pas de webmail » : bloc « Réglages de la messagerie », en haut de la page (ferme d’abord cette fenêtre).</p>' : ''}</fieldset>
       <fieldset><legend>Secours : créer le mail à la main${webmail ? ` dans ${esc(W.le)}` : ''}</legend>
         <p class="aide" style="margin:0 0 8px">${!webmail ? 'Crée un nouveau message dans ta messagerie, et colle chaque élément à sa place.' : W.defaut ? 'Dans le Bnum, clique sur « Créer » puis « Courriel », et colle chaque élément à sa place.' : `Dans ${esc(W.nom)}, crée un nouveau message, et colle chaque élément à sa place.`}</p>
         <div class="actions">
@@ -223,6 +225,25 @@ function vueModifs() {
   $('#m-signaler-sel').addEventListener('click', () => ouvrirMail([...S.mSel]));
   $('#vue').querySelectorAll('[data-signaler]').forEach(b => b.addEventListener('click', () => ouvrirMail(groupeChangement(toutes.find(r => r.id === Number(b.dataset.signaler)), toutes))));
 
+  // P63 : réglages communs de la messagerie (nom et adresse du webmail, signature, taille des courriels groupés, absence de webmail), enregistrés tout de suite.
+  // Le bloc est sur la page, pas dans la fenêtre « Signaler le changement » : un établissement dont le journal est encore vide peut les régler.
+  if ($('#mail-reglages')) {
+    $('#mail-reglages').addEventListener('toggle', ev => { S.mReglages = ev.currentTarget.open; });   // l'événement peut arriver après un nouvel affichage : on lit le bloc lui-même
+    $('#mail-reglages-enregistrer').addEventListener('click', async () => {
+      const brutLot = $('#mail-lot').value.trim(), lot = Number(brutLot), saisie = $('#mail-reglages-url').value.trim(), nom = $('#mail-nom').value.trim().slice(0, 40);
+      if (!/^\d{1,3}$/.test(brutLot) || lot < 1 || lot > 500) return erreur('Adresses par courriel groupé : un nombre entier de 1 à 500.');
+      if (saisie && !urlBnumValide(saisie)) return erreur('Adresse du webmail : il faut une adresse complète, qui commence par https://.');
+      erreur('');
+      const avant = brouillon ? redigerMail(aSignaler).corps : '', r = { ...m, url: urlBnum(saisie || m.url), signature: $('#mail-signature').value.trim().slice(0, 1000), lot };
+      if (nom && nom !== NOM_WEBMAIL_DEFAUT) r.nom = nom; else delete r.nom;
+      if ($('#mail-sans-webmail').checked) r.webmail = false; else delete r.webmail;
+      try { await enregistrerMessagerie(r); } catch (err) { return erreur('Enregistrement impossible (droits insuffisants ?) : ' + err.message); }
+      // le message pas encore retouché reprend la nouvelle signature ; un message déjà corrigé à la main est laissé tel quel
+      if (brouillon && brouillon.corps === avant) brouillon.corps = redigerMail(aSignaler).corps;
+      S.mReglages = true; vueModifs(); etat('Réglages de la messagerie enregistrés');
+    });
+  }
+
   if (brouillon) {
     const fermer = () => { S.mMail = null; S.mBrouillon = null; vueModifs(); };
     $('#mail-fermer').addEventListener('click', fermer);
@@ -239,23 +260,6 @@ function vueModifs() {
     $('#mail-url').addEventListener('input', majLiens);
     $('#mail-mode').addEventListener('change', majLiens);
     majLiens();
-    // P63 : réglages communs de la messagerie (nom du webmail, signature, taille des courriels groupés, absence de webmail), enregistrés tout de suite
-    if ($('#mail-reglages')) {
-      $('#mail-reglages').addEventListener('toggle', ev => { S.mReglages = ev.currentTarget.open; });   // l'événement peut arriver après la fermeture de la fenêtre : on lit le bloc lui-même
-      $('#mail-reglages-enregistrer').addEventListener('click', async () => {
-        const brutLot = $('#mail-lot').value.trim(), lot = Number(brutLot), saisie = $('#mail-url').value.trim(), nom = $('#mail-nom').value.trim().slice(0, 40);
-        if (!/^\d{1,3}$/.test(brutLot) || lot < 1 || lot > 500) return erreur('Adresses par courriel groupé : un nombre entier de 1 à 500.');
-        if (saisie && !urlBnumValide(saisie)) return erreur('Adresse du webmail : il faut une adresse complète, qui commence par https://.');
-        erreur('');
-        const avant = redigerMail(aSignaler).corps, r = { ...m, url: urlBnum(saisie || m.url), mode: $('#mail-mode').value, signature: $('#mail-signature').value.trim().slice(0, 1000), lot };
-        if (nom && nom !== NOM_WEBMAIL_DEFAUT) r.nom = nom; else delete r.nom;
-        if ($('#mail-sans-webmail').checked) r.webmail = false; else delete r.webmail;
-        try { await enregistrerMessagerie(r); } catch (err) { return erreur('Enregistrement impossible (droits insuffisants ?) : ' + err.message); }
-        // le message pas encore retouché reprend la nouvelle signature ; un message déjà corrigé à la main est laissé tel quel
-        if (brouillon.corps === avant) brouillon.corps = redigerMail(aSignaler).corps;
-        S.mReglages = true; vueModifs(); etat('Réglages de la messagerie enregistrés');
-      });
-    }
     // P22 : deux écritures séparées. Le marquage des lignes d'abord : s'il réussit, la fenêtre se ferme et le message l'annonce, quoi qu'il arrive ensuite.
     // La mémorisation des réglages de messagerie vient après : si elle est refusée, un avertissement à part le dit, sans parler d'échec du signalement.
     const marquer = async () => {
