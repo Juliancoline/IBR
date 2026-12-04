@@ -15,11 +15,153 @@ Dans cette note, les menus de Grist sont nommés comme dans Grist en français. 
 ---
 
 
+## Publication alpha 0.73.6 (propositions P1 à P51, fin de l’installation de secours)
+
+Cette publication ne touche pas à la protection des données. Elle rend le widget plus sûr à l’usage : une saisie mal tapée n’est plus enregistrée en silence, les libellés disent ce que font les boutons, et plusieurs manques sont comblés. Elle réalise les propositions P1 à P51 de `docs/PROPOSITIONS.md` (l’état de chacune y est noté). Elle retire aussi l’installation de secours : le widget ne s’installe plus que par son adresse.
+
+**Aucune règle Grist à changer, rien à installer** : pas de « Compléter l’installation », aucune table ni colonne nouvelle. Rechargez le document (Ctrl + F5 si besoin) et vérifiez que la barre affiche « alpha 0.73.6 ». Une seule exception : un document qui utilise encore l’installation de secours (voir « Ce que vous avez à faire »).
+
+### Ce qui change pour les utilisateurs
+
+**Partout**
+
+- **Un seul nom : « Démarche Numérique ».** Le service des inscriptions porte ce nom sur tous les écrans, abrégé « DN » dans la page FREGATA (« seulement dans DN », « Enregistrer dans DN », « Corriger DN avec FREGATA »). « Démarches Simplifiées », « DS » et « DM » ne s’affichent plus. Les anciennes lignes du journal gardent leur texte d’origine.
+- **Messages.** Le message de la barre s’efface seul après quelques secondes (plus longtemps s’il est long). Le bandeau rouge d’erreur se ferme avec « ✕ ». Les deux sont annoncés par les lecteurs d’écran.
+- **« ← Retour » ramène à l’endroit quitté** : la fiche d’un élève, la liste d’une classe, une fiche santé, un cahier, un plan, un tableau.
+- **Consultation seule.** Le bandeau reste affiché quand la page se redessine. Les filtres du publipostage et les tuiles des plans restent utilisables. Plusieurs boutons qui restaient actifs à tort sont maintenant grisés ou masqués (administration, pensions, fiche d’un élève ajouté, candidatures des maîtres au pair, page FREGATA).
+- **PDF et noms étrangers.** Une lettre que la police des PDF ne connaît pas n’est plus effacée : elle est écrite sous sa forme simple (« Łukasz » devient « Lukasz ») et la barre le signale. Une police complète reste à faire (proposition P120).
+
+**Accueil et aide**
+
+- Les alertes qui empêchent de travailler (compte non déclaré, aucun élève lisible, données non protégées, synchronisation en échec, corrections illisibles) sont en haut de l’accueil. Les simples rappels restent en bas.
+- La tuile FREGATA rappelle les sorties et arrivées à reporter (« dont 2 sorties ou arrivées à reporter »).
+- Le rappel de l’accueil s’appelle « Mise en place ». L’aide ne parle plus du Custom Widget Builder : elle décrit l’installation par l’adresse et la mise à jour par rechargement.
+
+**Élèves**
+
+- L’espace rouvre sur le dernier mode choisi (effectifs, fiches ou liste par classe).
+- Liste d’une classe : les choix « Boursier » s’enregistrent en une fois, avec « Enregistrer les boursiers ». Quitter la page avec des choix en attente demande un second clic.
+- Liste par classe : une lettre F ou G à côté de chaque nom (lisible en noir et blanc), et la date choisie dans le tableau des effectifs.
+- « Marquer non venu » demande une confirmation aussi dans la page FREGATA. Le journal écrit « Élève marqué non venu ».
+- Un élève ajouté sans dossier ne reprend plus le numéro d’un élève retiré.
+
+**Statistiques**
+
+- Effectifs d’octobre : la saisie ne redessine plus la page. La touche Tab passe d’une case à l’autre.
+- Quand le total d’octobre d’une année manque, la somme des classes le remplace, signalée « somme des classes ».
+- Vue d’ensemble : graphiques regroupés par thème, sommaire en tête, mention « Graphique cliquable ». Deux graphiques changent de nom : « Filles et garçons » (avant : « Civilité ») et « Lien du responsable n°1 ».
+
+**Tableaux de travail**
+
+- Bouton « Dupliquer ». Flèches ↑ et ↓ pour déplacer une colonne. Le curseur arrive dans la colonne ajoutée.
+- Un nombre refusé affiche un message (« écris un nombre »).
+- PDF, Excel et CSV sortent le même contenu : la classe de l’onglet affiché, sinon toutes les classes ; une case cochée vaut « X ». **Attention** : Excel et CSV sortaient toujours toutes les classes ; ils suivent maintenant l’onglet affiché. L’infobulle de chaque bouton le dit.
+- Les saisies des collègues apparaissent d’elles-mêmes (relecture chaque minute et au retour sur la page). Saisir dans un tableau le remonte dans le tri « Récents ».
+- Supprimer un tableau : le bouton dit « récupérable dans la corbeille ».
+
+**Secrétariat**
+
+- Journal des modifications : « Archiver la sélection » et « Désarchiver la sélection ». Après « Marquer comme signalé », la fenêtre se ferme même si les destinataires n’ont pas pu être mémorisés (le message le dit). Le fichier CSV du journal s’appelle « Journal_modifications ».
+- Conseil de discipline : la mention « Lettre recommandée avec A/R » n’est écrite que pour l’élève et sa famille ; « Dossier suivi par » est rempli. Les lettres prennent les logos et le pied de page de Modèles de documents › Réglages communs, sauf si le conseil a les siens.
+- Réglages communs : le nom, la ville et l’adresse suivent la fiche établissement tant qu’ils ne sont pas modifiés ici (« repris de la fiche établissement »).
+- Publipostage : « + Nouveau courrier » ouvre un brouillon. Rien n’est créé avant « Enregistrer le texte ».
+- Aménagements d’épreuve : calendriers pour la date de la demande et la date de la décision.
+- Corbeille : le texte dit vrai. Les éléments sont gardés jusqu’à la purge par l’administration, proposée après 30 jours. Rien ne se vide tout seul.
+
+**Intendance**
+
+- Un montant illisible (« 1 2OO », « abc ») n’est plus enregistré comme 0 € : la case passe en rouge, avec « Écris un montant (la virgule est acceptée) ». Cela vaut pour les pensions, la fenêtre « Détail » et les tarifs.
+- Pensions : les tuiles « Élèves » et « Cas particuliers » sont dans une rangée « Élèves affichés ».
+- Le CSV et le PDF des pensions donnent les mêmes élèves et les mêmes montants que l’écran. Un lot verrouillé exporté avec un filtre porte « _filtre » dans le nom du fichier.
+- Avoirs : un numéro n’est jamais donné deux fois, ni redonné après une suppression. La suite des numéros peut donc avoir des trous.
+
+**Vie scolaire et infirmerie**
+
+- Récapitulatif des autorisations : nouvel onglet « Autres autorisations » (activités des associations, élève véhiculé).
+- Étude du soir : « + Ajouter une salle » et « Supprimer la salle ». Le bouton du PDF porte le vrai nombre de salles.
+- Un plan créé sans titre s’appelle « Plan sans titre ».
+- Infirmerie : la fiche santé propose les repères déjà employés. La note rapide a une case « Suivi particulier » et un bouton « Ajouter la note ». Les textes ne citent plus de numéro de version.
+- Notes entre services : l’onglet « Pour moi » affiche toujours le total, et à part « n non lues ».
+
+**Administration et mise en place**
+
+- L’onglet « Premiers pas » de l’administration s’appelle « Liste de mise en place » (dix étapes au lieu de onze). La visite guidée de l’interface s’appelle « Découverte de l’interface ». « Premiers pas » ne désigne plus que l’écran de mise en place.
+- L’écran « Premiers pas » reprend à la première étape non faite. « Vérifier de nouveau » annonce le nombre de dossiers reçus.
+- Utilisateurs : une adresse modifiée dans le tableau est contrôlée (forme, doublon), comme à l’ajout.
+- L’installation ne laisse plus rien dans « ↶ Annuler ».
+- « Mon accès » montre aussi la table des élèves ajoutés sans dossier.
+- La visite guidée n’attend plus 4 secondes sur chaque élément absent.
+
+### Fin de l’installation de secours
+
+Le widget ne s’installe plus que par son adresse : **https://juliancoline.github.io/IBR/**. Le fichier `dist/widget_eleves_HTML.html`, qu’on collait dans le Custom Widget Builder de Grist, n’est plus produit. Pourquoi : cette installation n’avait pas la barrière « Content-Security-Policy », et il fallait la recoller à chaque mise à jour.
+
+Le fichier `dist/widget_eleves_JS.js`, lui, reste indispensable : c’est le code que la page `index.html` charge. Ne le supprimez pas.
+
+### Ce que vous avez à faire
+
+**Installation par l’adresse (cas normal)** : rien dans Grist. Rechargez et contrôlez le numéro de version.
+
+**Si un document utilise encore l’installation de secours** (deux fichiers collés dans le Custom Widget Builder) : il continue de marcher avec son ancien code, mais ne recevra plus aucune mise à jour. Passez-le à l’adresse :
+
+1. Ouvrez le panneau de droite du widget dans Grist.
+2. Choisissez « URL personnalisée » et saisissez https://juliancoline.github.io/IBR/.
+3. Laissez l’accès sur « Accès complet au document » et la source sur la table « Demarche_<numéro>_champs ».
+4. Rechargez : la barre doit afficher « alpha 0.73.6 ».
+
+Les données ne bougent pas : elles sont dans les tables Grist, pas dans le widget.
+
+**Prévenez les services** :
+
+- **Intendance.** Un nouvel export CSV ou PDF d’un lot déjà transmis peut différer du premier (il suit maintenant l’écran). La règle des numéros d’avoir (jamais redonnés, trous possibles) est à valider avec l’agence comptable.
+- **Secrétariat.** Si le conseil de discipline n’a pas ses propres logos ou son propre pied de page, ses lettres prennent ceux des Réglages communs. Comparez une convocation avant de l’envoyer. Un conseil qui a déjà les siens ne change pas.
+- **Tous.** Excel et CSV d’un tableau de travail suivent l’onglet de classe affiché. Pour tout exporter, revenez sur l’onglet « Toutes ».
+
+**Pour la personne qui publie** : la publication comprend la suppression de `dist/widget_eleves_HTML.html` et trois nouveaux tests (`banc/t26`, `t27`, `t28`). Aucun fichier de `lib/` ne change.
+
+### À savoir
+
+- **Adresse du site des inscriptions.** Le lien vers un dossier (Administration › Synchronisation) ouvre toujours demarches-simplifiees.fr. La nouvelle adresse du service n’a pas pu être vérifiée. Elle tient en une ligne du code (`ADRESSE_SERVICE`, module 01) : à donner à la personne qui fait évoluer le code.
+- **Purge des élèves partis.** Le garde-fou de l’alpha 0.73.2 ne change pas : purge refusée sans dossier reçu, sauvegarde avant purge, et nombre de lignes à taper au-delà de 10 lignes ou 30 % d’une table. La proposition P3 demandait de ne plus proposer la purge au-delà d’un seuil : le seuil reste à choisir.
+- **Corbeille.** Aucune purge automatique n’a été ajoutée : c’est toujours l’administrateur qui purge.
+- **Numéro d’un élève sans dossier.** Le calcul lit le journal des modifications. Un profil créé sur mesure, qui modifie « Élèves » et « FREGATA » sans lire le journal, peut encore redonner le numéro d’un élève retiré. Les profils livrés ne sont pas concernés.
+- **Garde de sortie.** Le second clic avant de quitter ne protège que les choix « Boursier » de la liste d’une classe.
+- **Filtres mémorisés.** Un filtre « Type d’écart » mémorisé sous un ancien libellé (page FREGATA) est remis à zéro.
+- **Modèle « Statistiques ».** La liste des graphiques suit l’ordre de l’écran. Un modèle déjà enregistré garde ses choix : les anciens titres sont reconnus.
+- **Essais déjà faits** : `npm run verifier`, `npm test` (28 tests, aucun échec) et l’essai dans un vrai navigateur (27 vérifications, aucun blocage de la barrière). L’affichage des alertes de l’accueil sur un téléphone n’a pas pu être contrôlé à l’œil.
+
+### Contrôles à faire après la publication
+
+| Où | À faire | Résultat attendu |
+|---|---|---|
+| Barre du haut | Recharger le document (Ctrl + F5) | « alpha 0.73.6 ». |
+| Console du navigateur (F12, onglet Console) | Parcourir l’accueil et une fiche élève | Aucune ligne rouge qui parle de « Content Security Policy » ni de « integrity ». |
+| Accueil, sur un téléphone ou une fenêtre étroite | Regarder le haut de la page avec un compte qui a une alerte (par exemple « Voir en tant que » un compte non déclaré) | L’alerte est visible sans descendre, et ne recouvre pas le titre. |
+| Accueil, FREGATA, aide | Lire les libellés | « Démarche Numérique » ou « DN » partout ; plus de « Démarches Simplifiées », « DS » ni « DM ». |
+| Élèves › liste d’une classe | Changer deux choix « Boursier », cliquer sur « Accueil », puis revenir et « Enregistrer les boursiers » | Le premier clic sur « Accueil » affiche un avertissement et ne quitte pas. Après l’enregistrement, les deux choix sont gardés. |
+| Statistiques › Effectifs d’octobre | Saisir un nombre, touche Tab, saisir le suivant | Le curseur passe à la case suivante ; les totaux et le graphique suivent. |
+| Tableaux de travail › un tableau | Choisir l’onglet d’une classe, puis « PDF », « Excel », « CSV » | Les trois fichiers contiennent la même classe et les mêmes lignes. |
+| Tableaux de travail › un tableau | « Dupliquer » | L’éditeur s’ouvre avec le nom suivi de « (copie) », sans les valeurs saisies. |
+| Pensions | Dans une bourse annuelle, taper « abc » | Case rouge, message « Écris un montant… », rien n’est enregistré. Puis « 1 200,50 » est accepté. |
+| Pensions › un lot verrouillé | Comparer l’écran, le CSV et le PDF, avec et sans filtre de classe | Mêmes élèves, mêmes montants. Avec un filtre, le nom du fichier porte « _filtre ». |
+| Pensions › Avoirs | Créer un avoir | Le numéro suit le dernier numéro déjà donné. |
+| Conseil de discipline › un conseil | Aperçu de la convocation de la famille et de celle d’un membre | « Lettre recommandée avec A/R » seulement pour la famille ; « Dossier suivi par » rempli ; logos et pied attendus. |
+| Vie scolaire › Cahiers › Étude du soir | « + Ajouter une salle », y placer une classe, puis « Supprimer la salle » | La salle est créée ; la suppression demande un second clic et renvoie la classe dans une autre salle. |
+| Avec « Voir en tant que » un profil en lecture sur l’intendance | Ouvrir Pensions et la fenêtre « Détail » d’un élève | Ni « Revenir au calcul automatique », ni « Unifier les données ». Bandeau « Consultation seule » présent. |
+| Administration | Regarder les onglets, puis « Mon accès » | Onglet « Liste de mise en place » ; « Mon accès » liste la table des élèves ajoutés sans dossier. |
+
+Si la barre affiche encore « alpha 0.73.5 » après Ctrl + F5, attendez quelques minutes : GitHub Pages met un peu de temps à servir la nouvelle page.
+
+---
+
+
 ## Publication alpha 0.73.5 (lot 5 : bibliothèques, exports et courriels)
 
 Cette publication ferme les dernières portes de sortie des données. Le widget ne contacte plus que son propre site et Grist. Les fichiers CSV ne peuvent plus lancer de formule dans un tableur. Les liens de courriel et les logos sont contrôlés.
 
 **Aucune règle Grist à changer, rien à installer** : pas de « Compléter l’installation ». Rechargez le document (Ctrl + F5 si besoin) et vérifiez que la barre affiche « alpha 0.73.5 ».
+
+*Depuis l’alpha 0.73.6, l’installation de secours citée dans cette section n’existe plus : le fichier `dist/widget_eleves_HTML.html` n’est plus produit (voir la section 0.73.6 ci-dessus). Les passages qui en parlent sont gardés pour mémoire.*
 
 ### Ce qui change pour les utilisateurs
 
@@ -239,7 +381,7 @@ Le widget est installé par une adresse (« URL personnalisée ») : https://jul
 2. Rechargez la page du document Grist (touche F5). Si l'ancienne version s'affiche encore, rechargez en vidant le cache (Ctrl + F5).
 3. Vérifiez la barre du haut et l'accueil : ils doivent afficher le numéro de la publication, par exemple « alpha 0.73.1 ». C'est la seule façon sûre de savoir quelle version vous testez.
 4. Dans le panneau de droite du widget (« Créateur de widgets » / « Custom widget »), l'accès doit rester réglé sur « Accès complet au document » : le widget lit et écrit plusieurs tables.
-5. Installation de secours, sans adresse : le Custom Widget Builder accepte encore les deux fichiers `dist/widget_eleves_HTML.html` (onglet HTML) et `dist/widget_eleves_JS.js` (onglet JavaScript).
+5. L’installation de secours (deux fichiers collés dans le Custom Widget Builder) est retirée depuis l’alpha 0.73.6 : le widget ne s’installe que par son adresse.
 6. Allez dans Administration › Installation et cliquez sur **« Compléter l’installation »**. Cela crée la table « Fregata_import » si elle manque. Les autres tables existantes ne sont pas touchées.
 
 Le bandeau rouge de l’accueil est normal à ce stade : les règles ne sont pas encore à jour.

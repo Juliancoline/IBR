@@ -39,7 +39,7 @@ Le widget n'utilise aucun CDN : ses bibliothèques et ses polices sont des copie
 | `docs/DOCUMENTATION_CODE.md` | La documentation du code : architecture, modèle de sécurité (domaines, profils, règles Grist), dictionnaire des tables, chaque module. |
 | `docs/NOTE_VERSION_0.73.md` | Pour l'administrateur : passer à l'alpha 0.73 et à chaque publication d'essai (ce qui change, règles à saisir, contrôles). |
 | `docs/DECISIONS.md` | Les décisions de l'établissement pilote que le widget applique (qui lit quoi, installation, publication). |
-| `docs/PROPOSITIONS.md` | Propositions d'amélioration, chapitre par chapitre. |
+| `docs/PROPOSITIONS.md` | Propositions d'amélioration, chapitre par chapitre, avec l'état de chacune (P1 à P51 réalisées en alpha 0.73.6). |
 
 ## Contenu
 
@@ -64,7 +64,7 @@ Les modules ne sont pas chargés séparément : ils sont mis bout à bout par `c
 2. Dans ce dossier : `npm install`
 3. Télécharger le document Grist (menu du document › Télécharger › « Document Grist (.grist) »), puis :
    `python3 extraire_donnees.py mon_document.grist`
-   Cela crée `banc/donnees/db.json` (les dossiers Démarches Simplifiées).
+   Cela crée `banc/donnees/db.json` (les dossiers Démarche Numérique).
 4. Pour tester les imports, déposer dans `banc/donnees/` un export FREGATA nommé `fregata.csv` (le tableau d'intendance n'est plus importé depuis l'alpha 0.61). Le fichier `banc/donnees/reglages_beauregard.json` contient les réglages déjà rangés dans les tables du document de Beauregard (établissement, classes, régimes, options, effectifs, tarifs, plans, discipline) : le faux Grist les remet en place pour la démarche 143979, comme dans le vrai document.
 
 **Tester sans données réelles** : `node banc/jeu_fictif.js` remplace les étapes 3 et 4. Il écrit dans `banc/donnees/` un document entièrement inventé (205 élèves, 13 classes, responsables, réponses de santé, de besoins particuliers et bancaires factices, export FREGATA et réglages de l'établissement fictifs) sur lequel tous les tests tournent. `banc/donnees/` n'est jamais commité.

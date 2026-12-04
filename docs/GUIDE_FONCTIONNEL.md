@@ -2596,7 +2596,7 @@ La composition des salles est enregistrée dans la table Grist « Parametres_vie
 
 **Bon à savoir**
 
-- Au départ, il n’y a qu’une salle avec toutes les classes. Aucun écran du widget ne permet d’ajouter ou de supprimer une salle : on ne peut que déplacer des classes entre les salles déjà enregistrées. Plusieurs salles ne s’obtiennent qu’en modifiant le réglage directement dans Grist. À compléter : la procédure suivie par l’établissement pilote.
+- Au départ, il n’y a qu’une salle avec toutes les classes.
 - « + Ajouter une salle » crée une salle vide ; « Supprimer la salle » retire la salle affichée (second clic si elle contient des classes : elles rejoignent la première salle restante). Le bouton du PDF porte le nombre réel de salles (« PDF de l’étude » s’il n’y en a qu’une).
 - Seuls les internes figurent dans l’étude du soir.
 
@@ -4334,13 +4334,13 @@ Chaque personne voit les visites des espaces ouverts à son profil. Les étapes 
 - Dans l’aide, une visite terminée porte la mention « ✓ faite ».
 - La visite « Tableaux de travail » montre un tableau de démonstration : il n’est pas enregistré et disparaît à la fin. Un tableau que vous étiez en train de composer est rendu tel quel à la fin de la visite.
 - La visite « Élèves » garde la fiche de l’élève déjà ouvert ; à défaut, elle ouvre la fiche du premier inscrit.
-- Si un élément à montrer n’existe pas sur votre écran (droits, données absentes), la visite attend quelques secondes puis passe à l’étape suivante.
+- Si un élément à montrer n’existe pas sur votre écran (droits, données absentes), la visite attend la fin de l’affichage de la page, puis passe presque aussitôt à l’étape suivante (elle n’attend plus 4 secondes à chaque fois).
 - La visite de l’interface s’appelle « Découverte de l’interface ». « Premiers pas » ne désigne plus que l’écran de mise en place ; l’onglet de l’administration s’appelle « Liste de mise en place ».
 - Aucune visite n’est proposée pendant la mise en place.
 
 ## Ce qui a changé récemment (propositions P1 à P51)
 
-Cette liste résume, espace par espace, les changements visibles apportés par les propositions P1 à P51. Les chapitres ci-dessus n’ont été retouchés que là où un libellé a changé.
+Cette liste résume, espace par espace, les changements visibles apportés par les propositions P1 à P51, publiés avec l’alpha 0.73.6. La même publication retire l’installation de secours (Custom Widget Builder) : le widget ne s’installe plus que par son adresse (chapitre 5). L’état de chaque proposition est noté dans `docs/PROPOSITIONS.md` ; la note `docs/NOTE_VERSION_0.73.md` dit quoi contrôler après la mise à jour. Les chapitres ci-dessus n’ont été retouchés que là où un libellé a changé.
 
 **Partout.**
 - Le service des inscriptions s’appelle « Démarche Numérique » (« DN » dans la page FREGATA) sur tous les écrans.
@@ -4479,7 +4479,6 @@ Cette liste reprend toutes les mentions « À compléter » du guide, chapitre p
 
 - Qui, dans l’établissement, tient chaque cahier et chaque plan d’internat.
 - L’organisation de l’internat du pôle BTS (bâtiments, surveillance des week-ends).
-- La procédure suivie par l’établissement pilote. À propos de : Plusieurs salles ne s’obtiennent qu’en modifiant le réglage directement dans Grist. *(section : Étude du soir)*
 - Qui coche les présences le week-end, et à quel moment. *(section : Présences du week-end (étudiants de BTS))*
 
 **14. Intendance**
