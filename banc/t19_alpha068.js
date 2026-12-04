@@ -103,7 +103,7 @@ const isoDans = j => { const d = new Date(); d.setDate(d.getDate() + j); return 
   const e1 = cand[1];
   await I(`majSante(S.eleves.find(e => e.id === ${e1}), d => { d.amenagements = [{ examen: 'BTS 2027', mesures: ['Ordinateur'], statut: 'demande', origine: 'PAP' }]; })`); await sleep(400);
   A.S.infFiche = null; A.S.infOnglet = 'antecedents'; A.ouvrir('infirmerie'); await sleep(400);
-  verifier(!!A.d.querySelector('#inf-transferer-am') && /alpha 0.67/.test(A.T('#vue')), 'infirmerie : les aménagements de l’alpha 0.67 sont signalés');
+  verifier(!!A.d.querySelector('#inf-transferer-am') && /ancienne version du widget/.test(A.T('#vue')) && !/alpha 0\.67/.test(A.T('#vue')), 'infirmerie : les aménagements saisis dans une ancienne version sont signalés, sans numéro de version (P34)');
   await clic(A, '#inf-transferer-am', 1500);
   verifier(J(`amenagementsDe(S.eleves.find(e => e.id === ${e1}))`).length === 1 && !J(`amenagementsSante(S.eleves.find(e => e.id === ${e1}))`).length && !A.d.querySelector('#inf-transferer-am'), 'transférés au secrétariat d’un clic, retirés de la fiche santé');
   I('S.droits = S._dr');

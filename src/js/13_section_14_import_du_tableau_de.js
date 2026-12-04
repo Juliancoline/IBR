@@ -4,7 +4,7 @@
 // =====================================================================
 const T_INT = 'Intendance_eleves';
 // Une seule copie des données : l'identité et les coordonnées des élèves et des responsables vivent uniquement dans la base élèves
-// (Démarches Simplifiées + corrections). Cette table ne garde que ce qui est propre à l'intendance, et le numéro du responsable tiers payeur.
+// (Démarche Numérique + corrections). Cette table ne garde que ce qui est propre à l'intendance, et le numéro du responsable tiers payeur.
 const COLS_INT = ['Dossier', 'Tiers_responsable', 'Echeances', 'Garant', 'Lien_engagement', 'Mandat', 'Lien_mandat', 'RIB', 'Lien_RIB', 'Commentaire', 'Lien_commentaire',
   'Alerte_ignoree', 'IBAN', 'BIC', 'Banque', 'Bureau', 'Reglement', 'Importe_le'];
 const COLS_INT_OBSOLETES = ['Tiers_lien', 'Tiers_nom', 'Tiers_prenom', 'Tiers_adresse', 'Tiers_cp_ville', 'Tiers_tel', 'Tiers_mail', 'Cas_particulier', 'Date_entree', 'Date_sortie', 'Regime_intendance'];

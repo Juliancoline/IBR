@@ -49,9 +49,48 @@ const avoirsDe = (dossier, periode) => avoirsEmis().filter(a => String(a.Dossier
 const ignoreAvoir = (dossier, periode) => (S.avoirs || []).find(a => a.Statut === 'Ignoré' && String(a.Dossier) === String(dossier) && a.Periode === periode);
 const anneeAvoir = () => String(S.tarifs.trimestres[0].debut).slice(-4);
 // AV- pour un avoir, RG- pour une régularisation sans avoir (reliquat, reversement ou complément seuls)
+// Un numéro est une pièce comptable (P40) : unique, et jamais redonné. Le plus grand numéro attribué est gardé dans un compteur (réglage
+// « compteur_avoirs » de Pension_parametres, par préfixe et par année : { "AV-2026": 12 }) : supprimer le dernier avoir ne libère pas son numéro.
+const CLE_COMPTEUR_AVOIRS = 'compteur_avoirs';
+const numeroAvoirMax = (liste, prefixe, an) => Math.max(0, ...liste.map(a => (new RegExp(`^${prefixe}-${an}-(\\d+)$`).exec(a.Numero || '') || [])[1]).filter(Boolean).map(Number));
+const compteurAvoirsSur = v => { let c = v; if (typeof v === 'string') { try { c = JSON.parse(v || '{}'); } catch (e) { c = {}; } }
+  return Object.fromEntries(Object.entries(c && typeof c === 'object' && !Array.isArray(c) ? c : {}).filter(([k, n]) => /^(AV|RG)-\d{4}$/.test(k) && Number.isInteger(n) && n >= 0)); };
+const numeroAvoir = (prefixe, an, n) => `${prefixe}-${an}-${String(n).padStart(3, '0')}`;
+// Numéro proposé d'après ce que le widget a chargé : provisoire, le vrai numéro est fixé par creerAvoirNumerote au moment d'écrire
 function prochainNumeroAvoir(prefixe = 'AV') {
-  const an = anneeAvoir(), n = Math.max(0, ...avoirsEmis().map(a => (new RegExp(`^${prefixe}-${an}-(\\d+)$`).exec(a.Numero || '') || [])[1]).filter(Boolean).map(Number));
-  return `${prefixe}-${an}-${String(n + 1).padStart(3, '0')}`;
+  const an = anneeAvoir(), n = Math.max(numeroAvoirMax(S.avoirs || [], prefixe, an), compteurAvoirsSur(S.compteurAvoirs)[`${prefixe}-${an}`] || 0);
+  return numeroAvoir(prefixe, an, n + 1);
+}
+// Création d'un avoir numéroté (P40) : la liste et le compteur sont relus juste avant d'écrire, le numéro est calculé puis écrit, et l'on vérifie
+// qu'il n'existe qu'une fois. Deux agents en même temps : le plus ancien des deux avoirs garde le numéro, l'autre poste renumérote le sien.
+// Le compteur est écrit hors « Annuler » : annuler la création ne rend pas le numéro. Renvoie le numéro définitif.
+async function creerAvoirNumerote(l, libelle) {
+  const prefixe = /^RG-/.test(l.Numero || '') ? 'RG' : 'AV', an = anneeAvoir(), cle = `${prefixe}-${an}`;
+  await assurerTableAvoirs(); await assurerTablesPension();
+  const lire = async () => { const tables = await listerTables();
+    const avoirs = tables.includes(T_AVO) ? enLignes(await grist.docApi.fetchTable(T_AVO)) : [];
+    let par = null; if (tables.includes(T_PAR)) { try { par = enLignes(await grist.docApi.fetchTable(T_PAR)).find(r => r.Cle === CLE_COMPTEUR_AVOIRS) || null; } catch (e) { par = null; } }
+    return { avoirs, par, c: compteurAvoirsSur(par ? par.Valeur : {}), tablePar: tables.includes(T_PAR) }; };
+  const suivant = ({ avoirs, c }) => Math.max(numeroAvoirMax(avoirs, prefixe, an), c[cle] || 0) + 1;
+  // compteur : jamais abaissé ; un échec (table de réglages refusée) n'empêche pas l'avoir, le numéro reste alors protégé par la liste seule
+  const noter = async ({ par, c, tablePar }, n) => { if (!tablePar || (c[cle] || 0) >= n) return; const Valeur = JSON.stringify({ ...c, [cle]: n });
+    try { await appliquerActions([par ? ['UpdateRecord', T_PAR, par.id, { Valeur }] : ['AddRecord', T_PAR, null, { Cle: CLE_COMPTEUR_AVOIRS, Valeur }]], { sansAnnulation: true, sansCorbeille: true }); S.compteurAvoirs = { ...c, [cle]: n }; }
+    catch (e) { console.warn('Compteur des avoirs non enregistré :', e.message); } };
+  let vu = await lire(), n = suivant(vu);
+  const r = await appliquerActions([['AddRecord', T_AVO, null, { ...l, Numero: numeroAvoir(prefixe, an, n) }]], { libelle });
+  const id = (r && r.retValues || [])[0];
+  await noter(vu, n);
+  // l'avoir est écrit : à partir d'ici, plus de rejet (un second clic créerait un deuxième avoir). Une relecture qui échoue laisse le numéro écrit
+  try { for (let essai = 0; essai < 3; essai++) {
+    vu = await lire();
+    const memes = vu.avoirs.filter(a => a.Numero === numeroAvoir(prefixe, an, n)).sort((a, b) => a.id - b.id);
+    if (memes.length <= 1 || !id || memes[0].id === id) break;   // seul, ou le plus ancien : ce numéro est le mien
+    const n2 = suivant(vu);
+    await appliquerActions([['UpdateRecord', T_AVO, id, { Numero: numeroAvoir(prefixe, an, n2) }]], { sansAnnulation: true, sansCorbeille: true });
+    n = n2;   // retenu seulement une fois écrit
+    await noter(vu, n);
+  } } catch (e) { console.warn('Numéro d’avoir non revérifié :', e.message); S.avoirNonVerifie = true; }
+  return numeroAvoir(prefixe, an, n);
 }
 // Propositions : pour chaque trimestre verrouillé, montant facturé (figé) − montant dû aujourd'hui − avoirs déjà émis
 function propositionsAvoirs(base) {
@@ -144,6 +183,12 @@ function vueAvoirs(base, ongletsP) {
   $('#vue').querySelectorAll('[data-fiche-av]').forEach(b => b.addEventListener('click', () => ouvrirFiche(Number(b.dataset.ficheAv))));
   const agir = async (actions, msg) => { try { await assurerTableAvoirs(); await appliquerActions(actions, { libelle: msg }); await chargerAvoirs(); etat(msg); vuePension(); }
     catch (err) { erreur('Action impossible (droits insuffisants ?) : ' + err.message); } };
+  // Avoir ou régularisation : le numéro définitif est attribué à l'écriture (P40), le message le reprend
+  // la liste est relue et la page redessinée dans tous les cas : un avoir créé apparaît toujours, même si la suite a échoué (pas de second clic à tort)
+  const creer = async (l, message) => { let fait = ''; S.avoirNonVerifie = false;
+    try { const numero = await creerAvoirNumerote(l, message(l.Numero)); fait = message(numero) + (S.avoirNonVerifie ? ' (numéro non revérifié : contrôle la liste des avoirs)' : ''); }
+    catch (err) { erreur('Action impossible (droits insuffisants ?) : ' + err.message); }
+    finally { S.avoirNonVerifie = false; try { await chargerAvoirs(); } catch (e) { /* liste non relue : la page garde ce qu'elle avait */ } if (fait) etat(fait); vuePension(); } };
   const colsBourse = COLS_BOURSE_AVOIR.every(c => (S.avoirsCols || []).includes(c));
   const ligneAvoir = (x, k, montant, motif, statut = 'À transmettre', bourseRecalc = null, z = {}) => {
     const t = tri[k], f = x.figes[k], bF = r2(nombre(f.l.bourse)), lc = x.calc.lignes[k];
@@ -180,7 +225,7 @@ function vueAvoirs(base, ongletsP) {
     const zz = { ...z, avoir: m };
     if (!(m > 0) && !zz.reliquat && !zz.reversement && !zz.complement) return erreur('Rien à régulariser : avoir à 0 et aucun reliquat, reversement ou complément.');
     const l = ligneAvoir(p.x, p.k, m, $(`[data-av-motif="${i}"]`).value.trim() || p.motif, 'À transmettre', bR, zz);
-    agir([['AddRecord', T_AVO, null, l]], `${m > 0 ? `Avoir ${l.Numero} créé : ${eur(m)}` : `Régularisation ${l.Numero} créée`}${lignesRegul(zz).length ? ` (${lignesRegul(zz).join(', ')})` : ''}`);
+    creer(l, numero => `${m > 0 ? `Avoir ${numero} créé : ${eur(m)}` : `Régularisation ${numero} créée`}${lignesRegul(zz).length ? ` (${lignesRegul(zz).join(', ')})` : ''}`);
   }));
   $('#vue').querySelectorAll('[data-av-ignorer]').forEach(b => b.addEventListener('click', () => {
     const i = Number(b.dataset.avIgnorer), p = visibles[i];
@@ -212,7 +257,7 @@ function vueAvoirs(base, ongletsP) {
     if (m > plafond) return erreur(`L’avoir ne peut pas dépasser le montant facturé, moins les avoirs déjà émis (${eur(plafond)}). Mets le surplus de bourse dans « Reliquat de bourse à verser ».`);
     const bm = $('#av-m-bourse').value.trim();
     const l = ligneAvoir(x, k, m, $('#av-m-motif').value.trim() || 'Régularisation de pension', 'À transmettre', bm ? r2(nombre(bm)) : null, zz);
-    agir([['AddRecord', T_AVO, null, l]], `${m > 0 ? `Avoir ${l.Numero} créé : ${eur(m)}` : `Régularisation ${l.Numero} créée`}`);
+    creer(l, numero => `${m > 0 ? `Avoir ${numero} créé : ${eur(m)}` : `Régularisation ${numero} créée`}`);
   });
 }
 

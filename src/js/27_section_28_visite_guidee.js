@@ -15,14 +15,14 @@ const brouillonVisite = () => { S.brouillon = { id: null, nom: '', classes: [], 
 // constat 119 (alpha 0.73.3) : la visite garde l'élève déjà ouvert ; le premier inscrit seulement à défaut (pas toujours la même fiche réelle)
 const premierInscrit = () => (trierEleves(S.eleves.filter(estInscrit))[0] || S.eleves[0] || {}).id;
 const VISITES = [
-  { id: 'accueil', titre: 'Premiers pas', dans: 'dans l’interface', etapes: [
+  { id: 'accueil', titre: 'Découverte de l’interface', dans: 'dans l’interface', etapes: [
     { p: 'menu', t: 'Bienvenue dans l’Interface Beau Regard', x: 'En deux minutes, voici comment te repérer. Les flèches du clavier passent d’une étape à l’autre ; Échap quitte la visite, que tu pourras relancer depuis l’aide.' },
     { p: 'menu', sel: '#barre-services', t: 'La barre', x: 'Un onglet par espace : Élèves, Statistiques, Tableaux de travail, puis les services. Tu ne vois que les espaces ouverts à ton profil.' },
     { p: 'menu', sel: '#barre-logo', t: 'Revenir à l’accueil', x: 'Le logo ramène toujours ici ; il prend la couleur de l’espace ouvert. « ← Retour » revient à la page précédente.' },
     { p: 'menu', sel: '.espaces-ibr', t: 'Les espaces', x: 'Chaque entrée ouvre un espace. Au survol, elle donne sa description et son chiffre clé.' },
     { p: 'menu', sel: '.recherche-accueil', t: 'Trouver un élève', x: 'Tape un nom, un prénom ou un numéro de dossier : Entrée ouvre la fiche du premier élève trouvé.' },
     { p: 'menu', sel: '.notes-accueil', t: 'Notes entre services', x: 'Laisse un message à un service (ou à tout le monde), avec l’élève concerné si besoin. Ceux qui le reçoivent voient un compteur rouge sur « ✉ Notes » tant qu’ils ne l’ont pas ouvert.' },
-    { p: 'menu', sel: '#annuler-derniere', secours: true, t: 'Annuler', x: 'Une erreur ? Le bouton « Annuler » de la barre défait ta dernière modification ; il apparaît dès que tu as modifié quelque chose. Les lignes supprimées restent 30 jours dans la corbeille.' },
+    { p: 'menu', sel: '#annuler-derniere', secours: true, t: 'Annuler', x: 'Une erreur ? Le bouton « Annuler » de la barre défait ta dernière modification ; il apparaît dès que tu as modifié quelque chose. Les lignes supprimées restent dans la corbeille jusqu’à sa purge par l’administration (proposée après 30 jours).' },
     { p: 'menu', sel: '#barre-aide', t: 'L’aide', x: 'Les réponses aux questions courantes, rangées par service, et toutes les visites guidées.' },
     { p: 'menu', t: 'À toi de jouer', x: 'Chaque espace a sa propre visite : elle te sera proposée la première fois que tu l’ouvriras.' },
   ] },
@@ -90,7 +90,7 @@ const VISITES = [
   ] },
   { id: 'admin', titre: 'Administration', dans: 'dans l’administration', page: 'admin', etapes: [
     { p: 'admin', prep: () => { S.adminOnglet = 'demarrage'; }, sel: '#vue [role=tablist]', t: 'L’administration', x: 'Tous les réglages de l’établissement, onglet par onglet.' },
-    { p: 'admin', sel: '#vue .premiers-pas', t: 'Premiers pas', x: 'Les étapes de la mise en place se cochent d’elles-mêmes ; « Régler » ouvre le bon écran.' },
+    { p: 'admin', sel: '#vue .premiers-pas', t: 'Liste de mise en place', x: 'Les étapes de la mise en place se cochent d’elles-mêmes ; « Régler » ouvre le bon écran.' },
     { p: 'admin', prep: () => { S.adminOnglet = 'utilisateurs'; }, sel: '#nv-lot', t: 'Les utilisateurs', x: 'Ajoute les personnes une par ligne : nom ; adresse ; profil. Leur adresse doit être celle de leur compte Grist.' },
     { p: 'admin', prep: () => { S.adminOnglet = 'profils'; }, sel: '#nv-prof', t: 'Profils et droits', x: 'Pour chaque profil, domaine par domaine : aucun accès, lecture ou modification.' },
     { p: 'admin', prep: () => { S.adminOnglet = 'regles'; }, sel: '#vue h2', t: 'Les règles Grist', x: 'Les conditions à recopier dans les permissions avancées de Grist, et leur vérification automatique.' },
@@ -166,7 +166,19 @@ const pause = ms => new Promise(r => setTimeout(r, ms));
 const elementVisible = el => { if (!el || !el.isConnected || el.closest('[hidden]')) return false;
   try { if (getComputedStyle(el).display === 'none' || getComputedStyle(el).visibility === 'hidden') return false; } catch (e) { /* style indisponible */ }
   return !document.body.getClientRects().length || el.getClientRects().length > 0; };   // sans moteur de mise en page (banc d'essai), on ne mesure pas
-async function attendreElement(sel, ms = 4000) { const t0 = Date.now(); for (;;) { const el = [...document.querySelectorAll(sel)].find(elementVisible); if (el) return el; if (Date.now() - t0 > ms || !S.visite) return null; await pause(80); } }
+// P51 : un élément absent (droits du profil, document sans plan…) n'est plus attendu 4 secondes. On attend la fin de l'affichage de la page
+// (chapitre en lecture, vue asynchrone, « Chargement… » à l'écran), puis un court délai ; 4 secondes restent le plafond, pour un poste lent.
+const DELAI_ELEMENT_VISITE = 600, PLAFOND_ELEMENT_VISITE = 4000;
+const pageEnAffichage = () => affichageEnCours() || [...document.querySelectorAll('#vue .vide')].some(x => /^(Chargement|Lecture|Vérification)/.test(x.textContent.trim()));
+async function attendreElement(sel, ms = PLAFOND_ELEMENT_VISITE) {
+  const t0 = Date.now(); let calme = null;
+  for (;;) {
+    const el = [...document.querySelectorAll(sel)].find(elementVisible); if (el) return el;
+    if (Date.now() - t0 > ms || !S.visite) return null;
+    if (pageEnAffichage()) calme = null; else { calme ??= Date.now(); if (Date.now() - calme >= DELAI_ELEMENT_VISITE) return null; }
+    await pause(80);
+  }
+}
 async function lancerVisite(id, depart = 0) {
   const v = VISITE[id]; if (!v || !visiteOuverte(v)) return;
   const etapes = etapesDe(v); if (!etapes.length) return;

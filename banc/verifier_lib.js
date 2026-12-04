@@ -35,8 +35,8 @@ for (const f of ['index.html', 'dist/index.html']) {
   else if (/script-src[^;]*\shttps?:\/\/[^\s/;]+\/?(?=[\s;]|$)/.test(m[1])) pb(`${f} : script-src autorise un site entier (adresse sans chemin) : n'autoriser que le fichier exact (…/grist-plugin-api.js)`);
   else console.log(`  ✓ ${f} : Content-Security-Policy en tête, scripts limités au site du widget et au fichier de l'API de Grist`);
 }
-// Fichiers déjà publiés (branche main) : jamais remplacés ni supprimés, car un code collé dans le Builder ou resté en cache les demande
-// avec son ancienne empreinte. Les bibliothèques se mettent à jour en ajoutant un dossier de version (lib/<nom>/<version>/…).
+// Fichiers déjà publiés (branche main) : jamais remplacés ni supprimés, car une page ou un code restés en cache les demandent
+// avec leur ancienne empreinte. Les bibliothèques se mettent à jour en ajoutant un dossier de version (lib/<nom>/<version>/…).
 { const cp = require('child_process'), git = a => cp.execFileSync('git', a, { cwd: racine, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
   let publies = null; try { publies = git(['ls-tree', '-r', '--name-only', 'origin/main', '--', 'lib']).split('\n').filter(f => /\.(js|woff2)$/.test(f)); } catch (e) { console.log('  ⚠ branche origin/main introuvable : fichiers publiés de lib/ non contrôlés'); }
   if (publies) { let n = 0;

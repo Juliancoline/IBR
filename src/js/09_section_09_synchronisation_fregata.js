@@ -192,7 +192,7 @@ async function chargerSuivi() {
   } catch (e) { erreurSi('Eleves', 'Lecture du suivi impossible : ' + e.message); }
 }
 
-// Les corrections sont appliquées par-dessus les données DS, sans jamais modifier les tables synchronisées
+// Les corrections sont appliquées par-dessus les données de Démarche Numérique, sans jamais modifier les tables synchronisées
 function casParticulier(e, cs) {
   if (e[P.statut] === NON_VENU) return [];
   const r = [];
@@ -246,14 +246,14 @@ function appliquerCorrections(brut) {
     return e;
   });
 }
-// Élèves sans dossier Démarches Simplifiées : une ligne dans Eleves_hors_demarche (numéro négatif), toutes leurs données sont des corrections
+// Élèves sans dossier Démarche Numérique : une ligne dans Eleves_hors_demarche (numéro négatif), toutes leurs données sont des corrections
 const lignesHors = () => (S.hors || []).filter(h => /^-\d+$/.test(String(h.Dossier || ''))).map(h => ({ id: Number(h.Dossier), [COL.dossier]: String(h.Dossier), _hors: h.Origine || 'FREGATA', _horsId: h.id }));
 const estHors = e => !!(e && (e._hors || Number(e[COL.dossier]) < 0));
 function brutComplet() { const b = aliaser(S.source || []); const vus = new Set(b.map(r => String(r[COL.dossier]))); return b.concat(lignesHors().filter(h => !vus.has(h[COL.dossier]))); }
 function recalculer() { S.brut = brutComplet(); S.eleves = appliquerCorrections(S.brut); appliquerClasses(); }
 const valeurAffichee = (e, c) => DATE_COLS.has(c) ? date(e[c]) : BOOL_COLS.has(c) ? ouiNon(e[c]) : String(e[c] ?? '');
 
-// ----- Rapprochement DS ↔ FREGATA et détection des anomalies -----
+// ----- Rapprochement Démarche Numérique ↔ FREGATA et détection des anomalies -----
 const egalTexte = (a, b) => lettres(a) === lettres(b);
 function egalCommune(a, b) {
   const x = lettres(a).replace(/ARRONDISSEMENT/g, ''), y = lettres(b).replace(/ARRONDISSEMENT/g, '');
@@ -319,7 +319,7 @@ function calculerAnomalies() {
     const a = adresseEleve(e);
     comparer('cp', 'Code postal (résidence)', a.cp, Fv(f, 'C.Postal'), egalStrict, null);
 
-    // Responsables légaux : on associe chaque responsable FREGATA à celui de DS (même nom, sinon même lien)
+    // Responsables légaux : on associe chaque responsable FREGATA à celui de Démarche Numérique (même nom, sinon même lien)
     const respDM = [1, 2, 3].map(n => ({ n, r: RESP(n) })).filter(({ r }) => !vide(e[r.nom]) || !vide(e[r.prenom]));
     const utilises = new Set();
     [1, 2].forEach(k => {
@@ -333,8 +333,8 @@ function calculerAnomalies() {
         const libre = [1, 2, 3].find(n => vide(e[RESP(n).nom]) && vide(e[RESP(n).prenom]));
         const R = libre ? RESP(libre) : null;
         ajouter({ ...base, type: 'resp', champId: `resp${k}`, champ: etiquette, dm: '', fr: `${capitaliser(prenom)} ${nom}`, correction: null,
-          message: libre ? 'Responsable présent dans FREGATA mais absent de Démarches Simplifiées' : 'Responsable absent de DS, et les 3 emplacements responsables sont déjà occupés',
-          special: libre ? { label: `Ajouter dans DM (responsable ${libre})`, origine: 'FREGATA : responsable ajouté', changes: [
+          message: libre ? 'Responsable présent dans FREGATA mais absent de ' + SERVICE_INSCRIPTION : 'Responsable absent de ' + SERVICE_INSCRIPTION + ', et les 3 emplacements responsables sont déjà occupés',
+          special: libre ? { label: `Ajouter dans ${SERVICE_COURT} (responsable ${libre})`, origine: 'FREGATA : responsable ajouté', changes: [
             { col: R.lien, champ: `Responsable ${libre} : lien`, valeur: lien },
             { col: R.civilite, champ: `Responsable ${libre} : civilité`, valeur: Fv(f, p + 'civilité').replace(/\.$/, '') },
             { col: R.nom, champ: `Responsable ${libre} : nom`, valeur: nom },
@@ -369,13 +369,13 @@ function calculerAnomalies() {
 
   rapp.seulsDM.filter(estInscrit).forEach(e => ajouter({ dossier: String(e[COL.dossier]), eleveId: e.id, eleve: `${maj(e[COL.nom])} ${e[COL.prenom] || ''}`, classe: e[COL.classe],
     type: 'absent', champId: 'absentF', champ: 'Présence dans FREGATA', dm: 'Dossier accepté', fr: '', correction: null,
-    message: 'Élève inscrit sur Démarches Simplifiées mais introuvable dans FREGATA',
+    message: 'Élève inscrit sur ' + SERVICE_INSCRIPTION + ' mais introuvable dans FREGATA',
     special: { label: 'Marquer non venu', confirmer: 'Confirmer : non venu', origine: 'Élève marqué non venu (absent de FREGATA)', changes: [{ col: P.statut, champ: 'Statut', valeur: NON_VENU }] } }));
   rapp.seulsF.forEach(f => {
     const div = Fv(f, 'Code division');
     ajouter({ fcle: cleFreg(f), eleve: nomFreg(f), classe: divisionClasse(div) || `${div} (${Fv(f, 'Formation')})`, type: 'absent', champId: 'absentDM',
-      champ: 'Présence dans Démarches Simplifiées', dm: '', fr: `${Fv(f, 'Statut') || 'Apprenant'}, né(e) le ${Fv(f, 'Date naiss.')}`, correction: null,
-      message: 'Apprenant présent dans FREGATA mais sans dossier Démarches Simplifiées', integrer: f });
+      champ: 'Présence dans ' + SERVICE_INSCRIPTION, dm: '', fr: `${Fv(f, 'Statut') || 'Apprenant'}, né(e) le ${Fv(f, 'Date naiss.')}`, correction: null,
+      message: 'Apprenant présent dans FREGATA mais sans dossier ' + SERVICE_INSCRIPTION, integrer: f });
   });
   return { liste, rapp };
 }
@@ -402,7 +402,7 @@ function actionsModif(e, changes, origine, dateEffet = '') {
   const actions = [];
   changes.forEach(({ col: c, champ, valeur, effet }) => {
     valeur = String(valeur ?? '').trim();
-    const ancienne = valeurAffichee(e, c).trim(), origineDS = valeurAffichee(brut, c).trim(), eff = effet ?? dateEffet;   // les espaces parasites de DS ne comptent pas comme un changement
+    const ancienne = valeurAffichee(e, c).trim(), origineDS = valeurAffichee(brut, c).trim(), eff = effet ?? dateEffet;   // les espaces parasites de Démarche Numérique ne comptent pas comme un changement
     if (valeur === ancienne) return;
     const ex = (S.corrections || []).find(x => String(x.Dossier) === dossier && x.Colonne === c);
     if (valeur === origineDS) { if (ex) actions.push(['RemoveRecord', T_COR, ex.id]); }
@@ -477,7 +477,7 @@ function formulaireEdition(e) {
       return `<select data-col="${c.col}"><option value=""></option>${opts.map(o => `<option ${o === c.valeur ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>`; }
     return `<input type="text" data-col="${c.col}" value="${esc(c.valeur)}" ${c.type === 'date' ? 'placeholder="jj/mm/aaaa"' : ''}>`;
   };
-  return `<p class="aide">Les données d’origine (Démarches Simplifiées) ne sont pas écrasées : chaque changement est enregistré comme une correction, visible et annulable dans « Modifications ».</p>
+  return `<p class="aide">Les données d’origine (${SERVICE_INSCRIPTION}) ne sont pas écrasées : chaque changement est enregistré comme une correction, visible et annulable dans « Modifications ».</p>
     ${groupes.map(g => `<fieldset><legend>${esc(g)}</legend>
       <div class="grille">${champs.filter(c => c.groupe === g).map(c => `<label class="champ${c.type === 'adresse' ? ' champ-large' : ''}"><div class="lbl">${esc(c.label.replace(/^Responsable \d : /, ''))}</div>${saisie(c)}</label>`).join('')}</div>
       ${g === 'Scolarité' ? `<label class="champ" style="display:block;margin-top:12px"><div class="lbl">Date d’effet d’un changement de classe ou de régime</div>
@@ -539,6 +539,7 @@ function vueFregata() {
   const nb = Object.fromEntries(STATUTS.map(([k]) => [k, k === 'tout' ? liste.length : liste.filter(a => statutDe(a) === k).length]));
   const classes = [...new Set(liste.map(a => a.classe).filter(Boolean))].sort(triClasses);
   const champs = [...new Set(liste.map(a => a.champ.replace(/ :.*$/, '').replace(/\s*\(.*\)$/, '')))].sort();
+  if (S.fChamp && !champs.includes(S.fChamp)) S.fChamp = '';   // filtre mémorisé sur un type d'écart disparu ou renommé (P1) : « Tous les écarts »
   const vis = liste.filter(a => (S.fStatut === 'tout' || statutDe(a) === S.fStatut) && (!S.fClasseF || a.classe === S.fClasseF) &&
     (!S.fChamp || a.champ.replace(/ :.*$/, '').replace(/\s*\(.*\)$/, '') === S.fChamp));
   const groupes = new Map();
@@ -547,7 +548,7 @@ function vueFregata() {
 
   $('#vue').innerHTML = `<div class="page">
     <h1>Synchronisation FREGATA</h1>
-    <p class="intro">Compare les dossiers Démarches Simplifiées avec l’export « Apprenants » de FREGATA. Les corrections ne modifient pas les tables synchronisées : elles sont appliquées par-dessus et tracées dans « Modifications ».</p>
+    <p class="intro">Compare les dossiers ${SERVICE_INSCRIPTION} (${SERVICE_COURT}) avec l’export « Apprenants » de FREGATA. Les corrections ne modifient pas les tables synchronisées : elles sont appliquées par-dessus et tracées dans « Modifications ».</p>
     <div class="import-zone">
       <label class="bouton f-importer">Importer un export FREGATA (.csv)<input type="file" id="f-fichier" accept=".csv,.txt" hidden></label>
       <span class="note" style="margin:0">${S.fregata.length ? `Dernier import : ${esc(Fv(S.fregata[0], 'Fichier'))}, ${S.fregata.length} apprenants${derniere ? `, le ${new Date(derniere).toLocaleString('fr-FR', { dateStyle: 'long', timeStyle: 'short' })}` : ''}. Les coordonnées bancaires ne sont pas importées.` : 'Aucun export importé pour l’instant.'}</span>
@@ -560,7 +561,7 @@ function vueFregata() {
     ${S.fregata.length ? `
     <div class="chiffres">
       <div class="chiffre"><b>${rapp.paires.length}</b><span>élèves rapprochés</span></div>
-      <div class="chiffre"><b>${rapp.seulsDM.length}</b><span>seulement dans DS</span></div>
+      <div class="chiffre"><b>${rapp.seulsDM.length}</b><span>seulement dans ${SERVICE_COURT}</span></div>
       <div class="chiffre"><b>${rapp.seulsF.length}</b><span>seulement dans FREGATA</span></div>
       <div class="chiffre"><b>${nb.a_traiter}</b><span>anomalies à traiter</span></div>
     </div>
@@ -587,7 +588,7 @@ function vueFregata() {
   $('#f-classe').addEventListener('input', ev => { S.fClasseF = ev.target.value; vueFregata(); });
   $('#f-champ').addEventListener('input', ev => { S.fChamp = ev.target.value; vueFregata(); });
   if ($('#f-csv')) $('#f-csv').addEventListener('click', () => telechargerCSV('Corrections_a_faire_FREGATA',
-    ['Élève', 'Classe', 'Champ', 'Valeur Démarches Simplifiées', 'Valeur FREGATA', 'Signalé le', 'Par'],
+    ['Élève', 'Classe', 'Champ', 'Valeur ' + SERVICE_INSCRIPTION, 'Valeur FREGATA', 'Signalé le', 'Par'],
     liste.filter(a => statutDe(a) === 'fregata').map(a => [a.eleve, a.classe, a.champ, a.dm, a.fr, dateHeure(a.decision.Decide_le), a.decision.Decide_par])));
   if (S.saisie) { const i = $('#saisie-valeur'); if (i) { i.focus(); i.select(); } }
 }
@@ -599,9 +600,9 @@ function carteAnomalies(as) {
     let actions;
     if (S.saisie === a.cle) {
       actions = `<input type="text" id="saisie-valeur" value="${esc(DATE_COLS.has(a.colDM) ? (a.fr || a.dm) : (a.correction ? a.correction.valeur : a.dm))}" aria-label="Nouvelle valeur">
-        <button class="principal" data-act="appliquer" data-cle="${k}">Enregistrer dans DM</button><button data-act="fermer" data-cle="${k}">Annuler</button>`;
+        <button class="principal" data-act="appliquer" data-cle="${k}">Enregistrer dans ${SERVICE_COURT}</button><button data-act="fermer" data-cle="${k}">Annuler</button>`;
     } else if (st !== 'a_traiter') {
-      const txt = { fregata: 'À corriger dans FREGATA', ignoree: 'Laissée telle quelle', corrige: 'Corrigée dans DM' }[st];
+      const txt = { fregata: 'À corriger dans FREGATA', ignoree: 'Laissée telle quelle', corrige: 'Corrigée dans ' + SERVICE_COURT }[st];
       actions = `<span class="statut-pastille ${st}">${txt}</span><span class="note" style="margin:0">${esc(a.decision.Decide_par || '')}${a.decision.Decide_le ? `, ${esc(dateHeure(a.decision.Decide_le))}` : ''}</span>
         <button data-act="annuler" data-cle="${k}">Rouvrir</button>`;
     } else if (a.integrer && S.integrer === a.cle) {
@@ -613,7 +614,7 @@ function carteAnomalies(as) {
         <label>Arrivée <input type="text" id="int-arrivee" value="${esc(dmy(entree) && dmy(entree) > dmy(DATE_RENTREE) ? entree : '')}" placeholder="rentrée" style="max-width:110px"></label>
         <button class="principal" data-act="integrer-ok" data-cle="${k}">Intégrer</button><button data-act="fermer" data-cle="${k}">Annuler</button></div>`;
     } else if (a.integrer) {
-      actions = [`<button class="principal" data-act="integrer" data-cle="${k}" title="Créer la fiche de l’élève à partir de FREGATA, sans dossier Démarches Simplifiées">Intégrer l’élève</button>`,
+      actions = [`<button class="principal" data-act="integrer" data-cle="${k}" title="Créer la fiche de l’élève à partir de FREGATA, sans dossier ${SERVICE_INSCRIPTION}">Intégrer l’élève</button>`,
         `<button data-act="laisser" data-cle="${k}">Laisser tel quel</button>`,
         `<button data-act="signaler" data-cle="${k}">À corriger dans FREGATA</button>`].join('');
     } else if (a.special) {
@@ -622,7 +623,7 @@ function carteAnomalies(as) {
         `<button data-act="signaler" data-cle="${k}">À corriger dans FREGATA</button>`].join('');
     } else {
       actions = [
-        a.correction ? `<button class="principal" data-act="prendre" data-cle="${k}" title="Remplacer la valeur DM par celle de FREGATA">Corriger DM avec FREGATA</button>` : '',
+        a.correction ? `<button class="principal" data-act="prendre" data-cle="${k}" title="Remplacer la valeur ${SERVICE_INSCRIPTION} par celle de FREGATA">Corriger ${SERVICE_COURT} avec FREGATA</button>` : '',
         a.colDM ? `<button data-act="saisir" data-cle="${k}">Autre valeur…</button>` : '',
         `<button data-act="laisser" data-cle="${k}">Laisser tel quel</button>`,
         `<button data-act="signaler" data-cle="${k}">À corriger dans FREGATA</button>`,
@@ -636,20 +637,26 @@ function carteAnomalies(as) {
       ${a0.comment ? `<span class="note">rapproché sur ${esc(a0.comment)}</span>` : ''}
       ${a0.eleveId ? `<button class="lien-bouton" data-act="fiche" data-id="${idSur(a0.eleveId)}">Voir la fiche</button>
         <button class="lien-bouton" style="margin-left:12px" data-act="modifier" data-id="${idSur(a0.eleveId)}">Modifier l’élève</button>` : ''}</header>
-    <table class="anomalies"><thead><tr><th style="width:24%">Écart</th><th style="width:22%">Démarches Simplifiées</th><th style="width:22%">FREGATA</th><th>Décision</th></tr></thead>
+    <table class="anomalies"><thead><tr><th style="width:24%">Écart</th><th style="width:22%">${SERVICE_INSCRIPTION}</th><th style="width:22%">FREGATA</th><th>Décision</th></tr></thead>
     <tbody>${as.map(ligne).join('')}</tbody></table></section>`;
 }
 
-// ----- Intégration d'un apprenant présent dans FREGATA mais sans dossier Démarches Simplifiées -----
+// ----- Intégration d'un apprenant présent dans FREGATA mais sans dossier Démarche Numérique -----
 const regimeFregata = f => { const r = Fv(f, 'Régime courant') || ''; if (!r) return ''; const k = lettres(r);
   return listeRegimes().find(x => lettres(x) === k) || (/INTERNEEXTERN/.test(k) ? listeRegimes().find(x => /INTERNEEXTERN/.test(lettres(x))) : /INTERN/.test(k) ? listeRegimes().find(x => lettres(x) === 'INTERNE')
     : /DEMI/.test(k) ? listeRegimes().find(x => /DEMI/.test(lettres(x))) : /EXTERN/.test(k) ? listeRegimes().find(x => /^EXTERNE/.test(lettres(x))) : '') || r; };
 const civiliteFregata = c => /^(MME|MADAME|MLLE)/.test(lettres(c)) ? 'Mme' : /^(M|MR|MONSIEUR)$/.test(lettres(c)) ? 'M' : String(c || '');
+// P4 : numéro du prochain élève sans dossier. Il suit tous les numéros négatifs déjà connus : élèves intégrés encore présents, mais aussi
+// corrections et journal des modifications, pour qu'un élève retiré ne « prête » pas ses lignes de journal au suivant
+function prochainNumeroHors() {
+  const neg = d => { const n = Number(d); return Number.isInteger(n) && n < 0 ? -n : 0; };
+  return 1 + [...(S.hors || []).map(h => Math.abs(Number(h.Dossier) || 0)), ...(S.corrections || []).map(c => neg(c.Dossier)), ...(S.journal || []).map(j => neg(j.Dossier))].reduce((m, n) => Math.max(m, n), 0);
+}
 async function integrerEleve(f, classe, regime, arrivee) {
   if (!classe) return erreur('Choisis la classe de l’élève avant de l’intégrer.');
   if (arrivee && !dmy(arrivee)) return erreur('Date d’arrivée : utilise le format jj/mm/aaaa.');
   erreur('');
-  const n = 1 + Math.max(0, ...(S.hors || []).map(h => Math.abs(Number(h.Dossier) || 0))), dossier = String(-n);
+  const n = prochainNumeroHors(), dossier = String(-n);
   const e = { id: -n, [COL.dossier]: dossier, [COL.nom]: Fv(f, 'Nom'), [COL.prenom]: Fv(f, 'Prénom') }, r1 = RESP(1);
   const champs = [[COL.nom, 'Nom', Fv(f, 'Nom')], [COL.prenom, 'Prénom', Fv(f, 'Prénom')], [COL.civilite, 'Civilité', civiliteFregata(Fv(f, 'Civilité'))],
     [COL.naissance, 'Date de naissance', Fv(f, 'Date naiss.')], [COL.lieuNaissance, 'Commune de naissance', Fv(f, 'Commune naiss.')],
@@ -657,7 +664,7 @@ async function integrerEleve(f, classe, regime, arrivee) {
     [COL.lv, 'Langue vivante', Fv(f, 'LV1')], [r1.nom, 'Responsable 1 : nom', Fv(f, 'Resp.Lég1 : nom')], [r1.prenom, 'Responsable 1 : prénom', Fv(f, 'Resp.Lég1 : prénom')],
     [r1.lien, 'Responsable 1 : lien', Fv(f, 'Resp.Lég1 : lien resp.')], [P.arrivee, 'Date d’arrivée', arrivee]].filter(([, , v]) => !vide(v));
   const actions = [['AddRecord', T_HORS, null, { Dossier: dossier, Nom: Fv(f, 'Nom'), Prenom: Fv(f, 'Prénom'), Origine: 'FREGATA', Cle_FREGATA: cleFreg(f) }],
-    ...actionsModif({ id: -n, [COL.dossier]: dossier }, champs.map(([col, champ, valeur]) => ({ col, champ, valeur, effet: '' })), 'Intégration depuis FREGATA (sans dossier Démarches Simplifiées)')
+    ...actionsModif({ id: -n, [COL.dossier]: dossier }, champs.map(([col, champ, valeur]) => ({ col, champ, valeur, effet: '' })), 'Intégration depuis FREGATA (sans dossier ' + SERVICE_INSCRIPTION + ')')
       .map(a => (a[0] === 'AddRecord' && a[1] === T_JOU ? ['AddRecord', T_JOU, null, { ...a[3], Eleve: `${maj(e[COL.nom])} ${e[COL.prenom] || ''}`.trim(), Classe: classe }] : a))];
   S.integrer = null;
   try { await executer(actions, `${maj(e[COL.nom])} ${e[COL.prenom] || ''} intégré(e) en ${classe}`); }
@@ -669,7 +676,7 @@ async function retirerHors(e) {
   const cs = (S.corrections || []).filter(c => String(c.Dossier) === String(e[COL.dossier]));
   const actions = [['RemoveRecord', T_HORS, h.id], ...(cs.length ? [['BulkRemoveRecord', T_COR, cs.map(c => c.id)]] : []),
     ['AddRecord', T_JOU, null, { Dossier: String(e[COL.dossier]), Eleve: `${maj(e[COL.nom])} ${e[COL.prenom] || ''}`.trim(), Classe: e[COL.classe] || '', Champ: 'Élève sans dossier', Colonne: '',
-      Ancienne_valeur: 'Intégré', Nouvelle_valeur: 'Retiré', Origine: 'Retrait d’un élève intégré sans dossier Démarches Simplifiées', Date_effet: '', Saisi_le: new Date().toISOString() }]];
+      Ancienne_valeur: 'Intégré', Nouvelle_valeur: 'Retiré', Origine: 'Retrait d’un élève intégré sans dossier ' + SERVICE_INSCRIPTION, Date_effet: '', Saisi_le: new Date().toISOString() }]];
   S.selection = null; await executer(actions, 'Élève retiré');
 }
 

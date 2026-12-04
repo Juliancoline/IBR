@@ -17,8 +17,8 @@ const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJA
   verifier(Object.keys(emp).length === 5 && Object.entries(emp).every(([f, e]) => fs.existsSync(path.join(LIB, f)) && reel(f) === e), `EMPREINTES_LIB : 5 fichiers, empreintes égales à celles des fichiers de lib/ (${Object.keys(emp).join(', ')})`);
   const index = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8'), indexDist = fs.readFileSync(path.join(__dirname, '..', 'dist', 'index.html'), 'utf8');
   verifier(!/cdnjs\.cloudflare\.com|cdn\.jsdelivr\.net/.test(js + html + index + indexDist), 'ni cdnjs ni jsDelivr dans dist/ et index.html');
-  verifier(/url\(lib\/polices\/Marianne-Regular\.woff2\)/.test(index) && /url\(\.\.\/lib\/polices\/Marianne-Regular\.woff2\)/.test(indexDist) && /url\(https:\/\/juliancoline\.github\.io\/IBR\/lib\/polices\/Marianne-Regular\.woff2\)/.test(html),
-    'polices : lib/ (index.html), ../lib/ (dist/index.html), adresse publique (onglet HTML de secours)');
+  verifier(/url\(lib\/polices\/Marianne-Regular\.woff2\)/.test(index) && /url\(\.\.\/lib\/polices\/Marianne-Regular\.woff2\)/.test(indexDist) && /url\(lib\/polices\/Marianne-Regular\.woff2\)/.test(html) && !/url\(\s*["']?https?:/i.test(index + indexDist + html),
+    'polices : lib/ (index.html, src/widget.html), ../lib/ (dist/index.html), aucune adresse d’un autre site');
   verifier([...Object.keys(emp).map(f => path.dirname(f)), 'polices'].every(d => fs.readdirSync(path.join(LIB, d)).some(f => /^LICEN[CS]E/i.test(f))), 'une licence à côté de chaque bibliothèque et des polices');
   verifier(Object.keys(emp).every(f => /^[\w-]+\/\d+\.\d+[\w.-]*\/[^/]+$/.test(f)), 'chaque bibliothèque rangée dans un dossier qui porte sa version (lib/<nom>/<version>/…)');
 
@@ -33,7 +33,7 @@ const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJA
   verifier(/^4\./.test(String(A.w.jspdf && A.w.jspdf.jsPDF.version)), `jsPDF en version 4 (${A.w.jspdf && A.w.jspdf.jsPDF.version})`);
   const L = A.bibliotheques.map(b => `${b.chemin} ${b.ok ? 'ok' : b.erreur}`);
   verifier(A.bibliotheques.length === 2 && A.bibliotheques.every(b => b.ok && b.src.startsWith('https://juliancoline.github.io/IBR/lib/') && b.crossorigin === 'anonymous' && b.integrite === emp[b.chemin]),
-    `jsPDF puis autoTable demandés à lib/ (adresse publique : code sans adresse de base), avec empreinte et crossorigin (${L.join(' · ')})`);
+    `jsPDF puis autoTable demandés à lib/ (adresse publique : le banc exécute le code sans balise <script>, donc sans adresse de base), avec empreinte et crossorigin (${L.join(' · ')})`);
   await I(`exporterPDF({ titre: 'Deuxième', nom: 'essai_lib2', entetes: ['A'], lignes: [['1']] })`); await sleep(200);
   verifier(A.bibliotheques.length === 2, 'deuxième PDF : rien de rechargé');
 

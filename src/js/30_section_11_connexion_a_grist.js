@@ -11,6 +11,7 @@ new MutationObserver(() => {
   if (!S.pret) return;
   const v = document.getElementById('vue'), d = DOMAINE_PAGE[S.page];
   if (d && niveau(d) === 'Lecture' && S.page !== 'eleves') verrouillerLecture(v);
+  bandeauLecture(v);   // P13 : week-ends, plan de classe, plan temporaire se redessinent sans passer par appliquerProfil
   preparerTris(v);
 }).observe(document.getElementById('vue'), { childList: true, subtree: true });
 // Filet de sécurité : une action qui échoue sans message (promesse rejetée non rattrapée) est toujours signalée à l'écran
@@ -54,18 +55,24 @@ function aideSource(cause) {
       <li>Règle le niveau d’accès du widget sur <strong>« Accès complet au document »</strong> (Full document access).</li>
       <li>Ouvre cette table dans Grist : si elle est vide, la synchronisation n’a pas encore importé les réponses des dossiers.</li></ol></div>`;
 }
+// Range les dossiers reçus de Grist et recalcule : chargement habituel (onRecords) et « Vérifier de nouveau » des premiers pas (P20)
+function recevoirDossiers(records) {
+  S.source = records || [];
+  // colonnes reçues changées en cours de session (règle de colonnes enregistrée dans Grist, question ajoutée) : la correspondance se recalcule,
+  // sinon une question devenue refusée resterait « présente » (infoPresente) et serait lue « Non »
+  const sigCols = Object.keys(S.source[0] || {}).join('|'); if (S.pret && sigCols !== S._sigCols) appliquerFormulaire(); S._sigCols = sigCols;
+  S.brut = brutComplet();
+  recalculer();
+}
+// Réponse de grist.fetchSelectedTable : des lignes, comme onRecords ; une version de l'API qui ne connaît pas { format: 'rows' } rend des colonnes
+const lignesRecues = t => (Array.isArray(t) ? t : t && Array.isArray(t.id) ? enLignes(t) : null);
 function demarrer() {
   grist.ready({ requiredAccess: 'full', allowSelectBy: true });
   let premier = true;
   // Rien reçu de Grist après quelques secondes : la table source n'est sans doute pas choisie
   setTimeout(() => { if (premier) { const v = document.getElementById('vue'); if (v) v.innerHTML = aideSource('Grist n’a transmis aucune donnée au widget : la table source n’est sans doute pas choisie, ou l’accès au document n’est pas accordé.'); } }, 6000);
   grist.onRecords(async records => {
-    S.source = records || [];
-    // colonnes reçues changées en cours de session (règle de colonnes enregistrée dans Grist, question ajoutée) : la correspondance se recalcule,
-    // sinon une question devenue refusée resterait « présente » (infoPresente) et serait lue « Non »
-    const sigCols = Object.keys(S.source[0] || {}).join('|'); if (S.pret && sigCols !== S._sigCols) appliquerFormulaire(); S._sigCols = sigCols;
-    S.brut = brutComplet();
-    recalculer();
+    recevoirDossiers(records);
     if (premier) {
       premier = false;
       let pb = '';
@@ -105,6 +112,8 @@ function demarrer() {
   grist.onRecord(r => { if (r && r.id !== S.selection) choisir(r.id, false); });
 }
 
+// La page (index.html) charge l'API de Grist avant ce script. Si elle n'est pas arrivée (chargement interrompu), une seconde demande est faite ici,
+// à la seule adresse que la Content-Security-Policy autorise.
 if (window.grist) demarrer();
 else {
   const s = document.createElement('script');

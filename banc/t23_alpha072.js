@@ -79,7 +79,9 @@ function dbB() {
   const A = creer({ js, html, db: dbB(), source: SOURCE_B, sortie: OUT }); await A.demarrer(); await sleep(700);
   const I = s => A.w.__W.evalInterne(s), J = s => JSON.parse(I(`JSON.stringify(${s})`));
   verifier(A.S.page === 'premiers' && A.S.premiersPas && !A.erreurAffichee(), 'formulaire pas encore relié : premiers pas, sans message d’erreur');
-  await clic(A, '#pp-suiv', 400);
+  // P19 : les dossiers sont déjà reçus, l'écran s'ouvre donc sur la première étape non faite (les tables), sans repasser par « Bienvenue »
+  verifier(!!A.d.querySelector('#pp-installer') && !!A.d.querySelector('.pp-etapes li.actif [data-pp-etape="tables"]'), 'dossiers reçus : « Bienvenue » sautée, ouverture sur les tables du widget');
+  await clic(A, '.pp-etapes [data-pp-etape="source"]', 400);
   verifier(A.S.ppEtape === 'source' && /36 dossiers reçus/.test(A.T('.pp-corps')) && !A.d.querySelector('#pp-suiv').disabled, 'dossiers reçus : étape faite');
   await clic(A, '#pp-suiv', 400);
   verifier(A.S.ppEtape === 'tables' && !!A.d.querySelector('#pp-installer'), 'tables du widget : à créer');
@@ -119,7 +121,7 @@ function dbB() {
   await clic(A, '#fm-enregistrer', 2500);
   verifier(A.S.ppEtape === 'fin' && /36 élèves reconnus, dans 6 classes/.test(A.T('.pp-corps')), 'enregistré : élèves reconnus, dernière étape', A.T('.pp-corps').slice(0, 200));
   await clic(A, '#pp-ouvrir', 700);
-  verifier(A.S.page === 'menu' && !A.S.premiersPas && !A.d.body.classList.contains('premiers-pas-actifs') && visible(A, '#barre-services') && /Premiers pas/.test(A.T('#vue')), '« Ouvrir le widget » : menu et accueil, avec le rappel des premiers pas');
+  verifier(A.S.page === 'menu' && !A.S.premiersPas && !A.d.body.classList.contains('premiers-pas-actifs') && visible(A, '#barre-services') && /Mise en place :/.test(A.T('#vue')), '« Ouvrir le widget » : menu et accueil, avec le rappel des premiers pas');
 
   titre('Chaque information reliée sert dans le widget');
   const id = k => J(`S.eleves.find(e => String(e[COL.dossier]) === "${900000 + k}").id`);

@@ -19,7 +19,7 @@ function age(v) {
   if (n.getMonth() < d.getUTCMonth() || (n.getMonth() === d.getUTCMonth() && n.getDate() < d.getUTCDate())) a--;
   return a;
 }
-// Les adresses Démarches Simplifiées arrivent en JSON : on en extrait les morceaux utiles
+// Les adresses Démarche Numérique arrivent en JSON : on en extrait les morceaux utiles
 function adr(v) {
   if (vide(v)) return {};
   try {
@@ -30,7 +30,7 @@ function adr(v) {
       depCode: a.departmentCode || (j.departement || {}).code || '', region: a.regionName || '' };
   } catch (e) { return { label: String(v) }; }
 }
-// Adresse découpée pour la saisie (rue, code postal, commune), et recomposée au format Démarches Simplifiées
+// Adresse découpée pour la saisie (rue, code postal, commune), et recomposée au format Démarche Numérique
 function adrParts(v) {
   if (vide(v)) return { rue: '', cp: '', ville: '' };
   let j = null; try { j = typeof v === 'string' ? JSON.parse(v) : v; } catch (e) { return { rue: String(v), cp: '', ville: '' }; }
@@ -103,15 +103,27 @@ function appliquerActions(actions, opts = {}) {
 function erreur(msg) {
   // Table absente (version plus récente que l'installation) : on dit quoi faire
   if (msg && /Invalid table|Table not found|No such table/i.test(msg)) msg += ' — Une table du widget manque : le propriétaire du document doit ouvrir Administration, onglet Installation, et cliquer sur « Compléter l’installation ».';
-  const el = $('#erreur'); el.textContent = msg || ''; el.style.display = msg ? 'block' : 'none';
+  // P18 : le texte va dans #erreur-texte, à côté du bouton ✕ (dessiné par la feuille de style : le texte du bandeau reste le message seul)
+  const el = $('#erreur'), t = $('#erreur-texte') || el; t.textContent = msg || ''; el.style.display = msg ? 'block' : 'none';
 }
+// P18 : le ✕ du bandeau d'erreur le ferme sans attendre un changement de page
+if ($('#erreur-fermer')) $('#erreur-fermer').addEventListener('click', () => erreur(''));
 // Recherche à la frappe (alpha 0.67) : la page n'est redessinée qu'une fois la frappe posée, le curseur reste en place
 function rechercheVive(sel, fixer, rendre, delai = 140) {
   const i = $(sel); if (!i) return; let m = null;
   i.addEventListener('input', ev => { fixer(ev.target.value); clearTimeout(m); m = setTimeout(async () => { const avant = $(sel), p = avant ? avant.selectionStart : null; await rendre();
     const j = $(sel); if (j && p !== null) { j.focus(); try { j.setSelectionRange(p, p); } catch (e) { /* type sans curseur */ } } }, delai); });
 }
-function etat(msg) { $('#etat').textContent = msg || ''; $('#etat').title = msg || ''; if (typeof ajusterBarre === 'function') ajusterBarre(); }   // la barre se resserre si le message prend de la place
+// P18 : le message d'état s'efface de lui-même après une durée confortable (8 secondes au moins, plus pour un message long, 30 au plus).
+// Un message qui finit par « … » annonce un travail en cours : il reste jusqu'au message suivant.
+const dureeEtat = msg => { const t = String(msg || ''); return !t || /(…|\.\.\.)\s*$/.test(t) ? 0 : Math.min(30000, Math.max(8000, 90 * t.length)); };
+let _etatMinuteur = null;
+function etat(msg) {
+  const el = $('#etat'); el.textContent = msg || ''; el.title = msg || '';
+  clearTimeout(_etatMinuteur); _etatMinuteur = null;
+  const d = dureeEtat(msg); if (d) _etatMinuteur = setTimeout(() => { _etatMinuteur = null; if (el.textContent === msg) etat(''); }, d);
+  if (typeof ajusterBarre === 'function') ajusterBarre();   // la barre se resserre si le message prend de la place
+}
 
 
 // ----- Choix d'élèves un par un, toutes classes confondues (alpha 0.69 pour les modules, partagé avec les tableaux de travail en alpha 0.70) -----

@@ -58,7 +58,7 @@ const attendre = async (E, n, ms = 15000) => { for (let t = 0; t < ms && E.fichi
   await clic(A, '#am-nouveau', 300);
   const sel = A.d.querySelector('#am-eleve'), eid = sel.options[2].value; saisir(A, sel, eid, 'change'); await sleep(300);
   A.d.querySelectorAll('[data-am-mesure]')[0].checked = true; A.d.querySelectorAll('[data-am-mesure]')[3].checked = true;
-  A.d.querySelector('#am-examen').value = 'Baccalauréat 2027'; A.d.querySelector('#am-autres').value = 'Éclairage adapté'; A.d.querySelector('#am-demande').value = '12/01/2027';
+  A.d.querySelector('#am-examen').value = 'Baccalauréat 2027'; A.d.querySelector('#am-autres').value = 'Éclairage adapté'; A.d.querySelector('#am-demande').value = '2027-01-12';
   await clic(A, '[data-am-seg="statut"] [data-v="demande"]', 50); await clic(A, '[data-am-seg="origine"] [data-v="PAP"]', 50);
   await clic(A, '#am-enregistrer', 900);
   const am = JSON.parse(I(`JSON.stringify(amenagementsDe(S.eleves.find(e => e.id === ${eid})))`));
@@ -68,7 +68,7 @@ const attendre = async (E, n, ms = 15000) => { for (let t = 0; t < ms && E.fichi
   verifier(A.d.querySelectorAll('#vue table.travail tbody tr').length === 1 && /Demandé/.test(A.T('#vue table.travail')) && /Éclairage adapté/.test(A.T('#vue table.travail')), 'liste : l’aménagement apparaît avec son statut et ses mesures');
   let n = A.fichiers.length; await clic(A, '#am-pdf', 100); const f = await attendre(A, n), t = f ? texte(f.nom) : '';
   verifier(f && /Baccalaur/.test(t) && /clairage adapt/.test(t), 'PDF des aménagements d’épreuve', f ? f.nom : 'aucun fichier');
-  await clic(A, '[data-am-modifier]', 300); await clic(A, '[data-am-seg="statut"] [data-v="accorde"]', 50); A.d.querySelector('#am-decision').value = '02/03/2027'; await clic(A, '#am-enregistrer', 900);
+  await clic(A, '[data-am-modifier]', 300); await clic(A, '[data-am-seg="statut"] [data-v="accorde"]', 50); A.d.querySelector('#am-decision').value = '2027-03-02'; await clic(A, '#am-enregistrer', 900);
   verifier(JSON.parse(I(`JSON.stringify(amenagementsDe(S.eleves.find(e => e.id === ${eid})))`))[0].statut === 'accorde', 'modification : statut « Accordé » et date de décision');
   A.S.infFiche = Number(eid); I("aller('infirmerie')"); await sleep(400);
   verifier(/Aménagements d’épreuve/.test(A.T('#vue')) && /Accordé/.test(A.T('#vue')) && /Baccalauréat 2027/.test(A.T('#vue')), 'fiche santé : rappel des aménagements');

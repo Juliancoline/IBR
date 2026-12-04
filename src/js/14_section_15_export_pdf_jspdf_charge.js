@@ -5,9 +5,10 @@
 // requête vers cdnjs ni jsDelivr. Chaque fichier est vérifié par le navigateur avec son empreinte sha384 (EMPREINTES_LIB), calculée par
 // construire.js sur les fichiers de lib/ et écrite dans dist/widget_eleves_JS.js : un fichier modifié sur le serveur ou en chemin est refusé.
 // Adresse : servi par une adresse (index.html), le widget prend lib/ à côté de son propre script (dist/widget_eleves_JS.js → ../lib/) ;
-// collé dans le Custom Widget Builder (code sans adresse), il prend la copie publiée sur GitHub Pages : même fichier, même empreinte.
+// si cette adresse ne peut pas être lue (banc d'essai jsdom, qui exécute le code sans balise <script>), il prend la copie publiée sur
+// GitHub Pages : même fichier, même empreinte.
 // Chaque bibliothèque est rangée dans un dossier qui porte sa version (lib/jspdf/4.2.1/…) et un fichier publié n'est jamais remplacé ni
-// supprimé : un code collé ou resté en cache avec d'anciennes empreintes trouve toujours ses fichiers (npm run verifier le contrôle).
+// supprimé : une page ou un code restés en cache avec d'anciennes empreintes trouve toujours ses fichiers (npm run verifier le contrôle).
 const ADRESSE_PUBLIQUE_LIB = 'https://juliancoline.github.io/IBR/lib/';
 const EMPREINTES_LIB = {/* EMPREINTES_LIB : rempli par construire.js */};
 const ADRESSE_LIB = (() => { try { const s = document.currentScript && document.currentScript.src; if (s && /^https?:/i.test(s)) return new URL('../lib/', s).href; } catch (e) { /* adresse illisible */ } return ADRESSE_PUBLIQUE_LIB; })();
@@ -41,8 +42,31 @@ async function chargerJsPDF() {
   const A = window.jspdf.jsPDF.API; A.loadFile = A.loadImageFile = () => undefined;
 }
 // Les polices standard du PDF ne connaissent que l'alphabet latin : on remplace les caractères spéciaux
-const pdfTexte = v => String(v ?? '').replace(/œ/g, 'oe').replace(/Œ/g, 'OE').replace(/[’‘]/g, "'").replace(/[“”]/g, '"').replace(/…/g, '...').replace(/—/g, '-').replace(/[   ]/g, ' ').replace(/[−–]/g, '-').replace(/→/g, '>').replace(/[✓]/g, 'Oui').replace(/[✗]/g, 'Non')
-  .replace(/🔒\s?/g, '').replace(/[^\x09\x0A\x0D\x20-\x7E\xA0-\xFF€’‘“”…—•]/g, '');
+// P46 : une lettre que la police ne connaît pas (ł, ı, ş, ğ, č, ő…) n'est plus effacée en silence : elle est écrite sous sa forme simple
+// (« Łukasz » → « Lukasz », « Yılmaz » → « Yilmaz ») et la barre d'état le signale une fois le PDF prêt. Les lettres d'Europe de l'Ouest
+// (é, ç, ñ, ø, ß…) ne changent pas. Une lettre sans forme simple (autre alphabet) est toujours retirée, mais signalée elle aussi.
+const LETTRES_SIMPLES = { 'ł': 'l', 'Ł': 'L', 'ı': 'i', 'İ': 'I', 'đ': 'd', 'Đ': 'D', 'ħ': 'h', 'Ħ': 'H', 'ŧ': 't', 'Ŧ': 'T', 'ŋ': 'n', 'Ŋ': 'N', 'ĸ': 'k', 'ə': 'e', 'Ə': 'E',
+  'ĳ': 'ij', 'Ĳ': 'IJ', 'ŀ': 'l', 'Ŀ': 'L', 'ſ': 's', 'ẞ': 'SS', 'ƒ': 'f' };
+const lettreSimple = ch => { if (LETTRES_SIMPLES[ch] !== undefined) return LETTRES_SIMPLES[ch];
+  const d = ch.normalize('NFD').replace(/[̀-ͯ]/g, ''); return d !== ch && /^[\x20-\x7E\xA0-\xFF]+$/.test(d) ? d : ''; };
+const _pdfAdaptes = new Map(); let _pdfAdaptesMinuteur = null;
+function signalerAdaptationsPDF() {
+  if (!_pdfAdaptes.size || !$('#etat')) return;
+  const [[mot, ecrit]] = _pdfAdaptes, n = _pdfAdaptes.size, base = $('#etat').textContent || ''; _pdfAdaptes.clear();
+  etat(`${base ? `${base} · ` : ''}PDF : ${n > 1 ? `${n} noms adaptés` : 'un nom adapté'} à la police du document (« ${mot} » écrit « ${ecrit || '…'} »${n > 1 ? ', entre autres' : ''})`);
+}
+function adapterLettresPDF(t) {
+  if (!/[^\x00-\xFF€•]/.test(t)) return t;
+  return t.replace(/[^\s]*[^\x00-\xFF€•\s][^\s]*/gu, mot => {
+    const adapte = mot.replace(/[^\x00-\xFF€•]/gu, lettreSimple);
+    // seul un mot qui contient une lettre inconnue de la police est signalé (pas un pictogramme retiré)
+    if (/\p{L}/u.test(mot.replace(/[\x00-\xFF]/g, ''))) { _pdfAdaptes.set(mot, adapte); clearTimeout(_pdfAdaptesMinuteur); _pdfAdaptesMinuteur = setTimeout(signalerAdaptationsPDF, 500); }
+    return adapte; });
+}
+const pdfTexte = v => adapterLettresPDF(pdfTexteBrut(v)).replace(PDF_HORS_POLICE, '');
+const pdfTexteBrut = v => String(v ?? '').replace(/œ/g, 'oe').replace(/Œ/g, 'OE').replace(/[’‘]/g, "'").replace(/[“”]/g, '"').replace(/…/g, '...').replace(/—/g, '-').replace(/[   ]/g, ' ').replace(/[−–]/g, '-').replace(/→/g, '>').replace(/[✓]/g, 'Oui').replace(/[✗]/g, 'Non')
+  .replace(/🔒\s?/g, '');
+const PDF_HORS_POLICE = /[^\x09\x0A\x0D\x20-\x7E\xA0-\xFF€’‘“”…—•]/g;   // ce qui reste hors de la police est retiré
 
 // ----- Mise en page (alpha 0.63) : réglages du modèle (page « Modèles de documents »), sinon ceux prévus par le document -----
 const MEP_MARGES = { etroites: 7, normales: 10, larges: 16 }, MEP_POLICE = { petite: 0.88, normale: 1, grande: 1.18 };

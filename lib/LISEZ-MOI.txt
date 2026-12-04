@@ -54,20 +54,17 @@ Choix des versions (décembre 2026) :
 Règle d'or : un fichier publié n'est jamais remplacé ni supprimé
 -----------------------------------------------------------------
 Chaque bibliothèque est rangée dans un dossier qui porte sa version (lib/<nom>/<version>/<fichier>). Le code du
-widget connaît l'empreinte exacte de chaque fichier. Deux installations gardent longtemps d'anciennes empreintes :
-- l'installation de secours (code collé dans le Custom Widget Builder) va chercher les fichiers à l'adresse
-  publique https://juliancoline.github.io/IBR/lib/ avec les empreintes du code collé, jusqu'à ce qu'on le recolle ;
-- l'installation par adresse peut garder une ancienne page en mémoire quelques minutes (cache de GitHub Pages).
-Si un fichier changeait à la même adresse, ces installations le refuseraient : plus de PDF, d'Excel ni d'aperçu.
+widget connaît l'empreinte exacte de chaque fichier. Un poste peut garder quelque temps une ancienne page et un
+ancien code en mémoire (cache du navigateur, cache de GitHub Pages), avec leurs anciennes empreintes.
+Si un fichier changeait à la même adresse, ces postes le refuseraient : plus de PDF, d'Excel ni d'aperçu.
 Une mise à jour AJOUTE donc un nouveau dossier de version et garde l'ancien. « npm run verifier » refuse qu'un
 fichier de lib/ déjà publié sur la branche main ait disparu ou changé, et construire.js refuse une bibliothèque
-rangée hors d'un dossier de version. On peut retirer un ancien dossier seulement quand plus aucune installation
-de secours n'utilise l'ancien code (recolle partout dist/widget_eleves_JS.js d'abord).
+rangée hors d'un dossier de version. Un ancien dossier ne se retire que plus tard, quand plus aucun poste ne peut
+encore avoir l'ancien code en mémoire, et en adaptant ce contrôle.
 Les polices (lib/polices/) n'ont pas d'empreinte : elles peuvent rester à la même adresse.
 
 Mettre à jour une bibliothèque : « npm pack <paquet>@<version> », extraire, recopier le fichier (et la licence)
 dans un NOUVEAU dossier lib/<nom>/<nouvelle version>/, changer le chemin dans le code (chargerLib('…') ou
 fichierLibVerifie('…')) et dans banc/verifier_lib.js (ORIGINE), mettre la même version dans package.json
 (devDependencies) et « npm install », puis « node construire.js » et « npm run verifier ». Vérifier les appels
-du widget (API de jsPDF et d'autoTable). Après la publication, recolle le nouveau code dans chaque installation
-de secours (ce n'est plus urgent, l'ancien continue de marcher, mais il garde les anciennes bibliothèques).
+du widget (API de jsPDF et d'autoTable).

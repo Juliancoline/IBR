@@ -319,7 +319,7 @@ function dessinerAnnexes(premiere = false) {
   const ligneAnnexe = r => {
     const u = lienSur(r.Lien), modif = peutModifierServiceDsc(r.Service);
     if (A0.confirmer === r.id) return `<li class="annexe confirmer" data-annexe="${r.id}"><span class="annexe-ico" aria-hidden="true"></span>
-      <div class="annexe-infos"><strong>Retirer « ${esc(r.Libelle || 'Document')} » ?</strong><span class="annexe-meta">Le lien est retiré du dossier (le fichier reste sur Fichiers). La pièce reste 30 jours dans la corbeille.</span>
+      <div class="annexe-infos"><strong>Retirer « ${esc(r.Libelle || 'Document')} » ?</strong><span class="annexe-meta">Le lien est retiré du dossier (le fichier reste sur Fichiers). La pièce reste dans la corbeille jusqu’à sa purge par l’administration.</span>
         <div class="annexe-actions"><button type="button" class="bouton danger petit" data-annexe-oui="${r.id}">Retirer</button><button type="button" class="bouton second petit" data-annexe-non>Garder</button></div></div></li>`;
     return `<li class="annexe${ed && ed.id === r.id ? ' en-edition' : ''}" data-annexe="${r.id}"><span class="annexe-ico" aria-hidden="true"></span>
       <div class="annexe-infos">${u ? `<a class="annexe-nom" href="${esc(u)}" target="_blank" rel="noopener" title="Ouvrir le document">${esc(r.Libelle || 'Document')}<span aria-hidden="true"> ↗</span></a>` : `<span class="annexe-nom">${esc(r.Libelle || 'Document')} <span class="badge-nouveau">sans lien</span></span>`}

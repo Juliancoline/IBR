@@ -80,7 +80,7 @@ function afficherFiche() {
     if (bool(e[COL.pai])) badges.push('<span class="badge alerte">PAI</span>');
     if (bool(e[COL.pps])) badges.push('<span class="badge info">PPS</span>');
     if (bool(e[COL.amenagement])) badges.push('<span class="badge info">Aménagement d’épreuve</span>'); }
-  if (estHors(e)) badges.push('<span class="badge alerte" title="Élève intégré depuis FREGATA : toutes ses données sont des saisies du widget">Sans dossier Démarches Simplifiées</span>');
+  if (estHors(e)) badges.push('<span class="badge alerte" title="Élève intégré depuis FREGATA : toutes ses données sont des saisies du widget">Sans dossier ' + SERVICE_INSCRIPTION + '</span>');
   if (e._corriges && e._corriges.length && !estHors(e)) badges.push(`<span class="badge info" title="Voir la page Modifications">${e._corriges.length} donnée${e._corriges.length > 1 ? 's' : ''} corrigée${e._corriges.length > 1 ? 's' : ''}</span>`);
   String(e[COL.labels] || '').split(',').map(s => s.trim()).filter(Boolean).forEach(l => badges.push(`<span class="badge neutre">${esc(l)}</span>`));
   const onglets = [['eleve', 'Élève'], ['familles', 'Familles'], ['scolarite', 'Scolarité'], ['vie', 'Vie scolaire'], ['besoins', 'Besoins particuliers'], ...(voitDossier() ? [['dossier', 'Dossier scolaire']] : [])];
@@ -88,13 +88,13 @@ function afficherFiche() {
   $('#fiche').innerHTML = `
     <div class="entete" style="--couleur:${couleurClasse(e[COL.classe])}">
       <h1>${esc(maj(e[COL.nom]))} <span class="prenom">${esc(e[COL.prenom])}</span></h1>
-      <p class="sous-titre">${esc(e[COL.classe] || 'Classe non renseignée')}${a !== null ? `, ${a} ans` : ''}${estHors(e) ? ', sans dossier Démarches Simplifiées' : `, dossier n°${esc(e[COL.dossier])}`}</p>
+      <p class="sous-titre">${esc(e[COL.classe] || 'Classe non renseignée')}${a !== null ? `, ${a} ans` : ''}${estHors(e) ? ', sans dossier ' + SERVICE_INSCRIPTION : `, dossier n°${esc(e[COL.dossier])}`}</p>
       <div class="badges">${badges.join('')}</div>
       ${S.edition ? '' : `<div class="actions" style="margin-bottom:14px">
         <button class="bouton second" id="fi-pdf">PDF de la fiche</button>
         <button class="bouton second" id="fi-modifier">Modifier les données</button>
         ${e[P.statut] === NON_VENU ? '<button class="bouton second" id="fi-reintegrer">Réintégrer l’élève</button>'
-          : `<button class="bouton danger" id="fi-supprimer">${S.confSuppr ? 'Confirmer : élève non venu' : 'Marquer non venu'}</button>`}
+          : `<button class="bouton danger" id="fi-supprimer">${S.confSuppr ? 'Confirmer : non venu' : 'Marquer non venu'}</button>`}
         ${estHors(e) ? `<button class="bouton second" id="fi-retirer-hors" title="Annule l’intégration (élève ajouté par erreur)">${S.confRetrait ? 'Confirmer le retrait' : 'Retirer cet élève ajouté'}</button>` : ''}</div>`}</div>
     ${S.edition ? `<div class="panneau">${formulaireEdition(e)}</div>` : `
     <nav class="onglets" role="tablist">${onglets.map(([k, l]) => `<button role="tab" data-onglet="${k}" aria-selected="${k === S.onglet}">${l}</button>`).join('')}</nav>
@@ -127,7 +127,7 @@ function afficherFiche() {
   if ($('#fi-supprimer')) $('#fi-supprimer').addEventListener('click', () => {
     if (!S.confSuppr) { S.confSuppr = true; return afficherFiche(); }
     S.confSuppr = false;
-    lancer(actionsModif(e, [{ col: P.statut, champ: 'Statut', valeur: NON_VENU }], 'Suppression : élève non venu'), 'Élève marqué non venu');
+    lancer(actionsModif(e, [{ col: P.statut, champ: 'Statut', valeur: NON_VENU }], 'Élève marqué non venu'), 'Élève marqué non venu');
   });
 }
 
@@ -278,7 +278,7 @@ function vueEffectifs() {
       const det = compter(photo.filter(x => x.present && !['demi-pension', 'interne', 'externe', 'map'].includes(categorieRegime(x.regime))), x => x.regime || 'régime non renseigné').map(([r, n]) => `${n} ${esc(r.toLowerCase())}`).join(', ');
       return `<p class="note">Dont ${autres} élève${autres > 1 ? 's' : ''} hors des trois colonnes de régime (${det}), compté${autres > 1 ? 's' : ''} dans l’effectif.</p>`; })()}
     ${(() => { const sansDate = S.eleves.filter(e => e[P.statut] === DEMISSION && !dmy(e[P.sortie])); return sansDate.length ? `<p class="note" style="color:var(--rouge)">⚠ ${sansDate.length} démissionnaire${sansDate.length > 1 ? 's' : ''} sans date de sortie (${sansDate.slice(0, 6).map(e => esc(`${maj(e[COL.nom])} ${e[COL.prenom] || ''}`.trim())).join(', ')}${sansDate.length > 6 ? '…' : ''}) : sorti${sansDate.length > 1 ? 's' : ''} de l’effectif de tous les mois. Renseigne la date dans la fiche pour un effectif mensuel exact.</p>` : ''; })()}
-    ${T.boursiers ? '' : `<p class="note">Aucun boursier renseigné pour l’instant : ouvre une classe pour les cocher (${demandes} élèves inscrits ont déposé une demande de bourse sur DS).</p>`}
+    ${T.boursiers ? '' : `<p class="note">Aucun boursier renseigné pour l’instant : ouvre une classe pour les cocher (${demandes} élèves inscrits ont déposé une demande de bourse sur ${SERVICE_INSCRIPTION}).</p>`}
     <h2 class="section">Effectif mensuel</h2>
     <div class="eff-mois">${mois.map(x => x.iso ? `<button class="chiffre mois-btn" data-mois="${x.courant ? '' : x.iso}" aria-pressed="${(x.courant && !passe) || (!x.courant && S.effDate === x.iso)}"><span>${x.m}</span><b>${x.v}</b><span class="note" style="margin:0">${x.n}</span></button>`
       : `<div class="chiffre"><span>${x.m}</span><b>–</b></div>`).join('')}</div>
@@ -303,25 +303,32 @@ function vueEffectifs() {
 }
 
 // ----- Liste générale : tous les élèves par classe, régime et sexe en couleur (tient sur une page en PDF) -----
+// P33 : le sexe est aussi donné par une lettre (F ou G), lisible en noir et blanc ; la liste reprend la date choisie dans le tableau des effectifs
 function vueListeGenerale() {
-  const auj = aujourdhuiUTC(), photo = photoAu(auj).filter(x => x.present);
+  const auj = aujourdhuiUTC(), D = S.effDate ? new Date(S.effDate + 'T00:00:00Z') : auj, passe = D < auj, dateFr = D.toLocaleDateString('fr-FR', { timeZone: 'UTC' });
+  const photo = photoAu(D).filter(x => x.present);
+  const lettreSexe = e => ({ F: 'F', G: 'G' })[sexe(e)] || '';
   const connues = new Set(EFFECTIFS.map(c => c[0]));
   const classes = [...EFFECTIFS.map(c => c[0]), ...[...new Set(photo.map(x => x.classe).filter(c => c && !connues.has(c)))]].map(c => ({ c, l: photo.filter(x => x.classe === c).sort((a, b) => String(a.e[COL.nom]).localeCompare(String(b.e[COL.nom]), 'fr')) })).filter(g => g.l.length);
   const F = photo.filter(x => sexe(x.e) === 'F').length, G = photo.filter(x => sexe(x.e) === 'G').length;
   $('#vue').innerHTML = `<div class="page" style="max-width:none">
-    <div class="actions" style="margin-bottom:10px"><h1 style="margin:0">Liste des élèves par classe</h1><span class="eff-total">${photo.length} élèves au ${auj.toLocaleDateString('fr-FR', { timeZone: 'UTC' })}</span>
+    <div class="actions" style="margin-bottom:10px"><h1 style="margin:0">Liste des élèves par classe</h1><span class="eff-total">${photo.length} élèves au ${dateFr}</span>
       <span style="flex:1"></span><button class="bouton second" id="lg-pdf">PDF (une page)</button><button class="bouton second" id="vers-effectifs-lg">Tableau des effectifs</button><button class="bouton" id="vers-fiches-lg">Fiches élèves</button></div>
-    <p class="legende-lg"><span class="sx-F">Nom en rose : fille</span> · <span class="sx-G">Nom en bleu : garçon</span> · Régime : <span class="rg rg-INT">INT</span> interne <span class="rg rg-DP">DP</span> demi-pensionnaire <span class="rg rg-E">E</span> externe <span class="rg rg-MAP">MAP</span> maître au pair</p>
+    ${passe ? `<div class="import-zone" style="border-style:solid;background:#eef4fb"><span><strong>Liste au ${dateFr}</strong> : c’est la date choisie dans le tableau des effectifs (classes, régimes, arrivées et départs à cette date).</span>
+      <button class="bouton" id="lg-aujourdhui">Revenir à aujourd’hui</button></div>` : ''}
+    <p class="legende-lg"><span class="sx-F"><b>F</b>, nom en rose : fille</span> · <span class="sx-G"><b>G</b>, nom en bleu : garçon</span> · Régime : <span class="rg rg-INT">INT</span> interne <span class="rg rg-DP">DP</span> demi-pensionnaire <span class="rg rg-E">E</span> externe <span class="rg rg-MAP">MAP</span> maître au pair</p>
     <div class="liste-generale">${classes.map(g => `<section class="bloc-classe" style="--c:${couleurClasse(g.c)}"><h3><span>${esc(courtClasse(g.c))}</span><span>${g.l.length}</span></h3>
-      <ul>${g.l.map(x => `<li><button class="lien-eleve sx-${sexe(x.e) || 'X'}" data-fiche-lg="${idSur(x.e.id)}">${esc(maj(x.e[COL.nom]))} ${esc(x.e[COL.prenom] || '')}</button><span class="rg rg-${codeRegime(x.regime).replace(/[^A-Z]/g, '')}">${esc(codeRegime(x.regime))}</span></li>`).join('')}</ul></section>`).join('')}</div>
+      <ul>${g.l.map(x => `<li><button class="lien-eleve sx-${sexe(x.e) || 'X'}" data-fiche-lg="${idSur(x.e.id)}">${esc(maj(x.e[COL.nom]))} ${esc(x.e[COL.prenom] || '')}</button><span style="display:inline-flex;gap:6px;align-items:baseline">${lettreSexe(x.e) ? `<span class="lettre-sexe" title="${lettreSexe(x.e) === 'F' ? 'Fille' : 'Garçon'}">${lettreSexe(x.e)}</span>` : ''}<span class="rg rg-${codeRegime(x.regime).replace(/[^A-Z]/g, '')}">${esc(codeRegime(x.regime))}</span></span></li>`).join('')}</ul></section>`).join('')}</div>
     <div class="chiffres" style="margin-top:14px"><div class="chiffre"><b>${F}</b><span>filles</span></div><div class="chiffre"><b>${G}</b><span>garçons</span></div><div class="chiffre"><b>${photo.length}</b><span>élèves</span></div></div>
   </div>`;
   $('#vers-fiches-lg').addEventListener('click', () => { S.modeEleves = 'fiches'; vueEleves(); });
   $('#vers-effectifs-lg').addEventListener('click', () => { S.modeEleves = 'effectifs'; vueEleves(); });
   $('#vue').querySelectorAll('[data-fiche-lg]').forEach(b => b.addEventListener('click', () => ouvrirFiche(Number(b.dataset.ficheLg))));
-  $('#lg-pdf').addEventListener('click', () => pdfListeGenerale(classes, F, G, photo.length));
+  if ($('#lg-aujourdhui')) $('#lg-aujourdhui').addEventListener('click', () => { S.effDate = null; vueListeGenerale(); });
+  $('#lg-pdf').addEventListener('click', () => pdfListeGenerale(classes, F, G, photo.length, passe ? dateFr : ''));
 }
-async function pdfListeGenerale(classes, F, G, total) {
+// dateListe : date de la liste quand elle n'est pas celle du jour (jj/mm/aaaa), rappelée dans le titre et le nom du fichier
+async function pdfListeGenerale(classes, F, G, total, dateListe = '') {
   try {
     etat('Préparation du PDF…'); await chargerJsPDF();
     const doc = new window.jspdf.jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
@@ -349,9 +356,9 @@ async function pdfListeGenerale(classes, F, G, total) {
     nc = cols.length;
     const cw = (W - 2 * mx) / Math.max(nc, 5), taille = Math.min(8.5, lh / 0.3528 * 0.82);
     doc.setFont('helvetica', 'bold'); doc.setFontSize(12); doc.setTextColor(20);
-    doc.text(pdfTexte(await titreModele('liste-classes', `${titreEtab()} · Élèves par classe ${dmy(DATE_RENTREE).getUTCFullYear()}-${dmy(DATE_RENTREE).getUTCFullYear() + 1}`)), mx, 9);
+    doc.text(pdfTexte(await titreModele('liste-classes', `${titreEtab()} · Élèves par classe ${dmy(DATE_RENTREE).getUTCFullYear()}-${dmy(DATE_RENTREE).getUTCFullYear() + 1}`) + (dateListe ? ` · au ${dateListe}` : '')), mx, 9);
     doc.setFont('helvetica', 'normal'); doc.setFontSize(8); doc.setTextColor(90);
-    doc.text(pdfTexte(`Filles ${F} · Garçons ${G} · Total ${total} · nom en rose : fille, en bleu : garçon · INT interne, DP demi-pensionnaire, E externe, MAP maître au pair`), mx, 13);
+    doc.text(pdfTexte(`Filles ${F} · Garçons ${G} · Total ${total} · F fille (nom en rose), G garçon (nom en bleu) · INT interne, DP demi-pensionnaire, E externe, MAP maître au pair`), mx, 13);
     cols.forEach((col, ci) => {
       let y = haut; const x = mx + ci * cw;
       col.forEach(({ g, de, a, suite }) => {
@@ -363,9 +370,12 @@ async function pdfListeGenerale(classes, F, G, total) {
         y += lh * 1.25 + lh * 0.95;   // sous le bandeau de la classe : ligne de base du premier élève
         g.l.slice(de, a).forEach(xe => {
           const sx = sexe(xe.e), code = codeRegime(xe.regime);
+          // lettre F ou G en gris foncé devant le nom : le sexe se lit aussi sans la couleur (impression noir et blanc, daltonisme)
+          const lettre = ({ F: 'F', G: 'G' })[sx] || '', dx = taille * 0.3528 * 0.95;
+          if (lettre) { doc.setFont('helvetica', 'bold'); doc.setTextColor(70, 70, 70); doc.text(lettre, x + 1, y); }
           doc.setFont('helvetica', 'normal'); doc.setTextColor(...(coul[sx] || [40, 40, 40]));
-          const nom = doc.splitTextToSize(pdfTexte(`${maj(xe.e[COL.nom])} ${xe.e[COL.prenom] || ''}`), cw - 13)[0];
-          doc.text(nom, x + 1, y);
+          const nom = doc.splitTextToSize(pdfTexte(`${maj(xe.e[COL.nom])} ${xe.e[COL.prenom] || ''}`), cw - 13 - dx)[0];
+          doc.text(nom, x + 1 + dx, y);
           doc.setFont('helvetica', 'bold'); doc.setTextColor(...(coulR[code.replace(/[^A-Z]/g, '')] || [60, 60, 60])); doc.text(pdfTexte(code), x + cw - 4, y, { align: 'right' });
           y += lh;
         });
@@ -373,8 +383,8 @@ async function pdfListeGenerale(classes, F, G, total) {
       });
     });
     doc.setFontSize(7); doc.setTextColor(120); doc.setFont('helvetica', 'normal');
-    doc.text(pdfTexte(`Actualisé le ${new Date().toLocaleDateString('fr-FR')}`), W - mx, H - 5, { align: 'right' });
-    doc.save('Liste_eleves_par_classe.pdf'); etat('PDF téléchargé');
+    doc.text(pdfTexte(`${dateListe ? `Liste au ${dateListe} · ` : ''}Actualisé le ${new Date().toLocaleDateString('fr-FR')}`), W - mx, H - 5, { align: 'right' });
+    doc.save(`Liste_eleves_par_classe${dateListe ? `_${dateListe.replace(/\//g, '-')}` : ''}.pdf`); etat('PDF téléchargé');
   } catch (err) { etat(''); erreur(`Édition du PDF impossible : ${err.message}`); }
 }
 
@@ -390,7 +400,8 @@ function vueListeClasse() {
     <h1 style="border-left:6px solid ${couleurClasse(c)};padding-left:10px">${esc(court)} <span style="font-weight:400;color:var(--gris);font-size:16px">${esc(c)}</span></h1>
     <p class="intro">${pl(ins.length, 'élève')} : ${pl(n(e => sexe(e) === 'F'), 'fille')}, ${pl(n(e => sexe(e) === 'G'), 'garçon')} ; ${pl(n(e => estCategorie(e, 'demi-pension')), 'demi-pensionnaire')},
       ${pl(n(e => estCategorie(e, 'interne')), 'interne')}, ${pl(n(e => estCategorie(e, 'externe')), 'externe')} ; ${pl(n(boursier), 'boursier')}.</p>
-    <div class="outils"><span style="flex:1"></span><button class="bouton second" id="lc-csv">Télécharger la liste (CSV)</button></div>
+    <div class="outils"><span id="lc-boursiers-etat" class="note" style="margin:0;color:var(--ocre)" aria-live="polite"></span><button class="bouton" id="lc-boursiers" disabled>Enregistrer les boursiers</button>
+      <span style="flex:1"></span><button class="bouton second" id="lc-csv">Télécharger la liste (CSV)</button></div>
     <div class="conteneur-table"><table class="travail"><thead><tr><th>Nom</th><th>Prénom</th><th>Fille / garçon</th><th>Régime</th><th class="t">Boursier</th><th>Suivi</th></tr></thead>
     <tbody>${ins.map(e => `<tr><td class="s">${lienE(e, maj(e[COL.nom]))}</td><td class="s">${lienE(e, e[COL.prenom] || '')}</td>
       <td class="s">${({ F: 'Fille', G: 'Garçon' })[sexe(e)] || '?'}</td><td class="s">${esc(e[COL.regime] || '')}</td>
@@ -403,12 +414,29 @@ function vueListeClasse() {
     <tbody>${sortis.map(e => `<tr><td class="s">${lienE(e, maj(e[COL.nom]))}</td><td class="s">${lienE(e, e[COL.prenom] || '')}</td>
       <td class="s">${e[P.statut] === NON_VENU ? 'Pas rentré' : 'Démission en cours d’année'}</td><td class="s">${esc(e[P.sortie] || '')}</td><td class="s">${esc(e[P.motif] || '')}</td></tr>`).join('')}</tbody></table></div>` : ''}
   </div>`;
-  $('#retour-eff').addEventListener('click', () => { S.classeListe = null; vueEleves(); });
-  $('#vue').querySelectorAll('[data-eleve]').forEach(b => b.addEventListener('click', () => { S.fClasse = c; ouvrirFiche(Number(b.dataset.eleve)); }));
-  $('#vue').querySelectorAll('[data-boursier]').forEach(sel => sel.addEventListener('change', () => {
-    const e = S.eleves.find(x => x.id === Number(sel.dataset.boursier));
-    lancer(actionsModif(e, [{ col: P.boursier, champ: 'Boursier', valeur: sel.value }], 'Saisie des boursiers'), `Boursier mis à jour : ${e[COL.prenom]} ${maj(e[COL.nom])}`);
-  }));
+  // P44 : les choix « Boursier » sont comptés, puis envoyés en une seule fois (une écriture, une relecture, un affichage) ;
+  // quitter la page avec des choix en attente demande un second clic
+  const selB = [...$('#vue').querySelectorAll('[data-boursier]')];
+  const eleveB = sel => S.eleves.find(x => x.id === Number(sel.dataset.boursier));
+  const changesB = () => selB.filter(sel => { const e = eleveB(sel); return e && sel.value !== (e[P.boursier] || ''); });
+  let quitterConfirme = false;
+  // les choix en attente sont gardés dans S.boursiersAttente : un nouvel affichage de la liste (synchronisation, « Annuler ») les remet dans les cases
+  const oublierB = () => { S.boursiersAttente = null; };
+  const majB = () => { const L = changesB(), n = L.length; if (quitterConfirme) erreur(''); quitterConfirme = false;
+    S.boursiersAttente = n ? { classe: c, choix: Object.fromEntries(L.map(sel => [sel.dataset.boursier, sel.value])) } : null;
+    $('#lc-boursiers').disabled = !n; $('#lc-boursiers-etat').textContent = n ? `${n} choix « Boursier » non enregistré${n > 1 ? 's' : ''}` : ''; };
+  const peutQuitter = () => { const n = changesB().length; if (!n) return true; if (quitterConfirme) { erreur(''); return true; }
+    quitterConfirme = true; erreur(`${n} choix « Boursier » non enregistré${n > 1 ? 's' : ''} : clique sur « Enregistrer les boursiers », ou clique à nouveau pour quitter sans enregistrer.`); return false; };
+  selB.forEach(sel => sel.addEventListener('change', majB));
+  const attenteB = S.boursiersAttente && S.boursiersAttente.classe === c ? S.boursiersAttente.choix || {} : {};
+  selB.forEach(sel => { const v = attenteB[sel.dataset.boursier]; if (['', 'Oui', 'Non'].includes(v)) sel.value = v; });
+  majB();   // rétablit le compteur et le bouton ; un choix devenu égal à la valeur enregistrée n'est plus en attente
+  // même garde pour la barre du haut, « ← Retour » et le logo (peutQuitterPage, module 04) ; sans effet dès que cette liste n'est plus à l'écran
+  S.gardeQuitter = () => { const ok = !selB.some(sel => sel.isConnected) || peutQuitter(); if (ok) oublierB(); return ok; };
+  $('#lc-boursiers').addEventListener('click', () => { const L = changesB(); if (!L.length) return;
+    lancer(L.flatMap(sel => actionsModif(eleveB(sel), [{ col: P.boursier, champ: 'Boursier', valeur: sel.value }], 'Saisie des boursiers')), `Boursiers mis à jour : ${L.length} élève${L.length > 1 ? 's' : ''} en ${court}`); });
+  $('#retour-eff').addEventListener('click', () => { if (!peutQuitter()) return; S.gardeQuitter = null; oublierB(); S.classeListe = null; vueEleves(); });
+  $('#vue').querySelectorAll('[data-eleve]').forEach(b => b.addEventListener('click', () => { if (!peutQuitter()) return; S.gardeQuitter = null; oublierB(); S.fClasse = c; ouvrirFiche(Number(b.dataset.eleve)); }));
   $('#lc-csv').addEventListener('click', () => telechargerCSV(`Liste_${court.replace(/[^\p{L}\d]+/gu, '_')}`, ['Nom', 'Prénom', 'Fille / garçon', 'Régime', 'Boursier', 'Cas particulier'],
     ins.map(e => [maj(e[COL.nom]), e[COL.prenom], ({ F: 'Fille', G: 'Garçon' })[sexe(e)] || '', e[COL.regime], e[P.boursier] || '', cas(e).join(' ; ')])));
 }

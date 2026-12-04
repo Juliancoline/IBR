@@ -167,10 +167,17 @@ function pageCourrier(doc, c, dst, t = 11, M = { commun: communModeles() }) {
 }
 // ----- Page « Publipostage » (alpha 0.67) : comme les modèles de documents, la liste des courriers à gauche, les réglages au centre,
 // l'aperçu réel à droite (le courrier du destinataire choisi, redessiné à chaque changement) ; brouillon, enregistrement et annulation -----
+// P49 : « + Nouveau courrier » ouvre un brouillon gardé en mémoire (S.ppNouveau), ajouté à la liste du publipostage avec la mention
+// « non enregistré ». Le modèle n'est créé dans Grist qu'au clic sur « Enregistrer le texte » ; abandonner le brouillon ne laisse rien.
+// Le brouillon survit à un changement de page : au retour, il est toujours là, toujours signalé comme non enregistré.
+const courriersAvecBrouillon = () => { const C = courriersPublipostage(), n = S.ppNouveau;
+  if (n && !C.some(x => x.cle === n.cle)) C.push({ cle: n.cle, origine: false, perso: true, brouillon: true, d: n.d, nom: n.d.nom || 'Courrier' });
+  return C; };
+const estBrouillonPP = cle => !!S.ppNouveau && S.ppNouveau.cle === cle;
 function listeCourriersHTML(C, cle) {
   const q = sansAccents(S.ppListeQ || ''), ok = x => !q || sansAccents(x.nom).includes(q);
   const groupe = (titre, L) => L.length ? `<h3 style="--c:${COULEURS_ESPACE.secretariat}">${esc(titre)}</h3>${L.map(x => `<button class="mod-item" data-pp-courrier="${esc(x.cle)}" aria-current="${x.cle === cle}" title="${esc(x.nom)}">
-    <span class="mod-ico" aria-hidden="true">${x.d.type === 'lettre' ? '✉' : '▤'}</span><span class="mod-nom">${esc(x.nom)}</span>${x.perso ? `<i class="mod-perso" title="${x.origine ? 'Texte personnalisé' : 'Courrier créé dans le widget'}"></i>` : ''}</button>`).join('')}` : '';
+    <span class="mod-ico" aria-hidden="true">${x.d.type === 'lettre' ? '✉' : '▤'}</span><span class="mod-nom">${esc(x.nom)}${x.brouillon ? ' <em class="note" style="margin:0">(non enregistré)</em>' : ''}</span>${x.perso ? `<i class="mod-perso" title="${x.origine ? 'Texte personnalisé' : 'Courrier créé dans le widget'}"></i>` : ''}</button>`).join('')}` : '';
   return (groupe('Courriers d’origine', C.filter(x => x.origine && ok(x))) + groupe('Courriers créés', C.filter(x => !x.origine && ok(x)))) || '<p class="note" style="padding:0 12px">Aucun courrier ne correspond.</p>';
 }
 // Élèves de la sélection (filtres) et destinataires retenus (cases cochées)
@@ -185,7 +192,7 @@ function selectionPubli(mode) {
 // Destinataire d'exemple quand aucun élève n'est coché
 const destExemplePubli = () => { const e = { id: -9999, [COL.dossier]: '000', [COL.nom]: 'EXEMPLE', [COL.prenom]: 'Camille', [COL.classe]: classesEx()[0], [COL.civilite]: 'Mme', [COL.regime]: 'Externe', [COL.naissance]: '2010-05-14' };
   return { e, qui: 'Élève', nom: 'Mme EXEMPLE Camille', civ: 'Mme', email: '', adresse: '1 rue de l’Exemple\n00000 VILLE', exemple: true }; };
-const courrierPubli = () => { const c = courriersPublipostage().find(x => x.cle === S.ppCourrier); return c && S.ppBrouillon && S.ppBrouillon.cle === c.cle ? { ...c, d: S.ppBrouillon.d, nom: S.ppBrouillon.d.nom || c.nom } : c; };
+const courrierPubli = () => { const c = courriersAvecBrouillon().find(x => x.cle === S.ppCourrier); return c && S.ppBrouillon && S.ppBrouillon.cle === c.cle ? { ...c, d: S.ppBrouillon.d, nom: S.ppBrouillon.d.nom || c.nom } : c; };
 // Un courrier tient sur une page : le texte se réduit s'il déborde
 function docCourriers(c, dests, M) {
   const doc = new window.jspdf.jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
@@ -255,8 +262,10 @@ function verifChampsHTML(texte) {
   return items.length ? `<ul class="pp-verif-liste">${items.join('')}</ul>` : '';
 }
 function vuePublipostage() {
-  const C = courriersPublipostage(), c0 = C.find(x => x.cle === S.ppCourrier) || C[0]; S.ppCourrier = c0.cle;
-  if (!S.ppBrouillon || S.ppBrouillon.cle !== c0.cle) { S.ppBrouillon = { cle: c0.cle, d: cloner(c0.d) }; S.ppModifie = false; }
+  const C = courriersAvecBrouillon(), c0 = C.find(x => x.cle === S.ppCourrier) || C[0]; S.ppCourrier = c0.cle;
+  // un brouillon de nouveau courrier (P49) est toujours « à enregistrer » ; sa saisie est gardée dans S.ppNouveau
+  if (!S.ppBrouillon || S.ppBrouillon.cle !== c0.cle) { S.ppBrouillon = { cle: c0.cle, d: c0.brouillon ? c0.d : cloner(c0.d) }; S.ppModifie = !!c0.brouillon; }
+  if (c0.brouillon) S.ppModifie = true;
   const c = courrierPubli(), d = c.d, peut = peutModifierModeles(), dis = peut ? '' : 'disabled', mode = S.ppDest || d.destinataire || 'eleve';
   const classes = [...new Set(S.eleves.map(e => e[COL.classe]).filter(Boolean))].sort(triClasses), statut = S.ppStatut || 'inscrits';
   const { L, choisis, dests, sansAdr, sansMail } = selectionPubli(mode);
@@ -296,8 +305,8 @@ function vuePublipostage() {
         ${peut ? '<div style="padding:10px 12px"><button class="bouton second petit" id="pp-nouveau" style="width:100%">+ Nouveau courrier</button></div>' : ''}</aside>
       <section class="mod-edition">
         <header class="mod-tete" style="--c:${COULEURS_ESPACE.secretariat}">
-          <div><p class="mod-service">Secrétariat · publipostage</p><h2>${esc(c.nom)}</h2><p class="note" style="margin:2px 0 0">${d.type === 'lettre' ? 'Lettre' : 'Attestation'} · ${c.origine ? (c.perso ? '<span class="statut-pastille corrige">texte personnalisé</span>' : 'texte d’origine') : 'courrier créé dans le widget'}</p></div>
-          ${peut ? `<div class="actions"><button class="bouton second" id="pp-dupliquer">Dupliquer</button>
+          <div><p class="mod-service">Secrétariat · publipostage</p><h2>${esc(c.nom)}</h2><p class="note" style="margin:2px 0 0">${d.type === 'lettre' ? 'Lettre' : 'Attestation'} · ${c.origine ? (c.perso ? '<span class="statut-pastille corrige">texte personnalisé</span>' : 'texte d’origine') : c.brouillon ? '<strong style="color:var(--ocre)">brouillon non enregistré : « Enregistrer le texte » crée le courrier</strong>' : 'courrier créé dans le widget'}</p></div>
+          ${peut && c.brouillon ? '<div class="actions"><button class="bouton second" id="pp-abandonner">Abandonner ce brouillon</button></div>' : peut ? `<div class="actions"><button class="bouton second" id="pp-dupliquer">Dupliquer</button>
             ${c.origine ? (c.perso ? `<button class="bouton second" id="pp-origine">${S.ppConf ? 'Confirmer : revenir au texte d’origine' : 'Rétablir le texte d’origine'}</button>` : '') : `<button class="bouton second danger" id="pp-supprimer">${S.ppConf ? 'Confirmer la suppression' : 'Supprimer ce courrier'}</button>`}</div>` : ''}</header>
         <div class="mod-corps">
           <div class="mod-reglages">
@@ -312,8 +321,8 @@ function vuePublipostage() {
             <div id="pp-pages" class="mod-pages"><p class="note">Préparation de l’aperçu…</p></div></div>
         </div>
         <footer class="mod-pied">
-          ${peut ? `<button class="bouton second" id="pp-enregistrer" ${S.ppModifie ? '' : 'disabled'}>Enregistrer le texte</button><button class="bouton second" id="pp-annuler" ${S.ppModifie ? '' : 'disabled'}>Annuler les changements</button>
-            <span id="pp-etat" class="note" style="margin:0;color:var(--ocre)">${S.ppModifie ? 'Modifications non enregistrées' : ''}</span>` : ''}
+          ${peut ? `<button class="bouton second" id="pp-enregistrer" ${S.ppModifie ? '' : 'disabled'}>Enregistrer le texte</button>${c.brouillon ? '' : `<button class="bouton second" id="pp-annuler" ${S.ppModifie ? '' : 'disabled'}>Annuler les changements</button>`}
+            <span id="pp-etat" class="note" style="margin:0;color:var(--ocre)">${c.brouillon ? 'Brouillon non enregistré' : S.ppModifie ? 'Modifications non enregistrées' : ''}</span>` : ''}
           <span style="flex:1"></span>
           <button class="bouton" id="pp-pdf" ${n ? '' : 'disabled'}>PDF : ${n} courrier${n > 1 ? 's' : ''}</button>
           <button class="bouton" id="pp-mails" ${nm ? '' : 'disabled'}>Courriels (${nm})</button>
@@ -329,11 +338,13 @@ function brancherPublipostage(c, peut) {
   const sel = () => selectionPubli(S.ppDest || d().destinataire || 'eleve');
   const modifie = () => { S.ppModifie = true; const e = $('#pp-etat'); if (e) e.textContent = 'Modifications non enregistrées'; ['#pp-enregistrer', '#pp-annuler'].forEach(id => { if ($(id)) $(id).disabled = false; }); planifierApercuPP(); };
   // Changer de courrier : une modification non enregistrée demande un second clic
-  const ouvrir = cle => { if (S.ppModifie && S.ppQuitter !== cle) { S.ppQuitter = cle; const e = $('#pp-etat'); if (e) e.textContent = 'Modifications non enregistrées : clique à nouveau sur le courrier pour les abandonner, ou enregistre.'; return; }
+  const ouvrir = cle => { if (cle === c.cle && estBrouillonPP(cle)) return;
+    if (S.ppModifie && S.ppQuitter !== cle) { S.ppQuitter = cle; const e = $('#pp-etat'); if (e) e.textContent = estBrouillonPP(c.cle) ? 'Brouillon non enregistré : clique à nouveau sur le courrier pour abandonner le brouillon, ou enregistre.' : 'Modifications non enregistrées : clique à nouveau sur le courrier pour les abandonner, ou enregistre.'; return; }
+    if (estBrouillonPP(c.cle)) S.ppNouveau = null;   // quitter le brouillon au second clic, c'est l'abandonner : rien n'a été créé
     S.ppQuitter = null; S.ppCourrier = cle; S.ppBrouillon = null; S.ppDest = null; S.ppConf = false; S.ppApercu = 0; re(); };
   const nav = () => v.querySelectorAll('[data-pp-courrier]').forEach(b => b.addEventListener('click', () => ouvrir(b.dataset.ppCourrier)));
   nav();
-  $('#pp-liste-q').addEventListener('input', ev => { S.ppListeQ = ev.target.value; $('#pp-nav').innerHTML = listeCourriersHTML(courriersPublipostage(), c.cle); nav(); });
+  $('#pp-liste-q').addEventListener('input', ev => { S.ppListeQ = ev.target.value; $('#pp-nav').innerHTML = listeCourriersHTML(courriersAvecBrouillon(), c.cle); nav(); });
   if ($('#pp-modeles')) $('#pp-modeles').addEventListener('click', () => { S.modOuvert = null; S.modOnglet = 'documents'; aller('modeles'); });
   v.querySelectorAll('details.mod-bloc').forEach(dt => dt.addEventListener('toggle', () => { (S.ppBlocs ??= {})[dt.dataset.bloc] = dt.open; }));
   // Destinataires : le choix et les filtres redessinent la page ; cocher un élève met seulement à jour les compteurs et l'aperçu
@@ -376,12 +387,19 @@ function brancherPublipostage(c, peut) {
     if (ev.target.closest('[data-pp-clair]')) reecrire(textesEnClair, 'Champs écrits en clair : enregistre le texte pour garder la correction'); }));
   if ($('#pp-mail-lettre')) $('#pp-mail-lettre').addEventListener('change', ev => { d().mailLettre = ev.target.checked; modifie(); (S.ppBlocs ??= {}).mail = true; re(); });
   // Enregistrer, annuler, dupliquer, créer, rétablir, supprimer
-  const sauver = async (cle, o, msg) => { try { const x = { ...o }; delete x.id; await enregistrerModele(cle, x, x.nom); S.ppCourrier = cle; S.ppBrouillon = null; S.ppModifie = false; S.ppConf = false; etat(msg); re(); }
+  const sauver = async (cle, o, msg) => { try { const x = { ...o }; delete x.id; await enregistrerModele(cle, x, x.nom); if (estBrouillonPP(cle)) S.ppNouveau = null; S.ppCourrier = cle; S.ppBrouillon = null; S.ppModifie = false; S.ppConf = false; etat(msg); re(); }
     catch (err) { erreur('Enregistrement impossible (droits insuffisants ?) : ' + err.message); } };
   if ($('#pp-enregistrer')) $('#pp-enregistrer').addEventListener('click', () => { if (!(d().nom || '').trim()) return erreur('Donne un nom au courrier.'); sauver(c.cle, d(), `Courrier « ${d().nom} » enregistré`); });
   if ($('#pp-annuler')) $('#pp-annuler').addEventListener('click', () => { S.ppBrouillon = null; S.ppModifie = false; S.ppQuitter = null; re(); });
   if ($('#pp-dupliquer')) $('#pp-dupliquer').addEventListener('click', () => sauver(`courrier:perso-${Date.now()}`, { ...d(), nom: `${d().nom || c.nom} (copie)` }, 'Courrier dupliqué'));
-  if ($('#pp-nouveau')) $('#pp-nouveau').addEventListener('click', () => { (S.ppBlocs ??= {}).texte = true; sauver(`courrier:perso-${Date.now()}`, { ...COURRIERS_DEFAUT[2], nom: 'Nouveau courrier', objet: '' }, 'Nouveau courrier créé : écris son texte'); });
+  // P49 : rien n'est écrit dans Grist ici ; le courrier n'est créé qu'à « Enregistrer le texte ». Un seul brouillon à la fois.
+  if ($('#pp-nouveau')) $('#pp-nouveau').addEventListener('click', () => {
+    if (estBrouillonPP(c.cle)) return etat('Ce brouillon n’est pas encore enregistré : écris son texte, puis « Enregistrer le texte ».');
+    if (S.ppModifie && S.ppQuitter !== '+nouveau') { S.ppQuitter = '+nouveau'; const e = $('#pp-etat'); if (e) e.textContent = 'Modifications non enregistrées : clique à nouveau sur « + Nouveau courrier » pour les abandonner, ou enregistre.'; return; }
+    if (!S.ppNouveau) S.ppNouveau = { cle: `courrier:perso-${Date.now()}`, d: { ...SIGNATAIRE_DEFAUT, type: 'lettre', destinataire: 'resps', ...cloner(COURRIERS_DEFAUT[2]), nom: 'Nouveau courrier', objet: '' } };
+    (S.ppBlocs ??= {}).texte = true; S.ppQuitter = null; S.ppCourrier = S.ppNouveau.cle; S.ppBrouillon = null; S.ppDest = null; S.ppConf = false; S.ppApercu = 0;
+    etat('Nouveau courrier : écris son texte, puis « Enregistrer le texte » pour le créer'); re(); });
+  if ($('#pp-abandonner')) $('#pp-abandonner').addEventListener('click', () => { S.ppNouveau = null; S.ppCourrier = null; S.ppBrouillon = null; S.ppModifie = false; S.ppQuitter = null; etat('Brouillon abandonné : rien n’a été créé'); re(); });
   if ($('#pp-origine')) $('#pp-origine').addEventListener('click', async () => { if (!S.ppConf) { S.ppConf = true; return re(); }
     try { await supprimerModele(c.cle); S.ppConf = false; S.ppBrouillon = null; S.ppModifie = false; etat('Texte d’origine rétabli'); re(); } catch (err) { erreur('Action impossible : ' + err.message); } });
   if ($('#pp-supprimer')) $('#pp-supprimer').addEventListener('click', async () => { if (!S.ppConf) { S.ppConf = true; return re(); }
