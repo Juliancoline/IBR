@@ -82,6 +82,45 @@ const param = (E, table, cle) => { const T = E.db[table]; if (!T) return undefin
   });
 
   // ===================================================================
+  titre('P55 (relecture) · Numéro de démarche : repli sur le nom de la table source quand la synchronisation ne le donne pas');
+  await essai('P55 repli', async () => {
+    verifier(J('numeroTableSource("Demarche_150389_champs")') === '150389' && J('numeroTableSource("Demarche_150389_dossiers")') === '' && J('numeroTableSource("Demarche_x_champs")') === ''
+      && J('numeroTableSource("Eleves")') === '' && J('numeroTableSource(null)') === '' && J('numeroTableSource({})') === '' && J('numeroTableSource("xDemarche_12_champs")') === '',
+      'numéro lu dans « Demarche_<chiffres>_champs » seulement ; tout autre nom : rien');
+    verifier(!/143979/.test(module_('20')) && !/143979/.test(module_('30')), 'toujours aucun numéro d’établissement dans les modules 20 et 30');
+    // Sync_metadata illisible (table retirée), aucun numéro dans le réglage « annee » : Grist donne le nom de la table source
+    const demarrerSans = async (db, prep, opt = {}) => { delete db.Sync_metadata; const E = creer({ js, html, db, sortie: OUT, ...opt }); prep(E.w.grist); await E.demarrer(); await sleep(700);
+      return { E, J: s => JSON.parse(E.w.__W.evalInterne(`JSON.stringify(${s})`)) }; };
+    const autre = { source: 'Demarche_150389_champs', utilisateur: { email: 'direction@autre-lycee.fr', nom: 'direction', acces: 'owners' } };
+    const R1 = await demarrerSans(dbNeutre(), g => { g.getSelectedTableId = async () => 'Demarche_150389_champs'; }, autre);
+    const t1 = R1.J('REGLES.flatMap(b => b.tables).filter(t => /^Demarche_/.test(t))');
+    verifier(R1.J('S.syncMeta') === null && R1.J('NUM_DEMARCHE') === '150389' && R1.J('tableDS()') === 'Demarche_150389_champs' && t1.length === 8 && t1.every(t => /^Demarche_150389_/.test(t))
+      && /Demarche_150389_champs\.lookupOne/.test(R1.J('FORMULE_ELEVE')) && R1.J('S.eleves.length') > 0, 'synchronisation illisible : numéro repris du nom de la table source (règles, formule « Élève », tables de la démarche)', R1.J('NUM_DEMARCHE'));
+    // autre forme de l'API (selectedTable.getTableId), table qui ne porte pas de numéro, API muette ou en erreur : jamais de blocage
+    const R2 = await demarrerSans(dbNeutre(), g => { g.selectedTable = { getTableId: async () => 'Demarche_150389_champs' }; }, autre);
+    const R3 = await demarrerSans(dbNeutre(), g => { g.getSelectedTableId = async () => 'Inscriptions'; }, autre);
+    const R4 = await demarrerSans(dbNeutre(), g => { g.getSelectedTableId = async () => { throw new Error('API absente'); }; }, autre);
+    const R5 = await demarrerSans(dbNeutre(), () => {}, autre);
+    verifier(R2.J('NUM_DEMARCHE') === '150389' && R3.J('NUM_DEMARCHE') === '' && R3.J('tableDS()') === 'Demarche_<numéro>_champs' && R4.J('NUM_DEMARCHE') === '' && R5.J('NUM_DEMARCHE') === ''
+      && [R3, R4, R5].every(R => R.J('S.eleves.length') > 0 && R.J('S.pret') === true), 'selectedTable.getTableId accepté ; table sans numéro, API en erreur ou absente : numéro inconnu, les dossiers sont lus quand même');
+    // le réglage « annee » puis Sync_metadata gardent la priorité sur le nom de la table
+    verifier(JN('S.tableSource') === '' && J('S.tableSource') === '', 'banc d’origine (API sans nom de table) : rien ne change');
+    const dbP = dbNeutre(); dbP.Sync_metadata.demarche_number = ['150389'];
+    const E6 = creer({ js, html, db: dbP, sortie: OUT, ...autre }); E6.w.grist.getSelectedTableId = async () => 'Demarche_999_champs'; await E6.demarrer(); await sleep(700);
+    verifier(JSON.parse(E6.w.__W.evalInterne('JSON.stringify(NUM_DEMARCHE)')) === '150389', 'Sync_metadata donne le numéro : il passe avant le nom de la table source');
+    // le document pilote sans Sync_metadata retrouve son numéro, comme dans la version publiée
+    const FIX = path.join(__dirname, 'donnees', 'reglages_beauregard.json'), DBP = path.join(__dirname, 'donnees', 'db.json');
+    if (fs.existsSync(FIX) && fs.existsSync(DBP)) {
+      const R7 = await demarrerSans(JSON.parse(fs.readFileSync(DBP, 'utf8')), g => { g.getSelectedTableId = async () => 'Demarche_143979_champs'; }, { reglages: JSON.parse(fs.readFileSync(FIX, 'utf8')) });
+      const t7 = R7.J('REGLES.flatMap(b => b.tables).filter(t => /^Demarche_/.test(t))');
+      verifier(R7.J('NUM_DEMARCHE') === '143979' && t7.every(t => /^Demarche_143979_/.test(t)) && /Demarche_143979_champs\.lookupOne/.test(R7.J('FORMULE_ELEVE')) && R7.J('S.premiersPas') === false,
+        'document pilote, Sync_metadata illisible : numéro, règles et formule retrouvés (comme la version publiée)', R7.J('NUM_DEMARCHE'));
+      verifier(!exceptions(R7.E).length, '… sans erreur', exceptions(R7.E).map(x => x.msg).join(' | '));
+    }
+    verifier(![R1, R2, R3, R4, R5].some(R => exceptions(R.E).length), 'aucune erreur sur ces démarrages', [R1, R2, R3, R4, R5].flatMap(R => exceptions(R.E)).map(x => x.msg).join(' | ').slice(0, 400));
+  });
+
+  // ===================================================================
   titre('P56 · Autorisations désignées par une clé');
   await essai('P56', async () => {
     const cles = J('AUTORISATIONS.map(a => a[2])');
@@ -122,6 +161,11 @@ const param = (E, table, cle) => { const T = E.db[table]; if (!T) return undefin
     const H = (c, p) => J(`horairesQuestion(${JSON.stringify(c)}, ${!!p})`);
     verifier(H('present_tous_les_matins_a_partir_de_8h00_10h_le_lundi_meme') === '8h (10h le lundi)' && H('jusqu_a_17h00_16h_le_vendredi_x') === '17h (16h le vendredi)' && H('apres_midi_de_13h00_a_18h30', true) === '13h–18h30'
       && H('present_des_7h45') === '7h45' && H('present_le_matin') === '' && H('de_13h00', true) === '' && H('a_99h00') === '' && J('horairesQuestion(null)') === '' && J('horairesQuestion({})') === '', 'horaires lus dans le nom de la question, rien quand il n’en donne pas');
+    // (relecture) plusieurs heures sans jour associé : laquelle retenir ? aucune, le libellé reste sans horaire
+    verifier(H('present_de_8h00_a_17h00') === '' && H('present_jusqu_a_17h00_ou_18h') === '' && H('present_jusqu_a_17h00_16h_le_vendredi_et_15h') === '' && H('present_jusqu_a_17h00_16h_le_vendredi') === '17h (16h le vendredi)' && H('present_jusqu_a_17h30') === '17h30'
+      && J('libelleAutorisation("presentSoir", "present_de_8h00_a_17h00")') === J('LIBELLES_AUT_NEUTRES.presentSoir') && H('de_13h00_a_18h30', true) === '13h–18h30',
+      'une question qui donne une plage (« de 8h00 à 17h00 ») ne produit plus « Présent jusqu’à 8h » : libellé sans horaire', H('present_de_8h00_a_17h00'));
+    verifier(['tableaux', 'editeur', 'tableau', 'publipostage', 'autorisations', 'eleves'].every(p => J(`PAGE_CHARGE.${p}.includes(chargerPlans)`)), 'Tableaux de travail et Publipostage lisent les règles « qui est concerné » avant d’afficher (chargerPlans)');
     verifier(J('libelleAutorisation("presentMatin", "present_le_matin")') === 'Présent le matin, même sans cours' && J('libelleAutorisation("presentMatin", "present_des_7h45")') === 'Présent dès 7h45, même sans cours'
       && J('libelleAutorisation("presentSoir", "")') === 'Présent jusqu’au soir, même sans cours' && J('libelleAutorisation("sortieMercredi", "x")') === 'Sortie le mercredi après-midi' && J('libelleAutorisation("photos", "a_8h00")') === 'Photos scolaires',
     'libellé : avec l’heure de la question, sinon sans heure');
@@ -231,6 +275,17 @@ const param = (E, table, cle) => { const T = E.db[table]; if (!T) return undefin
       const refaites = tablesEleve.filter(t => A.formules[t] && A.formules[t].Eleve && A.formules[t].Eleve.isFormula && /Demarche_143979_champs\.lookupOne/.test(A.formules[t].Eleve.formula));
       verifier(A.appels.actions > avant && refaites.length > 0 && !/impossible/.test(A.erreurAffichee()), 'clic : la formule est réécrite dans les tables du widget qui ont une colonne « Élève »', `${refaites.length} table(s) · ${A.erreurAffichee()}`);
     }
+    // (relecture) nom ou prénom relié autrement que par une question : aucune colonne à citer, la formule n'est pas écrite
+    verifier(J('formuleElevePossible()') === true, 'document pilote : nom et prénom reliés à des questions, formule possible');
+    I('window.__f = S.formulaire; S.formulaire = { ...(S.formulaire || {}), liens: { ...((S.formulaire || {}).liens || {}), prenom: { mode: "deposant", champ: "prenom" } } }; S._formNettoye = S.formulaire');
+    const av2 = A.appels.actions, r2 = await I('colonneEleveCalculee(T_INT, true)');
+    verifier(J('formuleElevePossible()') === false && r2 === false && A.appels.actions === av2, 'prénom lu chez le déposant : la formule n’est écrite dans aucune table');
+    if (A.d.querySelector('#an-recalc-eleve')) { A.d.querySelector('#an-recalc-eleve').click(); await sleep(500);
+      verifier(/n’est pas relié à une question du formulaire/.test(A.erreurAffichee()) && A.appels.actions === av2, '« recalculer la colonne « Élève » » le dit, sans rien écrire', A.erreurAffichee()); I('erreur("")'); }
+    I('S.formulaire = { ...(window.__f || {}), liens: { ...((window.__f || {}).liens || {}), nom: { mode: "fixe", valeur: "X" } } }; S._formNettoye = S.formulaire');
+    verifier(J('formuleElevePossible()') === false, 'nom en texte fixe : pareil');
+    I('S.formulaire = window.__f; S._formNettoye = S.formulaire');
+    verifier(J('formuleElevePossible()') === true, 'correspondance remise : formule de nouveau possible');
     verifier(!exceptions(A).length && !exceptions(N).length, 'aucune erreur sur les deux documents', [...exceptions(A), ...exceptions(N)].map(x => x.msg).join(' | '));
   });
 

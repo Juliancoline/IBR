@@ -64,6 +64,16 @@ const D = Number(process.env.DELAI) || 600;   // attente après une écriture
     // relu au chargement, avec les autres réglages de la vie scolaire
     I('S.reglesConcerne = null'); await I('chargerPlans()'); await sleep(300);
     verifier(J('S.reglesConcerne.sortieSansCours') === 'tous', 'réglage relu avec les réglages de la vie scolaire (chargerPlans)');
+    // (relecture) écriture refusée : la règle d'avant reste appliquée, et le message parle de la règle, pas des créneaux
+    I('vueAutorisations()'); await sleep(300);
+    I('window.__pe = paramEcrire; paramEcrire = async () => { throw new Error("refus d’essai"); }');
+    const s9 = selDe('repasMercredi'); s9.value = 'tous'; A.ev(s9, 'change'); await sleep(D + 400);
+    I('paramEcrire = window.__pe');
+    const enr9 = JSON.parse(param(A, 'Parametres_vie_scolaire', 'vie_scolaire') || 'null');
+    verifier(/Enregistrement de la règle impossible : refus d’essai/.test(A.erreurAffichee()) && !/créneaux/.test(A.erreurAffichee()), 'écriture refusée : « Enregistrement de la règle impossible »', A.erreurAffichee());
+    verifier(JSON.stringify(J('S.reglesConcerne')) === '{"sortieSansCours":"tous"}' && JSON.stringify(enr9.concerne) === '{"sortieSansCours":"tous"}' && selDe('repasMercredi').value === 'hors-externes' && J('regleConcerne("repasMercredi")') === 'hors-externes',
+      '… la règle refusée n’est appliquée ni en mémoire ni à l’écran', JSON.stringify(J('S.reglesConcerne')));
+    I('erreur("")');
     // les autres réglages de la même clé ne sont pas perdus, et un réglage mal formé est ignoré
     await I(`enregistrerParamVS(() => { S.classesEncadrees = [ORDRE_CLASSES[0]]; })`); await sleep(D);
     const enr2 = JSON.parse(param(A, 'Parametres_vie_scolaire', 'vie_scolaire'));

@@ -53,7 +53,11 @@ const reglage = (db, cle) => { const l = lignes(db, 'Parametres_generaux').find(
     // sans référentiel : les régimes connus donnent la légende d'origine, mot pour mot
     I('window.__ext.forEach(e => { e[COL.regime] = e.__r; }); REF_REGIMES = [];');
     verifier(J('legendeRegimes([]).map(r => r.code + " " + r.libelle).join(", ")') === 'INT interne, DP demi-pensionnaire, E externe, MAP maître au pair', 'régimes de départ : légende identique à l’ancienne', J('legendeRegimes([])'));
-    verifier(J('legendeRegimes(["Interne-externé"]).map(r => r.code)').join() === 'INT,DP,E,INT-E,MAP', 'un régime sans couleur n’entre dans la légende que s’il est porté par un élève de la liste');
+    // (relecture) tant que l'établissement n'a que les régimes de départ, la légende reste celle d'origine, même avec un interne-externé dans la liste
+    verifier(J('legendeRegimes(["Interne-externé"]).map(r => r.code + " " + r.libelle).join(", ")') === 'INT interne, DP demi-pensionnaire, E externe, MAP maître au pair', 'régimes de départ, un interne-externé dans la liste : légende d’origine, mot pour mot', J('legendeRegimes(["Interne-externé"])'));
+    I('REF_REGIMES = window.__reg0'); verifier(J('legendeRegimes(S.eleves.map(e => e[COL.regime])).map(r => r.code + " " + r.libelle).join(", ")') === 'INT interne, DP demi-pensionnaire, E externe, MAP maître au pair', 'document pilote, tous ses élèves : légende d’origine');
+    I('REF_REGIMES = [{ nom: "Internat", court: "I", categorie: "interne" }, { nom: "Repas seuls", court: "RS", categorie: "interne-externe" }]');
+    verifier(J('legendeRegimes([]).map(r => r.code)').join() === 'I' && J('legendeRegimes(["Repas seuls"]).map(r => r.code)').join() === 'I,RS', 'autres régimes : un régime sans couleur n’entre dans la légende que s’il est porté par un élève de la liste');
     I('REF_REGIMES = [{ nom: "Internat", court: "I", categorie: "interne" }, { nom: "Internat week-end", court: "I", categorie: "interne" }, { nom: "Externat", court: "X", categorie: "externe" }]');
     verifier(J('legendeRegimes([]).map(r => r.code + " " + r.libelle).join(", ")') === 'I internat ou internat week-end, X externat', 'autres libellés courts : légende construite d’après les régimes réglés', J('legendeRegimes([])'));
     I('REF_REGIMES = window.__reg0; vueListeGenerale()'); await sleep(200);
@@ -99,6 +103,12 @@ const reglage = (db, cle) => { const l = lignes(db, 'Parametres_generaux').find(
     if (c3[3]) { c3[3].checked = true; c3[3].dispatchEvent(new A.w.Event('change', { bubbles: true }));
       verifier(/4 options cochées.*Décoche une option/.test(A.T('#vie-options-note')), '… mais une quatrième l’est', A.T('#vie-options-note')); }
     I('window.__e3[COL.options] = window.__e3.__o; delete window.__e3.__o; afficherFiche()'); await sleep(200);
+    // (relecture) une saisie de vie scolaire en attente n'est pas perdue : le réglage, qui redessine la fiche, attend qu'elle soit enregistrée
+    { const sl = A.d.querySelector('[data-lv-fiche]'), autre = [...sl.options].map(o => o.value).find(v => v !== sl.value); sl.value = autre; sl.dispatchEvent(new A.w.Event('change', { bubbles: true }));
+      const ecr2 = A.appels.applyUserActions; saisir('#reg-options-max', '4'); await clic('#reg-options-enregistrer', 300);
+      verifier(/Enregistre d’abord la vie scolaire/.test(A.erreurAffichee()) && A.appels.applyUserActions === ecr2 && A.d.querySelector('[data-lv-fiche]').value === autre && !A.d.querySelector('#vie-enregistrer').disabled,
+        'réglages des options refusés tant qu’une saisie de vie scolaire attend : rien n’est écrit, la saisie reste à l’écran', A.erreurAffichee());
+      I('erreur(""); afficherFiche()'); await sleep(200); }
     // réglage par l'administration, depuis la fiche
     saisir('#reg-options-max', 'beaucoup'); await clic('#reg-options-enregistrer', 200);
     verifier(/entier de 0 à 20/.test(A.erreurAffichee()), 'nombre maximal mal saisi : refusé avec un message', A.erreurAffichee());
@@ -221,6 +231,14 @@ const reglage = (db, cle) => { const l = lignes(db, 'Parametres_generaux').find(
     verifier(m2 && m2.fichier === 'Autre format.csv' && m2.liste.includes('Régime courant') && m2.liste.includes('Resp.Lég1 : nom') && !m2.liste.includes('Nom') && !m2.liste.includes('Code division'), 'export incomplet : importé, les colonnes absentes sont relevées');
     const b = A.T('#f-manquants');
     verifier(/colonnes attendues absentes de « Autre format\.csv »/.test(b) && /Régime courant/.test(b) && /Resp\.Lég1 : lien resp\./.test(b), 'la page nomme les colonnes qui manquent', b.slice(0, 200));
+    // (relecture) le bandeau ne vaut que pour l'import en place : après « Annuler », l'ancien import revient avec sa date, le bandeau disparaît
+    verifier(typeof m2.importeLe === 'string' && J('S.fregata.every(r => r.Importe_le === S.fregManquants.importeLe)'), 'l’import porte une seule date, gardée avec la liste des colonnes absentes');
+    I('window.__fg = S.fregata; S.fregata = S.fregata.map(r => ({ ...r, Importe_le: "2020-01-01T00:00:00.000Z" })); vueFregata()'); await sleep(200);
+    verifier(!A.d.querySelector('#f-manquants'), 'un autre import en place (ancien import revenu) : plus de bandeau des colonnes absentes');
+    I('S.fregata = window.__fg; vueFregata()'); await sleep(200);
+    verifier(!!A.d.querySelector('#f-manquants'), 'l’import incomplet en place : le bandeau est là');
+    verifier(/col\(idCol\(EF\.nom\)\), label: EF\.nom/.test(js) && /col\(idCol\(EF\.naissance\)\), label: EF\.naissance/.test(js) && J('idCol(EF.nom)') === 'Nom' && J('idCol(EF.naissance)') === 'Date_naiss',
+      'installation : la table d’import vide est créée avec les en-têtes de la table (mêmes colonnes « Nom » et « Date_naiss » qu’avant)');
     const n = J('S.fregata.length'); deposer('#f-fichier', Buffer.from('Nom;Prénom\nESSAI;Camille\n', 'utf8'), 'Sans date.csv'); await sleep(800);
     verifier(/colonnes « Nom » et « Date naiss\. » introuvables/.test(A.erreurAffichee()) && J('S.fregata.length') === n, 'sans « Nom » ou « Date naiss. » : fichier refusé, même message qu’avant', A.erreurAffichee());
     I('erreur("")');
@@ -241,6 +259,20 @@ const reglage = (db, cle) => { const l = lignes(db, 'Parametres_generaux').find(
     I('S.moi = null'); verifier(J('exempleAdresse()') === 'prenom.nom@exemple.fr', '… sinon un domaine neutre');
     I('S.moi = window.__moi');
     A.ouvrir('modifs'); await sleep(300);
+    // (relecture) les réglages sont sur la page, pas dans la fenêtre « Signaler le changement » : un journal vide ne les cache pas
+    I('window.__jr = S.journal; S.journal = []; S.mMail = null; S.mBrouillon = null; S.mSel = new Set(); S.mReglages = false; vueModifs()'); await sleep(200);
+    verifier(!A.d.querySelector('#modale-mail') && !!A.d.querySelector('#mail-reglages') && !A.d.querySelector('#mail-reglages').open && !!A.d.querySelector('#mail-nom') && !!A.d.querySelector('#mail-reglages-url') && !!A.d.querySelector('#mail-sans-webmail')
+      && /Aucune modification en cours/.test(A.T('#vue')), 'journal vide, aucune fenêtre ouverte : le bloc replié « Réglages de la messagerie » est sur la page');
+    saisir('#mail-reglages-url', 'http://webmail.exemple.fr/'); await clic('#mail-reglages-enregistrer', 200);
+    verifier(/commence par https:\/\//.test(A.erreurAffichee()) && !(reglage(A.db, 'messagerie') || {}).lot, 'adresse du webmail sans https : refusée, rien n’est écrit', A.erreurAffichee());
+    saisir('#mail-reglages-url', 'https://webmail.lycee-essai.example/'); saisir('#mail-lot', '30'); saisir('#mail-nom', 'Zimbra'); await clic('#mail-reglages-enregistrer', D + 300);
+    { const m0 = reglage(A.db, 'messagerie') || {};
+      verifier(m0.url === 'https://webmail.lycee-essai.example/' && m0.lot === 30 && m0.nom === 'Zimbra' && J('tailleLotMails()') === 30 && A.d.querySelector('#mail-reglages').open && A.d.querySelector('#mail-reglages-url').value === m0.url,
+        'journal vide : nom, adresse du webmail et taille des lots enregistrés depuis la page (clé « messagerie »)', JSON.stringify(m0).slice(0, 300)); }
+    I('S.droits_ = S.droits; S.droits = { ...(S.droits || PROFILS_DEFAUT.Administrateur), Journal: "Lecture" }; vueModifs()'); await sleep(200);
+    verifier(!A.d.querySelector('#mail-reglages'), 'Journal en lecture seule : pas de réglages de la messagerie');
+    I('S.droits = S.droits_; delete S.droits_');
+    I(`(async () => { await enregistrerMessagerie({ ...MESSAGERIE_DEFAUT }); S.journal = window.__jr; S.mReglages = false; vueModifs(); })()`); await sleep(D + 300);
     if (!J('(S.journal || []).length')) {   // une ligne de journal pour ouvrir la fenêtre
       const id = J('S.eleves.find(estInscrit).id'); I(`(async () => { const e = S.eleves.find(x => x.id === ${id}); await executer(actionsModif(e, [{ col: COL.lv, champ: 'Langue vivante', valeur: 'Italien' }], 'Essai du banc'), 'ok'); })()`); await sleep(D + 600); A.ouvrir('modifs'); await sleep(300);
     }
@@ -249,6 +281,7 @@ const reglage = (db, cle) => { const l = lignes(db, 'Parametres_generaux').find(
       'fenêtre « Signaler le changement » : mêmes libellés qu’avant sans réglage');
     verifier(!/educagri/.test(A.d.querySelector('[data-mail="a"]').placeholder.replace(J('domaineExemple()'), '')) && A.d.querySelector('[data-mail="a"]').placeholder === J('exempleAdresse("agent.comptable")'), 'champ « À » : exemple au domaine de la personne connectée', A.d.querySelector('[data-mail="a"]').placeholder);
     verifier(!!A.d.querySelector('#mail-reglages') && !!A.d.querySelector('#mail-signature') && A.d.querySelector('#mail-lot').value === '40', 'réglages de la messagerie : nom, signature et taille de lot ont un champ de saisie');
+    verifier(!A.d.querySelector('#modale-mail #mail-reglages') && /bloc « Réglages de la messagerie », en haut de la page/.test(A.T('#modale-mail')), 'fenêtre « Signaler le changement » : elle renvoie au bloc de la page, sans le reprendre');
     saisir('#mail-lot', '0'); await clic('#mail-reglages-enregistrer', 200);
     verifier(/entier de 1 à 500/.test(A.erreurAffichee()), 'taille de lot refusée hors bornes', A.erreurAffichee());
     saisir('#mail-lot', '25'); saisir('#mail-nom', 'Webmail <b>essai</b>'); saisir('#mail-signature', 'Le secrétariat\nPoste 12'); await clic('#mail-reglages-enregistrer', D + 300);

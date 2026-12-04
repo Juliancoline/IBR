@@ -81,6 +81,12 @@ const essai = async (nom, fn) => { try { await fn(); } catch (e) { verifier(fals
     verifier(I('tagWE()') === 'post-bac' && I('publicWE()') === 'étudiants post-bac', 'une classe post-bac qui n’est pas un BTS : « étudiants post-bac »');
     I('EFFECTIFS.length = window.__eff; REF_CLASSES.delete("Licence pro essai")');
     verifier(I('tagWE({ weekendClasses: ["x"] })') === '' && I('publicWE({ weekendClasses: ["x"] })') === 'élèves concernés', 'classes choisies dans Tarifs : « élèves concernés »');
+    // (relecture) régimes seuls choisis, ou aucune classe post-bac : plus de « BTS » à tort
+    verifier(I('tagWE({ weekendRegimes: ["Demi-pensionnaire"] })') === '' && I('publicWE({ weekendRegimes: ["Demi-pensionnaire"] })') === 'élèves concernés' && I('motEleveWE({ weekendRegimes: ["Demi-pensionnaire"] })') === 'élève',
+      'régimes seuls choisis dans Tarifs : « élèves concernés », ni « BTS » ni « internes »');
+    verifier(n.I('EFFECTIFS.map(c => c[0]).filter(estPostBac).length') === 0 ? n.I('tagWE()') === 'post-bac' && n.I('publicWE(S.tarifs, "des")') === 'des étudiants post-bac'
+      : I('(() => { const g = EFFECTIFS.splice(0); try { return tagWE(); } finally { EFFECTIFS.push(...g); } })()') === 'post-bac', 'établissement sans classe post-bac : « étudiants post-bac », pas « BTS »');
+    verifier(I('tagWE()') === 'BTS' && I('LIB_TABLE[T_WE]') === 'week-ends BTS', 'document pilote : toujours « BTS »');
     // bilan : la bourse est dite répartie en autant de parts que de périodes
     A.ouvrir('pension'); await sleep(D + 400); I('S.pVue = "stats"; S.psOnglet = "bilan"; vuePension()'); await sleep(D);
     verifier(/réparties par tiers \(indicatif : versement en 3 tiers\)/.test(A.T('#vue')) && /Nuitées de week-end intégrées \(BTS\)/.test(A.T('#vue')), 'bilan à trois trimestres : texte d’origine (« par tiers », « BTS »)', A.T('#vue').slice(0, 200));
@@ -118,6 +124,16 @@ const essai = async (nom, fn) => { try { await fn(); } catch (e) { verifier(fals
   // ===================================================================
   titre('P72 · Périodes de facturation : renommer, ajouter, retirer');
   await essai('P72', async () => {
+    // (relecture) la tuile Pensions de l'accueil cite les périodes de l'établissement
+    const tuilePension = async () => { A.ouvrir('menu'); await sleep(300); const p = [...A.d.querySelectorAll('[data-espace]')].find(b => /Pensions/.test(b.title)); if (p) { p.click(); await sleep(300); }
+      return ([...A.d.querySelectorAll('.tuile span')].map(s => s.textContent).find(t => /^Calcul /.test(t)) || ''); };
+    const tu0 = await tuilePension();
+    I('window.__tt = S.tarifs; S.tarifs = { ...S.tarifs, trimestres: [{ ...S.tarifs.trimestres[0], nom: "Semestre <1>" }, { ...S.tarifs.trimestres[1], nom: "Semestre 2" }] }'); const tu1 = await tuilePension();
+    I('S.tarifs = { ...window.__tt, trimestres: [1, 2, 3, 4, 5, 6].map(k => ({ ...window.__tt.trimestres[0], nom: "P" + k })) }'); const tu2 = await tuilePension();
+    I('S.tarifs = { ...window.__tt, trimestres: "faux" }'); const tu3 = await tuilePension();
+    I('S.tarifs = window.__tt');
+    verifier(/^Calcul T1, T2, T3 et estimation annuelle par élève/.test(tu0) && /^Calcul Semestre <1>, Semestre 2 et estimation/.test(tu1) && /^Calcul par période et estimation/.test(tu2) && /^Calcul par période et estimation/.test(tu3),
+      'tuile Pensions : « T1, T2, T3 » au départ, les noms des périodes réglées ensuite, « par période » au-delà de quatre ou si le réglage est illisible', [tu0, tu1, tu2, tu3].map(t => t.slice(0, 40)).join(' | '));
     A.ouvrir('tarifs'); await sleep(D); I('S.ongletTarifs = "tarifs"; S.brouillonTarifs = null; S.tarifsModifies = false; vueTarifs()'); await sleep(300);
     const noms = () => [...A.d.querySelectorAll('[data-tri-nom]')];
     verifier(noms().length === 3 && noms().map(x => x.value).join() === 'T1,T2,T3' && !!A.d.querySelector('#tri-ajouter') && A.d.querySelectorAll('[data-tri-suppr]').length === 3, 'rubrique Trimestres : nom modifiable, « Ajouter une période », « Retirer »');
@@ -265,8 +281,13 @@ const essai = async (nom, fn) => { try { await fn(); } catch (e) { verifier(fals
     n.saisir(cf, 'La Directrice'); n.saisir(cn, 'Mme ESSAI Dominique'); await n.clic('#modc-enregistrer', D + 500);
     verifier(n.J('signataireCommun()').fonction === 'La Directrice' && n.J('modeleBrut("_commun")').signataireNom === 'Mme ESSAI Dominique', 'signataire enregistré dans les Réglages communs');
     const C1 = C0(n);
-    verifier(C1.filter(c => /certificat|attestation|familles/.test(c.cle)).every(c => c.f === 'La Directrice' && c.n === 'Mme ESSAI Dominique') && /^La Directrice soussigné certifie/.test(C1[0].corps) && /^La Directrice soussigné atteste/.test(C1[1].corps),
-      'publipostage : courriers d’origine signés par elle, certificat et attestation compris', JSON.stringify(C1.slice(0, 2)));
+    verifier(C1.filter(c => /certificat|attestation|familles/.test(c.cle)).every(c => c.f === 'La Directrice' && c.n === 'Mme ESSAI Dominique') && /^La Directrice soussignée certifie/.test(C1[0].corps) && /^La Directrice soussignée atteste/.test(C1[1].corps),
+      'publipostage : courriers d’origine signés par elle, certificat et attestation compris (fonction au féminin : « soussignée »)', JSON.stringify(C1.slice(0, 2)));
+    // (relecture) accord de « soussigné » avec la fonction saisie
+    { const acc = f => n.J(`(() => { const g = S.modeles.get('_commun'); try { S.modeles.set('_commun', { ...g, d: { ...g.d, signataireFonction: ${JSON.stringify(f)} } }); return courrierOrigine({ corps: 'Le chef d’établissement soussigné certifie' }).corps; } finally { S.modeles.set('_commun', g); } })()`);
+      verifier(acc('Le Directeur') === 'Le Directeur soussigné certifie' && acc('La Proviseure') === 'La Proviseure soussignée certifie' && acc('Mme la Directrice') === 'Mme la Directrice soussignée certifie'
+        && acc('Madame la Proviseure') === 'Madame la Proviseure soussignée certifie' && acc('Laurent, directeur') === 'Laurent, directeur soussigné certifie' && acc('') === 'Le chef d’établissement soussigné certifie',
+        '« soussigné » au masculin, « soussignée » pour « La… », « Mme… », « Madame… » ; sans fonction : texte d’origine', [acc('Le Directeur'), acc('La Proviseure'), acc('Laurent, directeur')].join(' | ')); }
     verifier(n.J('signataireParam()').fonction === 'La Directrice' && n.J('signataireParam()').nom === 'Mme ESSAI Dominique' && n.J('signataire({})').fonction === 'La Directrice', 'conseil de discipline (sans signataire propre) : le même');
     N.ouvrir('discipline'); await sleep(D); n.I('S.discOnglet = "parametres"; S.discConseil = null; vueDiscipline()'); await sleep(D);
     verifier(N.d.querySelector('[data-dp="signataireFonction"]').value === 'La Directrice' && /repris des Réglages communs/.test(N.T('#vue')), 'paramètres du conseil : signataire affiché, « repris des Réglages communs »');
@@ -327,7 +348,14 @@ const essai = async (nom, fn) => { try { await fn(); } catch (e) { verifier(fals
     I('S.messagerie = { ...window.__mg, lot: "beaucoup", nom: 12 }');
     const h3 = I(`modaleMailsPubli(courriersPublipostage()[2], ${dests})`);
     verifier(/lots de 40\)/.test(h3) && />Mél \(Bnum\)<\/option>/.test(h3), 'réglage mal formé : valeurs de départ');
-    I('S.messagerie = window.__mg; S.ppMail = null');
+    // (relecture) le texte du bloc « Courriel » suit le nom du webmail et la case « Pas de webmail »
+    const phrase = () => { I('vuePublipostage()'); return (A.T('#vue').match(/quand tu passes par « Courriels » \(([^)]*)\)/) || [])[1]; };
+    I('S.messagerie = window.__mg'); const p0 = phrase();
+    I('S.messagerie = { ...window.__mg, nom: "Webmail <i>Essai</i>" }'); const p1 = phrase(), balise = !!A.d.querySelector('.pp-explique i');
+    I('S.messagerie = { ...window.__mg, webmail: false }'); const p2 = phrase();
+    if (p0 === undefined) verifier(/\$\{formesWebmail\(\)\.defaut \? 'Mél' : esc\(formesWebmail\(\)\.nom\)\} ou ta messagerie/.test(js), 'bloc « Courriel » du publipostage : le texte cite le webmail réglé (lu dans le code, bloc non affiché ici)');
+    else verifier(p0 === 'Mél ou ta messagerie' && p1 === 'Webmail <i>Essai</i> ou ta messagerie' && !balise && p2 === 'ta messagerie', 'bloc « Courriel » : « Mél » au départ, le nom réglé (affiché comme du texte) ensuite, « ta messagerie » sans webmail', [p0, p1, p2].join(' | '));
+    I('S.messagerie = window.__mg; S.ppMail = null; vuePublipostage()');
   });
 
   // ===================================================================
@@ -359,6 +387,12 @@ const essai = async (nom, fn) => { try { await fn(); } catch (e) { verifier(fals
     I(`enregistrerModele('_elections', { instances: { ca: { mots: ['gestion', 'C.A.'], description: 'Texte propre.' }, ci: { sieges: 'x', mots: 5, description: {} }, cc: 'faux' } }, 'Instances')`); await sleep(D + 400);
     verifier(R('ca', 'Conseil de GESTION') && R('ca', 'candidat au c.a.') && !R('ca', 'Conseil d’administration') && X()[0].description === 'Texte propre.' && X()[0].sieges === 2, 'mots reconnus réglés (accents et majuscules sans effet), description propre');
     verifier(X()[1].sieges === 3 && X()[1].description === ORIGINE[1] && R('ci', 'conseil intérieur') && X()[2].sieges === 2 && X()[2].description === ORIGINE[2], 'réglage mal formé d’une instance : ses valeurs de départ');
+    // (relecture) le réglage des instances relève du secrétariat ou de l'administration : la Discipline seule ne le voit pas
+    I('window.__dr = S.droits; S.droits = { ...(S.droits || PROFILS_DEFAUT.Administrateur), Secretariat: "Lecture", Administration: "Aucun", Discipline: "Modification" }; vueElections()'); await sleep(300);
+    verifier(J('peutModifierModeles()') === true && J('peutReglerInstances()') === false && !A.d.querySelector('#el-reglages'), 'Discipline seule en modification : pas de réglage des instances (les modèles de documents lui restent ouverts)');
+    I('S.droits = { ...S.droits, Secretariat: "Modification" }; vueElections()'); await sleep(300);
+    verifier(J('peutReglerInstances()') === true && !!A.d.querySelector('#el-reglages'), 'Secrétariat en modification : réglage proposé');
+    I('S.droits = window.__dr; vueElections()'); await sleep(300);
     I(`enregistrerModele('_elections', 'n’importe quoi', 'Instances')`); await sleep(D + 300);
     verifier(X().map(i => i.sieges).join() === '2,3,2', 'réglage illisible : valeurs de départ, sans plantage');
     I('vueElections()'); await sleep(300);
