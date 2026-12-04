@@ -241,7 +241,7 @@ function vueModifs() {
     majLiens();
     // P63 : réglages communs de la messagerie (nom du webmail, signature, taille des courriels groupés, absence de webmail), enregistrés tout de suite
     if ($('#mail-reglages')) {
-      $('#mail-reglages').addEventListener('toggle', () => { S.mReglages = $('#mail-reglages').open; });
+      $('#mail-reglages').addEventListener('toggle', ev => { S.mReglages = ev.currentTarget.open; });   // l'événement peut arriver après la fermeture de la fenêtre : on lit le bloc lui-même
       $('#mail-reglages-enregistrer').addEventListener('click', async () => {
         const brutLot = $('#mail-lot').value.trim(), lot = Number(brutLot), saisie = $('#mail-url').value.trim(), nom = $('#mail-nom').value.trim().slice(0, 40);
         if (!/^\d{1,3}$/.test(brutLot) || lot < 1 || lot > 500) return erreur('Adresses par courriel groupé : un nombre entier de 1 à 500.');
