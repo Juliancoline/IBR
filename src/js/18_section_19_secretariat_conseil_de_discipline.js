@@ -47,6 +47,14 @@ async function chargerDiscipline() {
     // chaque réglage connu ramené à son type : texte, ou liste de textes (un objet à la place ferait lever esc() à l'affichage)
     Object.keys(D0).forEach(k => { const v = S.disc.param[k]; if (k !== 'logos' && (Array.isArray(D0[k]) ? !Array.isArray(v) : typeof v !== 'string')) S.disc.param[k] = D0[k]; else if (Array.isArray(v)) S.disc.param[k] = v.filter(x => typeof x === 'string'); });
     S.disc.logosRefuses = logosRefuses(S.disc.param.logos); S.disc.param.logos = logosSurs(S.disc.param.logos);
+    // P58 : voies de recours enregistrées = une liste de textes. Un document qui avait enregistré ses paramètres avant qu'elles y soient rangées
+    // (ligne présente, sans voies de recours ni marque « recoursRegle ») garde le texte d'origine ; une installation neuve part du texte à compléter.
+    const rec = Array.isArray(S.disc.param.recours) ? S.disc.param.recours.filter(x => typeof x === 'string' && x.trim()) : [];
+    if (rec.length) S.disc.param.recours = rec; else delete S.disc.param.recours;
+    S.disc.recoursAncien = !!p.ligne && estDicoJSON(sauve) && !rec.length && sauve.recoursRegle !== true;
+    // P59 : un signataire enregistré ici est « propre au conseil » ; sinon celui des Réglages communs, s'il est rempli, sert de valeur par défaut
+    const propre = k => estDicoJSON(sauve) && typeof sauve[k] === 'string' && !!sauve[k].trim();
+    S.disc.signatairePropre = { fonction: propre('signataireFonction'), nom: propre('signataireNom') };
     // P45 : un pied enregistré ici est « propre au conseil » ; sans lui, les lettres du conseil prennent celui des réglages communs
     // (même vide : un pied vidé exprès reste vide, les lettres du conseil n'ont alors pas de pied de page)
     S.disc.piedPropre = estDicoJSON(sauve) && Array.isArray(sauve.pied);
@@ -189,15 +197,35 @@ async function pdfConvocations(c, liste, nom) {
   } catch (err) { etat(''); erreur(`Édition impossible : ${err.message}`); }
 }
 
+// Signataire des paramètres (P59) : celui enregistré pour le conseil ; sinon celui de Modèles de documents › Réglages communs s'il est rempli ;
+// sinon la valeur de départ. Un conseil déjà réglé garde donc son signataire.
+function signataireParam() {
+  const P = S.disc.param, pr = S.disc.signatairePropre || {}, sc = signataireCommun();
+  return { fonction: pr.fonction ? P.signataireFonction : sc.fonction || P.signataireFonction, nom: pr.nom ? P.signataireNom : sc.nom || P.signataireNom };
+}
 // Signataire : la personne qui préside ce conseil (sinon le signataire des paramètres)
 function signataire(c) {
   const p = S.disc.membres.find(m => m.id === Number(c.president));
-  return p ? { fonction: p.Fonction || 'Le Président du conseil de discipline', nom: `${p.Prenom || ''} ${maj(p.Nom)}`.trim() } : { fonction: S.disc.param.signataireFonction, nom: S.disc.param.signataireNom };
+  return p ? { fonction: p.Fonction || 'Le Président du conseil de discipline', nom: `${p.Prenom || ''} ${maj(p.Nom)}`.trim() } : signataireParam();
 }
+// Voies de recours (P58). RECOURS_DEFAUT est le texte d'origine (DRAAF d'Occitanie) : il ne sert plus qu'aux documents qui avaient déjà enregistré
+// leurs paramètres du conseil sans voies de recours (S.disc.recoursAncien). Ailleurs, le texte de départ laisse l'autorité de recours à compléter,
+// et aucune notification ne s'édite tant qu'elle ne l'est pas.
+const RECOURS_A_COMPLETER = '[autorité de recours et adresse à compléter]';
+const RECOURS_GENERIQUE = [
+  `En application de l’article R. 811-83-21 du code rural et de la pêche maritime, toute décision du conseil de discipline peut être déférée par le représentant légal de l’élève ou par ce dernier s’il est majeur au directeur régional de l’alimentation, de l’agriculture et de la forêt (DRAAF) ${RECOURS_A_COMPLETER} dans un délai de huit jours à compter de sa notification écrite.`,
+  `En application de l’article R. 811-83-23 du code rural et de la pêche maritime, la juridiction administrative ne peut être régulièrement saisie qu’après mise en œuvre des dispositions précédentes. En conséquence, si vous entendez contester cette décision, vous pouvez faire appel de cette décision auprès de : ${RECOURS_A_COMPLETER}, dans le délai indiqué ci-dessus, à compter de la date de réception de la notification de la présente décision.`];
+const recoursEffectif = () => { const P = (S.disc || {}).param || {}; return P.recours && P.recours.length ? P.recours : (S.disc || {}).recoursAncien ? RECOURS_DEFAUT : RECOURS_GENERIQUE; };
+const recoursIncomplet = () => recoursEffectif().some(p => /\[[^\]]*à compléter\]/i.test(p));
+const MSG_RECOURS = 'Complète d’abord les voies de recours (Conseil de discipline › Paramètres) : l’autorité de recours et son adresse sont à saisir.';
 const RECOURS_DEFAUT = [
   'En application de l’article R. 811-83-21 du code rural et de la pêche maritime, toute décision du conseil de discipline peut être déférée par le représentant légal de l’élève ou par ce dernier s’il est majeur au Directeur Régional de l’Alimentation, de l’Agriculture et de la Forêt (DRAAF) d’Occitanie dans un délai de huit jours à compter de sa notification écrite.',
   'En application de l’article R. 811-83-23 du code rural et de la pêche maritime, la juridiction administrative ne peut être régulièrement saisie qu’après mise en œuvre des dispositions précédentes. En conséquence, si vous entendez contester cette décision, vous pouvez faire appel de cette décision auprès du DRAAF Occitanie rue de la Cité Administrative 31000 TOULOUSE dans le délai indiqué ci-dessus, à compter de la date de réception de la notification de la présente décision.'];
 const EFFACEMENT_DEFAUT = 'Cette sanction est versée à votre dossier administratif. En application de l’article R. 811-83-4 du code rural et de la pêche maritime, cette sanction sera effacée de votre dossier administratif à l’issue de l’année scolaire suivant celle de la sanction.';
+// Mention de la lettre à la famille (P62) : celle saisie dans la décision (« Mention pour la lettre à la famille ») ; sans saisie, la mention de l'élève
+// tournée d'office (« votre dossier » devient « le dossier de votre enfant »), comme avant.
+const mentionFamilleAuto = eff => String(eff || '').replace(/votre dossier administratif/g, 'son dossier administratif').replace('versée à son dossier', 'versée au dossier administratif de votre enfant').replace('administratif de votre enfant administratif', 'administratif de votre enfant');
+const mentionFamille = dec => String((dec || {}).effacementFamille || '').trim() || mentionFamilleAuto((dec || {}).effacement || EFFACEMENT_DEFAUT);
 
 // ----- Notification d'une sanction disciplinaire (recto : décision ; verso : voies de recours) -----
 function lettreNotification(doc, c, d, t = 11) {
@@ -227,7 +255,7 @@ function lettreNotification(doc, c, d, t = 11) {
   (c.chapitres || []).forEach(ch => { doc.setFont(F, 'normal'); doc.text('-', mg + 6, y); y = texteRiche(doc, [{ t: ch }], mg + 11, y, larg - 11, { taille: t, police: F, interligne: 1.3 }); });
   y += 4 * k;
   const eff = dec.effacement || EFFACEMENT_DEFAUT;
-  T([{ t: d.type === 'famille' ? eff.replace(/votre dossier administratif/g, 'son dossier administratif').replace('versée à son dossier', 'versée au dossier administratif de votre enfant').replace('administratif de votre enfant administratif', 'administratif de votre enfant') : eff }]);
+  T([{ t: d.type === 'famille' ? mentionFamille(dec) : eff }]);
   y += 3 * k;
   if (d.type === 'eleve') { X('info_eleve'); y += 3 * k; }
   X('politesse');
@@ -246,14 +274,14 @@ function piedDiscipline(doc) {
   doc.setTextColor(20);
 }
 function versoRecours(doc) {
-  const P = S.disc.param;
   doc.setFont('times', 'normal'); doc.setFontSize(11); doc.setTextColor(20); doc.text('.../...', 195, 22, { align: 'right' });
   doc.setFont('times', 'bolditalic'); doc.text('Voies de recours :', 15, 32);
-  let y = 42; (P.recours && P.recours.length ? P.recours : RECOURS_DEFAUT).forEach(p => { y = texteRiche(doc, [{ t: p }], 15, y, 180, { taille: 11, police: 'times', interligne: 1.3 }); y += 5; });
+  let y = 42; recoursEffectif().forEach(p => { y = texteRiche(doc, [{ t: p }], 15, y, 180, { taille: 11, police: 'times', interligne: 1.3 }); y += 5; });
 }
 async function pdfNotifications(c, liste, nom) {
   try {
     if (!(c.decision || {}).sanction) return erreur('Indique d’abord la sanction prononcée (partie « Décision du conseil »).');
+    if (recoursIncomplet()) return erreur(MSG_RECOURS);
     etat('Préparation des notifications…'); await chargerJsPDF(); await chargerUneFois(chargerModeles);
     const doc = new window.jspdf.jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
     liste.forEach((d, i) => {
@@ -321,8 +349,10 @@ function vueDiscipline() {
     const P = D.param;
     // P45 : les réglages communs (Modèles de documents) servent de repli ; ils sont chargés ici s'ils ne le sont pas encore
     if (!S.modeles) chargerUneFois(chargerModeles).catch(() => {}).then(() => { if (S.modeles && S.page === 'discipline' && (S.discOnglet || 'conseils') === 'parametres' && !S.discConseil) vueDiscipline(); });
-    const LC = logosSurs(communModeles().logos), propres = logosConseilPropres();
+    const LC = logosSurs(communModeles().logos), propres = logosConseilPropres(), SP = signataireParam(), SC = signataireCommun(), SPr = D.signatairePropre || {};
     const champ = (k, l, w = '100%') => `<label class="champ"><div class="lbl">${esc(l)}</div><input type="text" data-dp="${k}" value="${esc(P[k] || '')}" style="width:${w}"></label>`;
+    // P59 : signataire affiché = celui qui signera ; la note dit d'où il vient
+    const champSig = (k, cle, l) => `<label class="champ"><div class="lbl">${esc(l)}</div><input type="text" data-dp="${k}" value="${esc(SP[cle] || '')}" style="width:100%">${!SPr[cle] && SC[cle] ? '<div class="note" style="margin:3px 0 0">repris des Réglages communs (Modèles de documents) tant que tu ne le modifies pas ici</div>' : ''}</label>`;
     const logo = (k, l) => `<div class="champ"><div class="lbl">${esc(l)}</div>${logosSurs(P.logos)[k] ? `<img src="${esc(logosSurs(P.logos)[k].data)}" alt="" style="max-height:60px;max-width:160px;display:block;margin:4px 0">`
       : !propres && LC[k] ? `<img src="${esc(LC[k].data)}" alt="" style="max-height:60px;max-width:160px;display:block;margin:4px 0;opacity:.6"><p class="note" style="margin:4px 0">repris des Réglages communs</p>` : '<p class="note" style="margin:4px 0">aucune image</p>'}${(D.logosRefuses || []).includes(k) ? AVIS_LOGO_REFUSE : ''}
       <input type="file" accept="image/png,image/jpeg" data-logo="${k}">${(P.logos || {})[k] ? ` <button class="lien-bouton" data-logo-suppr="${k}">retirer</button>` : ''}</div>`;
@@ -330,7 +360,7 @@ function vueDiscipline() {
       <p class="note">Le <strong>texte</strong> des convocations et des notifications (paragraphes, formules) se modifie dans ${peutVoir('modeles') ? '<a href="#" id="dp-vers-modeles">Modèles de documents</a>' : 'Modèles de documents (Secrétariat)'}.</p>
       <fieldset><legend>En-tête et signature</legend><div class="grille">${champ('ville', 'Ville (« …, le date »)')}${champ('references', 'Début des références (ex. CB/JG N° 26-)')}
         ${champ('etablissement', 'Règlement intérieur de… (ex. le lycée agricole de …)')}${champ('cpe', 'Rendez-vous auprès de (ex. Mme Martin, CPE)')}
-        ${champ('signataireFonction', 'Signataire par défaut : fonction')}${champ('signataireNom', 'Signataire par défaut : nom')}${champ('suiviPar', 'Dossier suivi par (convocations et notifications)')}</div></fieldset>
+        ${champSig('signataireFonction', 'fonction', 'Signataire par défaut : fonction')}${champSig('signataireNom', 'nom', 'Signataire par défaut : nom')}${champ('suiviPar', 'Dossier suivi par (convocations et notifications)')}</div></fieldset>
       <fieldset><legend>Logos propres au conseil (facultatif ; PNG ou JPG de moins de 400 Ko)</legend>
         <p class="note" style="margin-top:0" id="dp-logos-origine">${propres ? 'Les lettres du conseil portent les logos ci-dessous. Retire-les tous pour reprendre ceux de Modèles de documents › Réglages communs.'
           : 'Aucun logo propre au conseil : les convocations et les notifications portent les logos de Modèles de documents › Réglages communs. Importe une image ici seulement si le conseil doit en avoir d’autres.'}</p>
@@ -338,7 +368,8 @@ function vueDiscipline() {
       <fieldset><legend>Pied de page propre au conseil (facultatif ; une ligne par ligne)</legend><textarea data-dp-liste="pied" rows="4" style="width:100%;font:inherit;padding:6px;border:1px solid var(--trait);border-radius:6px">${esc(piedConseil().join('\n'))}</textarea>
         <p class="note" style="margin:4px 0 0" id="dp-pied-origine">${D.piedPropre ? `Pied propre au conseil${(P.pied || []).length ? '' : ' : vide, les lettres n’ont pas de pied de page'}.${peutModifier('Discipline') ? ' <button class="lien-bouton" id="dp-pied-commun" data-ecriture>Reprendre celui des Réglages communs</button>' : ''}`
           : 'Repris des Réglages communs (Modèles de documents) tant que tu ne le modifies pas ici.'}</p></fieldset>
-      <fieldset><legend>Voies de recours (verso de la notification ; un paragraphe par ligne)</legend><textarea data-dp-liste="recours" rows="6" style="width:100%;font:inherit;padding:6px;border:1px solid var(--trait);border-radius:6px">${esc((P.recours && P.recours.length ? P.recours : RECOURS_DEFAUT).join('\n'))}</textarea></fieldset>
+      <fieldset><legend>Voies de recours (verso de la notification ; un paragraphe par ligne)</legend><textarea data-dp-liste="recours" rows="6" style="width:100%;font:inherit;padding:6px;border:1px solid var(--trait);border-radius:6px">${esc(recoursEffectif().join('\n'))}</textarea>
+        ${recoursIncomplet() ? `<p class="motifs-cas" style="margin:6px 0 0" id="dp-recours-incomplet">Remplace « ${esc(RECOURS_A_COMPLETER)} » par l’autorité de recours de ta région et son adresse (la DRAAF, pour l’enseignement agricole), puis enregistre : aucune notification ne s’édite avant.</p>` : ''}</fieldset>
       <fieldset><legend>Salles proposées (une par ligne)</legend><textarea data-dp-liste="salles" rows="3" style="width:100%;font:inherit;padding:6px;border:1px solid var(--trait);border-radius:6px">${esc((P.salles || []).join('\n'))}</textarea></fieldset>
       <fieldset><legend>Chapitres du règlement intérieur (un par ligne)</legend><textarea data-dp-liste="chapitres" rows="6" style="width:100%;font:inherit;padding:6px;border:1px solid var(--trait);border-radius:6px">${esc((P.chapitres || []).join('\n'))}</textarea></fieldset>
       <div class="actions"><button class="bouton" id="dp-enregistrer">Enregistrer les paramètres</button></div>`;
@@ -375,12 +406,17 @@ function vueDiscipline() {
     });
   } else {
     const P = cloner(D.param); P.pied = [...piedConseil()];
+    // P58 : les voies de recours affichées sont enregistrées telles quelles (avec la marque « recoursRegle ») ; P59 : le signataire affiché aussi, sauf s'il
+    // vient des valeurs par défaut et n'a pas été modifié (il continue alors de suivre les Réglages communs)
+    P.recours = [...recoursEffectif()]; P.recoursRegle = true;
+    const SP0 = signataireParam(), SPr0 = D.signatairePropre || {}; P.signataireFonction = SP0.fonction; P.signataireNom = SP0.nom;
     $('#vue').querySelectorAll('[data-dp]').forEach(i => i.addEventListener('input', () => { P[i.dataset.dp] = i.value; }));
     $('#vue').querySelectorAll('[data-dp-liste]').forEach(t => t.addEventListener('input', () => { P[t.dataset.dpListe] = t.value.split('\n').map(x => x.trim()).filter(Boolean); }));
     // P45 : un pied identique à celui des réglages communs n'est pas copié ici (il continuera de suivre les réglages communs), ni après
     // « Reprendre celui des Réglages communs ». Un pied vidé à la main est gardé vide : pas de pied sur les lettres du conseil
     let reprendreCommun = false;
-    const aEcrire = () => { const z = { ...P }; if (reprendreCommun || JSON.stringify(z.pied || []) === JSON.stringify(piedHerite())) delete z.pied; return z; };
+    const aEcrire = () => { const z = { ...P }; if (reprendreCommun || JSON.stringify(z.pied || []) === JSON.stringify(piedHerite())) delete z.pied;
+      if (!SPr0.fonction && z.signataireFonction === SP0.fonction) delete z.signataireFonction; if (!SPr0.nom && z.signataireNom === SP0.nom) delete z.signataireNom; return z; };
     if ($('#dp-pied-commun')) $('#dp-pied-commun').addEventListener('click', () => { if (!peutModifier('Discipline')) return; reprendreCommun = true; sauver('Pied de page : celui des Réglages communs'); });
     const sauver = async (msg) => { try { await assurerTablesDiscipline(); await paramEcrire('discipline', JSON.stringify(aEcrire()), D.paramLigne); await chargerDiscipline(); etat(msg); vueDiscipline(); } catch (err) { erreur('Enregistrement impossible : ' + err.message); } };
     $('#dp-enregistrer').addEventListener('click', () => sauver('Paramètres enregistrés'));
@@ -455,7 +491,9 @@ function vueConseil() {
       <label class="champ"><div class="lbl">Remise</div><select data-dec="mode">${['Remise en main propre', 'Lettre recommandée avec A/R'].map(m => `<option ${((c.decision || {}).mode || 'Remise en main propre') === m ? 'selected' : ''}>${m}</option>`).join('')}</select></label>
       <label class="champ"><div class="lbl">Dossier suivi par</div><input type="text" data-dec="suiviPar" value="${esc((c.decision || {}).suiviPar ?? (PR.suiviPar || ''))}" placeholder="ex. Mme BRIGITTE Directrice"></label>
       <label class="champ"><div class="lbl">Numéro (après « ${esc(PR.references)} »)</div><input type="text" data-dec="numero" value="${esc((c.decision || {}).numero ?? (c.numero || ''))}" style="width:100px"></label>
-      <label class="champ" style="grid-column:1 / -1"><div class="lbl">Mention sur le dossier administratif (à adapter selon la sanction)</div><textarea data-dec="effacement" rows="2" style="width:100%;font:inherit;padding:6px;border:1px solid var(--trait);border-radius:6px">${esc((c.decision || {}).effacement || EFFACEMENT_DEFAUT)}</textarea></label></div>
+      <label class="champ" style="grid-column:1 / -1"><div class="lbl">Mention sur le dossier administratif (lettre à l’élève ; à adapter selon la sanction)</div><textarea data-dec="effacement" rows="2" style="width:100%;font:inherit;padding:6px;border:1px solid var(--trait);border-radius:6px">${esc((c.decision || {}).effacement || EFFACEMENT_DEFAUT)}</textarea></label>
+      <label class="champ" style="grid-column:1 / -1"><div class="lbl">Mention pour la lettre à la famille</div><textarea data-dec="effacementFamille" rows="2" style="width:100%;font:inherit;padding:6px;border:1px solid var(--trait);border-radius:6px">${esc(mentionFamille(c.decision))}</textarea>
+        <div class="note" style="margin:3px 0 0">Proposée d’après la mention de l’élève, qu’elle suit tant que tu ne la modifies pas. Relis-la si tu as adapté la mention ci-dessus.</div></label></div>
       <p class="note">La notification reprend les motifs (version « vous » pour l’élève) et les chapitres ci-dessus. Le verso porte les voies de recours. Pense à enregistrer avant d’éditer.</p>
       <div class="actions"><button class="bouton" id="dec-eleve">Notification à l’élève (PDF)</button>
         ${dest.filter(d => d.type === 'famille').map(d => `<button class="bouton second" data-dec-famille="${esc(d.cle)}">Notification à ${esc(d.nom)}</button>`).join('')}</div></fieldset>` : ''}
@@ -476,7 +514,12 @@ function vueConseil() {
   // retrait d'un délégué : ses propres réglages partent avec lui, ceux des autres restent attachés à leur numéro de dossier
   $('#vue').querySelectorAll('[data-del-suppr]').forEach(b => b.addEventListener('click', () => { const [d] = c.delegues.splice(Number(b.dataset.delSuppr), 1);
     if (d !== undefined) ['convoques', 'adresses'].forEach(k => { if (estDicoJSON(c[k])) delete c[k][cleDelegue(d)]; }); maj2(); vueConseil(); }));
-  $('#vue').querySelectorAll('[data-dec]').forEach(i => i.addEventListener(i.tagName === 'SELECT' ? 'change' : 'input', () => { c.decision = { ...(c.decision || {}), [i.dataset.dec]: i.value }; maj2(); }));
+  $('#vue').querySelectorAll('[data-dec]').forEach(i => i.addEventListener(i.tagName === 'SELECT' ? 'change' : 'input', () => { c.decision = { ...(c.decision || {}), [i.dataset.dec]: i.value };
+    // P62 : la mention pour la famille n'est gardée que si elle diffère de celle proposée d'office ; sinon elle suit la mention de l'élève
+    const fam = $('#vue').querySelector('[data-dec="effacementFamille"]'), auto = mentionFamilleAuto(c.decision.effacement || EFFACEMENT_DEFAUT);
+    if (!String(c.decision.effacementFamille || '').trim() || String(c.decision.effacementFamille).trim() === auto.trim()) delete c.decision.effacementFamille;
+    if (i.dataset.dec === 'effacement' && fam && !c.decision.effacementFamille) fam.value = auto;
+    maj2(); }));
   if ($('#dc-emargement')) $('#dc-emargement').addEventListener('click', () => pdfEmargement(c));
   if ($('#dec-eleve')) $('#dec-eleve').addEventListener('click', () => { const d = destinataires(c).find(x => x.type === 'eleve'); pdfNotifications(c, [d], `Notification sanction ${d.nom}`); });
   $('#vue').querySelectorAll('[data-dec-famille]').forEach(b => b.addEventListener('click', () => { const d = destinataires(c).find(x => x.cle === b.dataset.decFamille); pdfNotifications(c, [d], `Notification sanction ${d.nom}`); }));

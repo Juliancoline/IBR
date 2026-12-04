@@ -153,6 +153,18 @@ function vueAutorisations() {
 // ----- Cahiers de vie scolaire -----
 // Les étudiants de BTS relèvent de l'internat pôle BTS (plan à venir) : ils sont exclus des cahiers et plans de l'internat lycée
 const estBTS = e => estPostBac(e[COL.classe]);
+// Week-ends (P75) : le public et les nuits facturées se règlent dans Tarifs. Sans réglage : internes des classes post-bac, nuits du vendredi et du samedi.
+const reglagesWE = (T = S.tarifs) => { const t = T || {}; return { classes: textesPension(t.weekendClasses), regimes: textesPension(t.weekendRegimes), nuits: nuitsWESures(t.weekendNuits) }; };
+const classeWE = (c, T) => { const R = reglagesWE(T); return R.classes.length ? R.classes.includes(c) : estPostBac(c); };
+const concerneWE = e => classeWE(e[COL.classe]);   // sa classe relève des week-ends (pensions : nuitées à intégrer, estimation)
+const regimeWE = e => { const R = reglagesWE(); return R.regimes.length ? estInscrit(e) && R.regimes.includes(e[COL.regime]) : estInterne(e); };
+// Libellés (P60) : « BTS » tant que les classes post-bac de l'établissement sont toutes des BTS, « post-bac » sinon ; rien de tel quand les classes sont choisies
+const tagWE = T => { if (reglagesWE(T).classes.length) return ''; const pb = (EFFECTIFS || []).map(c => c[0]).filter(estPostBac); return pb.some(c => !/^BTS/i.test(c)) ? 'post-bac' : 'BTS'; };
+const publicWE = (T, forme = '') => { const t = tagWE(T), nom = t === 'BTS' ? 'étudiants de BTS' : t ? 'étudiants post-bac' : 'élèves concernés'; return forme === 'des' ? `des ${nom}` : nom; };
+const motEleveWE = T => (tagWE(T) ? 'étudiant' : 'élève');
+const nomsNuitsWE = T => reglagesWE(T).nuits.map(j => (NUITS_WE_POSSIBLES.find(x => x[0] === j) || [])[1]);
+const listeOu = l => (l.length > 1 ? `${l.slice(0, -1).join(', ')} ou ${l[l.length - 1]}` : l[0] || '');
+const listeEt = l => (l.length > 1 ? `${l.slice(0, -1).join(', ')} et ${l[l.length - 1]}` : l[0] || '');
 // « Pas du tout autorisé à sortir » : ni sortie sans cours, ni sortie le mercredi après-midi
 // Élèves qui ne doivent pas sortir de l'établissement quand ils n'ont pas cours (même règle que le récapitulatif des autorisations)
 const sortieInterdite = e => concerne(e, AUTORISATIONS[2][1]) && bool(e[AUTORISATIONS[2][1]]) === false;
@@ -488,9 +500,9 @@ function vueCahiers() {
     $('#vue').innerHTML = `<div class="page"><h1>Cahiers de vie scolaire</h1><p class="intro">Choisis un cahier. Chaque liste se trie, s’imprime en PDF et s’exporte en CSV.</p>
       <div class="tuiles">${CAHIERS.map(([k, t, d, f]) => `<button class="tuile" style="--c:${COULEURS_ESPACE.viesco}" data-cahier="${k}"><strong>${esc(t)}</strong><span>${esc(d)}</span><em>${ins.filter(f).length} élèves</em></button>`).join('')}</div>
       <h2 class="menu-section">Week-ends</h2>
-      <div class="tuiles"><button class="tuile" style="--c:${COULEURS_ESPACE.viesco}" data-cahier="weekends"><strong>Présences du week-end (étudiants de BTS)</strong>
-        <span>Cocher les nuits du vendredi et du samedi, puis intégrer le montant aux pensions.</span>
-        <em>${(n => n ? `${n} étudiant${n > 1 ? 's' : ''} avec des nuitées à intégrer` : 'Tout est intégré')(etudiantsWE().filter(e => nuitsNonIntegrees(e).length).length)}</em></button></div>
+      <div class="tuiles"><button class="tuile" style="--c:${COULEURS_ESPACE.viesco}" data-cahier="weekends"><strong>Présences du week-end (${esc(publicWE())})</strong>
+        <span>Cocher les nuits du ${esc(listeEt(nomsNuitsWE().map(n => `du ${n}`)).replace(/^du /, ''))}, puis intégrer le montant aux pensions.</span>
+        <em>${(n => n ? `${n} ${motEleveWE()}${n > 1 ? 's' : ''} avec des nuitées à intégrer` : 'Tout est intégré')(etudiantsWE().filter(e => nuitsNonIntegrees(e).length).length)}</em></button></div>
       <h2 class="menu-section">Plans d’internat</h2>
       <div class="tuiles"><button class="tuile" style="--c:#6b4c9a" data-aller-plans><strong>Plans d’internat</strong><span>Placement des élèves, créateur de plans, plans temporaires : page dédiée.</span>
         <em>${Object.keys(S.plans).length} plans</em></button></div>
@@ -646,7 +658,7 @@ function vueCahiers() {
   if (internat) $('#c-plan').addEventListener('click', () => { S.planCourant = planDuPublic({ filles: 'F', garcons: 'G', bts: 'bts' }[k]) || null; S.planTemp = null; S.cahier = null; aller('plans'); });
 }
 
-// ----- Week-ends des étudiants de BTS : présences cochées par les surveillants, facturées à la nuitée -----
+// ----- Week-ends (étudiants post-bac internes, ou le public réglé dans Tarifs) : présences cochées par les surveillants, facturées à la nuitée -----
 const T_WE = 'Weekends_BTS';
 const isoJ = d => d.toISOString().slice(0, 10);
 const jourFr = iso => new Date(iso + 'T12:00:00Z').toLocaleDateString('fr-FR', { weekday: 'short', day: '2-digit', month: '2-digit', timeZone: 'UTC' });
@@ -691,19 +703,20 @@ function vendredisAnnee() {
   for (; d <= fin; d.setUTCDate(d.getUTCDate() + 7)) l.push(isoJ(d));
   return l;
 }
-const samediDe = v => { const d = new Date(v + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + 1); return isoJ(d); };
-// Nuits « à l'année » : tous les vendredis et samedis passés, pendant les trimestres (pas pendant les vacances)
+// Nuits facturées du week-end qui commence le vendredi v (P75) : vendredi et samedi, ou celles réglées dans Tarifs (vendredi, samedi, dimanche)
+const nuitsDuWE = v => reglagesWE().nuits.map(j => { const d = new Date(v + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + (j + 2) % 7); return isoJ(d); });
+// Nuits « à l'année » : toutes les nuits facturées (vendredis et samedis, sauf autre réglage), pendant les trimestres (pas pendant les vacances)
 function enTrimestre(iso) { const d = new Date(iso + 'T00:00:00Z'); return (S.tarifs || tarifsDefaut()).trimestres.some(t => d >= dmy(t.debut) && d < dmy(t.fin)); }
 function nuitsEleve(e) {
   const w = weDe(e), s = new Set(w.nuits);
-  if (w.annee) vendredisAnnee().forEach(v => [v, samediDe(v)].forEach(n => { if (enTrimestre(n)) s.add(n); }));   // toute l'année scolaire, hors vacances
+  if (w.annee) vendredisAnnee().forEach(v => nuitsDuWE(v).forEach(n => { if (enTrimestre(n)) s.add(n); }));   // toute l'année scolaire, hors vacances
   return [...s].sort();
 }
 // Nuits non intégrées : passées seulement (par défaut), ou aussi celles à venir (estimation, intégration anticipée)
 const nuitsNonIntegrees = (e, avecFutur = false) => { const w = weDe(e), auj = isoJ(new Date()); return nuitsEleve(e).filter(n => (avecFutur || n <= auj) && !w.integre.has(n)); };
 const nuitsAVenir = e => { const w = weDe(e), auj = isoJ(new Date()); return nuitsEleve(e).filter(n => n > auj && !w.integre.has(n)); };
 const prixNuit = () => Number((S.tarifs || tarifsDefaut()).nuiteeWE) || 0;
-const etudiantsWE = () => trierEleves(S.eleves.filter(e => estInterne(e) && estBTS(e)));
+const etudiantsWE = () => trierEleves(S.eleves.filter(e => regimeWE(e) && concerneWE(e)));
 function trimestreDe(iso) { const d = new Date(iso + 'T00:00:00Z'), T = (S.tarifs || tarifsDefaut()).trimestres; const i = T.findIndex(t => d >= dmy(t.debut) && d <= dmy(t.fin)); return i >= 0 ? T[i].nom : (T.find(t => d < dmy(t.debut)) || T[T.length - 1]).nom; }
 
 // Intégration à la pension d'un trimestre (montant + dates), sans toucher aux trimestres verrouillés
@@ -746,7 +759,8 @@ async function annulerIntegrationWE(e, trim) {
 function vueWeekends() {
   const V = vendredisAnnee(), auj = isoJ(new Date());
   if (!S.weSemaine || !V.includes(S.weSemaine)) S.weSemaine = [...V].reverse().find(v => v <= auj) || V[0];
-  const iv = V.indexOf(S.weSemaine), ven = S.weSemaine, sam = samediDe(ven), prix = prixNuit();
+  const iv = V.indexOf(S.weSemaine), ven = S.weSemaine, NU = nuitsDuWE(ven), noms = nomsNuitsWE(), prix = prixNuit();
+  const Maj = t => t.charAt(0).toUpperCase() + t.slice(1), etu = motEleveWE(), duNoms = noms.map(n => `du ${n}`);
   const L = etudiantsWE().filter(e => !S.weClasse || e[COL.classe] === S.weClasse);
   const futur = !!S.weFutur;
   const aIntegrer = etudiantsWE().map(e => ({ e, n: nuitsNonIntegrees(e), f: nuitsAVenir(e) })).filter(x => x.n.length || x.f.length);
@@ -754,24 +768,24 @@ function vueWeekends() {
   const classes = [...new Set(etudiantsWE().map(e => e[COL.classe]))].sort(triClasses);
   const tri = S.tarifs.trimestres, trimDefaut = S.weTrim || trimestreDe(auj);
   const coche = (e, n) => { const w = weDe(e); return w.nuits.has(n) || (w.annee && enTrimestre(n)); };
-  const vac = !enTrimestre(ven);
+  const vac = !enTrimestre(NU[0]);
   $('#vue').innerHTML = `<div class="page" style="max-width:1200px">
     <button class="lien-bouton" id="c-retour" style="margin:0 0 10px">← Cahiers de vie scolaire</button>
-    <h1>Présences du week-end (étudiants de BTS)</h1>
-    <p class="intro">Coche les nuits où chaque étudiant reste à l’internat. Seules les nuits du vendredi et du samedi sont facturées, ${eur(prix)} la nuit (${eur(2 * prix)} le week-end complet). Cocher ne modifie pas la pension : le montant s’intègre ensuite avec le bouton prévu.</p>
+    <h1>Présences du week-end (${esc(publicWE())})</h1>
+    <p class="intro">Coche les nuits où chaque ${etu} reste à l’internat. ${NU.length > 1 ? `Seules les nuits ${esc(listeEt(duNoms))} sont facturées` : `Seule la nuit ${esc(duNoms[0])} est facturée`}, ${eur(prix)} la nuit${NU.length > 1 ? ` (${eur(NU.length * prix)} le week-end complet)` : ''}. Cocher ne modifie pas la pension : le montant s’intègre ensuite avec le bouton prévu.</p>
     <div class="chiffres"><div class="chiffre"><b>${eur(estimAnnee)}</b><span>estimation des week-ends sur l’année (nuits passées et prévues)</span></div>
       <div class="chiffre"><b>${eur(aIntegrer.reduce((t, x) => t + x.n.length, 0) * prix)}</b><span>nuits passées non intégrées</span></div>
       <div class="chiffre"><b>${eur(aIntegrer.reduce((t, x) => t + x.f.length, 0) * prix)}</b><span>nuits à venir (prévues)</span></div></div>
-    ${aIntegrer.length && !peutModifier('Intendance') ? `<section class="graphe" style="margin-bottom:16px"><h2>Nuitées en attente d’intégration par l’intendance (${aIntegrer.length} étudiant${aIntegrer.length > 1 ? 's' : ''})</h2>
+    ${aIntegrer.length && !peutModifier('Intendance') ? `<section class="graphe" style="margin-bottom:16px"><h2>Nuitées en attente d’intégration par l’intendance (${aIntegrer.length} ${etu}${aIntegrer.length > 1 ? 's' : ''})</h2>
       <p class="note" style="margin-top:0">Tu saisis les présences ; l’intégration aux pensions est faite par l’intendance.</p>
-      <div class="conteneur-table" style="max-height:260px"><table class="travail"><thead><tr><th>Étudiant</th><th>Classe</th><th class="montant">Passées</th><th class="montant">À venir</th></tr></thead>
+      <div class="conteneur-table" style="max-height:260px"><table class="travail"><thead><tr><th>${Maj(etu)}</th><th>Classe</th><th class="montant">Passées</th><th class="montant">À venir</th></tr></thead>
       <tbody>${aIntegrer.map(x => `<tr><td class="s">${esc(maj(x.e[COL.nom]))} ${esc(x.e[COL.prenom] || '')}</td><td class="s">${esc(courtClasse(x.e[COL.classe] || ''))}</td><td class="montant">${x.n.length}</td><td class="montant">${x.f.length}</td></tr>`).join('')}</tbody></table></div></section>` : ''}
     ${aIntegrer.length && peutModifier('Intendance') ? `<section class="graphe" style="margin-bottom:16px;border-color:var(--ocre)">
       <div class="actions" style="margin-bottom:8px"><h2 style="margin:0">À intégrer aux pensions</h2><span style="flex:1"></span>
         <label class="note" style="margin:0;display:flex;gap:6px;align-items:center"><input type="checkbox" id="we-futur" ${futur ? 'checked' : ''}>Inclure les nuits à venir</label>
         <label class="note" style="margin:0;display:flex;gap:6px;align-items:center">Pension du <select id="we-trim">${tri.map(t => `<option ${t.nom === trimDefaut ? 'selected' : ''}>${esc(t.nom)}</option>`).join('')}</select></label>
         <button class="bouton" id="we-tout">Tout intégrer</button></div>
-      <div class="conteneur-table" style="max-height:300px"><table class="travail"><thead><tr><th>Étudiant</th><th>Classe</th><th class="montant">Passées</th><th class="montant">À venir</th><th class="montant">${futur ? 'Montant à intégrer' : 'Montant (passées)'}</th><th>Dates</th><th></th></tr></thead>
+      <div class="conteneur-table" style="max-height:300px"><table class="travail"><thead><tr><th>${Maj(etu)}</th><th>Classe</th><th class="montant">Passées</th><th class="montant">À venir</th><th class="montant">${futur ? 'Montant à intégrer' : 'Montant (passées)'}</th><th>Dates</th><th></th></tr></thead>
       <tbody>${aIntegrer.map(x => { const nb = x.n.length + (futur ? x.f.length : 0);
         return `<tr><td class="s">${esc(maj(x.e[COL.nom]))} ${esc(x.e[COL.prenom] || '')}${weDe(x.e).annee ? ' <span class="mini">à l’année</span>' : ''}</td><td class="s">${esc(courtClasse(x.e[COL.classe] || ''))}</td>
         <td class="montant">${x.n.length}</td><td class="montant">${x.f.length}</td><td class="montant fort">${nb ? eur(nb * prix) : '–'}</td>
@@ -781,20 +795,20 @@ function vueWeekends() {
       : aIntegrer.length ? '' : '<p class="note">Toutes les nuitées cochées sont intégrées aux pensions.</p>'}
     <div class="actions" style="margin:6px 0 10px">
       <button class="bouton second" id="we-prec" ${iv > 0 ? '' : 'disabled'}>← Week-end précédent</button>
-      <select id="we-semaine">${V.map(v => `<option value="${v}" ${v === ven ? 'selected' : ''}>Week-end du ${jourFr(v)} au ${jourFr(samediDe(v))}${enTrimestre(v) ? '' : ' (vacances)'}</option>`).join('')}</select>
+      <select id="we-semaine">${V.map(v => `<option value="${v}" ${v === ven ? 'selected' : ''}>Week-end du ${(n => `${jourFr(n[0])}${n.length > 1 ? ` au ${jourFr(n[n.length - 1])}` : ''}${enTrimestre(n[0]) ? '' : ' (vacances)'}`)(nuitsDuWE(v))}</option>`).join('')}</select>
       <button class="bouton second" id="we-suiv" ${iv < V.length - 1 ? '' : 'disabled'}>Week-end suivant →</button>
       <select id="we-classe"><option value="">Toutes les classes</option>${classes.map(c => `<option value="${esc(c)}" ${c === S.weClasse ? 'selected' : ''}>${esc(courtClasse(c))}</option>`).join('')}</select>
-      <span style="flex:1"></span><span class="note" style="margin:0">Ce week-end : ${L.filter(e => coche(e, ven)).length} le vendredi, ${L.filter(e => coche(e, sam)).length} le samedi</span></div>
-    ${vac ? '<p class="motifs-cas">Ce week-end tombe pendant les vacances : les étudiants « à l’année » n’y sont pas comptés automatiquement.</p>' : ''}
-    <div class="conteneur-table plein"><table class="travail cahier"><thead><tr><th>Étudiant</th><th>Classe</th><th>Chambre</th><th>Reste à l’année</th>
-      <th class="t">Vendredi ${esc(jourFr(ven).slice(4))}</th><th class="t">Samedi ${esc(jourFr(sam).slice(4))}</th><th class="montant">Nuits de l’année</th><th class="montant">Non intégré (dont à venir)</th></tr></thead>
+      <span style="flex:1"></span><span class="note" style="margin:0">Ce week-end : ${NU.map((n, i) => `${L.filter(e => coche(e, n)).length} le ${noms[i]}`).join(', ')}</span></div>
+    ${vac ? `<p class="motifs-cas">Ce week-end tombe pendant les vacances : les ${etu}s « à l’année » n’y sont pas comptés automatiquement.</p>` : ''}
+    <div class="conteneur-table plein"><table class="travail cahier"><thead><tr><th>${Maj(etu)}</th><th>Classe</th><th>Chambre</th><th>Reste à l’année</th>
+      ${NU.map((n, i) => `<th class="t">${Maj(noms[i])} ${esc(jourFr(n).slice(4))}</th>`).join('')}<th class="montant">Nuits de l’année</th><th class="montant">Non intégré (dont à venir)</th></tr></thead>
     <tbody>${L.map(e => { const w = weDe(e), tot = nuitsEleve(e).length, ni = nuitsNonIntegrees(e, true).length;
       const caseN = n => { const auto = w.annee && enTrimestre(n) && !w.nuits.has(n), integ = w.integre.has(n);
         return `<td class="t" style="text-align:center"><input type="checkbox" data-we-nuit="${idSur(e.id)}" data-nuit="${n}" ${coche(e, n) ? 'checked' : ''} ${auto || integ ? 'disabled' : ''} title="${integ ? 'Déjà intégré à la pension' : auto ? 'Compté automatiquement (reste à l’année)' : ''}">${integ ? ' <span class="note">intégré</span>' : ''}</td>`; };
       return `<tr><td class="s"><button class="lien-eleve" data-fiche-vie="${idSur(e.id)}"><strong>${esc(maj(e[COL.nom]))}</strong>&nbsp;${esc(e[COL.prenom] || '')}</button></td>
         <td class="s">${esc(courtClasse(e[COL.classe] || ''))}</td><td class="s">${esc(vsco(e).Chambre || '')}</td>
-        <td class="t" style="text-align:center"><input type="checkbox" data-we-annee="${idSur(e.id)}" ${w.annee ? 'checked' : ''}></td>${caseN(ven)}${caseN(sam)}
-        <td class="montant">${tot}</td><td class="montant ${ni ? 'fort' : ''}">${ni ? eur(ni * prix) : '–'}${nuitsAVenir(e).length ? `<div class="note" style="margin:0">dont ${eur(nuitsAVenir(e).length * prix)} à venir</div>` : ''}</td></tr>`; }).join('') || '<tr><td colspan="8" class="vide">Aucun étudiant de BTS interne.</td></tr>'}</tbody></table></div>
+        <td class="t" style="text-align:center"><input type="checkbox" data-we-annee="${idSur(e.id)}" ${w.annee ? 'checked' : ''}></td>${NU.map(caseN).join('')}
+        <td class="montant">${tot}</td><td class="montant ${ni ? 'fort' : ''}">${ni ? eur(ni * prix) : '–'}${nuitsAVenir(e).length ? `<div class="note" style="margin:0">dont ${eur(nuitsAVenir(e).length * prix)} à venir</div>` : ''}</td></tr>`; }).join('') || `<tr><td colspan="${6 + NU.length}" class="vide">${tagWE() === 'BTS' ? 'Aucun étudiant de BTS interne.' : tagWE() ? 'Aucun étudiant post-bac interne.' : 'Aucun élève concerné (public réglé dans Tarifs).'}</td></tr>`}</tbody></table></div>
     <div class="actions" style="margin-top:10px"><span style="flex:1"></span><button class="bouton second" id="we-pdf">PDF de la feuille du week-end</button></div>
   </div>`;
   const eleve = id => S.eleves.find(e => e.id === Number(id));
@@ -814,10 +828,10 @@ function vueWeekends() {
     $('#we-tout').addEventListener('click', async () => { await integrerWeekends(aIntegrer.map(x => x.e), $('#we-trim').value, futur); vueWeekends(); });
     $('#vue').querySelectorAll('[data-we-integrer]').forEach(b => b.addEventListener('click', async () => { await integrerWeekends([eleve(b.dataset.weIntegrer)], $('#we-trim').value, futur); vueWeekends(); }));
   }
-  $('#we-pdf').addEventListener('click', () => exporterPDF({ modele: 'weekend', nom: `Week-end ${ven}`, titre: `Présences du week-end du ${jourFr(ven)} au ${jourFr(sam)}`, paysage: false, bordsNets: true,
-    sousTitre: `Étudiants de BTS internes · ${eur(prix)} la nuit · cases pré-cochées : présences déjà enregistrées`,
-    sections: [{ entetes: ['Étudiant', 'Classe', 'Chambre', 'À l’année', 'Vendredi', 'Samedi'], lignes: L.map(e => [`${maj(e[COL.nom])} ${e[COL.prenom] || ''}`, courtClasse(e[COL.classe] || ''), vsco(e).Chambre || '', weDe(e).annee ? 'Oui' : '', coche(e, ven) ? 'X' : '', coche(e, sam) ? 'X' : '']),
-      largeurs: { 0: 62, 1: 26, 2: 24, 3: 20, 4: 25, 5: 25 }, separer: i => (L[i] || {})[COL.classe] || '' }] }));
+  $('#we-pdf').addEventListener('click', () => exporterPDF({ modele: 'weekend', nom: `Week-end ${ven}`, titre: `Présences du week-end du ${jourFr(NU[0])}${NU.length > 1 ? ` au ${jourFr(NU[NU.length - 1])}` : ''}`, paysage: false, bordsNets: true,
+    sousTitre: `${tagWE() ? `${Maj(publicWE())} internes` : 'Élèves concernés'} · ${eur(prix)} la nuit · cases pré-cochées : présences déjà enregistrées`,
+    sections: [{ entetes: [Maj(etu), 'Classe', 'Chambre', 'À l’année', ...noms.map(Maj)], lignes: L.map(e => [`${maj(e[COL.nom])} ${e[COL.prenom] || ''}`, courtClasse(e[COL.classe] || ''), vsco(e).Chambre || '', weDe(e).annee ? 'Oui' : '', ...NU.map(n => (coche(e, n) ? 'X' : ''))]),
+      largeurs: NU.length === 2 ? { 0: 62, 1: 26, 2: 24, 3: 20, 4: 25, 5: 25 } : { 0: 62, 1: 26, 2: 24, 3: 20 }, separer: i => (L[i] || {})[COL.classe] || '' }] }));
 }
 
 // ----- Plans d'internat temporaires (locations, accueil d'invités) : copies indépendantes du plan original -----

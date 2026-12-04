@@ -2,7 +2,7 @@
 // 24. Secrétariat : publipostage libre (certificats, attestations, courriers) et courriels aux familles
 // =====================================================================
 // Un courrier = un modèle (rangé dans « Modeles_documents », clé « courrier:… ») : texte avec des champs {nom}, {classe}…
-// On choisit les élèves, puis on édite un PDF (une page par destinataire) ou on prépare les courriels (Mél / Bnum ou messagerie).
+// On choisit les élèves, puis on édite un PDF (une page par destinataire) ou on prépare les courriels (webmail réglé dans « Messagerie », ou messagerie de l'ordinateur).
 const COURRIERS_DEFAUT = [
   { id: 'certificat-scolarite', nom: 'Certificat de scolarité', type: 'attestation', destinataire: 'eleve', titre: 'CERTIFICAT DE SCOLARITÉ',
     corps: 'Le chef d’établissement soussigné certifie que :\n\n**{Civilité de l’élève en toutes lettres} {Prénom de l’élève} {NOM de l’élève}**\n{né/née} le {Date de naissance} à {Lieu de naissance}\n\nest inscrit{e} en qualité d’élève à {Établissement} pour l’année scolaire {Année scolaire}, en classe de **{Classe}**, sous le régime : {Régime}.\n\nCe certificat est délivré pour servir et valoir ce que de droit.',
@@ -69,7 +69,7 @@ const CHAMPS_COURRIER = [
   ['examens', 'amenagements', 'Aménagements accordés', x => [...new Set(amenagementsDe(x.e).filter(a => a.statut === 'accorde').flatMap(a => a.mesures || []))].join(', '), 'aménagements d’épreuve accordés', 'besoins'],
   ['document', 'etablissement', 'Établissement', x => x.V0.etablissement], ['document', 'ville', 'Ville', x => x.V0.ville], ['document', 'annee_scolaire', 'Année scolaire', x => x.V0.annee_scolaire],
   ['document', 'date', 'Date du jour', x => x.V0.date], ['document', 'date_longue', 'Date en toutes lettres', x => x.V0.date_longue], ['document', 'signataire_nom', 'Nom du signataire', x => x.c.d.signataireNom || ''],
-  ['document', 'signataire_fonction', 'Fonction du signataire', x => x.c.d.signataireFonction || ''], ['document', 'signature', 'Signature des courriels', x => (S.messagerie || {}).signature || x.c.d.signataireFonction || ''],
+  ['document', 'signataire_fonction', 'Fonction du signataire', x => x.c.d.signataireFonction || ''], ['document', 'signature', 'Signature des courriels', x => signatureMessagerie() || x.c.d.signataireFonction || ''],
   ['document', 'utilisateur', 'Ton nom', x => x.V0.utilisateur, 'la personne connectée'],
 ].map(([g, k, l, v, aide, prot]) => ({ g, k, l, v, aide: aide || '', ...(prot ? { prot } : {}) }));   // prot : famille protégée (alpha 0.73.3)
 // Anciens noms, toujours compris : {salutation} = {appel} = {Civilité du destinataire}
@@ -116,14 +116,18 @@ const remplirPubli = (t, V) => String(t ?? '').replace(RE_JETON, (m, j) => { con
 // Écrit les anciens noms techniques en clair : {eleve_prenom} → {Prénom de l’élève}
 const textesEnClair = t => String(t ?? '').replace(RE_JETON, (m, j) => { const ch = champDeJeton(j); return ch && normJeton(ch.l) !== normJeton(j) ? `{${ch.l}}` : m; });
 const SIGNATAIRE_DEFAUT = { signataireFonction: 'Le Proviseur', signataireNom: '' };
+// P59 : le signataire saisi dans Modèles de documents › Réglages communs remplace ces valeurs de départ, et la fonction qui ouvre le certificat
+// et l'attestation d'origine (« Le chef d’établissement soussigné »). Un courrier enregistré avec son signataire ou son texte garde les siens.
+const signataireDefaut = () => { const sc = signataireCommun(); return { signataireFonction: sc.fonction || SIGNATAIRE_DEFAUT.signataireFonction, signataireNom: sc.nom || SIGNATAIRE_DEFAUT.signataireNom }; };
+const courrierOrigine = c => { const f = signataireCommun().fonction; return f && typeof c.corps === 'string' ? { ...c, corps: c.corps.replace(/^Le chef d’établissement soussigné/, `${f} soussigné`) } : c; };
 
 // Courriers disponibles : modèles d'origine (éventuellement personnalisés) puis courriers créés
 function courriersPublipostage() {
   const M = S.modeles || new Map(), L = COURRIERS_DEFAUT.map(c => { const cle = `courrier:${c.id}`, d = (M.get(cle) || {}).d || {};
     // un texte personnalisé avant l'alpha 0.69 garde son propre message de courriel
     const mailLettre = Object.keys(d).length && !('mailLettre' in d) ? !(d.corpsMail || '').trim() : undefined;
-    return { cle, origine: true, perso: !!Object.keys(d).length, d: { ...SIGNATAIRE_DEFAUT, ...c, ...d, ...(mailLettre === undefined ? {} : { mailLettre }) } }; });
-  [...M.entries()].filter(([k]) => /^courrier:perso-/.test(k)).sort((a, b) => a[1].id - b[1].id).forEach(([cle, v]) => L.push({ cle, origine: false, perso: true, d: { ...SIGNATAIRE_DEFAUT, type: 'lettre', destinataire: 'resps', ...v.d } }));
+    return { cle, origine: true, perso: !!Object.keys(d).length, d: { ...signataireDefaut(), ...courrierOrigine(c), ...d, ...(mailLettre === undefined ? {} : { mailLettre }) } }; });
+  [...M.entries()].filter(([k]) => /^courrier:perso-/.test(k)).sort((a, b) => a[1].id - b[1].id).forEach(([cle, v]) => L.push({ cle, origine: false, perso: true, d: { ...signataireDefaut(), type: 'lettre', destinataire: 'resps', ...v.d } }));
   return L.map(c => ({ ...c, nom: c.d.nom || 'Courrier' }));
 }
 // Destinataires d'un élève selon le choix (élève, responsable 1, chaque responsable)
@@ -396,7 +400,7 @@ function brancherPublipostage(c, peut) {
   if ($('#pp-nouveau')) $('#pp-nouveau').addEventListener('click', () => {
     if (estBrouillonPP(c.cle)) return etat('Ce brouillon n’est pas encore enregistré : écris son texte, puis « Enregistrer le texte ».');
     if (S.ppModifie && S.ppQuitter !== '+nouveau') { S.ppQuitter = '+nouveau'; const e = $('#pp-etat'); if (e) e.textContent = 'Modifications non enregistrées : clique à nouveau sur « + Nouveau courrier » pour les abandonner, ou enregistre.'; return; }
-    if (!S.ppNouveau) S.ppNouveau = { cle: `courrier:perso-${Date.now()}`, d: { ...SIGNATAIRE_DEFAUT, type: 'lettre', destinataire: 'resps', ...cloner(COURRIERS_DEFAUT[2]), nom: 'Nouveau courrier', objet: '' } };
+    if (!S.ppNouveau) S.ppNouveau = { cle: `courrier:perso-${Date.now()}`, d: { ...signataireDefaut(), type: 'lettre', destinataire: 'resps', ...cloner(COURRIERS_DEFAUT[2]), nom: 'Nouveau courrier', objet: '' } };
     (S.ppBlocs ??= {}).texte = true; S.ppQuitter = null; S.ppCourrier = S.ppNouveau.cle; S.ppBrouillon = null; S.ppDest = null; S.ppConf = false; S.ppApercu = 0;
     etat('Nouveau courrier : écris son texte, puis « Enregistrer le texte » pour le créer'); re(); });
   if ($('#pp-abandonner')) $('#pp-abandonner').addEventListener('click', () => { S.ppNouveau = null; S.ppCourrier = null; S.ppBrouillon = null; S.ppModifie = false; S.ppQuitter = null; etat('Brouillon abandonné : rien n’a été créé'); re(); });
@@ -417,7 +421,10 @@ function brancherPublipostage(c, peut) {
 }
 
 // ----- Courriels : un par destinataire (texte personnalisé) ou groupés en copie cachée -----
+// P63 : le webmail (nom, adresse), la signature et le nombre d'adresses par courriel groupé viennent du réglage « Messagerie » (module 10), le même que
+// pour « Signaler le changement ». TAILLE_LOT_MAILS reste la valeur de départ (40 adresses).
 const TAILLE_LOT_MAILS = 40;
+const lotMailsPubli = m => (typeof tailleLotMails === 'function' ? tailleLotMails(m) : TAILLE_LOT_MAILS);
 const champsPersonnels = t => jetonsDuTexte(t).filter(j => { const ch = champDeJeton(j); return ch && ch.g !== 'document'; });
 // Courriel d'un destinataire : son propre message, ou le texte de la lettre (sans la mise en forme) suivi de la signature des courriels
 const texteBrut = t => String(t || '').replace(/\*\*/g, '');
@@ -425,17 +432,19 @@ const corpsMailDe = d => (d.mailLettre ? `${d.corps || ''}\n\n{Signature des cou
 function mailPubli(c, dst) { const V = varsPubli(c, dst); return { sujet: remplirPubli(c.d.sujetMail || c.d.objet || c.d.titre || c.nom, V), corps: texteBrut(remplirPubli(corpsMailDe(c.d), V)) }; }
 function modaleMailsPubli(c, dests) {
   const m = S.messagerie || MESSAGERIE_DEFAUT, mode = S.ppMail.mode, perso = champsPersonnels(`${c.d.sujetMail || ''} ${corpsMailDe(c.d)}`);
-  const lots = []; const adr = [...new Set(dests.map(x => adresseMailSure(x.email).toLowerCase()).filter(Boolean))]; for (let i = 0; i < adr.length; i += TAILLE_LOT_MAILS) lots.push(adr.slice(i, i + TAILLE_LOT_MAILS));
-  const Vg = { ...varsModele({ signature: m.signature || '' }) }; indexChamps().tous.filter(ch => ch.g === 'document').forEach(ch => { try { Vg[ch.k] = String(ch.v({ c, V0: varsModele(), dst: {}, e: {} }) ?? ''); } catch (e) { Vg[ch.k] = ''; } });
+  const W = formesWebmail(m), webmail = webmailActif(m), TL = lotMailsPubli(m), outilSel = webmail ? S.ppOutil || 'bnum' : 'mailto';
+  const lots = []; const adr = [...new Set(dests.map(x => adresseMailSure(x.email).toLowerCase()).filter(Boolean))]; for (let i = 0; i < adr.length; i += TL) lots.push(adr.slice(i, i + TL));
+  const Vg = { ...varsModele({ signature: signatureMessagerie(m) }) }; indexChamps().tous.filter(ch => ch.g === 'document').forEach(ch => { try { Vg[ch.k] = String(ch.v({ c, V0: varsModele(), dst: {}, e: {} }) ?? ''); } catch (e) { Vg[ch.k] = ''; } });
   Vg.appel = 'Madame, Monsieur'; Vg.politesse = 'Je vous prie d’agréer, Madame, Monsieur, l’expression de mes salutations distinguées.';
   const general = { sujet: remplirPubli(c.d.sujetMail || c.d.objet || c.d.titre || c.nom, Vg), corps: texteBrut(remplirPubli(corpsMailDe(c.d), Vg)) };
   return `<div class="modale-fond" id="modale-pp"><div class="modale" role="dialog" aria-modal="true" aria-label="Courriels" style="max-width:980px;margin:12px auto">
     <div class="modale-tete"><h2 style="margin:0">Courriels : ${esc(c.nom)}</h2><span class="note" style="margin:0">${dests.length} destinataire${dests.length > 1 ? 's' : ''} avec une adresse</span><span style="flex:1"></span><button class="bouton petit" id="ppm-fermer">Fermer ✕</button></div>
     <div class="modale-corps">
-      <div class="bascule" role="group" aria-label="Envoi">${[['individuel', 'Un courriel par destinataire (texte personnalisé)'], ['groupe', `Courriel groupé en copie cachée (lots de ${TAILLE_LOT_MAILS})`]].map(([k, l]) => `<button data-ppm-mode="${k}" aria-pressed="${mode === k}">${l}</button>`).join('')}</div>
+      <div class="bascule" role="group" aria-label="Envoi">${[['individuel', 'Un courriel par destinataire (texte personnalisé)'], ['groupe', `Courriel groupé en copie cachée (lots de ${TL})`]].map(([k, l]) => `<button data-ppm-mode="${k}" aria-pressed="${mode === k}">${l}</button>`).join('')}</div>
       <div class="actions" style="margin-top:10px"><label class="note" style="margin:0;display:flex;gap:6px;align-items:center">Ouvrir avec
-        <select id="ppm-outil"><option value="bnum" ${(S.ppOutil || 'bnum') === 'bnum' ? 'selected' : ''}>Mél (Bnum)</option><option value="mailto" ${S.ppOutil === 'mailto' ? 'selected' : ''}>Ma messagerie</option></select></label>
-        <label class="note" style="margin:0;display:flex;gap:6px;align-items:center">Adresse du Bnum <input type="text" id="ppm-url" value="${esc(m.url)}" style="width:240px"></label><span class="note" id="ppm-hote" style="margin:0"></span>
+        <select id="ppm-outil">${webmail ? `<option value="bnum" ${outilSel === 'bnum' ? 'selected' : ''}>${esc(W.nom)}</option>` : ''}<option value="mailto" ${outilSel === 'mailto' ? 'selected' : ''}>Ma messagerie</option></select></label>
+        <label class="note" style="margin:0;display:flex;gap:6px;align-items:center" ${webmail ? '' : 'hidden'}>Adresse ${esc(W.du)} <input type="text" id="ppm-url" value="${esc(S.ppUrl ?? m.url)}" style="width:240px"></label><span class="note" id="ppm-hote" style="margin:0"></span>
+        ${webmail && peutModifier('Journal') ? '<button type="button" class="lien-bouton" id="ppm-url-garder" hidden>Enregistrer cette adresse pour tous</button>' : ''}
         <span class="note" style="margin:0">L’objet et le texte se modifient dans le bloc « Courriel » de la page.</span></div>
       ${mode === 'groupe' ? `${perso.length ? `<p class="motifs-cas">Le texte contient des champs propres à chaque élève (${perso.map(k => `{${esc(k)}}`).join(', ')}) : dans un courriel groupé ils restent vides ou génériques. Préfère « un courriel par destinataire », ou retire ces champs.</p>` : ''}
         <label class="champ" style="display:block;margin-top:10px"><div class="lbl">Objet</div><input type="text" id="ppm-sujet" value="${esc(general.sujet)}" style="width:100%"></label>
@@ -456,13 +465,19 @@ function brancherMailsPubli(c, dests) {
   const outil = () => $('#ppm-outil').value, url = () => urlBnum($('#ppm-url').value);
   // Adresses contrôlées par lienMailto / lienBnum (module 10) : une adresse mal formée n'entre dans aucun lien (alpha 0.73.5)
   const lien = (a, bcc, sujet, corps) => outil() === 'mailto' ? lienMailto(a, '', sujet, corps, bcc) : lienBnum({ url: url(), mode: m.mode ?? 'extwin' }, a, '', sujet, corps, bcc);
-  const adr = [...new Set(dests.map(x => adresseMailSure(x.email).toLowerCase()).filter(Boolean))], lots = []; for (let i = 0; i < adr.length; i += TAILLE_LOT_MAILS) lots.push(adr.slice(i, i + TAILLE_LOT_MAILS));
+  const TL = lotMailsPubli(m), adr = [...new Set(dests.map(x => adresseMailSure(x.email).toLowerCase()).filter(Boolean))], lots = []; for (let i = 0; i < adr.length; i += TL) lots.push(adr.slice(i, i + TL));
+  // P63 : l'adresse saisie ici vaut jusqu'à la fin de la session (elle ne se perd plus à la fenêtre suivante) ; avec le droit Journal en modification,
+  // elle s'enregistre dans le réglage « Messagerie », pour tous et pour « Signaler le changement »
+  const garder = $('#ppm-url-garder');
   const majLiens = () => {
     if ($('#ppm-hote')) $('#ppm-hote').textContent = outil() === 'mailto' ? '' : hoteBnum($('#ppm-url').value);
+    if (garder) garder.hidden = outil() === 'mailto' || !urlBnumValide($('#ppm-url').value) || urlBnumValide($('#ppm-url').value) === urlBnumValide(m.url);
     $('#vue').querySelectorAll('[data-ppm-ind]').forEach(a => { const x = dests[Number(a.dataset.ppmInd)], ml = mailPubli(c, x); a.href = lien(x.email, '', ml.sujet, ml.corps); if (outil() === 'mailto') a.removeAttribute('target'); else a.target = '_blank'; });
     $('#vue').querySelectorAll('[data-ppm-lot]').forEach(a => { a.href = lien(($('#ppm-a') || {}).value || '', lots[Number(a.dataset.ppmLot)].join(','), $('#ppm-sujet').value, $('#ppm-corps').value); if (outil() === 'mailto') a.removeAttribute('target'); else a.target = '_blank'; });
   };
-  ['#ppm-outil', '#ppm-url', '#ppm-sujet', '#ppm-corps', '#ppm-a'].forEach(id => { if ($(id)) $(id).addEventListener('input', () => { if (id === '#ppm-outil') S.ppOutil = $(id).value; majLiens(); }); });
+  ['#ppm-outil', '#ppm-url', '#ppm-sujet', '#ppm-corps', '#ppm-a'].forEach(id => { if ($(id)) $(id).addEventListener('input', () => { if (id === '#ppm-outil') S.ppOutil = $(id).value; if (id === '#ppm-url') S.ppUrl = $(id).value; majLiens(); }); });
+  if (garder) garder.addEventListener('click', async () => { const u = urlBnumValide($('#ppm-url').value); if (!u || !peutModifier('Journal')) return;
+    try { await enregistrerMessagerie({ ...m, url: u }); S.ppUrl = null; etat(`Adresse ${formesWebmail().du} enregistrée pour tous`); re(); } catch (err) { erreur('Enregistrement impossible (droits insuffisants ?) : ' + err.message); } });
   if ($('#ppm-outil')) $('#ppm-outil').addEventListener('change', () => { S.ppOutil = $('#ppm-outil').value; majLiens(); });
   majLiens();
   $('#vue').querySelectorAll('[data-ppm-ind]').forEach(a => a.addEventListener('click', () => { S.ppOuverts = S.ppOuverts || new Set(); S.ppOuverts.add(Number(a.dataset.ppmInd)); setTimeout(() => { const s = a.parentElement; if (s && !s.querySelector('.statut-pastille')) s.insertAdjacentHTML('beforeend', ' <span class="statut-pastille corrige">ouvert</span>'); }, 0); }));

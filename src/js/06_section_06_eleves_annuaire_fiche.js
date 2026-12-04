@@ -104,16 +104,23 @@ function afficherFiche() {
   if (S.onglet === 'vie') {
     const sels = [...$('#fiche').querySelectorAll('[data-aut]')], selLv = $('#fiche').querySelector('[data-lv-fiche]'), opts = [...$('#fiche').querySelectorAll('[data-opt-fiche]')];
     // Options : texte reconstruit à partir des cases cochées (libellés compris par la page Options et les statistiques)
-    const texteOptions = () => opts.filter(x => x.checked).map(x => ({ 'Tir à l': 'Tir à l’arc', 'Langue des Signes': 'Langue des Signes', 'Section Européenne': 'Section Européenne' })[x.dataset.optFiche] || x.dataset.optFiche).join(', ');
+    const texteOptions = () => opts.filter(x => x.checked).map(x => texteOption(x.dataset.optFiche)).join(', ');
+    // P66 : la limite ne bloque que les nouvelles saisies ; un élève qui avait déjà plus d'options que la limite peut les garder ou en retirer
+    const nbOptionsAvant = opts.filter(x => String(e[COL.options] || '').includes(x.dataset.optFiche)).length, maxOpt = optionsMax();
+    const tropOptions = () => { const nb = opts.filter(x => x.checked).length; return !!maxOpt && nb > maxOpt && nb > nbOptionsAvant; };
     const optionsModifiees = () => opts.some(x => x.checked !== String(e[COL.options] || '').includes(x.dataset.optFiche));
     const majEtat = () => {
       const n = sels.filter(x => x.value !== repAut(e[x.dataset.aut], e, x.dataset.aut)).length + (selLv.value !== (e[COL.lv] || '') ? 1 : 0) + (optionsModifiees() ? 1 : 0);
       $('#vie-enregistrer').disabled = !n; $('#vie-etat').textContent = n ? `${n} modification${n > 1 ? 's' : ''} non enregistrée${n > 1 ? 's' : ''}` : '';
-      const nb = opts.filter(x => x.checked).length; $('#vie-options-note').style.color = nb > 2 ? 'var(--rouge)' : ''; $('#vie-options-note').textContent = nb > 2 ? `${nb} options cochées : deux au maximum.` : 'Deux options au maximum.';
+      const nb = opts.filter(x => x.checked).length, trop = !!maxOpt && nb > maxOpt; $('#vie-options-note').style.color = trop ? 'var(--rouge)' : '';
+      $('#vie-options-note').textContent = trop ? `${nb} options cochées : ${nombreEnLettres(maxOpt)} au maximum.${tropOptions() ? ' Décoche une option pour enregistrer.' : ''}` : noteOptionsMax();
     };
     sels.forEach(sl => sl.addEventListener('change', () => { sl.className = `sel-aut ${({ Oui: 'oui', Non: 'non' })[sl.value] || 'nr'}`; majEtat(); }));
     selLv.addEventListener('change', majEtat); opts.forEach(x => x.addEventListener('change', majEtat));
+    brancherReglagesOptions(() => afficherFiche());
     $('#vie-enregistrer').addEventListener('click', () => {
+      if (optionsModifiees() && tropOptions()) return erreur(`${opts.filter(x => x.checked).length} options cochées : ${nombreEnLettres(maxOpt)} au maximum. Décoche une option avant d’enregistrer.`);
+      erreur('');
       const ch = sels.map(x => ({ col: x.dataset.aut, champ: AUTS.find(a => a.c === x.dataset.aut).long, valeur: x.value }));
       ch.push({ col: COL.lv, champ: 'Langue vivante', valeur: selLv.value });
       if (optionsModifiees()) ch.push({ col: COL.options, champ: 'Options', valeur: texteOptions() });
@@ -158,9 +165,10 @@ const PANNEAUX = {
     ${cas(e).length ? `<p class="note" style="margin-top:12px"><b>Cas particulier :</b> ${esc(cas(e).join(' ; '))}</p>` : ''}`,
   vie: e => `<h2 class="section">Langue vivante et options</h2>
     <div class="grille" style="margin-bottom:6px"><label class="champ"><div class="lbl">Langue vivante</div>
-      <select data-lv-fiche>${[...new Set(['', 'Anglais', 'Espagnol', ...S.eleves.map(x => x[COL.lv]).filter(Boolean), e[COL.lv] || ''])].map(v => `<option value="${esc(v)}" ${(e[COL.lv] || '') === v ? 'selected' : ''}>${esc(v || '—')}</option>`).join('')}</select></label></div>
+      <select data-lv-fiche>${[...new Set(['', ...languesProposees(), ...S.eleves.map(x => x[COL.lv]).filter(Boolean), e[COL.lv] || ''])].map(v => `<option value="${esc(v)}" ${(e[COL.lv] || '') === v ? 'selected' : ''}>${esc(v || '—')}</option>`).join('')}</select></label></div>
     <div class="cases" style="margin-bottom:6px">${OPTIONS.map(([k, l]) => `<label><input type="checkbox" data-opt-fiche="${esc(k)}" ${String(e[COL.options] || '').includes(k) ? 'checked' : ''}>${esc(l)}</label>`).join('')}</div>
-    <p class="note" id="vie-options-note" style="margin:0 0 4px">Deux options au maximum.</p>
+    <p class="note" id="vie-options-note" style="margin:0 0 4px">${esc(noteOptionsMax())}</p>
+    ${peutModifier('Administration') ? reglagesOptionsHTML() : ''}
     <h2 class="section">Autorisations</h2>
     <ul class="autorisations">${AUTS.map(a => !concerne(e, a.c) ? `<li class="non-concerne"><span class="rep nr" style="width:70px;margin-right:10px">n/c</span><span>${esc(a.long)} <em class="note">(non concerné${a.c === AUTORISATIONS[6][1] ? ' : mineur toute l’année' : a.c === AUTORISATIONS[3][1] ? ' : externe' : ''})</em></span></li>` : `<li><select data-aut="${esc(a.c)}" class="sel-aut ${({ Oui: 'oui', Non: 'non' })[repAut(e[a.c], e, a.c)] || 'nr'}" aria-label="${esc(a.long)}">
       ${[['', '—'], ['Oui', 'Oui'], ['Non', 'Non']].map(([v, l]) => `<option value="${v}" ${repAut(e[a.c], e, a.c) === v ? 'selected' : ''}>${l}</option>`).join('')}</select><span>${esc(a.long)}</span></li>`).join('')}</ul>
@@ -204,6 +212,63 @@ function photoAu(D) {
 }
 const aujourdhuiUTC = () => { const a = new Date(); return new Date(Date.UTC(a.getFullYear(), a.getMonth(), a.getDate())); };
 const codeRegime = r => r ? String(courtRegime(r)) : '?';   // le libellé court est relu du référentiel des régimes : toujours du texte
+// P65 : la couleur d'un régime suit sa catégorie (Administration › Régimes), quel que soit le libellé court choisi par l'établissement ;
+// la légende est construite d'après les régimes réglés. Les styles .rg-INT, .rg-DP, .rg-E et .rg-MAP sont ceux d'origine.
+const STYLE_CAT_REGIME = { interne: ['INT', [107, 76, 154]], 'demi-pension': ['DP', [31, 90, 61]], externe: ['E', [93, 107, 100]], map: ['MAP', [183, 121, 31]] };
+const classeRegime = r => (STYLE_CAT_REGIME[categorieRegime(r)] || ['X'])[0];
+const couleurRegimePDF = r => (STYLE_CAT_REGIME[categorieRegime(r)] || [0, [60, 60, 60]])[1];
+// Un élément par libellé court : les régimes réglés d'une catégorie colorée, et tout autre régime porté par un élève de la liste (presents)
+function legendeRegimes(presents = []) {
+  const ordre = ['interne', 'demi-pension', 'externe', 'interne-externe', 'map', 'autre'], vus = new Set(presents.filter(Boolean));
+  const noms = [...new Set([...listeRegimes(), ...vus])].filter(r => typeof r === 'string' && r && (STYLE_CAT_REGIME[categorieRegime(r)] || vus.has(r)));
+  const L = [];
+  noms.map((r, i) => [r, i]).sort((a, b) => ordre.indexOf(categorieRegime(a[0])) - ordre.indexOf(categorieRegime(b[0])) || a[1] - b[1]).forEach(([r]) => {
+    const code = codeRegime(r), lib = r.toLocaleLowerCase('fr'), deja = L.find(x => x.code === code);
+    if (deja) deja.libelle += ` ou ${lib}`; else L.push({ code, classe: classeRegime(r), libelle: lib });
+  });
+  return L;
+}
+// ----- P66 : langues proposées et nombre maximal d'options, réglés par l'administration (fiche de l'établissement : « langues », « optionsMax ») -----
+// Réglage absent, vide ou mal formé : les valeurs de départ (Anglais et Espagnol, deux options). optionsMax 0 : pas de limite.
+const LANGUES_DEFAUT = ['Anglais', 'Espagnol'], OPTIONS_MAX_DEFAUT = 2;
+function languesProposees() {
+  const l = ETAB && Array.isArray(ETAB.langues) ? [...new Set(ETAB.langues.filter(x => typeof x === 'string').map(x => x.trim().slice(0, 60)).filter(Boolean))].slice(0, 30) : [];
+  return l.length ? l : LANGUES_DEFAUT;
+}
+const optionsMax = () => { const n = ETAB ? ETAB.optionsMax : undefined; return typeof n === 'number' && Number.isInteger(n) && n >= 0 && n <= 20 ? n : OPTIONS_MAX_DEFAUT; };
+const nombreEnLettres = n => ['zéro', 'une', 'deux', 'trois', 'quatre', 'cinq', 'six'][n] || String(n);
+const noteOptionsMax = () => { const n = optionsMax(), t = nombreEnLettres(n); return n ? `${t[0].toUpperCase()}${t.slice(1)} option${n > 1 ? 's' : ''} au maximum.` : ''; };
+// Texte écrit pour une option cochée : celui du référentiel des options s'il en porte un (troisième élément), sinon le texte de départ,
+// sinon la réponse la plus fréquente des dossiers qui contient la clé, sinon la clé elle-même
+const TEXTES_OPTIONS_DEFAUT = { 'Tir à l': 'Tir à l’arc', 'Langue des Signes': 'Langue des Signes', 'Section Européenne': 'Section Européenne' };
+function texteOption(k) {
+  const ref = OPTIONS.find(o => o[0] === k);
+  if (ref && typeof ref[2] === 'string' && ref[2].includes(k)) return ref[2];
+  if (Object.prototype.hasOwnProperty.call(TEXTES_OPTIONS_DEFAUT, k)) return TEXTES_OPTIONS_DEFAUT[k];
+  const n = new Map();
+  (S.eleves || []).forEach(e => { const v = e[COL.options]; if (v === null || v === undefined || v === '') return;
+    (Array.isArray(v) ? v.filter(x => x !== 'L') : String(v).split(/;|\n|,\s+(?=[A-ZÀ-Ý])/)).map(x => String(x).trim()).filter(x => x.includes(k)).forEach(x => n.set(x, (n.get(x) || 0) + 1)); });
+  return ([...n.entries()].sort((a, b) => b[1] - a[1] || a[0].length - b[0].length)[0] || [k])[0];
+}
+// Petit réglage replié, montré à l'administration sous les options de la fiche (il peut être appelé d'une autre page : mêmes identifiants)
+const reglagesOptionsHTML = () => `<details class="note" id="reg-options" style="margin:0 0 6px"><summary>Réglages (administration) : langues proposées, nombre d’options</summary>
+    <div class="grille" style="margin-top:6px"><label class="champ"><div class="lbl">Langues proposées (une par ligne)</div><textarea id="reg-langues" rows="3" style="width:100%;font:inherit">${esc(languesProposees().join('\n'))}</textarea></label>
+      <label class="champ"><div class="lbl">Nombre maximal d’options (0 = pas de limite)</div><input type="text" inputmode="numeric" id="reg-options-max" value="${optionsMax()}" style="width:70px"></label></div>
+    <div class="actions" style="margin-top:6px"><button type="button" class="bouton second" id="reg-options-enregistrer">Enregistrer ces réglages</button>
+      <span class="note" style="margin:0">Pour tout l’établissement. La limite ne bloque que les nouvelles saisies ; les langues déjà présentes dans les dossiers restent proposées.</span></div></details>`;
+function brancherReglagesOptions(apres = () => {}) {
+  const b = $('#reg-options-enregistrer'); if (!b) return;
+  b.addEventListener('click', async () => {
+    const brut = $('#reg-options-max').value.trim(), n = Number(brut);
+    if (!/^\d{1,2}$/.test(brut) || n > 20) return erreur('Nombre maximal d’options : un nombre entier de 0 à 20 (0 = pas de limite).');
+    const langues = [...new Set($('#reg-langues').value.split('\n').map(x => x.trim().slice(0, 60)).filter(Boolean))].slice(0, 30);
+    erreur('');
+    const avant = { langues: ETAB.langues, optionsMax: ETAB.optionsMax };
+    if (await ecrireEtab({ langues, optionsMax: n })) etat('Réglages des langues et des options enregistrés');
+    else Object.keys(avant).forEach(k => { if (avant[k] === undefined) delete ETAB[k]; else ETAB[k] = avant[k]; });   // écriture refusée : la mémoire revient à ce qui est enregistré
+    apres();
+  });
+}
 
 function vueEffectifs() {
   if (S.modeEleves === 'liste') return vueListeGenerale();
@@ -316,9 +381,9 @@ function vueListeGenerale() {
       <span style="flex:1"></span><button class="bouton second" id="lg-pdf">PDF (une page)</button><button class="bouton second" id="vers-effectifs-lg">Tableau des effectifs</button><button class="bouton" id="vers-fiches-lg">Fiches élèves</button></div>
     ${passe ? `<div class="import-zone" style="border-style:solid;background:#eef4fb"><span><strong>Liste au ${dateFr}</strong> : c’est la date choisie dans le tableau des effectifs (classes, régimes, arrivées et départs à cette date).</span>
       <button class="bouton" id="lg-aujourdhui">Revenir à aujourd’hui</button></div>` : ''}
-    <p class="legende-lg"><span class="sx-F"><b>F</b>, nom en rose : fille</span> · <span class="sx-G"><b>G</b>, nom en bleu : garçon</span> · Régime : <span class="rg rg-INT">INT</span> interne <span class="rg rg-DP">DP</span> demi-pensionnaire <span class="rg rg-E">E</span> externe <span class="rg rg-MAP">MAP</span> maître au pair</p>
+    <p class="legende-lg"><span class="sx-F"><b>F</b>, nom en rose : fille</span> · <span class="sx-G"><b>G</b>, nom en bleu : garçon</span> · Régime : ${legendeRegimes(photo.map(x => x.regime)).map(r => `<span class="rg rg-${r.classe}">${esc(r.code)}</span> ${esc(r.libelle)}`).join(' ')}</p>
     <div class="liste-generale">${classes.map(g => `<section class="bloc-classe" style="--c:${couleurClasse(g.c)}"><h3><span>${esc(courtClasse(g.c))}</span><span>${g.l.length}</span></h3>
-      <ul>${g.l.map(x => `<li><button class="lien-eleve sx-${sexe(x.e) || 'X'}" data-fiche-lg="${idSur(x.e.id)}">${esc(maj(x.e[COL.nom]))} ${esc(x.e[COL.prenom] || '')}</button><span style="display:inline-flex;gap:6px;align-items:baseline">${lettreSexe(x.e) ? `<span class="lettre-sexe" title="${lettreSexe(x.e) === 'F' ? 'Fille' : 'Garçon'}">${lettreSexe(x.e)}</span>` : ''}<span class="rg rg-${codeRegime(x.regime).replace(/[^A-Z]/g, '')}">${esc(codeRegime(x.regime))}</span></span></li>`).join('')}</ul></section>`).join('')}</div>
+      <ul>${g.l.map(x => `<li><button class="lien-eleve sx-${sexe(x.e) || 'X'}" data-fiche-lg="${idSur(x.e.id)}">${esc(maj(x.e[COL.nom]))} ${esc(x.e[COL.prenom] || '')}</button><span style="display:inline-flex;gap:6px;align-items:baseline">${lettreSexe(x.e) ? `<span class="lettre-sexe" title="${lettreSexe(x.e) === 'F' ? 'Fille' : 'Garçon'}">${lettreSexe(x.e)}</span>` : ''}<span class="rg rg-${classeRegime(x.regime)}">${esc(codeRegime(x.regime))}</span></span></li>`).join('')}</ul></section>`).join('')}</div>
     <div class="chiffres" style="margin-top:14px"><div class="chiffre"><b>${F}</b><span>filles</span></div><div class="chiffre"><b>${G}</b><span>garçons</span></div><div class="chiffre"><b>${photo.length}</b><span>élèves</span></div></div>
   </div>`;
   $('#vers-fiches-lg').addEventListener('click', () => { S.modeEleves = 'fiches'; vueEleves(); });
@@ -333,7 +398,7 @@ async function pdfListeGenerale(classes, F, G, total, dateListe = '') {
     etat('Préparation du PDF…'); await chargerJsPDF();
     const doc = new window.jspdf.jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
     const W = doc.internal.pageSize.getWidth(), H = doc.internal.pageSize.getHeight(), mx = 8, haut = 16, bas = H - 12;
-    const coul = { F: [168, 67, 107], G: [29, 111, 163] }, coulR = { INT: [107, 76, 154], DP: [31, 90, 61], E: [93, 107, 100], MAP: [183, 121, 31] };
+    const coul = { F: [168, 67, 107], G: [29, 111, 163] }, legende = legendeRegimes(classes.flatMap(g => g.l.map(x => x.regime)));
     // Placement en colonnes : on cherche la plus grande hauteur de ligne qui fait tout tenir sur la page
     const placer = (lh, nc) => {
       const cap = Math.floor((bas - haut) / lh), cols = [[]]; let reste = cap;
@@ -358,7 +423,7 @@ async function pdfListeGenerale(classes, F, G, total, dateListe = '') {
     doc.setFont('helvetica', 'bold'); doc.setFontSize(12); doc.setTextColor(20);
     doc.text(pdfTexte(await titreModele('liste-classes', `${titreEtab()} · Élèves par classe ${dmy(DATE_RENTREE).getUTCFullYear()}-${dmy(DATE_RENTREE).getUTCFullYear() + 1}`) + (dateListe ? ` · au ${dateListe}` : '')), mx, 9);
     doc.setFont('helvetica', 'normal'); doc.setFontSize(8); doc.setTextColor(90);
-    doc.text(pdfTexte(`Filles ${F} · Garçons ${G} · Total ${total} · F fille (nom en rose), G garçon (nom en bleu) · INT interne, DP demi-pensionnaire, E externe, MAP maître au pair`), mx, 13);
+    doc.text(pdfTexte(`Filles ${F} · Garçons ${G} · Total ${total} · F fille (nom en rose), G garçon (nom en bleu) · ${legende.map(r => `${r.code} ${r.libelle}`).join(', ')}`), mx, 13);
     cols.forEach((col, ci) => {
       let y = haut; const x = mx + ci * cw;
       col.forEach(({ g, de, a, suite }) => {
@@ -376,7 +441,7 @@ async function pdfListeGenerale(classes, F, G, total, dateListe = '') {
           doc.setFont('helvetica', 'normal'); doc.setTextColor(...(coul[sx] || [40, 40, 40]));
           const nom = doc.splitTextToSize(pdfTexte(`${maj(xe.e[COL.nom])} ${xe.e[COL.prenom] || ''}`), cw - 13 - dx)[0];
           doc.text(nom, x + 1 + dx, y);
-          doc.setFont('helvetica', 'bold'); doc.setTextColor(...(coulR[code.replace(/[^A-Z]/g, '')] || [60, 60, 60])); doc.text(pdfTexte(code), x + cw - 4, y, { align: 'right' });
+          doc.setFont('helvetica', 'bold'); doc.setTextColor(...couleurRegimePDF(xe.regime)); doc.text(pdfTexte(code), x + cw - 4, y, { align: 'right' });
           y += lh;
         });
         y += lh * 0.5 - lh * 0.95 + lh;   // espace avant la classe suivante (y repart en haut de bandeau)

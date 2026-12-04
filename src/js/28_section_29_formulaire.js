@@ -99,10 +99,12 @@ const INFOS_BASE = [
   F('rib_iban', 'intendance', 'IBAN', COLS_BANCAIRES[1], 'texte', 'iban - 2eme|second|deuxieme|2 eme', { prot: 'bancaires' }),
   F('rib_bic', 'intendance', 'BIC', COLS_BANCAIRES[2], 'texte', 'bic=|swift - 2eme|second|deuxieme|2 eme', { prot: 'bancaires' }),
   F('rib_banque', 'intendance', 'Banque', COLS_BANCAIRES[3], 'texte', 'nom de la banque|domiciliation|etablissement bancaire|banque= - 2eme|second|deuxieme|2 eme', { prot: 'bancaires' }),
-  ...[['present|presence + matin|8h|8 h'], ['present|presence + soir|17h|17 h'], ['sortir|sortie|quitter + pas cours|n a pas cours|sans cours|absence de cours|heures libres|permanence|pas de cours'],
-    ['repas|dejeuner|cantine + mercredi'], ['sortir|quitter|sortie + mercredi - jeudi|repas'], ['mercredi + jeudi'], ['majeur'], ['activite|sortie + association|exterieur|organisee|pedagogique - mercredi|pas cours'],
-    ['photo - identite|promotion|image', { b: 'scolaire:2' }], ['image|promotionnel', { b: 'utilisation:1 diffusion:1 droit:1' }], ['voix|enregistrement sonore|audio']]
-    .map(([m, o = {}], i) => F(`aut${i}`, 'viesco', AUTORISATIONS[i][0], AUTORISATIONS[i][1], 'bool', m, o)),
+  // P56 : chaque autorisation de départ est citée par sa clé ; son identifiant dans la correspondance enregistrée (« aut0 » … « aut10 ») vient de cleFormAut
+  ...[['presentMatin', 'present|presence + matin|8h|8 h'], ['presentSoir', 'present|presence + soir|17h|17 h'], ['sortieSansCours', 'sortir|sortie|quitter + pas cours|n a pas cours|sans cours|absence de cours|heures libres|permanence|pas de cours'],
+    ['repasMercredi', 'repas|dejeuner|cantine + mercredi'], ['sortieMercredi', 'sortir|quitter|sortie + mercredi - jeudi|repas'], ['departMercredi', 'mercredi + jeudi'], ['majeurInterlocuteur', 'majeur'],
+    ['associations', 'activite|sortie + association|exterieur|organisee|pedagogique - mercredi|pas cours'],
+    ['photos', 'photo - identite|promotion|image', { b: 'scolaire:2' }], ['image', 'image|promotionnel', { b: 'utilisation:1 diffusion:1 droit:1' }], ['voix', 'voix|enregistrement sonore|audio']]
+    .map(([cle, m, o = {}]) => F(cleFormAut(cle), 'viesco', LIBELLES_AUT_NEUTRES[cle], colAut(cle), 'bool', m, o)),
   F('reglement', 'viesco', 'Règlement intérieur accepté', COL_F('reglement'), 'bool', 'reglement interieur|charte informatique|charte de l etablissement', { aff: 'vie' }),
   F('assoSportive', 'viesco', 'Adhésion à l’association sportive', COL_F('asso_sportive'), 'bool', 'association sportive|unss=', { aff: 'vie' }),
   F('map_candidat', 'secretariat', 'Candidature au poste de maître au pair', COL_MAP.candidat, 'bool', 'maitre au pair - lettre|motivation', { b: 'candidature:2' }),
@@ -450,8 +452,32 @@ function appliquerFormulaire() {
   S.liensVides = R.filter(x => x.etat === 'absente-choisie').map(x => x.interne);
   S.alias = S.liensActifs;   // compatibilité : « alias » non vide = une correspondance s'applique
   S._presentes = dispo.length ? new Set(S.colonnesSource.filter(c => !ETATS_ABSENTS.has(c.etat)).map(c => c.cle)) : null;
+  majLibellesAutorisations();
   majAutorisationsForm(); majProtectionsForm(dispo); majSourcesForm();
 }
+// P64 : libellés de départ des autorisations. Sans renommage (Administration › Formulaire), les horaires viennent du nom de la question reliée
+// quand il les donne (« …a_partir_de_8h00_10h_le_lundi… » → « Présent dès 8h (10h le lundi), même sans cours ») ; sinon le libellé reste sans horaire.
+// Le libellé du moment est posé dans AUTORISATIONS, dans le catalogue du formulaire et dans S.colonnesSource (les noms saisis ne sont pas touchés).
+function majLibellesAutorisations() {
+  const H = {};
+  AUTORISATIONS.forEach(a => { const cle = a[2], cf = cleFormAut(cle), c = (S.colonnesSource || []).find(x => x.cle === cf);
+    const reel = c && !ETATS_ABSENTS.has(c.etat) && typeof c.reel === 'string' ? c.reel : '';
+    H[cle] = horairesAutorisation(cle, reel);
+    const lib = libelleAutorisation(cle, reel), avant = a[0];
+    if (lib === avant) return;
+    a[0] = lib; const info = INFOS_BASE.find(i => i.cle === cf); if (info) info.libelle = lib;
+    if (c && c.libelle === avant) c.libelle = lib; });
+  HORAIRES_AUT = H;
+}
+// Libellé court et phrase du récapitulatif des deux présences (P64) : avec l'heure de la question reliée, sinon sans heure
+const heureSeule = h => String(h || '').split(' (')[0];
+const COURTS_AUT_HORAIRES = { presentMatin: h => (h ? `Présent dès ${h}` : 'Présent le matin'), presentSoir: h => (h ? `Présent jusqu’à ${h}` : 'Présent le soir') };
+const CIBLES_AUT_HORAIRES = { presentMatin: h => (h ? `doivent être présents dès ${h}` : 'doivent être présents le matin'), presentSoir: h => (h ? `doivent rester jusqu’à ${h}` : 'doivent rester jusqu’au soir') };
+// Libellé court de départ : AUT_COURTS (module 16) est lu par rang tant que c'est une liste, par clé si c'est un objet
+const courtAutDepart = (cle, i) => (COURTS_AUT_HORAIRES[cle] ? COURTS_AUT_HORAIRES[cle](heureSeule(HORAIRES_AUT[cle])) : Array.isArray(AUT_COURTS) ? AUT_COURTS[i] : AUT_COURTS[cle]);
+// Rangement des autorisations de départ dans les onglets du récapitulatif, par clé (P56) : entrées et sorties, droit à l'image ; le reste va dans « Autres »
+const AUTS_ENTREES_SORTIES = new Set(['presentMatin', 'presentSoir', 'sortieSansCours', 'repasMercredi', 'sortieMercredi', 'departMercredi', 'majeurInterlocuteur']);
+const AUTS_DROIT_IMAGE = new Set(['photos', 'image', 'voix']);
 // Autorisations : celles du formulaire seulement, plus celles ajoutées ; les autorisations de départ gardent leur nom sauf si on les renomme
 let CIBLE_ORIGINE = null;
 function majAutorisationsForm() {
@@ -459,15 +485,16 @@ function majAutorisationsForm() {
   const posees = new Set((S.colonnesSource || []).filter(c => /^aut\d+$/.test(c.cle) && !/^absente/.test(c.etat) && c.etat !== 'manquante').map(c => c.interne));
   const tout = !(S.colonnesSource || []).length, noms = (S.formulaire || {}).noms || {};
   CIBLE_ORIGINE ||= { ...CIBLE_AUT };
-  const base = AUTORISATIONS.map(([l, c], i) => { const nom = String(noms[`aut${i}`] || '').trim(); return { c, long: nom || l, court: nom ? courtAut(nom) : AUT_COURTS[i], i, renomme: !!nom }; }).filter(a => tout || posees.has(a.c));
-  base.forEach(a => { const o = CIBLE_ORIGINE[a.c]; if (o) CIBLE_AUT[a.c] = a.renomme ? [o[0], o[0] === 'Oui' ? `ont répondu oui : ${minuscule(a.long)}` : `ont refusé : ${minuscule(a.long)}`] : o; });
+  const base = AUTORISATIONS.map(([l, c, cle], i) => { const nom = String(noms[cleFormAut(cle)] || '').trim(); return { c, long: nom || l, court: nom ? courtAut(nom) : courtAutDepart(cle, i), cle, renomme: !!nom }; }).filter(a => tout || posees.has(a.c));
+  base.forEach(a => { const o0 = CIBLE_ORIGINE[a.c], o = o0 && CIBLES_AUT_HORAIRES[a.cle] ? [o0[0], CIBLES_AUT_HORAIRES[a.cle](heureSeule(HORAIRES_AUT[a.cle]))] : o0;
+    if (o) CIBLE_AUT[a.c] = a.renomme ? [o[0], o[0] === 'Oui' ? `ont répondu oui : ${minuscule(a.long)}` : `ont refusé : ${minuscule(a.long)}`] : o; });
   const ajoutees = ((S.formulaire || {}).autres || []).filter(a => !a.propose || ((S.formulaire || {}).liens || {})[`autre_${a.id}`]).map(a => ({ c: internAut(a.id), long: a.libelle || 'Autorisation', court: a.court || courtAut(a.libelle), categorie: a.categorie || 'sorties', ajoutee: true }));
   ajoutees.forEach(a => { const d = ((S.formulaire || {}).autres || []).find(x => internAut(x.id) === a.c); CIBLE_AUT[a.c] = [d.risque || 'Non', d.risque === 'Oui' ? `ont répondu oui : ${minuscule(a.long)}` : `ont refusé : ${minuscule(a.long)}`]; BOOL_COLS.add(a.c); });
   const vehicule = tout || (S.colonnesSource || []).some(c => c.cle === 'vehicule' && !/^absente/.test(c.etat) && c.etat !== 'manquante');
   const nomV = String(noms.vehicule || '').trim();
-  AUTS.splice(0, AUTS.length, ...base.filter(a => a.i <= 10), ...ajoutees, ...(vehicule ? [{ c: COL.vehicule, long: nomV || 'Élève véhiculé', court: nomV ? courtAut(nomV) : 'Véhiculé' }] : []));
-  AUTS_RECAP.splice(0, AUTS_RECAP.length, ...base.filter(a => a.i <= 6), ...ajoutees.filter(a => a.categorie !== 'image'));
-  AUTS_IMAGE.splice(0, AUTS_IMAGE.length, ...base.filter(a => a.i >= 8 && a.i <= 10), ...ajoutees.filter(a => a.categorie === 'image'));
+  AUTS.splice(0, AUTS.length, ...base, ...ajoutees, ...(vehicule ? [{ c: COL.vehicule, long: nomV || 'Élève véhiculé', court: nomV ? courtAut(nomV) : 'Véhiculé' }] : []));
+  AUTS_RECAP.splice(0, AUTS_RECAP.length, ...base.filter(a => AUTS_ENTREES_SORTIES.has(a.cle)), ...ajoutees.filter(a => a.categorie !== 'image'));
+  AUTS_IMAGE.splice(0, AUTS_IMAGE.length, ...base.filter(a => AUTS_DROIT_IMAGE.has(a.cle)), ...ajoutees.filter(a => a.categorie === 'image'));
 }
 const courtAut = l => { const t = String(l || '').trim(); return t.length <= 32 ? t : `${t.slice(0, 32).replace(/\s+\S*$/, '')}…`; };
 const minuscule = t => (t ? t.charAt(0).toLowerCase() + t.slice(1) : t);
@@ -607,7 +634,7 @@ function formulaireHTML() {
   const e0 = { [COL.dossier]: lu('dossier') ?? r0[S.colDossierReel || COL.dossier], [COL.nom]: texteForm(lu('nom')), [COL.prenom]: texteForm(lu('prenom')) };
   if (src.length) vues.forEach(k => tracerConsultation(e0, LIB_TRACE_PROT[k] || k, 'Administration › Formulaire : réponses'));
   const etape = (n, etat, titre, detail, extra = '') => `<li class="${etat}"><span class="fm-num" aria-hidden="true">${etat === 'fait' ? '✓' : n}</span><span class="fm-etape-txt"><strong>${titre}</strong><small>${detail}</small></span>${extra}</li>`;
-  return `${assistant ? '' : `<p class="intro">Relie chaque information du widget à la question de ton formulaire (démarche n°${esc(NUM_DEMARCHE)} : ${plF(cols.length, 'question')}, ${plF(src.length, 'dossier')}). La correspondance est enregistrée dans le document, pas dans le code.</p>`}
+  return `${assistant ? '' : `<p class="intro">Relie chaque information du widget à la question de ton formulaire (${esc(libDemarche())} : ${plF(cols.length, 'question')}, ${plF(src.length, 'dossier')}). La correspondance est enregistrée dans le document, pas dans le code.</p>`}
     ${S.formAuto > 0 ? `<p class="fm-bandeau">${S.formAuto} correspondance${S.formAuto > 1 ? 's ont été proposées' : ' a été proposée'} d’après le texte des questions : vérifie-les, puis enregistre.</p>` : ''}
     ${!S.formMeta ? '<p class="note">Les libellés des questions ne sont pas lisibles (accès au document) : les noms de colonnes sont affichés à leur place.</p>' : ''}
     <div class="fm-synthese"><ol class="fm-etapes">
@@ -858,7 +885,7 @@ function exporterFormulaire() {
   Object.values(P.liens).forEach(l => { if (l.cols) l.questions = l.cols.map(decrire); });
   CLES_PROT.forEach(k => { P.protegees[k] = (P.protegees[k] || []).map(decrire); if (P.sansProtection) P.sansProtection[k] = (P.sansProtection[k] || []).map(decrire); });
   P.ignorees = (P.ignorees || []).map(decrire);
-  telechargerTexte(`formulaire_demarche_${NUM_DEMARCHE}.json`, JSON.stringify({ format: 'ibr-formulaire', version: 1, demarche: NUM_DEMARCHE, exporte: new Date().toISOString(), widget: VERSION_WIDGET, ...P }, null, 2));
+  telechargerTexte(`formulaire_demarche${NUM_DEMARCHE ? `_${NUM_DEMARCHE}` : ''}.json`, JSON.stringify({ format: 'ibr-formulaire', version: 1, demarche: NUM_DEMARCHE, exporte: new Date().toISOString(), widget: VERSION_WIDGET, ...P }, null, 2));
   etat('Correspondance exportée : le fichier ne contient que les réglages, aucune réponse des dossiers');
 }
 function importerFormulaire(texte) {
@@ -942,10 +969,15 @@ function santeFormHTML(e) {
 // Tableaux de travail : toute information lue (sauf santé et banque) peut devenir une colonne ; celles déjà proposées par le widget ne sont pas doublées.
 // Besoins particuliers et situation familiale : colonne marquée de sa famille (prot), proposée et affichée aux seuls profils qui la lisent (sourceVue)
 const COUVERT_TAB = new Set(['nom', 'prenom', 'civilite', 'naissance', 'nationalite', 'dossier', 'classe', 'regime', 'inscription', 'lv', 'options', 'etabOrigine', 'etabOrigine2', 'classeOrigine', 'tel', 'email',
-  'r1_nom', 'r1_prenom', 'r1_civilite', 'r1_lien', 'r1_tel', 'r1_email', 'r2_nom', 'r2_prenom', 'r2_civilite', 'r2_tel', 'r2_email', 'pap', 'pai', 'pps', 'amenagement', 'aut2', 'aut4', 'aut8', 'aut9', 'vehicule', 'alesa', 'bourse']);
+  'r1_nom', 'r1_prenom', 'r1_civilite', 'r1_lien', 'r1_tel', 'r1_email', 'r2_nom', 'r2_prenom', 'r2_civilite', 'r2_tel', 'r2_email', 'pap', 'pai', 'pps', 'amenagement', ...['sortieSansCours', 'sortieMercredi', 'photos', 'image'].map(cleFormAut), 'vehicule', 'alesa', 'bourse']);
 const GROUPE_TAB = { eleve: 'Identité', scolarite: 'Scolarité', resp1: 'Responsable 1', resp2: 'Responsable 2', resp3: 'Responsable 3', sante: 'Besoins particuliers', intendance: 'Intendance', viesco: 'Vie scolaire', secretariat: 'Secrétariat' };
 function majSourcesForm() {
   for (let i = SOURCES.length - 1; i >= 0; i--) if (SOURCES[i].libre || SOURCES[i].form) { delete SOURCE[SOURCES[i].id]; SOURCES.splice(i, 1); }
+  // P64 : un champ propre à certains formulaires (adhésion à l'association des élèves, demande de bourse papier) n'est proposé que si son
+  // information est reliée à une question ; retiré sinon, puis remis à sa place d'origine quand elle l'est de nouveau
+  SOURCES_SI.forEach(s => { const i = SOURCES.indexOf(s), voulu = infoPresente(s.si);
+    if (i >= 0 && !voulu) { SOURCES.splice(i, 1); delete SOURCE[s.id]; }
+    else if (i < 0 && voulu) { let k = -1; SOURCES.forEach((x, j) => { const r = RANG_SOURCE.get(x.id); if (r !== undefined && r < RANG_SOURCE.get(s.id)) k = j; }); SOURCES.splice(k + 1, 0, s); SOURCE[s.id] = s; } });
   infosFormulaire().filter(i => !i.ajoutee && partageable(i) && !COUVERT_TAB.has(i.cle) && infoPresente(i.cle)).forEach(i => {
     const s = { groupe: GROUPE_TAB[i.groupe] || 'Formulaire', id: `f_${i.cle}`, label: libInfo(i), get: e => texteInfo(i, e[i.interne]), form: true, ...(i.prot ? { prot: i.prot } : {}) }; SOURCES.push(s); SOURCE[s.id] = s; });
   libresForm().map(x => ({ ...x, prot: protLibre(x) })).filter(partageable).forEach(x => { const s = { groupe: 'Formulaire', id: `libre_${x.id}`, label: x.libelle, get: e => texteInfo({ cle: '', type: x.type || 'texte' }, e[internInfo(x.id)]), libre: true, ...(x.prot ? { prot: x.prot } : {}) };
@@ -953,7 +985,7 @@ function majSourcesForm() {
 }
 // Courriers : les mêmes informations, écrites en clair ({Responsable 1 : profession}…)
 const COUVERT_COURRIER = new Set(['nom', 'prenom', 'civilite', 'naissance', 'lieuNaissance', 'nationalite', 'adresse', 'email', 'tel', 'dossier', 'classe', 'regime', 'inscription', 'etabOrigine', 'etabOrigine2', 'classeOrigine', 'lv', 'options',
-  ...[1, 2].flatMap(n => ['nom', 'prenom', 'civilite', 'lien', 'adresse', 'email', 'tel'].map(k => `r${n}_${k}`)), 'modePaiement', 'aut2', 'aut9']);
+  ...[1, 2].flatMap(n => ['nom', 'prenom', 'civilite', 'lien', 'adresse', 'email', 'tel'].map(k => `r${n}_${k}`)), 'modePaiement', cleFormAut('sortieSansCours'), cleFormAut('image')]);
 const GROUPE_COURRIER = { eleve: 'eleve', scolarite: 'scolarite', resp1: 'famille', resp2: 'famille', resp3: 'famille', sante: 'eleve', intendance: 'intendance', viesco: 'viesco', secretariat: 'scolarite' };
 function champsFormCourrier() {
   // besoins particuliers et situation familiale : champ marqué de sa famille (prot), vide pour un profil qui ne la lit pas (champLisible)

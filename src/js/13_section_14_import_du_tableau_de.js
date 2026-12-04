@@ -10,6 +10,14 @@ const COLS_INT = ['Dossier', 'Tiers_responsable', 'Echeances', 'Garant', 'Lien_e
 const COLS_INT_OBSOLETES = ['Tiers_lien', 'Tiers_nom', 'Tiers_prenom', 'Tiers_adresse', 'Tiers_cp_ville', 'Tiers_tel', 'Tiers_mail', 'Cas_particulier', 'Date_entree', 'Date_sortie', 'Regime_intendance'];
 // Colonne « Eleve » calculée par Grist à partir de la base élèves (lisibilité des tables, sans copie)
 let FORMULE_ELEVE = 'r = Demarche_143979_champs.lookupOne(dossier_number=$Dossier)\nreturn ((r.nom_de_famille_de_l_eleve or "").upper() + " " + (r.prenom_de_l_eleve or "")).strip()';
+// P54 : la formule cite les colonnes réellement reliées au nom, au prénom et au numéro de dossier (Administration › Formulaire) au moment où
+// la colonne est créée. Seul un identifiant de colonne Grist (lettres, chiffres, « _ ») entre dans la formule ; sinon le nom d'origine reste.
+const IDENT_GRIST = /^[A-Za-z_][A-Za-z0-9_]*$/;
+function formuleEleve() {
+  const reel = (cle, defaut) => { const c = (S.colonnesSource || []).find(x => x.cle === cle), r = c && c.reel; return typeof r === 'string' && IDENT_GRIST.test(r) ? r : defaut; };
+  return FORMULE_ELEVE.replace('dossier_number=', `${reel('dossier', 'dossier_number')}=`).replace('r.nom_de_famille_de_l_eleve', `r.${reel('nom', 'nom_de_famille_de_l_eleve')}`)
+    .replace('r.prenom_de_l_eleve', `r.${reel('prenom', 'prenom_de_l_eleve')}`);
+}
 const masquerIBAN = v => { const s = String(v || '').replace(/\s/g, ''); return s.length > 8 ? `${s.slice(0, 4)} •••• •••• ${s.slice(-4)}` : s; };
 
 async function chargerIntendance() {
@@ -34,13 +42,22 @@ async function assurerTableIntendance() {
   }
   await colonneEleveCalculee(T_INT);
 }
-async function colonneEleveCalculee(table) {
+async function colonneEleveCalculee(table, forcer = false) {
   try {
     // Déjà calculée ? (des lignes existent et la colonne est remplie) : rien à faire, on évite une écriture à chaque session
     const t = await grist.docApi.fetchTable(table);
-    if ((t.id || []).length && (t.Eleve || []).some(v => v)) return;
-    await appliquerActions([['ModifyColumn', table, 'Eleve', { isFormula: true, formula: FORMULE_ELEVE, type: 'Text' }]]);
-  } catch (e) { console.warn('Colonne Eleve non convertie en formule', table, e); }
+    if (!forcer && (t.id || []).length && (t.Eleve || []).some(v => v)) return false;
+    await appliquerActions([['ModifyColumn', table, 'Eleve', { isFormula: true, formula: formuleEleve(), type: 'Text' }]]);
+    return true;
+  } catch (e) { console.warn('Colonne Eleve non convertie en formule', table, e); return false; }
+}
+// Tables déjà créées : leur colonne « Élève » garde la formule du jour de leur création. Ceci la réécrit dans chacune d'après la correspondance
+// actuelle des colonnes (P54) ; à lancer depuis l'administration après avoir relié le nom, le prénom ou le numéro de dossier à d'autres colonnes.
+async function recalculerColonnesEleve() {
+  if (!(await structureModifiable())) return { faites: [], echecs: [], refus: true };
+  const tables = await listerTables(), cibles = Object.entries(FORMULES_CONNUES()).filter(([t, c]) => c.includes('Eleve') && tables.includes(t)).map(([t]) => t), faites = [], echecs = [];
+  for (const t of cibles) { if (await colonneEleveCalculee(t, true)) faites.push(t); else echecs.push(t); }
+  return { faites, echecs, refus: false };
 }
 
 // ----- Tiers payeur : référence vers un responsable de la base élèves -----

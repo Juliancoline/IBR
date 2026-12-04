@@ -20,13 +20,31 @@ const divisionsSaisies = () => (S.classes || []).some(c => (c.divisions || []).l
 // Qui a fait la modification, et quand : calculé par Grist lui-même (formules d'initialisation), donc non falsifiable depuis le widget
 const FORMULE_AUTEUR = '(user.Name or "") + (" (" + user.Email + ")" if user.Email else "")';
 
+// ----- P70 : en-têtes de l'export « Apprenants » de FREGATA, réunis ici. Tout le widget lit une colonne de l'import par cette table -----
+// (EF.nom, enteteResp(1, 'lien')…) : si le format de l'export change, c'est le seul endroit à corriger. « reglement » sert au calcul des pensions.
+const ENTETES_FREGATA = { nom: 'Nom', nomNaissance: 'Nom naiss.', prenom: 'Prénom', civilite: 'Civilité', naissance: 'Date naiss.', communeNaissance: 'Commune naiss.',
+  division: 'Code division', formation: 'Formation', regime: 'Régime courant', lv1: 'LV1', tel: 'Tél1', mail: 'Mail', cp: 'C.Postal',
+  sortieFormation: 'Date sortie formation', sortieEtab: 'Date sortie étab.', motifSortie: 'Motif de sortie', entreeFormation: 'Date entrée formation',
+  etat: 'Etat', statut: 'Statut', rnie: 'RNIE', ina: 'INA reçu', reglement: 'Règlement' };
+const EF = ENTETES_FREGATA;
+// Responsables légaux : « Resp.Lég1 : nom », « Resp.Lég2 : tél1 »…
+const ENTETES_RESP_FREGATA = { lien: 'lien resp.', civilite: 'civilité', nom: 'nom', prenom: 'prénom', tel1: 'tél1', tel2: 'tél2', tel3: 'tél3', mail: 'mail', reglement: 'Règlement' };
+const enteteResp = (k, champ) => `Resp.Lég${k} : ${ENTETES_RESP_FREGATA[champ]}`;
+// Sans ces deux colonnes, aucun rapprochement n'est possible : le fichier est refusé. Les autres en-têtes absents sont nommés après l'import
+// (les informations correspondantes restent vides) ; « Règlement » des responsables n'est attendu que pour le premier (tiers payeur).
+const ENTETES_FREGATA_REQUIS = ['nom', 'naissance'];
+function entetesFregataManquants(entetes) {
+  const la = new Set((Array.isArray(entetes) ? entetes : []).map(h => String(h).trim()));
+  const attendus = [...Object.values(ENTETES_FREGATA), ...[1, 2].flatMap(k => Object.keys(ENTETES_RESP_FREGATA).filter(c => c !== 'reglement' || k === 1).map(c => enteteResp(k, c)))];
+  return attendus.filter(h => !la.has(h));
+}
 const idCol = h => { let s = String(h).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9]+/g, '_').replace(/^_+|_+$/g, ''); return /^[A-Za-z]/.test(s) ? s : 'C_' + s; };
 const Fv = (r, h) => { const v = r[idCol(h)]; return v === null || v === undefined ? '' : String(v).replace(/\u00a0/g, ' ').trim(); };
 const lettres = s => norm(s).toUpperCase().replace(/[^A-Z]/g, '');
 const chiffres9 = s => String(s ?? '').replace(/\D/g, '').slice(-9);
 const capitaliser = s => s === s.toUpperCase() ? s.toLowerCase().replace(/(^|[\s\-'])(\p{L})/gu, (m, a, b) => a + b.toUpperCase()) : s;
 const dateDM = e => date(e[COL.naissance]);
-const nomFreg = f => `${Fv(f, 'Nom')} ${capitaliser(Fv(f, 'Prénom'))}`;
+const nomFreg = f => `${Fv(f, EF.nom)} ${capitaliser(Fv(f, EF.prenom))}`;
 function similarite(a, b) {
   if (a === b) return 1; if (!a || !b) return 0;
   const m = Array.from({ length: b.length + 1 }, (_, i) => i);
@@ -66,7 +84,10 @@ async function importerFregata(fichier, forcer = false) {
   try {
     const lignes = lireCSV(decoder(await fichier.arrayBuffer()));
     const entetes = lignes[0] || [];
-    if (!entetes.includes('Nom') || !entetes.includes('Date naiss.')) throw new Error('ce fichier ne ressemble pas à un export « Apprenants » de FREGATA (colonnes « Nom » et « Date naiss. » introuvables).');
+    const requis = ENTETES_FREGATA_REQUIS.map(k => EF[k]);
+    if (requis.some(h => !entetes.includes(h))) throw new Error(`ce fichier ne ressemble pas à un export « Apprenants » de FREGATA (colonnes ${requis.map(h => `« ${h} »`).join(' et ')} introuvables).`);
+    // P70 : les autres en-têtes attendus et absents sont nommés sur la page (S.fregManquants), l'import se fait quand même
+    const manquants = entetesFregataManquants(entetes);
     const garder = entetes.map((h, i) => [h, i]).filter(([h]) => h.trim() && !EXCLUS_FREG.test(h));
     const ids = []; const vus = new Set();
     garder.forEach(([h]) => { let id = idCol(h), k = 2; while (vus.has(id)) id = `${idCol(h)}_${k++}`; vus.add(id); ids.push(id); });
@@ -90,7 +111,7 @@ async function importerFregata(fichier, forcer = false) {
     // ainsi l'ancien import est toujours copié dans la corbeille et le remplacement reste annulable
     if (structure.length) await appliquerActions(structure);
     await appliquerActions(actions, { libelle: `import FREGATA (${donnees.length} apprenants)` });
-    await chargerFregata();
+    await chargerFregata(); S.fregManquants = { fichier: fichier.name, liste: manquants };
     const mvt = S.eleves.length ? mouvementsEnAttente().length : 0;
     etat(`${donnees.length} apprenants importés${mvt ? ` · ${mvt} sortie(s) ou arrivée(s) à vérifier avant de les appliquer` : ''}`);
     vueFregata();
@@ -274,13 +295,13 @@ function rapprocher() {
   const pris = new Set(), paires = [], seulsF = [];
   const unique = l => { const r = (l || []).filter(e => !pris.has(e.id)); return r.length === 1 ? r[0] : null; };
   S.fregata.forEach(f => {
-    const d = Fv(f, 'Date naiss.');
+    const d = Fv(f, EF.naissance);
     let e = null, comment = '';
-    if ((e = unique(iNomDate.get(lettres(Fv(f, 'Nom')) + '|' + d)) || unique(iNomDate.get(lettres(Fv(f, 'Nom naiss.')) + '|' + d)))) comment = 'nom et date de naissance';
-    else if ((e = unique(iPrenomDate.get(lettres(Fv(f, 'Prénom')) + '|' + d)))) comment = 'prénom et date de naissance';
-    else if ((e = unique(iNomPrenom.get(lettres(Fv(f, 'Nom')) + '|' + lettres(Fv(f, 'Prénom')))))) comment = 'nom et prénom';
+    if ((e = unique(iNomDate.get(lettres(Fv(f, EF.nom)) + '|' + d)) || unique(iNomDate.get(lettres(Fv(f, EF.nomNaissance)) + '|' + d)))) comment = 'nom et date de naissance';
+    else if ((e = unique(iPrenomDate.get(lettres(Fv(f, EF.prenom)) + '|' + d)))) comment = 'prénom et date de naissance';
+    else if ((e = unique(iNomPrenom.get(lettres(Fv(f, EF.nom)) + '|' + lettres(Fv(f, EF.prenom)))))) comment = 'nom et prénom';
     else {
-      const cible = lettres(Fv(f, 'Nom')) + lettres(Fv(f, 'Prénom'));
+      const cible = lettres(Fv(f, EF.nom)) + lettres(Fv(f, EF.prenom));
       const c = (iDate.get(d) || []).filter(x => !pris.has(x.id)).map(x => [similarite(lettres(x[COL.nom]) + lettres(x[COL.prenom]), cible), x]).sort((a, b) => b[0] - a[0])[0];
       if (c && c[0] >= 0.6) { e = c[1]; comment = 'ressemblance du nom, même date de naissance'; }
     }
@@ -289,7 +310,7 @@ function rapprocher() {
   return { paires, seulsF, seulsDM: S.eleves.filter(e => !pris.has(e.id)) };
 }
 
-const cleFreg = f => 'F:' + (Fv(f, 'RNIE') || Fv(f, 'INA reçu') || lettres(Fv(f, 'Nom')) + lettres(Fv(f, 'Prénom')) + Fv(f, 'Date naiss.'));
+const cleFreg = f => 'F:' + (Fv(f, EF.rnie) || Fv(f, EF.ina) || lettres(Fv(f, EF.nom)) + lettres(Fv(f, EF.prenom)) + Fv(f, EF.naissance));
 const cleAnomalie = (qui, champ, dm, fr) => [qui, champ, norm(dm).trim(), norm(fr).trim()].join('|');
 
 function calculerAnomalies() {
@@ -305,26 +326,25 @@ function calculerAnomalies() {
       ajouter({ ...base, type: 'champ', champId, champ, dm: dm ?? '', fr: fr ?? '', egal,
         correction: colDM && !vide(fr) ? { col: colDM, valeur: valCorr !== undefined ? valCorr : fr } : null, colDM });
     };
-    comparer('nom', 'Nom', e[COL.nom], Fv(f, 'Nom'), egalTexte, COL.nom);
-    comparer('prenom', 'Prénom', e[COL.prenom], Fv(f, 'Prénom'), egalTexte, COL.prenom, capitaliser(Fv(f, 'Prénom')));
-    comparer('civilite', 'Civilité', e[COL.civilite], Fv(f, 'Civilité').replace(/\.$/, ''), egalStrict, COL.civilite);
-    comparer('naissance', 'Date de naissance', dateDM(e), Fv(f, 'Date naiss.'), egalStrict, COL.naissance);
-    comparer('lieu', 'Commune de naissance', e[COL.lieuNaissance], Fv(f, 'Commune naiss.'), egalCommune, COL.lieuNaissance, capitaliser(Fv(f, 'Commune naiss.')));
-    const div = Fv(f, 'Code division');
+    comparer('nom', 'Nom', e[COL.nom], Fv(f, EF.nom), egalTexte, COL.nom);
+    comparer('prenom', 'Prénom', e[COL.prenom], Fv(f, EF.prenom), egalTexte, COL.prenom, capitaliser(Fv(f, EF.prenom)));
+    comparer('civilite', 'Civilité', e[COL.civilite], Fv(f, EF.civilite).replace(/\.$/, ''), egalStrict, COL.civilite);
+    comparer('naissance', 'Date de naissance', dateDM(e), Fv(f, EF.naissance), egalStrict, COL.naissance);
+    comparer('lieu', 'Commune de naissance', e[COL.lieuNaissance], Fv(f, EF.communeNaissance), egalCommune, COL.lieuNaissance, capitaliser(Fv(f, EF.communeNaissance)));
+    const div = Fv(f, EF.division);
     if (divisionClasse(div) || divisionsSaisies()) comparer('classe', 'Classe', e[COL.classe], divisionClasse(div) || div, egalStrict, divisionClasse(div) ? COL.classe : null);
-    comparer('regime', 'Régime', e[COL.regime], Fv(f, 'Régime courant'), egalStrict, COL.regime);
-    comparer('lv', 'Langue vivante', e[COL.lv], Fv(f, 'LV1'), egalTexte, COL.lv);
-    comparer('tel', 'Téléphone élève', e[COL.tel], Fv(f, 'Tél1'), egalTel, COL.tel);
-    comparer('mail', 'Email élève', e[COL.email], Fv(f, 'Mail'), egalMail, COL.email);
+    comparer('regime', 'Régime', e[COL.regime], Fv(f, EF.regime), egalStrict, COL.regime);
+    comparer('lv', 'Langue vivante', e[COL.lv], Fv(f, EF.lv1), egalTexte, COL.lv);
+    comparer('tel', 'Téléphone élève', e[COL.tel], Fv(f, EF.tel), egalTel, COL.tel);
+    comparer('mail', 'Email élève', e[COL.email], Fv(f, EF.mail), egalMail, COL.email);
     const a = adresseEleve(e);
-    comparer('cp', 'Code postal (résidence)', a.cp, Fv(f, 'C.Postal'), egalStrict, null);
+    comparer('cp', 'Code postal (résidence)', a.cp, Fv(f, EF.cp), egalStrict, null);
 
     // Responsables légaux : on associe chaque responsable FREGATA à celui de Démarche Numérique (même nom, sinon même lien)
     const respDM = [1, 2, 3].map(n => ({ n, r: RESP(n) })).filter(({ r }) => !vide(e[r.nom]) || !vide(e[r.prenom]));
     const utilises = new Set();
     [1, 2].forEach(k => {
-      const p = `Resp.Lég${k} : `;
-      const lien = Fv(f, p + 'lien resp.'), nom = Fv(f, p + 'nom'), prenom = Fv(f, p + 'prénom');
+      const lien = Fv(f, enteteResp(k, 'lien')), nom = Fv(f, enteteResp(k, 'nom')), prenom = Fv(f, enteteResp(k, 'prenom'));
       if (!nom || /lui-m[eê]me/i.test(lien)) return;
       let m = respDM.find(({ n, r }) => !utilises.has(n) && egalInclus(e[r.nom], nom) && lettres(e[r.prenom]) === lettres(prenom))
         || respDM.find(({ n, r }) => !utilises.has(n) && lettres(e[r.lien]) === lettres(lien) && respDM.filter(x => lettres(e[x.r.lien]) === lettres(lien)).length === 1);
@@ -336,34 +356,34 @@ function calculerAnomalies() {
           message: libre ? 'Responsable présent dans FREGATA mais absent de ' + SERVICE_INSCRIPTION : 'Responsable absent de ' + SERVICE_INSCRIPTION + ', et les 3 emplacements responsables sont déjà occupés',
           special: libre ? { label: `Ajouter dans ${SERVICE_COURT} (responsable ${libre})`, origine: 'FREGATA : responsable ajouté', changes: [
             { col: R.lien, champ: `Responsable ${libre} : lien`, valeur: lien },
-            { col: R.civilite, champ: `Responsable ${libre} : civilité`, valeur: Fv(f, p + 'civilité').replace(/\.$/, '') },
+            { col: R.civilite, champ: `Responsable ${libre} : civilité`, valeur: Fv(f, enteteResp(k, 'civilite')).replace(/\.$/, '') },
             { col: R.nom, champ: `Responsable ${libre} : nom`, valeur: nom },
             { col: R.prenom, champ: `Responsable ${libre} : prénom`, valeur: capitaliser(prenom) },
-            { col: R.tel, champ: `Responsable ${libre} : téléphone`, valeur: Fv(f, p + 'tél1') },
-            { col: R.email, champ: `Responsable ${libre} : email`, valeur: Fv(f, p + 'mail') }] } : null });
+            { col: R.tel, champ: `Responsable ${libre} : téléphone`, valeur: Fv(f, enteteResp(k, 'tel1')) },
+            { col: R.email, champ: `Responsable ${libre} : email`, valeur: Fv(f, enteteResp(k, 'mail')) }] } : null });
         return;
       }
       utilises.add(m.n);
-      const r = m.r, tels = [Fv(f, p + 'tél1'), Fv(f, p + 'tél2'), Fv(f, p + 'tél3')].filter(Boolean);
+      const r = m.r, tels = [Fv(f, enteteResp(k, 'tel1')), Fv(f, enteteResp(k, 'tel2')), Fv(f, enteteResp(k, 'tel3'))].filter(Boolean);
       comparer(`r${k}nom`, `${etiquette} : nom`, e[r.nom], nom, egalInclus, r.nom);
       comparer(`r${k}prenom`, `${etiquette} : prénom`, e[r.prenom], prenom, egalTexte, r.prenom, capitaliser(prenom));
       if (!tels.some(t => egalTel(t, e[r.tel]))) comparer(`r${k}tel`, `${etiquette} : téléphone`, e[r.tel], tels.join(' / '), () => false, r.tel, tels[0]);
-      comparer(`r${k}mail`, `${etiquette} : email`, e[r.email], Fv(f, p + 'mail'), egalMail, r.email);
+      comparer(`r${k}mail`, `${etiquette} : email`, e[r.email], Fv(f, enteteResp(k, 'mail')), egalMail, r.email);
     });
 
-    const sortie = Fv(f, 'Date sortie formation') || Fv(f, 'Date sortie étab.'), motif = Fv(f, 'Motif de sortie');
+    const sortie = Fv(f, EF.sortieFormation) || Fv(f, EF.sortieEtab), motif = Fv(f, EF.motifSortie);
     if (sortie && e[P.statut] !== DEMISSION) ajouter({ ...base, type: 'statut', champId: 'sortie', champ: 'Sortie de l’établissement', dm: statutEleve(e),
       fr: `Sorti le ${sortie}${motif ? ` (${motif})` : ''}`, correction: null, message: 'Sortie saisie dans FREGATA',
       special: { label: 'Marquer démissionnaire', confirmer: 'Confirmer : démissionnaire', origine: 'FREGATA : sortie saisie dans FREGATA', changes: [
         { col: P.statut, champ: 'Statut', valeur: DEMISSION }, { col: P.sortie, champ: 'Date de sortie', valeur: sortie }, { col: P.motif, champ: 'Motif de sortie', valeur: motif }] } });
-    const entree = Fv(f, 'Date entrée formation');
+    const entree = Fv(f, EF.entreeFormation);
     if (dmy(entree) && dmy(entree) > dmy(DATE_RENTREE) && e[P.arrivee] !== entree) ajouter({ ...base, type: 'statut', champId: 'arrivee', champ: 'Arrivée en cours d’année',
       dm: e[P.arrivee] || `Rentrée (${DATE_RENTREE})`, fr: `Entrée en formation le ${entree}`, correction: null,
       special: { label: 'Enregistrer l’arrivée', origine: 'FREGATA : entrée en formation après la rentrée', changes: [{ col: P.arrivee, champ: 'Date d’arrivée', valeur: entree }] } });
-    if (e[P.statut] === NON_VENU) ajouter({ ...base, type: 'statut', champId: 'nonvenu', champ: 'Statut', dm: NON_VENU, fr: `Présent (${Fv(f, 'Etat') || 'inscrit'})`, correction: null,
+    if (e[P.statut] === NON_VENU) ajouter({ ...base, type: 'statut', champId: 'nonvenu', champ: 'Statut', dm: NON_VENU, fr: `Présent (${Fv(f, EF.etat) || 'inscrit'})`, correction: null,
       message: 'Élève marqué non venu mais présent dans FREGATA',
       special: { label: 'Réintégrer l’élève', origine: 'Réintégration (présent dans FREGATA)', changes: [{ col: P.statut, champ: 'Statut', valeur: '' }, { col: P.sortie, champ: 'Date de sortie', valeur: '' }, { col: P.motif, champ: 'Motif de sortie', valeur: '' }] } });
-    const etatF = Fv(f, 'Etat');
+    const etatF = Fv(f, EF.etat);
     if (etatF && etatF !== 'Immatriculé') ajouter({ ...base, type: 'info', champId: 'etat', champ: 'Immatriculation FREGATA', dm: '', fr: etatF, correction: null });
   });
 
@@ -372,9 +392,9 @@ function calculerAnomalies() {
     message: 'Élève inscrit sur ' + SERVICE_INSCRIPTION + ' mais introuvable dans FREGATA',
     special: { label: 'Marquer non venu', confirmer: 'Confirmer : non venu', origine: 'Élève marqué non venu (absent de FREGATA)', changes: [{ col: P.statut, champ: 'Statut', valeur: NON_VENU }] } }));
   rapp.seulsF.forEach(f => {
-    const div = Fv(f, 'Code division');
-    ajouter({ fcle: cleFreg(f), eleve: nomFreg(f), classe: divisionClasse(div) || `${div} (${Fv(f, 'Formation')})`, type: 'absent', champId: 'absentDM',
-      champ: 'Présence dans ' + SERVICE_INSCRIPTION, dm: '', fr: `${Fv(f, 'Statut') || 'Apprenant'}, né(e) le ${Fv(f, 'Date naiss.')}`, correction: null,
+    const div = Fv(f, EF.division);
+    ajouter({ fcle: cleFreg(f), eleve: nomFreg(f), classe: divisionClasse(div) || `${div} (${Fv(f, EF.formation)})`, type: 'absent', champId: 'absentDM',
+      champ: 'Présence dans ' + SERVICE_INSCRIPTION, dm: '', fr: `${Fv(f, EF.statut) || 'Apprenant'}, né(e) le ${Fv(f, EF.naissance)}`, correction: null,
       message: 'Apprenant présent dans FREGATA mais sans dossier ' + SERVICE_INSCRIPTION, integrer: f });
   });
   return { liste, rapp };
@@ -557,6 +577,9 @@ function vueFregata() {
       <p style="margin:0 0 6px"><strong>« ${esc(S.fregAttente.fichier.name)} » ne contient que ${S.fregAttente.n} apprenant(s), contre ${S.fregAttente.avant} dans l’import en place.</strong>
         Est-ce bien l’export complet de cette année ? L’importer remplacera l’import en place (qui ira dans la corbeille).</p>
       <div class="actions"><button class="bouton danger" id="f-remplacer">Remplacer quand même l’import en place</button><button class="bouton second" id="f-abandonner">Abandonner cet import</button></div></div>` : ''}
+    ${S.fregata.length && S.fregManquants && S.fregManquants.liste.length ? `<div class="import-zone" id="f-manquants" style="border-style:solid;background:#fff3dc;display:block">
+      <p style="margin:0"><strong>${S.fregManquants.liste.length} colonne${S.fregManquants.liste.length > 1 ? 's' : ''} attendue${S.fregManquants.liste.length > 1 ? 's' : ''} absente${S.fregManquants.liste.length > 1 ? 's' : ''} de « ${esc(S.fregManquants.fichier)} » :</strong> ${esc(S.fregManquants.liste.join(', '))}.
+        Les informations correspondantes restent vides et ne sont pas comparées. Vérifie que c’est bien l’export « Apprenants » complet de FREGATA.</p></div>` : ''}
     ${S.fregata.length && mouvements.length ? bandeauMouvements(mouvements) : ''}
     ${S.fregata.length ? `
     <div class="chiffres">
@@ -606,7 +629,7 @@ function carteAnomalies(as) {
       actions = `<span class="statut-pastille ${st}">${txt}</span><span class="note" style="margin:0">${esc(a.decision.Decide_par || '')}${a.decision.Decide_le ? `, ${esc(dateHeure(a.decision.Decide_le))}` : ''}</span>
         <button data-act="annuler" data-cle="${k}">Rouvrir</button>`;
     } else if (a.integrer && S.integrer === a.cle) {
-      const f = a.integrer, cl = divisionClasse(Fv(f, 'Code division')) || '', rg = regimeFregata(f), entree = Fv(f, 'Date entrée formation');
+      const f = a.integrer, cl = divisionClasse(Fv(f, EF.division)) || '', rg = regimeFregata(f), entree = Fv(f, EF.entreeFormation);
       const classes = [...new Set([...ORDRE_CLASSES, cl].filter(Boolean))], regimes = [...new Set([...listeRegimes(), rg].filter(Boolean))];
       actions = `<div class="form-integrer">
         <label>Classe <select id="int-classe"><option value="">— à choisir —</option>${classes.map(c => `<option ${c === cl ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></label>
@@ -642,7 +665,7 @@ function carteAnomalies(as) {
 }
 
 // ----- Intégration d'un apprenant présent dans FREGATA mais sans dossier Démarche Numérique -----
-const regimeFregata = f => { const r = Fv(f, 'Régime courant') || ''; if (!r) return ''; const k = lettres(r);
+const regimeFregata = f => { const r = Fv(f, EF.regime) || ''; if (!r) return ''; const k = lettres(r);
   return listeRegimes().find(x => lettres(x) === k) || (/INTERNEEXTERN/.test(k) ? listeRegimes().find(x => /INTERNEEXTERN/.test(lettres(x))) : /INTERN/.test(k) ? listeRegimes().find(x => lettres(x) === 'INTERNE')
     : /DEMI/.test(k) ? listeRegimes().find(x => /DEMI/.test(lettres(x))) : /EXTERN/.test(k) ? listeRegimes().find(x => /^EXTERNE/.test(lettres(x))) : '') || r; };
 const civiliteFregata = c => /^(MME|MADAME|MLLE)/.test(lettres(c)) ? 'Mme' : /^(M|MR|MONSIEUR)$/.test(lettres(c)) ? 'M' : String(c || '');
@@ -657,13 +680,13 @@ async function integrerEleve(f, classe, regime, arrivee) {
   if (arrivee && !dmy(arrivee)) return erreur('Date d’arrivée : utilise le format jj/mm/aaaa.');
   erreur('');
   const n = prochainNumeroHors(), dossier = String(-n);
-  const e = { id: -n, [COL.dossier]: dossier, [COL.nom]: Fv(f, 'Nom'), [COL.prenom]: Fv(f, 'Prénom') }, r1 = RESP(1);
-  const champs = [[COL.nom, 'Nom', Fv(f, 'Nom')], [COL.prenom, 'Prénom', Fv(f, 'Prénom')], [COL.civilite, 'Civilité', civiliteFregata(Fv(f, 'Civilité'))],
-    [COL.naissance, 'Date de naissance', Fv(f, 'Date naiss.')], [COL.lieuNaissance, 'Commune de naissance', Fv(f, 'Commune naiss.')],
-    [COL.classe, 'Classe', classe], [COL.regime, 'Régime', regime], [COL.tel, 'Téléphone élève', Fv(f, 'Tél1')], [COL.email, 'Email élève', Fv(f, 'Mail')],
-    [COL.lv, 'Langue vivante', Fv(f, 'LV1')], [r1.nom, 'Responsable 1 : nom', Fv(f, 'Resp.Lég1 : nom')], [r1.prenom, 'Responsable 1 : prénom', Fv(f, 'Resp.Lég1 : prénom')],
-    [r1.lien, 'Responsable 1 : lien', Fv(f, 'Resp.Lég1 : lien resp.')], [P.arrivee, 'Date d’arrivée', arrivee]].filter(([, , v]) => !vide(v));
-  const actions = [['AddRecord', T_HORS, null, { Dossier: dossier, Nom: Fv(f, 'Nom'), Prenom: Fv(f, 'Prénom'), Origine: 'FREGATA', Cle_FREGATA: cleFreg(f) }],
+  const e = { id: -n, [COL.dossier]: dossier, [COL.nom]: Fv(f, EF.nom), [COL.prenom]: Fv(f, EF.prenom) }, r1 = RESP(1);
+  const champs = [[COL.nom, 'Nom', Fv(f, EF.nom)], [COL.prenom, 'Prénom', Fv(f, EF.prenom)], [COL.civilite, 'Civilité', civiliteFregata(Fv(f, EF.civilite))],
+    [COL.naissance, 'Date de naissance', Fv(f, EF.naissance)], [COL.lieuNaissance, 'Commune de naissance', Fv(f, EF.communeNaissance)],
+    [COL.classe, 'Classe', classe], [COL.regime, 'Régime', regime], [COL.tel, 'Téléphone élève', Fv(f, EF.tel)], [COL.email, 'Email élève', Fv(f, EF.mail)],
+    [COL.lv, 'Langue vivante', Fv(f, EF.lv1)], [r1.nom, 'Responsable 1 : nom', Fv(f, enteteResp(1, 'nom'))], [r1.prenom, 'Responsable 1 : prénom', Fv(f, enteteResp(1, 'prenom'))],
+    [r1.lien, 'Responsable 1 : lien', Fv(f, enteteResp(1, 'lien'))], [P.arrivee, 'Date d’arrivée', arrivee]].filter(([, , v]) => !vide(v));
+  const actions = [['AddRecord', T_HORS, null, { Dossier: dossier, Nom: Fv(f, EF.nom), Prenom: Fv(f, EF.prenom), Origine: 'FREGATA', Cle_FREGATA: cleFreg(f) }],
     ...actionsModif({ id: -n, [COL.dossier]: dossier }, champs.map(([col, champ, valeur]) => ({ col, champ, valeur, effet: '' })), 'Intégration depuis FREGATA (sans dossier ' + SERVICE_INSCRIPTION + ')')
       .map(a => (a[0] === 'AddRecord' && a[1] === T_JOU ? ['AddRecord', T_JOU, null, { ...a[3], Eleve: `${maj(e[COL.nom])} ${e[COL.prenom] || ''}`.trim(), Classe: classe }] : a))];
   S.integrer = null;

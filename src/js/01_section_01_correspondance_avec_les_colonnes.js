@@ -37,8 +37,16 @@ const RESP = n => ({
 // Données de suivi propres au lycée (stockées comme des corrections, jamais dans les tables de Démarche Numérique)
 const P = { statut: '_statut', sortie: '_date_sortie', motif: '_motif_sortie', arrivee: '_date_arrivee', boursier: '_boursier', paiement: '_paiement' };
 const NON_VENU = 'Non venu', DEMISSION = 'Démissionnaire';
-let DATE_RENTREE = '01/09/2026';   // réglable dans Administration › Année scolaire
-let NUM_DEMARCHE = '143979';        // lu dans Sync_metadata ou réglé dans Administration
+// P55 : ni date de rentrée ni numéro de démarche d'un établissement dans le code. Tant que le réglage « annee » n'est pas lu, la rentrée est le
+// 1er septembre de l'année scolaire en cours (comptée d'août à juillet : en août, on prépare déjà la rentrée) : toujours une date valide, tout le widget en dépend (dmy(DATE_RENTREE)).
+const rentreeParDefaut = (auj = new Date()) => `01/09/${auj.getMonth() >= 7 ? auj.getFullYear() : auj.getFullYear() - 1}`;
+let DATE_RENTREE = rentreeParDefaut();   // réglable dans Administration › Année scolaire
+let NUM_DEMARCHE = '';              // vide tant qu'il n'est ni lu dans Sync_metadata ni réglé (Administration › Année scolaire, ou premiers pas)
+// Nom d'une table de la démarche ; numéro inconnu : « Demarche_<numéro>_champs », un nom à lire qui n'existe dans aucun document
+const NUMERO_INCONNU = '<numéro>';
+const tableDemarche = (suffixe = 'champs', num = NUM_DEMARCHE) => `Demarche_${/^\d+$/.test(String(num)) ? num : NUMERO_INCONNU}_${suffixe}`;
+// « démarche n°123 » dans une phrase ; numéro inconnu : « démarche » tout court (jamais « n° » suivi de rien)
+const libDemarche = (num = NUM_DEMARCHE) => (num ? `démarche n°${num}` : 'démarche');
 // Nom du service en ligne des inscriptions (proposition P1) : un seul nom dans tous les libellés, sous sa forme longue et sa forme courte,
 // et l'adresse de son site (lien vers un dossier, onglet Synchronisation). Le service s'appelait « Démarches Simplifiées » : les noms internes
 // (Corrections_DM, Valeur_DM, modeDM, lienDS…) et les origines déjà écrites au journal gardent leur ancienne abréviation, sans effet à l'écran.
@@ -86,19 +94,62 @@ const cas = e => e._cas || [];
 const sexe = e => e[COL.civilite] === 'Mme' ? 'F' : e[COL.civilite] === 'M' ? 'G' : '';
 const boursier = e => e[P.boursier] === 'Oui';
 
+// Autorisations de départ : [libellé, nom interne de la colonne, clé].
+// P56 : la clé (3e élément) désigne l'autorisation partout ; plus aucun endroit ne doit compter sur son rang dans la liste (colAut, cleAut).
+// P64 : libellés de départ sans horaire. Les horaires viennent du renommage (Administration › Formulaire) ou, à défaut, de la question
+// reliée quand son nom les donne (libelleAutorisation) ; les noms internes, eux, ne sont que des repères et ne s'affichent jamais.
 const AUTORISATIONS = [
-  ['Présent dès 8h (10h le lundi), même sans cours', 'votre_enfant_sera_t_il_present_tous_les_matins_a_partir_de_8h00_10h_le_lundi_meme_s_il_n_y_a_pas_de_cours'],
-  ['Présent jusqu’à 17h (16h le vendredi), même sans cours', 'votre_enfant_sera_t_il_present_tous_les_soirs_jusqu_a_17h00_16h_le_vendredi_meme_s_il_n_y_a_pas_de_cours'],
-  ['Sortie autorisée quand il n’a pas cours', 'autorisez_vous_votre_enfant_a_sortir_de_l_etablissement_quand_il_n_a_pas_cours'],
-  ['Repas du mercredi midi', 'votre_enfant_prendra_t_il_le_repas_de_midi_du_mercredi'],
-  ['Sortie le mercredi après-midi (13h–18h30)', 'autorisez_vous_votre_enfant_a_quitter_l_etablissement_le_mercredi_apres_midi_de_13h00_a_18h30'],
-  ['Quitte l’établissement le mercredi, retour le jeudi matin', 'votre_enfant_quittera_t_il_l_etablissement_apres_le_repas_ou_sa_derniere_heure_de_cours_et_rentrera_t_il_le_jeudi_matin'],
-  ['Élève majeur interlocuteur de l’administration', 'souhaitez_vous_que_votre_enfant_majeur_soit_l_interlocuteur_de_l_administration_et_signe_les_demandes_et_motifs_d_absence'],
-  ['Activités et sorties des associations du lycée', 'autorisez_vous_votre_enfant_a_participer_aux_activites_et_aux_sorties_organisees_dans_le_cadre_des_associations_du_lycee_beauregard'],
-  ['Photos scolaires', 'autorisez_vous_la_realisation_dans_l_etablissement_de_photographies_scolaires_individuelles_et_collectives_de_votre_enfant'],
-  ['Droit à l’image (documents promotionnels)', 'autorisez_vous_la_prise_de_vue_et_l_utilisation_d_images_representant_votre_enfant_dans_les_documents_promotionnels_du_lycee'],
-  ['Captation et diffusion de la voix', 'autorisez_vous_la_captation_et_la_diffusion_de_la_voix_de_votre_enfant_pour_des_usages_de_communication_interne_ou_externe_a_vocation_educative_b39a47'],
+  ['Présent le matin, même sans cours', 'votre_enfant_sera_t_il_present_tous_les_matins_a_partir_de_8h00_10h_le_lundi_meme_s_il_n_y_a_pas_de_cours', 'presentMatin'],
+  ['Présent jusqu’au soir, même sans cours', 'votre_enfant_sera_t_il_present_tous_les_soirs_jusqu_a_17h00_16h_le_vendredi_meme_s_il_n_y_a_pas_de_cours', 'presentSoir'],
+  ['Sortie autorisée quand il n’a pas cours', 'autorisez_vous_votre_enfant_a_sortir_de_l_etablissement_quand_il_n_a_pas_cours', 'sortieSansCours'],
+  ['Repas du mercredi midi', 'votre_enfant_prendra_t_il_le_repas_de_midi_du_mercredi', 'repasMercredi'],
+  ['Sortie le mercredi après-midi', 'autorisez_vous_votre_enfant_a_quitter_l_etablissement_le_mercredi_apres_midi_de_13h00_a_18h30', 'sortieMercredi'],
+  ['Quitte l’établissement le mercredi, retour le jeudi matin', 'votre_enfant_quittera_t_il_l_etablissement_apres_le_repas_ou_sa_derniere_heure_de_cours_et_rentrera_t_il_le_jeudi_matin', 'departMercredi'],
+  ['Élève majeur interlocuteur de l’administration', 'souhaitez_vous_que_votre_enfant_majeur_soit_l_interlocuteur_de_l_administration_et_signe_les_demandes_et_motifs_d_absence', 'majeurInterlocuteur'],
+  ['Activités et sorties des associations du lycée', 'autorisez_vous_votre_enfant_a_participer_aux_activites_et_aux_sorties_organisees_dans_le_cadre_des_associations_du_lycee_beauregard', 'associations'],
+  ['Photos scolaires', 'autorisez_vous_la_realisation_dans_l_etablissement_de_photographies_scolaires_individuelles_et_collectives_de_votre_enfant', 'photos'],
+  ['Droit à l’image (documents promotionnels)', 'autorisez_vous_la_prise_de_vue_et_l_utilisation_d_images_representant_votre_enfant_dans_les_documents_promotionnels_du_lycee', 'image'],
+  ['Captation et diffusion de la voix', 'autorisez_vous_la_captation_et_la_diffusion_de_la_voix_de_votre_enfant_pour_des_usages_de_communication_interne_ou_externe_a_vocation_educative_b39a47', 'voix'],
 ];
+// Nom interne de la colonne d'une autorisation, par sa clé. Une clé inconnue lève une erreur tout de suite : jamais la mauvaise autorisation en silence.
+const colAut = cle => { const a = AUTORISATIONS.find(x => x[2] === cle); if (!a) throw new Error(`Autorisation inconnue : ${cle}`); return a[1]; };
+// Clé d'une autorisation de départ d'après son nom interne ('' pour une autorisation ajoutée, « véhiculé » ou une colonne inconnue)
+const cleAut = col => (AUTORISATIONS.find(x => x[1] === col) || [])[2] || '';
+// Correspondance gardée pour relire les documents existants : la correspondance du formulaire enregistrée (Parametres_generaux, « formulaire » :
+// liens, noms, valeurs) et les tableaux de travail (« f_aut5 »…) désignent les autorisations de départ par « aut0 » … « aut10 ». Ces identifiants
+// sont figés ici, autorisation par autorisation : ils ne suivent plus le rang, et une autorisation ajoutée un jour à la liste aura le sien.
+const CLES_FORM_AUT = { presentMatin: 'aut0', presentSoir: 'aut1', sortieSansCours: 'aut2', repasMercredi: 'aut3', sortieMercredi: 'aut4', departMercredi: 'aut5',
+  majeurInterlocuteur: 'aut6', associations: 'aut7', photos: 'aut8', image: 'aut9', voix: 'aut10' };
+const cleFormAut = cle => { if (!Object.prototype.hasOwnProperty.call(CLES_FORM_AUT, cle)) throw new Error(`Autorisation inconnue : ${cle}`); return CLES_FORM_AUT[cle]; };
+// ----- P64 : horaires des libellés -----
+// Libellés de départ (sans horaire), gardés à part : AUTORISATIONS[i][0] porte le libellé du moment, mis à jour par majLibellesAutorisations (module 29)
+const LIBELLES_AUT_NEUTRES = Object.fromEntries(AUTORISATIONS.map(a => [a[2], a[0]]));
+const LIBELLES_AUT_HORAIRES = { presentMatin: h => `Présent dès ${h}, même sans cours`, presentSoir: h => `Présent jusqu’à ${h}, même sans cours`, sortieMercredi: h => `Sortie le mercredi après-midi (${h})` };
+// Horaires donnés par le nom de la colonne d'une question (« …a_partir_de_8h00_10h_le_lundi… » → « 8h (10h le lundi) » ; plage : « …de_13h00_a_18h30 »
+// → « 13h–18h30 »). Rien de reconnu : ''. Fonction pure.
+function horairesQuestion(nomColonne, plage = false) {
+  const t = typeof nomColonne === 'string' ? nomColonne : '', H = '(\\d{1,2})h(\\d{2})?';
+  const heure = (h, m) => (Number(h) < 24 && Number(m || 0) < 60 ? `${Number(h)}h${m && m !== '00' ? m : ''}` : '');
+  if (plage) { const m = new RegExp(`(?:^|_)${H}_a_${H}(?=_|$)`).exec(t), a = m && heure(m[1], m[2]), b = m && heure(m[3], m[4]); return a && b ? `${a}–${b}` : ''; }
+  const m = new RegExp(`(?:^|_)${H}(?:_${H}_le_(lundi|mardi|mercredi|jeudi|vendredi|samedi))?(?=_|$)`).exec(t), a = m && heure(m[1], m[2]), b = m && m[3] && heure(m[3], m[4]);
+  return a ? `${a}${b ? ` (${b} le ${m[5]})` : ''}` : '';
+}
+// Horaires d'une autorisation d'après la question réellement reliée (colonne « reel » de S.colonnesSource), et libellé qui en découle
+const horairesAutorisation = (cle, reel) => (LIBELLES_AUT_HORAIRES[cle] ? horairesQuestion(reel, cle === 'sortieMercredi') : '');
+const libelleAutorisation = (cle, reel) => { const h = horairesAutorisation(cle, reel); return h ? LIBELLES_AUT_HORAIRES[cle](h) : LIBELLES_AUT_NEUTRES[cle] || ''; };
+// Horaires du moment, par clé d'autorisation (posés par majLibellesAutorisations) : '' quand la question reliée n'en donne pas
+let HORAIRES_AUT = {};
+// ----- P64 : « qui est concerné » par une autorisation -----
+// Chaque règle a un nom ; les valeurs de départ sont celles de l'établissement pilote (présences du matin et du soir : classes encadrées ;
+// sortie sans cours : pas les classes post-bac ; repas du mercredi : pas les externes ; élève majeur : majeurs dans l'année). Le réglage
+// enregistré (Parametres_vie_scolaire, clé « vie_scolaire », champ « concerne » : { clé d'autorisation : règle }) ne retient que des règles connues.
+const REGLES_CONCERNE = [['tous', 'Tous les élèves'], ['encadrees', 'Classes encadrées toute la journée'], ['hors-postbac', 'Toutes les classes sauf le post-bac'],
+  ['hors-externes', 'Tous les élèves sauf les externes'], ['majeurs', 'Élèves majeurs dans l’année']];
+const CONCERNE_DEFAUT = { presentMatin: 'encadrees', presentSoir: 'encadrees', sortieSansCours: 'hors-postbac', repasMercredi: 'hors-externes', majeurInterlocuteur: 'majeurs' };
+const regleConcerne = (cle, reglage = S.reglesConcerne) => { const r = reglage && typeof reglage === 'object' && !Array.isArray(reglage) && Object.prototype.hasOwnProperty.call(reglage, cle) ? reglage[cle] : undefined;
+  return typeof r === 'string' && REGLES_CONCERNE.some(x => x[0] === r) ? r : CONCERNE_DEFAUT[cle] || 'tous'; };
+// Réglage relu ramené à ce qui s'enregistre : seulement les clés d'autorisations de départ et les règles connues, différentes de la valeur de départ
+const reglesConcerneSures = j => { const o = {}; if (j && typeof j === 'object' && !Array.isArray(j)) AUTORISATIONS.forEach(a => { const r = regleConcerne(a[2], j); if (r !== (CONCERNE_DEFAUT[a[2]] || 'tous')) o[a[2]] = r; }); return o; };
 // Colonnes Oui/Non de Démarche Numérique : corrigées sous forme « Oui » / « Non »
 const BOOL_COLS = new Set([...AUTORISATIONS.map(a => a[1]), COL.vehicule]);
 // Options, classes et libellés courts : vides au départ, remplis par le référentiel enregistré (appliquerClasses)

@@ -157,6 +157,9 @@ const modeleBrut = cle => ((S.modeles || new Map()).get(cle) || {}).d || {};
 // Établissement, ville et adresse : ceux de la fiche établissement (Administration › Premiers pas)
 const communDefaut = () => ({ ...COMMUN_DEFAUT, etablissement: ETAB.nom || '', ville: ETAB.ville || '', adresse: ETAB.adresse || '' });
 const communModeles = () => ({ ...communDefaut(), ...modeleBrut('_commun') });
+// Signataire des courriers (P59) : fonction et nom saisis une seule fois dans les Réglages communs. Ils servent de valeur par défaut au publipostage,
+// aux certificats et au conseil de discipline ; vides (cas de départ), chaque courrier garde sa valeur d'origine. Un courrier déjà réglé garde le sien.
+const signataireCommun = () => { const C = modeleBrut('_commun'), t = k => (typeof C[k] === 'string' ? C[k].trim() : ''); return { fonction: t('signataireFonction'), nom: t('signataireNom') }; };
 // Modèle d'un PDF : réglages propres + réglages communs (chargés une seule fois)
 async function modelePDF(cle) {
   try { await chargerUneFois(chargerModeles); } catch (e) { /* ignoré */ }
@@ -400,15 +403,27 @@ const choixSegmente = (k, choix, val, { icone = '', dis = '', defaut = '' } = {}
   `<button type="button" role="radio" aria-checked="${(val ?? '') === v}" data-v="${esc(v)}" ${dis}>${icone ? iconeMEP(icone, v) : ''}<span>${esc(l)}${v === defaut && defaut !== '' ? ' <em>par défaut</em>' : ''}</span></button>`).join('')}</div>`;
 const iconeDoc = type => ({ lettre: '✉', avoir: '€', special: '▦', courrier: '✉' })[type] || '▤';
 const persoModele = cle => (S.modeles || new Map()).has(cle) && Object.keys(modeleBrut(cle)).length > 0;
+// P73 : un document sans objet dans l'établissement (cahiers d'internat sans internat, pôle BTS et week-ends sans classe post-bac) n'est plus listé.
+// Il reste listé s'il a un modèle personnalisé ou s'il est ouvert, et « Afficher tous les documents » le montre : il peut toujours être réglé.
+const aInternatDoc = () => REF_REGIMES.some(r => ['interne', 'interne-externe'].includes(r.categorie)) || (S.eleves || []).some(e => estCategorie(e, 'interne', 'interne-externe'));
+const aPostBacDoc = () => (EFFECTIFS || []).some(c => estPostBac(c[0])) || (S.eleves || []).some(e => estPostBac(e[COL.classe]));
+const CONDITIONS_PDF = {
+  'cahier-garcons': aInternatDoc, 'cahier-filles': aInternatDoc, 'cahier-bts': () => aInternatDoc() && aPostBacDoc(),
+  weekend: () => (S.we && S.we.size > 0) || Number((S.tarifs || {}).nuiteeWE) > 0 || reglagesWE().classes.length > 0 || (aInternatDoc() && aPostBacDoc()),
+};
+const documentUtile = cle => { const f = CONDITIONS_PDF[cle]; if (!f) return true; try { return !!f(); } catch (e) { return true; } };   // dans le doute, le document reste listé
+const documentsVisibles = () => CATALOGUE_PDF.filter(c => S.modTous || documentUtile(c[0]) || persoModele(c[0]) || S.modOuvert === c[0]);
 function listeModelesHTML(courriers) {
-  const q = sansAccents(S.modQ || ''), services = [...new Set(CATALOGUE_PDF.map(c => c[1]))];
+  const VIS = documentsVisibles(), masques = CATALOGUE_PDF.filter(c => !documentUtile(c[0]) && !persoModele(c[0]) && S.modOuvert !== c[0]).length;
+  const q = sansAccents(S.modQ || ''), services = [...new Set(VIS.map(c => c[1]))];
   const ok = (nom, ou) => !q || sansAccents(`${nom} ${ou}`).includes(q);
-  return services.map(s => { const L = CATALOGUE_PDF.filter(c => c[1] === s && ok(c[2], c[3])), C = s === 'Secrétariat' ? courriers.filter(c => ok(c.nom, 'publipostage')) : [];
+  const bascule = masques ? `<p class="note" style="padding:0 12px"><button type="button" class="lien-bouton" data-mod-tous>${S.modTous ? `Masquer les ${masques} document${masques > 1 ? 's' : ''} sans objet ici` : `Afficher tous les documents (${masques} masqué${masques > 1 ? 's' : ''}, sans objet ici)`}</button></p>` : '';
+  return (services.map(s => { const L = VIS.filter(c => c[1] === s && ok(c[2], c[3])), C = s === 'Secrétariat' ? courriers.filter(c => ok(c.nom, 'publipostage')) : [];
     if (!L.length && !C.length) return '';
     return `<h3 style="--c:${COULEUR_SERVICE_PDF[s] || '#3a3a3a'}">${esc(s)}</h3>${L.map(([cle, , nom, , type]) => `<button class="mod-item" data-mod-ouvrir="${cle}" aria-current="${S.modOuvert === cle}" title="${esc(nom)}">
         <span class="mod-ico" aria-hidden="true">${iconeDoc(type)}</span><span class="mod-nom">${esc(nom)}</span>${persoModele(cle) ? '<i class="mod-perso" title="Modèle personnalisé"></i>' : ''}</button>`).join('')}
       ${C.map(c => `<button class="mod-item" data-mod-courrier="${esc(c.cle)}" title="Courrier de publipostage : se modifie dans Publipostage"><span class="mod-ico" aria-hidden="true">✉</span><span class="mod-nom">${esc(c.nom)}</span>${c.perso ? '<i class="mod-perso" title="Courrier personnalisé"></i>' : ''}</button>`).join('')}`; }).join('')
-    || '<p class="note" style="padding:0 12px">Aucun document ne correspond.</p>';
+    || '<p class="note" style="padding:0 12px">Aucun document ne correspond.</p>') + bascule;
 }
 const champsAide = (l, cible = '') => `<div class="mod-variables"><span class="note" style="margin:0">Insérer :</span>${l.map(([k, d]) => `<button type="button" class="puce-var" data-var="${esc(k)}" ${cible} title="${esc(d)}">{${esc(k)}}</button>`).join('')}</div>
   <p class="note" style="margin-top:4px">Clique sur un champ pour l’insérer à l’endroit du curseur. <code>**deux étoiles**</code> : gras ; une ligne qui commence par <code>- </code> : puce.</p>`;
@@ -475,7 +490,7 @@ async function vueModeles() {
   await chargerUneFois(chargerModeles);
   const peut = peutModifierModeles(), onglet = S.modOnglet || 'documents';
   const courriers = typeof courriersPublipostage === 'function' ? courriersPublipostage() : [];
-  const onglets = `<div class="statuts" role="tablist">${[['documents', `Documents (${CATALOGUE_PDF.length + courriers.length})`], ['commun', 'Réglages communs (charte)']].map(([k, l]) =>
+  const onglets = `<div class="statuts" role="tablist">${[['documents', `Documents (${documentsVisibles().length + courriers.length})`], ['commun', 'Réglages communs (charte)']].map(([k, l]) =>
     `<button role="tab" data-mod-onglet="${k}" aria-selected="${onglet === k}">${l}</button>`).join('')}</div>`;
   if (onglet === 'commun') {
     $('#vue').innerHTML = `<div class="page" style="max-width:1200px"><h1>Modèles de documents</h1>${onglets}
@@ -523,7 +538,8 @@ function brancherModeles(cle, nom, type, peut) {
   v.querySelectorAll('[data-mod-onglet]').forEach(b => b.addEventListener('click', () => { S.modOnglet = b.dataset.modOnglet; vueModeles(); }));
   const ouvrirDoc = c => { if (S.modModifie && S.modQuitter !== c) { S.modQuitter = c; const e = $('#mod-etat'); if (e) e.textContent = 'Modifications non enregistrées : clique à nouveau sur le document pour les abandonner, ou enregistre.'; return; }
     S.modQuitter = null; S.modOuvert = c; S.modBrouillon = null; S.modConfOrigine = false; vueModeles(); };
-  const nav = () => { v.querySelectorAll('[data-mod-ouvrir]').forEach(b => b.addEventListener('click', () => ouvrirDoc(b.dataset.modOuvrir)));
+  const nav = () => { v.querySelectorAll('[data-mod-tous]').forEach(b => b.addEventListener('click', () => { S.modTous = !S.modTous; vueModeles(); }));
+    v.querySelectorAll('[data-mod-ouvrir]').forEach(b => b.addEventListener('click', () => ouvrirDoc(b.dataset.modOuvrir)));
     v.querySelectorAll('[data-mod-courrier]').forEach(b => b.addEventListener('click', () => { S.ppCourrier = b.dataset.modCourrier; S.ppBrouillon = null; (S.ppBlocs ??= {}).texte = true; aller('publipostage'); })); };
   nav();
   $('#mod-q').addEventListener('input', ev => { S.modQ = ev.target.value; $('#mod-nav').innerHTML = listeModelesHTML(typeof courriersPublipostage === 'function' ? courriersPublipostage() : []); nav(); });
@@ -587,6 +603,10 @@ function formulaireCommun(peut) {
       <label class="champ"><div class="lbl">Nom affiché</div><input type="text" data-modc="etablissement" value="${esc(C.etablissement)}" ${dis} style="width:100%">${origine('etablissement')}</label>
       <label class="champ"><div class="lbl">Ville (pour « Fait à … »)</div><input type="text" data-modc="ville" value="${esc(C.ville)}" ${dis} style="width:100%">${origine('ville')}</label></div>
       <label class="champ" style="display:block;margin-top:10px"><div class="lbl">Adresse (en-tête des documents sans logo)</div><textarea data-modc="adresse" rows="3" ${dis} style="width:100%">${esc(C.adresse)}</textarea>${origine('adresse')}</label></fieldset>
+    <fieldset><legend>Signataire des courriers</legend><div class="grille" style="grid-template-columns:1fr 1fr">
+      <label class="champ"><div class="lbl">Fonction</div><input type="text" data-modc="signataireFonction" value="${esc(signataireCommun().fonction)}" placeholder="Ex. : Le Proviseur" ${dis} style="width:100%"></label>
+      <label class="champ"><div class="lbl">Nom</div><input type="text" data-modc="signataireNom" value="${esc(signataireCommun().nom)}" ${dis} style="width:100%"></label></div>
+      <p class="note" style="margin:6px 0 0">Signataire proposé par défaut dans le publipostage, les certificats et le conseil de discipline. Un courrier qui a déjà son signataire le garde. Laissé vide, chaque courrier garde sa valeur de départ.</p></fieldset>
     <fieldset><legend>Tableaux et listes</legend><div class="grille" style="grid-template-columns:2fr 1fr 1fr">
       <label class="champ"><div class="lbl">Pied de page</div><input type="text" data-modc="piedTableaux" value="${esc(C.piedTableaux)}" ${dis} style="width:100%"></label>
       <label class="champ"><div class="lbl">Couleur des en-têtes de tableau</div><input type="color" data-modc="couleur" value="${esc(C.couleur)}" ${dis}></label>
@@ -606,6 +626,7 @@ function brancherCommun(peut) {
     // P24 : nom, ville et adresse identiques à la fiche établissement ne sont pas copiés (une copie déjà enregistrée et identique est retirée) :
     // une correction de la fiche arrivera sur les courriers. Même règle pour le pied laissé tel qu'il était proposé.
     const fiche = communDefaut(); CHAMPS_FICHE_ETAB.forEach(k => { if (memeTexteFiche(C[k], fiche[k])) delete C[k]; });
+    ['signataireFonction', 'signataireNom'].forEach(k => { if (!C[k]) delete C[k]; });   // P59 : un signataire vide n'est pas enregistré
     if (!(modeleBrut('_commun').pied || []).length && JSON.stringify(C.pied) === JSON.stringify(piedLignes({}))) delete C.pied;
     return C; };
   const sauver = async (C, msg) => { try { await enregistrerModele('_commun', C, 'Réglages communs'); etat(msg); vueModeles(); } catch (err) { erreur('Enregistrement impossible (droits insuffisants ?) : ' + err.message); } };

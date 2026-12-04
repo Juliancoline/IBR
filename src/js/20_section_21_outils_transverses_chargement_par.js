@@ -70,7 +70,8 @@ function motifColonne(c) {
 // Chaque information reliée à une autre question (ou calculée) est recopiée sous son nom interne : tout le reste du widget est inchangé
 const aliaser = l => { const A = S.liensActifs || [], V = S.liensVides || []; if (!A.length && !V.length) return l;
   return l.map(r => { const o = { ...r }; A.forEach(([a, f]) => { o[a] = f(r); }); V.forEach(a => { o[a] = null; }); return o; }); };
-const tableDS = (suffixe = 'champs') => `Demarche_${NUM_DEMARCHE}_${suffixe}`;
+// P55 : numéro de démarche inconnu (ni synchronisation lue, ni réglage) : « Demarche_<numéro>_champs », jamais la table d'un autre établissement
+const tableDS = (suffixe = 'champs') => tableDemarche(suffixe);
 // Parametres_generaux peut être modifiée hors du widget : un réglage relu qui n'a pas la forme enregistrée par le widget est écarté ou ramené à sa
 // valeur par défaut, pour ne bloquer ni fausser aucune page (recalculer, appelée au démarrage, passe par appliquerClasses)
 const objetRef = x => !!x && typeof x === 'object' && !Array.isArray(x);
@@ -86,8 +87,9 @@ function appliquerAnnee() {
   const num = String(ANNEE.demarche || (S.syncMeta || {}).demarche_number || NUM_DEMARCHE).trim();
   if (/^\d+$/.test(num) && num !== NUM_DEMARCHE) {
     NUM_DEMARCHE = num;
-    REGLES.forEach(b => { b.tables = b.tables.map(t => t.replace(/^Demarche_\d+_/, `Demarche_${num}_`)); });
-    FORMULE_ELEVE = FORMULE_ELEVE.replace(/Demarche_\d+_champs/, tableDS());
+    // le numéro lu remplace l'ancien, ou le repère « <numéro> » des noms de départ (P55), dans les règles et dans la formule de la colonne « Élève » (P54)
+    REGLES.forEach(b => { b.tables = b.tables.map(t => t.replace(/^Demarche_(?:\d+|<numéro>)_/, `Demarche_${num}_`)); });
+    FORMULE_ELEVE = FORMULE_ELEVE.replace(/Demarche_(?:\d+|<numéro>)_champs/, tableDS());
   }
   appliquerFormulaire();
   S.brut = brutComplet();
@@ -112,6 +114,8 @@ async function chargerAnnee() {
     const c = (lignes || []).find(r => r.Cle === 'classes'); S.classesLigne = c || null;
     try { S.refClassesSauve = c && c.Valeur ? JSON.parse(c.Valeur) : null; } catch (e) { S.refClassesSauve = null; }
     [S.regimesLigne, S.refRegimesSauve] = lire('regimes');
+    // P67 : service des notes de chaque profil ({ profil : service }) ; autre chose qu'un objet : aucun réglage
+    [S.servNotesLigne, S.servicesProfils] = lire('services_notes'); if (!objetRef(S.servicesProfils)) S.servicesProfils = null;
     appliquerClasses();
   } catch (e) { /* réglages par défaut */ }
 }
@@ -360,11 +364,11 @@ async function ongletAnnee() {
   else if (sy && String(S.syncMeta.demarche_number) !== NUM_DEMARCHE) verifs.push(`La synchronisation porte sur la démarche n°${S.syncMeta.demarche_number}, le widget sur la n°${NUM_DEMARCHE}.`);
   // une démarche nouvelle a des tables nouvelles, que les règles Grist posées ne couvrent pas (alerte vue par le propriétaire, seul à lire les règles)
   const vr = S.alerteProtection && S.alerteProtection.v;
-  if (vr && vr.blocs.some(x => /^Demarche_/.test(x.table) && x.etat === 'absente' && !x.nonCreee)) verifs.push(`Les tables de la démarche n°${NUM_DEMARCHE} (${tableDS()}…) n’ont pas encore de règles Grist : leurs réponses, santé et IBAN compris, sont lisibles et modifiables par tous les Éditeurs. Saisis-les (onglet Règles Grist).`);
+  if (vr && vr.blocs.some(x => /^Demarche_/.test(x.table) && x.etat === 'absente' && !x.nonCreee)) verifs.push(`Les tables de la ${libDemarche()} (${tableDS()}…) n’ont pas encore de règles Grist : leurs réponses, santé et IBAN compris, sont lisibles et modifiables par tous les Éditeurs. Saisis-les (onglet Règles Grist).`);
   return `<p class="intro">Ces réglages permettent de passer d’une année scolaire à la suivante sans modifier le code : date de rentrée et démarche suivie (la correspondance des colonnes est dans l’onglet Formulaire).</p>
     <fieldset><legend>Année scolaire ${esc(anneeScolaire())}</legend><div class="actions" style="flex-wrap:wrap;gap:14px">
       <label class="champ"><div class="lbl">Date de rentrée</div><input type="date" id="an-rentree" value="${rentree.toISOString().slice(0, 10)}"></label>
-      <label class="champ"><div class="lbl">Numéro de la démarche</div><input type="text" id="an-demarche" value="${esc(ANNEE.demarche || '')}" placeholder="${esc(NUM_DEMARCHE)} (détecté)" style="width:140px"></label>
+      <label class="champ"><div class="lbl">Numéro de la démarche</div><input type="text" id="an-demarche" value="${esc(ANNEE.demarche || '')}" placeholder="${esc(NUM_DEMARCHE ? `${NUM_DEMARCHE} (détecté)` : 'ex. 123456')}" style="width:140px"></label>
       <label class="champ"><div class="lbl">Alerte si pas de synchronisation depuis (jours)</div><input type="number" min="1" max="90" id="an-alerte" value="${esc(ANNEE.alerteJours || 7)}" style="width:80px"></label></div>
       <p class="note">Le numéro de démarche est lu automatiquement dans « Sync_metadata » ; ne le saisis que pour le forcer. Une nouvelle démarche arrive dans de nouvelles tables (<code>Demarche_&lt;numéro&gt;_…</code>) : elles ne sont protégées qu’une fois leurs règles saisies dans Grist (onglet Règles Grist).</p></fieldset>
     ${verifs.length ? `<div class="import-zone" style="border-style:solid;background:#fff7e6;display:block;margin-top:12px"><strong>À vérifier :</strong><ul style="margin:6px 0 0 18px;padding:0">${verifs.map(v => `<li>${esc(v)}</li>`).join('')}</ul></div>` : '<p class="note" style="margin-top:12px">✓ Trimestres et filtres de synchronisation cohérents avec l’année.</p>'}
@@ -372,6 +376,7 @@ async function ongletAnnee() {
     ${!cols.length ? '<p class="vide">Aucun dossier dans la source : rien à vérifier.</p>' : pb.length ? `<p class="motifs-cas">${pb.length} information${pb.length > 1 ? 's' : ''} sans colonne : ${esc(pb.map(c => c.libelle).join(', '))}.</p>`
       : `<p class="note">✓ Les informations essentielles sont reliées${auto.length ? ` ; retrouvées sous un nouveau nom : ${auto.map(c => `${esc(c.libelle)} (<code>${esc(c.reel)}</code>)`).join(', ')}` : ''}.</p>`}
     <p class="note">La correspondance entre les informations du widget et les questions du formulaire se règle dans l’onglet <button class="lien-bouton" data-adm-aller="formulaire">Formulaire</button>.</p>
+    ${typeof recalculerColonnesEleve === 'function' && peutModifier('Administration') ? `<p class="note">La colonne « Élève » des tables du widget (suivi, intendance, vie scolaire…) est calculée par Grist avec les colonnes du nom, du prénom et du numéro de dossier reliées le jour de leur création. Si tu as relié ces informations à d’autres questions depuis : <button class="lien-bouton" id="an-recalc-eleve">recalculer la colonne « Élève »</button> (compte propriétaire du document).</p>` : ''}
     <div class="actions" style="margin-top:14px"><button class="bouton" id="an-enregistrer">Enregistrer les réglages de l’année</button></div>
     <h2 class="section">Passer à l’année suivante</h2>
     <ol class="etapes"><li>Fais une sauvegarde (onglet Données et RGPD).</li><li>Mets à jour la date de rentrée ci-dessus, puis vérifie la correspondance des colonnes (onglet Formulaire).</li>
@@ -381,6 +386,16 @@ async function ongletAnnee() {
 function brancherAnnee() {
   const b = $('#an-enregistrer'); if (!b) return;
   $('#vue').querySelectorAll('[data-adm-aller]').forEach(x => x.addEventListener('click', () => { S.adminOnglet = x.dataset.admAller; vueAdmin(); }));
+  // P54 : les tables déjà créées gardent la formule du jour de leur création ; elle est réécrite ici, à la demande, d'après la correspondance actuelle
+  if ($('#an-recalc-eleve')) $('#an-recalc-eleve').addEventListener('click', async ev => {
+    if (!NUM_DEMARCHE) return erreur('Numéro de démarche inconnu : saisis-le ci-dessus avant de recalculer la colonne « Élève ».');
+    const bt = ev.currentTarget; bt.disabled = true; etat('Recalcul de la colonne « Élève »…');
+    let res = null; try { res = await recalculerColonnesEleve(); } catch (err) { res = null; }
+    bt.disabled = false;
+    if (!res || res.refus) { etat(''); return erreur('Recalcul impossible : il faut être propriétaire du document Grist.'); }
+    if (res.echecs.length) erreur(`Colonne « Élève » non recalculée dans : ${res.echecs.join(', ')}.`);
+    etat(res.faites.length ? `Colonne « Élève » recalculée dans ${plF(res.faites.length, 'table')}` : 'Aucune table à recalculer');
+  });
   b.addEventListener('click', async () => {
     const r = $('#an-rentree').value, n = $('#an-demarche').value.trim(), j = Math.round(nombre($('#an-alerte').value)) || 7;
     if (!r) return erreur('Indique la date de rentrée.');
@@ -391,7 +406,7 @@ function brancherAnnee() {
     catch (err) { return erreur('Enregistrement impossible : ' + err.message); }
     appliquerAnnee(); recalculer(); etat('Réglages de l’année enregistrés');
     // nouvelle démarche : ses tables n'ont aucune règle Grist tant qu'on ne les a pas saisies ; on ouvre l'onglet qui les donne
-    if (NUM_DEMARCHE !== avant) { S.adminOnglet = 'regles'; await vueAdmin(); return erreur(`Démarche changée (n°${avant} → n°${NUM_DEMARCHE}) : les règles Grist posées visent encore les tables « Demarche_${avant}_… ». Tant que les règles de « ${tableDS()} » et des autres tables de la démarche ne sont pas saisies (blocs ci-dessous), leurs réponses, santé et IBAN compris, sont lisibles et modifiables par tous les Éditeurs.${S.alerteProtection && S.alerteProtection.proprio ? '' : ' Seul le propriétaire du document peut les saisir : préviens-le.'}`); }
+    if (avant && NUM_DEMARCHE !== avant) { S.adminOnglet = 'regles'; await vueAdmin(); return erreur(`Démarche changée (n°${avant} → n°${NUM_DEMARCHE}) : les règles Grist posées visent encore les tables « Demarche_${avant}_… ». Tant que les règles de « ${tableDS()} » et des autres tables de la démarche ne sont pas saisies (blocs ci-dessous), leurs réponses, santé et IBAN compris, sont lisibles et modifiables par tous les Éditeurs.${S.alerteProtection && S.alerteProtection.proprio ? '' : ' Seul le propriétaire du document peut les saisir : préviens-le.'}`); }
     vueAdmin();
   });
 }
@@ -508,22 +523,25 @@ async function ongletSynchro() {
   const sy = etatSynchro(), m = S.syncMeta || {};
   let dossiers = null; try { dossiers = enLignes(await grist.docApi.fetchTable(tableDS('dossiers'))); } catch (e) { /* table absente ou non lisible */ }
   const dansChamps = new Set((S.source || []).map(r => String(r[COL_DEFAUT.dossier] ?? r[COL.dossier])));
-  const statuts = (sy && Array.isArray(sy.filtres.statuts) && sy.filtres.statuts.length) ? sy.filtres.statuts : ['accepte'];
-  const retenus = (dossiers || []).filter(d => statuts.includes(d.state));
+  // P55 : quand les filtres de la synchronisation ne donnent pas les statuts retenus, ils sont dits « inconnus » (plus de « accepté » supposé) :
+  // tous les dossiers de la liste sont alors comparés aux réponses reçues, et le texte prévient que certains sont peut-être écartés exprès
+  const statutsConnus = !!(sy && Array.isArray(sy.filtres.statuts) && sy.filtres.statuts.length), statuts = statutsConnus ? sy.filtres.statuts.map(String) : [];
+  const retenus = (dossiers || []).filter(d => !statutsConnus || statuts.includes(d.state));
   const nonImportes = retenus.filter(d => !dansChamps.has(String(d.dossier_number)));
   const modifies = sy && sy.le ? retenus.filter(d => { const x = new Date(d.date_derniere_modification_champs || d.date_derniere_modification || 0); return !isNaN(x) && x > sy.le; }) : [];
-  const autres = compter((dossiers || []).filter(d => !statuts.includes(d.state)), d => d.state || 'sans état');
-  const lienDS = n => Number(n) < 0 ? '<span class="note">sans dossier</span>' : `<a href="${esc(ADRESSE_SERVICE)}/procedures/${esc(NUM_DEMARCHE)}/dossiers/${esc(n)}" target="_blank" rel="noopener">n°${esc(n)}</a>`;
+  const autres = compter((dossiers || []).filter(d => statutsConnus && !statuts.includes(d.state)), d => d.state || 'sans état');
+  const lienDS = n => Number(n) < 0 ? '<span class="note">sans dossier</span>' : !NUM_DEMARCHE ? `n°${esc(n)}` : `<a href="${esc(ADRESSE_SERVICE)}/procedures/${esc(NUM_DEMARCHE)}/dossiers/${esc(n)}" target="_blank" rel="noopener">n°${esc(n)}</a>`;
   const dt = v => { const x = new Date(v); return v && !isNaN(x) ? x.toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }) : ''; };
-  return `<p class="intro">État de la dernière synchronisation des dossiers de la démarche n°${esc(NUM_DEMARCHE)} et dossiers qui méritent un coup d’œil.</p>
+  return `<p class="intro">État de la dernière synchronisation des dossiers de la ${esc(libDemarche())} et dossiers qui méritent un coup d’œil.</p>
     ${!sy ? '<p class="motifs-cas">La table « Sync_metadata » n’est pas lisible : état inconnu.</p>' : `<div class="conteneur-table"><table class="travail"><tbody>
       <tr><td class="s">Dernière synchronisation</td><td class="s"><strong>${esc(sy.le ? sy.le.toLocaleString('fr-FR', { dateStyle: 'long', timeStyle: 'short' }) : 'inconnue')}</strong>${sy.jours !== null ? ` (il y a ${sy.jours < 1 ? 'moins d’un jour' : `${Math.floor(sy.jours)} jour${sy.jours >= 2 ? 's' : ''}`})` : ''}</td></tr>
       <tr><td class="s">Statut</td><td class="s" style="color:${sy.echec ? 'var(--rouge)' : 'var(--vert)'}"><strong>${esc(sy.statut || 'non renseigné')}</strong>${sy.duree ? ` · durée ${esc(Math.round(Number(sy.duree)))} s` : ''}</td></tr>
-      <tr><td class="s">Dossiers retenus</td><td class="s">statut${statuts.length > 1 ? 's' : ''} ${esc(statuts.join(', '))}${sy.filtres.date_debut ? `, déposés du ${esc(new Date(sy.filtres.date_debut).toLocaleDateString('fr-FR'))}` : ''}${sy.filtres.date_fin ? ` au ${esc(new Date(sy.filtres.date_fin).toLocaleDateString('fr-FR'))}` : ''}</td></tr>
+      <tr><td class="s">Dossiers retenus</td><td class="s">${statutsConnus ? `statut${statuts.length > 1 ? 's' : ''} ${esc(statuts.join(', '))}` : 'statuts inconnus (les filtres de la synchronisation ne les donnent pas)'}${sy.filtres.date_debut ? `, déposés du ${esc(new Date(sy.filtres.date_debut).toLocaleDateString('fr-FR'))}` : ''}${sy.filtres.date_fin ? ` au ${esc(new Date(sy.filtres.date_fin).toLocaleDateString('fr-FR'))}` : ''}</td></tr>
       <tr><td class="s">Synchronisation complète forcée</td><td class="s">${bool(m.force_full_sync) ? 'oui' : 'non'}</td></tr>
-      <tr><td class="s">Dossiers lus par le widget</td><td class="s">${(S.source || []).length}${dossiers ? ` sur ${retenus.length} dossiers retenus` : ''}</td></tr></tbody></table></div>`}
+      <tr><td class="s">Dossiers lus par le widget</td><td class="s">${(S.source || []).length}${dossiers ? (statutsConnus ? ` sur ${retenus.length} dossiers retenus` : ` sur ${retenus.length} dossiers dans la liste (tous statuts)`) : ''}</td></tr></tbody></table></div>`}
     ${dossiers === null ? `<p class="note">La liste des dossiers (« ${esc(tableDS('dossiers'))} ») n’est pas lisible avec ton profil : contrôle détaillé impossible.</p>` : `
       <h2 class="section">Dossiers sans leurs réponses (${nonImportes.length})</h2>
+      ${sy && !statutsConnus && nonImportes.length ? '<p class="note">Les statuts retenus par la synchronisation ne sont pas connus : cette liste peut contenir des dossiers qu’elle écarte exprès (en construction, refusés…). Regarde leur état avant de t’inquiéter.</p>' : ''}
       ${nonImportes.length && nonImportes.length === retenus.length && retenus.length > 1 ? `<p class="motifs-cas"><strong>Aucun des dossiers retenus n’arrive dans le widget : ce n’est pas un dossier qui bloque.</strong>
         ${!(S.source || []).length ? `Le widget ne reçoit aucune ligne. Vérifie que sa table source (panneau de droite du widget, « Données de la vue ») est <strong>${esc(tableDS())}</strong>, que son accès est « Accès complet au document », et que cette table est remplie dans Grist.`
           : `Le widget reçoit ${(S.source || []).length} lignes, mais aucune ne porte le numéro de ces dossiers : sa table source n’est sans doute pas ${esc(tableDS())} (autre démarche ou autre table).`}</p>` : ''}

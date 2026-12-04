@@ -10,9 +10,26 @@ const COL_SANTE = { antecedents: 'antecedents_medicaux_ou_chirurgicaux_de_l_elev
 const COL_MAP = { candidat: 'souhaitez_vous_deposer_une_candidature_pour_le_poste_de_maitre_au_pair', lettre: 'lettre_de_motivation_pour_le_poste_de_maitre_au_pair' };
 // Candidature aux instances : une colonne par responsable (1, 2, 3) dans le dossier Démarche Numérique
 const COL_INSTANCES = n => n === 1 ? 'souhaitez_vous_portez_une_candidature_aux_differentes_instances_de_l_etablissement' : `souhaitez_vous_portez_une_candidature_aux_differentes_instances_de_l_etablissement_${n - 1}`;
-const INSTANCES = [['ca', 'Conseil d’administration', /administration/i, 2, '2 représentants élus des parents. Délibère 3 fois par an sur les affaires de l’établissement (budget, sécurité, règlement intérieur, projet d’établissement, emplois…). Instance de décision.'],
-  ['ci', 'Conseil intérieur', /int[ée]rieur/i, 3, '3 représentants élus des parents. Examine l’organisation pédagogique et éducative (règlement intérieur, sécurité, hygiène, discipline, projets, voyages, cadre de vie). Rôle consultatif, 2 réunions par an.'],
-  ['cc', 'Conseil de classe', /classe/i, 2, '2 représentants des parents par classe. Se réunit 2 à 3 fois par an ; examine la vie de la classe et la scolarité de chaque élève.']];
+// Valeurs de départ des instances : [clé, nom, motif reconnu dans la réponse des familles, sièges, description (après le nombre de représentants), mots du motif]
+const INSTANCES = [['ca', 'Conseil d’administration', /administration/i, 2, 'Délibère 3 fois par an sur les affaires de l’établissement (budget, sécurité, règlement intérieur, projet d’établissement, emplois…). Instance de décision.', ['administration']],
+  ['ci', 'Conseil intérieur', /int[ée]rieur/i, 3, 'Examine l’organisation pédagogique et éducative (règlement intérieur, sécurité, hygiène, discipline, projets, voyages, cadre de vie). Rôle consultatif, 2 réunions par an.', ['intérieur']],
+  ['cc', 'Conseil de classe', /classe/i, 2, 'Se réunit 2 à 3 fois par an ; examine la vie de la classe et la scolarité de chaque élève.', ['classe']]];
+// P68 : sièges, description et mots reconnus se règlent sur la page des candidatures (enregistrés dans Modeles_documents, clé « _elections », table
+// lisible par tous et modifiable par le secrétariat). Réglage absent, vide ou mal formé : la valeur de départ de l'instance.
+const CLE_ELECTIONS = '_elections';
+const siegesLib = (n, parClasse) => `${n} siège${n > 1 ? 's' : ''}${parClasse ? ' par classe' : ''}`;
+const descriptionInstance = (k, n, suite) => `${n} représentant${n > 1 ? 's' : ''}${k === 'cc' ? ' des parents par classe' : ` élu${n > 1 ? 's' : ''} des parents`}. ${suite}`;
+function instancesElections() {
+  const d = modeleBrut(CLE_ELECTIONS), R = estDicoJSON(d.instances) ? d.instances : {};
+  return INSTANCES.map(([k, nom, motif, sieges, suite, motsDefaut]) => { const r = estDicoJSON(R[k]) ? R[k] : {};
+    const n = Number.isInteger(r.sieges) && r.sieges >= 1 && r.sieges <= 99 ? r.sieges : sieges;
+    const mots = Array.isArray(r.mots) ? [...new Set(r.mots.filter(x => typeof x === 'string' && sansAccents(x).trim()).map(x => x.trim().slice(0, 60)))].slice(0, 12) : [];
+    const cles = mots.map(x => sansAccents(x));
+    // mots de départ : le motif d'origine, tel quel ; mots réglés : l'un d'eux figure dans la réponse (sans tenir compte des accents ni des majuscules)
+    const test = mots.length ? v => { const t = sansAccents(v); return cles.some(m => t.includes(m)); } : v => motif.test(v);
+    return { k, nom, sieges: n, description: typeof r.description === 'string' && r.description.trim() ? r.description.trim().slice(0, 600) : descriptionInstance(k, n, suite), mots: mots.length ? mots : motsDefaut, test,
+      propre: { sieges: n !== sieges, mots: mots.length > 0, description: typeof r.description === 'string' && !!r.description.trim() } }; });
+}
 
 // Donnees d'une ligne d'Infirmerie_sante : JSON modifiable hors du widget, ramené à la forme attendue (sinon vide)
 const santeLue = r => { let d = {}; try { d = JSON.parse(r.Donnees || '{}'); } catch (e) { /* ignoré */ } if (!estDicoJSON(d)) d = {}; if ('reperes' in d) d.reperes = reperesSurs(d.reperes); return d; };
@@ -106,10 +123,10 @@ function vueMap() {
 
 // ----- Candidatures des parents aux instances (secrétariat) -----
 function candidaturesParents() {
-  const L = [];
+  const L = [], INST = instancesElections();
   S.eleves.filter(e => e[P.statut] !== NON_VENU).forEach(e => [1, 2, 3].forEach(n => {
     const v = String(e[COL_INSTANCES(n)] || '').trim(); if (!v) return;
-    const r = RESP(n), inst = INSTANCES.filter(i => i[2].test(v)).map(i => i[0]);
+    const r = RESP(n), inst = INST.filter(i => i.test(v)).map(i => i.k);
     if (!inst.length) return;
     L.push({ e, n, inst, parent: `${civResp(e[r.civilite])} ${maj(e[r.nom])} ${e[r.prenom] || ''}`.trim(), lien: e[r.lien] || `Responsable ${n}`,
       adresse: (adresseLignes(e[r.adresse]) || adresseLignes(e[COL.adresse])).replace(/\n/g, ', '), tel: e[r.tel] || '', email: e[r.email] || '' });
@@ -117,31 +134,64 @@ function candidaturesParents() {
   return L.sort((a, b) => triClasses(a.e[COL.classe], b.e[COL.classe]) || a.parent.localeCompare(b.parent, 'fr'));
 }
 function vueElections() {
-  const L = candidaturesParents(), onglet = S.elOnglet || 'ca', I = INSTANCES.find(i => i[0] === onglet) || null;
+  // P68 : les réglages des instances sont rangés avec les modèles de documents ; ils sont lus ici s'ils ne le sont pas encore
+  if (!S.modeles && !S._elModelesDemandes) { S._elModelesDemandes = true; chargerUneFois(chargerModeles).catch(() => {}).then(() => { if (S.modeles && S.modeles.has(CLE_ELECTIONS) && S.page === 'elections') vueElections(); }); }
+  const INST = instancesElections(), peutRegler = peutModifierModeles();
+  const L = candidaturesParents(), onglet = S.elOnglet || 'ca', I = INST.find(i => i.k === onglet) || null;
   const F = onglet === 'tous' ? L : L.filter(c => c.inst.includes(onglet));
   const parClasse = onglet === 'cc';
   const groupes = parClasse ? [...new Set(F.map(c => c.e[COL.classe]))].sort(triClasses).map(cl => [cl, F.filter(c => c.e[COL.classe] === cl)]) : [['', F]];
   const ligne = c => `<tr><td class="s"><strong>${esc(c.parent)}</strong><div class="note" style="margin:0">${esc(c.lien)}</div></td>
     <td class="s"><button class="lien-eleve" data-fiche-el="${idSur(c.e.id)}">${esc(maj(c.e[COL.nom]))} ${esc(c.e[COL.prenom] || '')}</button><div class="note" style="margin:0">${esc(courtClasse(c.e[COL.classe] || ''))}</div></td>
     <td class="s" style="white-space:normal">${esc(c.adresse)}</td><td class="s">${esc(c.tel)}${c.email ? `<div class="note" style="margin:0">${esc(c.email)}</div>` : ''}</td>
-    <td class="s" style="white-space:normal">${c.inst.map(k => esc(INSTANCES.find(i => i[0] === k)[1])).join(', ')}</td></tr>`;
+    <td class="s" style="white-space:normal">${c.inst.map(k => esc(INST.find(i => i.k === k).nom)).join(', ')}</td></tr>`;
   $('#vue').innerHTML = `<div class="page" style="max-width:1200px">
     <h1>Candidatures des parents aux instances</h1>
     <p class="intro">Sont électeurs et éligibles les parents et les personnes qui ont la garde légale d’un ou plusieurs élèves ; ils disposent d’un suffrage par parent. Candidatures reprises des dossiers d’inscription.</p>
-    <div class="lots">${INSTANCES.map(([k, l, , sieges]) => { const n = L.filter(c => c.inst.includes(k)).length;
-      return `<button class="lot periode" data-elo="${k}" aria-pressed="${onglet === k}"><strong>${esc(l)}</strong><b>${n}</b><span>candidat${n > 1 ? 's' : ''} · ${k === 'cc' ? `${sieges} sièges par classe` : `${sieges} sièges`}</span></button>`; }).join('')}
+    <div class="lots">${INST.map(({ k, nom: l, sieges }) => { const n = L.filter(c => c.inst.includes(k)).length;
+      return `<button class="lot periode" data-elo="${k}" aria-pressed="${onglet === k}"><strong>${esc(l)}</strong><b>${n}</b><span>candidat${n > 1 ? 's' : ''} · ${siegesLib(sieges, k === 'cc')}</span></button>`; }).join('')}
       <button class="lot periode" data-elo="tous" aria-pressed="${onglet === 'tous'}"><strong>Toutes les candidatures</strong><b>${L.length}</b><span>parents candidats</span></button></div>
-    ${I ? `<p class="note">${esc(I[4])}</p>` : ''}
+    ${I ? `<p class="note">${esc(I.description)}</p>` : ''}
+    ${peutRegler ? `<details id="el-reglages" ${S.elReglages ? 'open' : ''} style="margin:6px 0"><summary class="note" style="margin:0;cursor:pointer">Régler les instances (sièges, description, mots reconnus)</summary>
+      <div class="conteneur-table" style="margin-top:8px"><table class="travail sans-tri"><thead><tr><th>Instance</th><th>Sièges</th><th>Mots reconnus dans la réponse des familles (séparés par une virgule)</th><th>Description</th></tr></thead>
+      <tbody>${INST.map(i => `<tr><td class="s"><strong>${esc(i.nom)}</strong></td>
+        <td><input type="text" inputmode="numeric" data-el-sieges="${i.k}" value="${i.sieges}" aria-label="Sièges, ${esc(i.nom)}" style="width:50px"></td>
+        <td><input type="text" data-el-mots="${i.k}" value="${esc(i.mots.join(', '))}" aria-label="Mots reconnus, ${esc(i.nom)}" style="width:100%;min-width:180px"></td>
+        <td style="min-width:320px"><textarea data-el-desc="${i.k}" rows="2" aria-label="Description, ${esc(i.nom)}" style="width:100%;font:inherit;padding:6px;border:1px solid var(--trait);border-radius:6px">${esc(i.description)}</textarea></td></tr>`).join('')}</tbody></table></div>
+      <p class="note">Une candidature est rangée dans une instance quand la réponse de la famille contient l’un de ses mots (accents et majuscules sans effet). Une description laissée telle quelle suit le nombre de sièges.</p>
+      <div class="actions"><button class="bouton" id="el-enregistrer">Enregistrer les instances</button>${S.modeles && S.modeles.has(CLE_ELECTIONS) ? '<button class="bouton second" id="el-origine">Revenir aux valeurs d’origine</button>' : ''}</div></details>` : ''}
     <div class="actions" style="margin:6px 0 10px"><span style="flex:1"></span><button class="bouton second" id="el-csv">CSV</button><button class="bouton second" id="el-pdf">PDF</button></div>
-    ${groupes.map(([cl, l]) => `${parClasse ? `<h2 class="section">${esc(courtClasse(cl))} <span class="note" style="font-weight:400">(${l.length} candidat${l.length > 1 ? 's' : ''} pour 2 sièges)</span></h2>` : ''}
+    ${groupes.map(([cl, l]) => `${parClasse ? `<h2 class="section">${esc(courtClasse(cl))} <span class="note" style="font-weight:400">(${l.length} candidat${l.length > 1 ? 's' : ''} pour ${siegesLib(I.sieges)})</span></h2>` : ''}
       <div class="conteneur-table"><table class="travail"><thead><tr><th>Parent</th><th>Élève</th><th>Adresse</th><th>Coordonnées</th><th>Instances</th></tr></thead><tbody>${l.map(ligne).join('') || '<tr><td colspan="5" class="vide">Aucune candidature.</td></tr>'}</tbody></table></div>`).join('')}
   </div>`;
   $('#vue').querySelectorAll('[data-elo]').forEach(b => b.addEventListener('click', () => { S.elOnglet = b.dataset.elo; vueElections(); }));
   $('#vue').querySelectorAll('[data-fiche-el]').forEach(b => b.addEventListener('click', () => { ouvrirFiche(Number(b.dataset.ficheEl), 'familles'); }));
-  const titre = onglet === 'tous' ? 'Candidatures des parents aux instances' : `Candidatures : ${I[1]}`;
-  const lignes = F.map(c => [c.parent, c.lien, `${maj(c.e[COL.nom])} ${c.e[COL.prenom] || ''}`, courtClasse(c.e[COL.classe] || ''), c.adresse, c.tel, c.email, c.inst.map(k => INSTANCES.find(i => i[0] === k)[1]).join(', ')]);
+  // P68 : enregistrement des instances ; seul ce qui diffère des valeurs de départ est gardé, pour que le reste continue de les suivre
+  if ($('#el-reglages')) {
+    $('#el-reglages').addEventListener('toggle', ev => { S.elReglages = ev.target.open; });
+    const sauver = async (instances, msg) => { try { if (!peutModifierModeles()) return;
+      if (Object.keys(instances).length) await enregistrerModele(CLE_ELECTIONS, { instances }, 'Instances (candidatures des parents)'); else await supprimerModele(CLE_ELECTIONS);
+      etat(msg); vueElections(); } catch (err) { erreur('Enregistrement impossible (droits insuffisants ?) : ' + err.message); } };
+    $('#el-enregistrer').addEventListener('click', () => { const instances = {};
+      for (const i of INST) { const [, , , siegesD, suite, motsD] = INSTANCES.find(x => x[0] === i.k), r = {};
+        const champS = $(`[data-el-sieges="${i.k}"]`), n = Number(champS.value.trim());
+        if (!/^\d{1,2}$/.test(champS.value.trim()) || n < 1) { champS.focus(); return erreur(`${i.nom} : le nombre de sièges est un nombre entier, de 1 à 99.`); }
+        if (n !== siegesD) r.sieges = n;
+        const mots = [...new Set($(`[data-el-mots="${i.k}"]`).value.split(/[,;\n]/).map(x => x.trim()).filter(x => sansAccents(x).trim()))];
+        if (!mots.length) { $(`[data-el-mots="${i.k}"]`).focus(); return erreur(`${i.nom} : indique au moins un mot à reconnaître dans la réponse des familles.`); }
+        if (JSON.stringify(mots.map(x => sansAccents(x))) !== JSON.stringify(motsD.map(x => sansAccents(x)))) r.mots = mots;
+        const desc = $(`[data-el-desc="${i.k}"]`).value.trim();
+        if (desc && desc !== descriptionInstance(i.k, i.sieges, suite) && desc !== descriptionInstance(i.k, n, suite)) r.description = desc;
+        if (Object.keys(r).length) instances[i.k] = r; }
+      erreur(''); sauver(instances, 'Instances enregistrées'); });
+    if ($('#el-origine')) $('#el-origine').addEventListener('click', ev => { const b = ev.currentTarget;
+      if (!b.dataset.conf) { b.dataset.conf = '1'; b.textContent = 'Confirmer : valeurs d’origine'; b.classList.add('danger'); return; }
+      sauver({}, 'Instances : valeurs d’origine'); });
+  }
+  const titre = onglet === 'tous' ? 'Candidatures des parents aux instances' : `Candidatures : ${I.nom}`;
+  const lignes = F.map(c => [c.parent, c.lien, `${maj(c.e[COL.nom])} ${c.e[COL.prenom] || ''}`, courtClasse(c.e[COL.classe] || ''), c.adresse, c.tel, c.email, c.inst.map(k => INST.find(i => i.k === k).nom).join(', ')]);
   $('#el-csv').addEventListener('click', () => telechargerCSV(titre, ['Parent', 'Lien', 'Élève', 'Classe', 'Adresse', 'Téléphone', 'Email', 'Instances'], lignes));
-  $('#el-pdf').addEventListener('click', () => exporterPDF({ modele: 'candidatures-parents', nom: titre, titre, sousTitre: `${F.length} candidature(s)${I ? ` · ${I[1]} : ${onglet === 'cc' ? '2 sièges par classe' : `${I[3]} sièges`}` : ''}`,
+  $('#el-pdf').addEventListener('click', () => exporterPDF({ modele: 'candidatures-parents', nom: titre, titre, sousTitre: `${F.length} candidature(s)${I ? ` · ${I.nom} : ${siegesLib(I.sieges, onglet === 'cc')}` : ''}`,
     sections: [{ entetes: ['Parent', 'Lien', 'Élève', 'Classe', 'Adresse', 'Téléphone', 'Email', 'Instances'], lignes, separer: parClasse ? i => (F[i] || { e: {} }).e[COL.classe] || '' : null }] }));
 }
 

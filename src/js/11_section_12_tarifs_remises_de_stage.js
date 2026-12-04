@@ -67,6 +67,20 @@ function semainesDues(T, t, a, b, classe = '') {
 }
 const semainesLycee = (T, c) => T.trimestres.map(t => semainesCours(T, t, c).length);
 const cfgClasse = (T, c) => T.classes[c] || { stage: [0, 0, 0], photocopie: 0 };
+// Réglages rangés avec les tarifs (autres établissements) : seuil d'avoir (P60), jours de prélèvement (P61), public et nuits des week-ends (P75).
+// Leur valeur de départ est celle qui était écrite dans le code ; un réglage absent, vide ou mal formé y revient.
+const SEUIL_AVOIR_DEFAUT = 0.5, JOURS_PRELEVEMENT_DEFAUT = [5, 10], NUITS_WE_POSSIBLES = [[5, 'vendredi'], [6, 'samedi'], [0, 'dimanche']], NUITS_WE_DEFAUT = [5, 6];
+const seuilAvoirSur = v => { const n = typeof v === 'number' ? v : typeof v === 'string' && v.trim() !== '' ? Number(v.trim().replace(',', '.')) : NaN; return Number.isFinite(n) && n > 0 ? r2(n) : SEUIL_AVOIR_DEFAUT; };
+// Jours du mois où l'établissement prélève : entiers de 1 à 31, sans doublon, dans l'ordre (une liste ou un texte « 5, 10 »)
+const joursPrelevementLus = v => [...new Set((Array.isArray(v) ? v : typeof v === 'string' ? v.split(/[^\d]+/) : []).filter(x => typeof x === 'number' || (typeof x === 'string' && /^\d{1,2}$/.test(x.trim()))).map(Number)
+  .filter(n => Number.isInteger(n) && n >= 1 && n <= 31))].sort((a, b) => a - b);
+const joursPrelevementSurs = v => { const l = joursPrelevementLus(v); return l.length ? l : [...JOURS_PRELEVEMENT_DEFAUT]; };
+// Nuits facturées d'un week-end : vendredi (5), samedi (6), dimanche (0), dans cet ordre
+const nuitsWESures = v => { const l = NUITS_WE_POSSIBLES.map(x => x[0]).filter(j => Array.isArray(v) && v.includes(j)); return l.length ? l : [...NUITS_WE_DEFAUT]; };
+// Périodes de facturation (P72) : le nom d'une période est la clé de ses lots verrouillés, de ses avoirs et des saisies manuelles.
+// Une période qui en porte ne peut donc ni changer de nom ni être retirée.
+const periodeUtilisee = nom => !!nom && ((S.verrous || []).some(v => v.Periode === nom) || (S.avoirs || []).some(a => a.Periode === nom)
+  || [...(S.ajust || new Map()).values()].some(a => { const o = (a.d || {})[nom]; return objetPension(o) && Object.keys(o).length > 0; }));
 // Classes affichées dans Tarifs : celles du référentiel de l'établissement (les réglages d'une classe retirée restent enregistrés)
 const classesTarif = () => EFFECTIFS.map(c => c[0]);
 
@@ -76,7 +90,8 @@ function tarifsNeutres() {
     { nom: 'T1', debut: DATE_RENTREE, fin: `18/12/${y}`, semaines: 0 }, { nom: 'T2', debut: `04/01/${y + 1}`, fin: `31/03/${y + 1}`, semaines: 0 },
     { nom: 'T3', debut: `01/04/${y + 1}`, fin: `30/06/${y + 1}`, semaines: 0 }], vacances: [],
     regimes: {},
-    semainesProlongation: 0, dateProlongation: `30/06/${y + 1}`, repasTicket: 0, nuiteeWE: 0, modules: [], classes: {} };
+    semainesProlongation: 0, dateProlongation: `30/06/${y + 1}`, repasTicket: 0, nuiteeWE: 0, modules: [], classes: {},
+    seuilAvoir: SEUIL_AVOIR_DEFAUT, joursPrelevement: [...JOURS_PRELEVEMENT_DEFAUT], weekendClasses: [], weekendRegimes: [], weekendNuits: [...NUITS_WE_DEFAUT] };
   T.trimestres.forEach(t => { t.semaines = semainesCours(T, t).length; });
   return T;
 }
@@ -100,6 +115,8 @@ function fusionTarifs(sauve) {
   entreesPension(sauve.regimes).forEach(([r, v]) => { T.regimes[r] = sansObjets(v); });
   entreesPension(sauve.classes).forEach(([c, v]) => { T.classes[c] = { ...sansObjets(v, ['stage']), stage: Array.isArray(v.stage) ? v.stage.map(n => simplePension(n) ? Number(n) || 0 : 0) : [0, 0, 0] }; });
   ['semainesProlongation', 'dateProlongation', 'repasTicket', 'nuiteeWE'].forEach(k => { if (sauve[k] !== undefined && simplePension(sauve[k])) T[k] = sauve[k]; });
+  T.seuilAvoir = seuilAvoirSur(sauve.seuilAvoir); T.joursPrelevement = joursPrelevementSurs(sauve.joursPrelevement);
+  T.weekendClasses = textesPension(sauve.weekendClasses); T.weekendRegimes = textesPension(sauve.weekendRegimes); T.weekendNuits = nuitsWESures(sauve.weekendNuits);
   T.modules = (Array.isArray(sauve.modules) ? sauve.modules : []).filter(objetPension);
   T.modules.forEach(m => { sansObjets(m, ['trimestres', 'classes', 'regimes', 'eleves']);
     if (Number(m.montant) < 0) m.aide = true; if (m.cible === 'eleves' || m.eleves !== undefined) m.eleves = textesPension(m.eleves);
@@ -202,7 +219,7 @@ function pdfTarifs(T) {
       lignes: classes.map(c => [courtClasse(c), eur(Number(cfgClasse(T, c).photocopie) || 0), ...regimesTarif().flatMap(r => [v[`bil-${c}-tot-${r}`], v[`bil-${c}-rem-${r}`], v[`bil-${c}-net-${r}`]]), v[`bil-${c}-prol`]]),
       droite: [...Array(2 + 3 * regimesTarif().length).keys()].slice(1) },
     { titre: 'Autres montants', entetes: ['Élément', 'Montant'], lignes: [...modulesActifs(T).map(m => [`${m.nom} (${moduleResume(T, m)})`, eur(Number(m.montant) || 0)]), ['Repas au ticket', eur(T.repasTicket)],
-      ['Nuitée de week-end (BTS, vendredi ou samedi)', eur(T.nuiteeWE)], ['Week-end complet', eur(2 * (Number(T.nuiteeWE) || 0))]], droite: [1], largeurs: { 0: 110 } },
+      [`Nuitée de week-end (${[tagWE(T), listeOu(nomsNuitsWE(T))].filter(Boolean).join(', ')})`, eur(T.nuiteeWE)], ['Week-end complet', eur(nuitsWESures(T.weekendNuits).length * (Number(T.nuiteeWE) || 0))]], droite: [1], largeurs: { 0: 110 } },
   ];
   exporterPDF({ modele: 'tarifs', nom: 'Tarifs des pensions', titre: `Tarifs des pensions ${dmy(DATE_RENTREE).getUTCFullYear()}-${dmy(DATE_RENTREE).getUTCFullYear() + 1}`, compact: true,
     sousTitre: `${S.tarifsModifies ? 'Valeurs affichées, non encore enregistrées' : 'Valeurs enregistrées'} · ${S.tarifsLigne && S.tarifsLigne.Modifie_le ? `modifiées le ${dateHeure(S.tarifsLigne.Modifie_le)}` : 'valeurs par défaut'}`, sections });
@@ -218,6 +235,10 @@ function vueTarifs() {
   const champNum = (k, val, largeur = 90) => `<input type="text" inputmode="decimal" class="num" data-k="${esc(k)}" value="${esc(String(val ?? '').replace('.', ','))}" style="width:${largeur}px">`;
   const enTeteT = tri.map(t => `<th colspan="${1 + RG.length}">${esc(t.nom)} (${esc(t.debut)} au ${esc(t.fin)})<br>${calc(`sem-${tri.indexOf(t)}`)}</th>`).join('');
   const classes = classesTarif(T);
+  // P72 : les lots verrouillés et les avoirs disent quelles périodes ne peuvent plus changer de nom ; ils sont lus ici s'ils ne le sont pas encore
+  if (!S._periodesLues) { S._periodesLues = true; Promise.all([chargerUneFois(chargerVerrous), chargerUneFois(chargerAvoirs)]).catch(() => {})
+    .then(() => { if (S.page === 'tarifs' && (S.ongletTarifs || 'remises') === 'tarifs' && !S.tarifsModifies && ((S.verrous || []).length || (S.avoirs || []).length)) vueTarifs(); }); }
+  const NW = nuitsWESures(T.weekendNuits), nomsNW = nomsNuitsWE(T);
   const modif = S.tarifsLigne ? `Dernière modification : ${esc(S.tarifsLigne.Modifie_par || '')}${S.tarifsLigne.Modifie_le ? `, ${esc(dateHeure(S.tarifsLigne.Modifie_le))}` : ''}` : 'Valeurs par défaut (jamais enregistrées)';
 
   const panneaux = {
@@ -233,14 +254,19 @@ function vueTarifs() {
         ${tri.map((t, k) => `<td colspan="${1 + RG.length}" class="note" style="text-align:center">${semainesCours(T, t, c).length} sem. au lycée</td>`).join('')}
         <td class="fort" colspan="${1 + RG.length}">${calc(`rem-${c}-sem`)} · pas de remise de stage</td></tr>`
         : `<tr><td class="cl">${esc(courtClasse(c))}${!T.classes[c] ? ' <span class="badge-nouveau" title="Classe sans réglage enregistré : vérifie ses semaines de stage et ses photocopies">à compléter</span>' : ''}${cfgCl(c) && cfgCl(c).vacances === false ? ' <span class="badge-apprentis" title="Vacances scolaires non retirées pour cette classe (Administration › Classes)">sans vacances</span>' : ''}</td>
-        ${tri.map((t, k) => `<td>${champNum(`classes.${c}.stage.${k}`, cfgClasse(T, c).stage[k] || 0, 50)}</td>${RG.map(r => `<td>${calc(`rem-${c}-${k}-${r}`)}</td>`).join('')}`).join('')}
+        ${tri.map((t, k) => `<td>${champNum(`classes.${segK(c)}.stage.${k}`, cfgClasse(T, c).stage[k] || 0, 50)}</td>${RG.map(r => `<td>${calc(`rem-${c}-${k}-${r}`)}</td>`).join('')}`).join('')}
         <td class="fort">${calc(`rem-${c}-sem`)}</td>${RG.map(r => `<td class="fort">${calc(`rem-${c}-${r}`)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
       ${classes.some(estApprentissage) ? '<p class="note">Classes en apprentissage : la pension est calculée sur les semaines passées au lycée (tarif hebdomadaire × semaines), les périodes en entreprise se règlent dans Administration › Classes.</p>' : ''}
       ${RG.length ? '' : '<p class="note">Aucun régime facturé dans le référentiel (Administration › Régimes).</p>'}`,
     tarifs: `
-      <fieldset><legend>Trimestres</legend><div class="conteneur-table"><table class="eff"><thead><tr><th class="cl">Trimestre</th><th>Début</th><th>Fin</th><th>Semaines facturées</th><th>Semaines de cours (calendrier)</th></tr></thead>
-        <tbody>${tri.map((t, k) => `<tr><td class="cl">${esc(t.nom)}</td><td><input type="text" data-k="trimestres.${k}.debut" value="${esc(t.debut)}" style="width:110px"></td>
-          <td><input type="text" data-k="trimestres.${k}.fin" value="${esc(t.fin)}" style="width:110px"></td><td>${champNum(`trimestres.${k}.semaines`, t.semaines, 60)}</td><td>${calc(`cours-${k}`)}</td></tr>`).join('')}</tbody></table></div>
+      <fieldset><legend>Trimestres</legend><div class="conteneur-table"><table class="eff"><thead><tr><th class="cl">Trimestre</th><th>Début</th><th>Fin</th><th>Semaines facturées</th><th>Semaines de cours (calendrier)</th><th></th></tr></thead>
+        <tbody>${tri.map((t, k) => { const pris = periodeUtilisee((S.tarifs.trimestres.find(x => x.nom === t.nom) || {}).nom);
+          return `<tr><td class="cl"><input type="text" data-k="trimestres.${k}.nom" data-tri-nom="${k}" value="${esc(t.nom)}" aria-label="Nom de la période" maxlength="20" style="width:90px" ${pris ? 'readonly title="Cette période a déjà un lot verrouillé, un avoir ou des saisies : son nom ne change plus."' : ''}></td>
+          <td><input type="text" data-k="trimestres.${k}.debut" value="${esc(t.debut)}" style="width:110px"></td>
+          <td><input type="text" data-k="trimestres.${k}.fin" value="${esc(t.fin)}" style="width:110px"></td><td>${champNum(`trimestres.${k}.semaines`, t.semaines, 60)}</td><td>${calc(`cours-${k}`)}</td>
+          <td><button class="retirer" data-tri-suppr="${k}" title="${pris ? 'Cette période a déjà un lot verrouillé, un avoir ou des saisies : elle ne se retire plus.' : 'Retirer cette période'}" aria-label="Retirer la période ${esc(t.nom)}" ${pris || tri.length < 2 ? 'disabled' : ''}>✕</button></td></tr>`; }).join('')}</tbody></table></div>
+        <div class="actions" style="margin-top:8px"><button class="bouton second" id="tri-ajouter">Ajouter une période</button></div>
+        <p class="note">Trimestres, semestres ou autres périodes : le nom se modifie (T1, S1, Période 1…), une période s’ajoute ou se retire. Une période qui a déjà un lot verrouillé, un avoir ou des saisies garde son nom et ne se retire plus. Les remises de stage et les modules suivent le nombre de périodes.</p>
         <p class="note">Arrivées, démissions et changements de régime : on compte les semaines de cours (du lundi au vendredi, vacances retirées) où l’élève a été présent au moins un jour ; toute semaine commencée est due.
           Si le calendrier ne donne pas le nombre de semaines facturées, le calcul se fait au prorata de ces semaines de cours.</p></fieldset>
       <fieldset><legend>Vacances scolaires</legend>
@@ -262,10 +288,20 @@ function vueTarifs() {
         <label class="champ"><div class="lbl">Date de fin</div><input type="text" data-k="dateProlongation" value="${esc(T.dateProlongation)}" style="width:110px"></label>
         <label class="champ"><div class="lbl">Semaines supplémentaires</div>${champNum('semainesProlongation', T.semainesProlongation, 60)}</label></div>
         <p class="aide" style="margin-top:12px">Classes concernées (supplément ajouté au dernier trimestre) :</p>
-        <div class="cases">${classes.map(c => `<label><input type="checkbox" data-k="classes.${esc(c)}.prolongation" ${cfgClasse(T, c).prolongation ? 'checked' : ''}>${esc(courtClasse(c))}</label>`).join('')}</div></fieldset>
-      <fieldset><legend>Week-ends des étudiants de BTS</legend>
-        <label class="champ"><div class="lbl">Prix d’une nuitée (vendredi ou samedi soir)</div>${champNum('nuiteeWE', T.nuiteeWE, 70)} €</label>
-        <p class="note">Week-end complet : 2 nuitées. Les présences se cochent dans Vie scolaire, « Présences du week-end », puis s’intègrent à la pension d’un trimestre.</p></fieldset>
+        <div class="cases">${classes.map(c => `<label><input type="checkbox" data-k="classes.${esc(segK(c))}.prolongation" ${cfgClasse(T, c).prolongation ? 'checked' : ''}>${esc(courtClasse(c))}</label>`).join('')}</div></fieldset>
+      <fieldset><legend>Week-ends ${esc(publicWE(T, 'des'))}</legend>
+        <label class="champ"><div class="lbl">Prix d’une nuitée (<span id="we-nuits-lib">${esc(listeOu(nomsNW))}</span> soir)</div>${champNum('nuiteeWE', T.nuiteeWE, 70)} €</label>
+        <p class="note">Week-end complet : <span id="we-nuits-nb">${NW.length} nuitée${NW.length > 1 ? 's' : ''}</span>. Les présences se cochent dans Vie scolaire, « Présences du week-end », puis s’intègrent à la pension d’un trimestre.</p>
+        <details ${(T.weekendClasses || []).length || (T.weekendRegimes || []).length || JSON.stringify(NW) !== JSON.stringify(NUITS_WE_DEFAUT) ? 'open' : ''}><summary>Nuits facturées et élèves concernés</summary>
+          <div class="cases"><h4>Nuits facturées</h4>${NUITS_WE_POSSIBLES.map(([j, l]) => `<label><input type="checkbox" data-we-nuit-j="${j}" ${NW.includes(j) ? 'checked' : ''}>${l}</label>`).join('')}
+            <h4>Classes concernées</h4>${classes.map(c => `<label><input type="checkbox" data-we-liste="weekendClasses" value="${esc(c)}" ${(T.weekendClasses || []).includes(c) ? 'checked' : ''}>${esc(courtClasse(c))}</label>`).join('')}
+            <h4>Régimes concernés</h4>${REF_REGIMES.map(r => `<label><input type="checkbox" data-we-liste="weekendRegimes" value="${esc(r.nom)}" ${(T.weekendRegimes || []).includes(r.nom) ? 'checked' : ''}>${esc(r.nom)}</label>`).join('')}</div>
+          <p class="note">Aucune classe cochée : les classes post-bac (Administration › Classes). Aucun régime coché : les régimes d’internat (Administration › Régimes). Aucune nuit cochée : vendredi et samedi. Une nuit déjà cochée dans les présences reste comptée, même si son jour n’est plus facturé.</p></details></fieldset>
+      <fieldset><legend>Paiement et avoirs</legend><div class="grille">
+        <label class="champ"><div class="lbl">Jours de prélèvement dans le mois</div><input type="text" id="tar-jours" inputmode="numeric" value="${esc(joursPrelevementSurs(T.joursPrelevement).join(', '))}" placeholder="5, 10" style="width:140px">
+          <div class="note" style="margin:2px 0 0">Séparés par une virgule. Ils donnent les modes de paiement de la page Pensions (« Prélevé le … du mois »).</div></label>
+        <label class="champ"><div class="lbl">Écart à partir duquel un avoir est proposé</div>${champNum('seuilAvoir', seuilAvoirSur(T.seuilAvoir), 70)} €
+          <div class="note" style="margin:2px 0 0">${esc(eur(SEUIL_AVOIR_DEFAUT))} si la case est vide.</div></label></div></fieldset>
       <fieldset><legend>Modules de facturation</legend>
         <p class="aide">Frais facultatifs facturés en plus de la pension (popinette, sortie, matériel, adhésion…), ou aides déduites de la pension (aide du fonds social, d’une collectivité, d’une association… en dehors de la bourse) : chaque module devient une ligne de la pension des élèves concernés, aux trimestres cochés, et se supprime quand il n’a plus lieu d’être. Il concerne des classes et des régimes (ne rien cocher revient à les prendre tous) ou des élèves choisis un par un, dans n’importe quelle classe. « Une seule fois » le compte au premier trimestre de présence de l’élève (arrivée en cours d’année comprise).</p>
         ${(T.modules || []).map((m, i) => `<div class="module-tarif${estAide(m) ? ' module-aide' : ''}">
@@ -285,7 +321,7 @@ function vueTarifs() {
       <p class="aide">Bilan annuel par classe. Seuls les frais de photocopie se saisissent ici (facturés au premier trimestre de présence) ; le reste provient des onglets Tarifs et Remises de stage.</p>
       <div class="conteneur-table"><table class="eff"><thead><tr><th class="cl">Classe</th><th>Photocopie</th>${RG.map(r => `<th>Total ${esc(courtRegime(r))}</th>`).join('')}
         ${RG.map(r => `<th class="dem">Remise de stage ${esc(courtRegime(r))}</th>`).join('')}<th class="arr">Prolongation ${esc(RG.map(courtRegime).join(' / '))}</th>${RG.map(r => `<th>Net ${esc(courtRegime(r))}</th>`).join('')}</tr></thead>
-      <tbody>${classes.map(c => `<tr><td class="cl">${esc(courtClasse(c))}</td><td>${champNum(`classes.${c}.photocopie`, cfgClasse(T, c).photocopie || 0, 70)} €</td>
+      <tbody>${classes.map(c => `<tr><td class="cl">${esc(courtClasse(c))}</td><td>${champNum(`classes.${segK(c)}.photocopie`, cfgClasse(T, c).photocopie || 0, 70)} €</td>
         ${RG.map(r => `<td>${calc(`bil-${c}-tot-${r}`)}</td>`).join('')}${RG.map(r => `<td class="dem">${calc(`bil-${c}-rem-${r}`)}</td>`).join('')}<td class="arr">${calc(`bil-${c}-prol`)}</td>
         ${RG.map(r => `<td class="fort">${calc(`bil-${c}-net-${r}`)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
       <p class="note">Total = tarif annuel du régime + photocopies ; net = total − remise de stage + prolongation.${classes.some(estApprentissage) ? ' Classes en apprentissage : total = tarif hebdomadaire × semaines au lycée + photocopies.' : ''}</p>
@@ -313,7 +349,7 @@ function vueTarifs() {
   };
   $('#vue').querySelectorAll('[data-k]').forEach(el => el.addEventListener(el.type === 'checkbox' ? 'change' : 'input', () => {
     const chemin = el.dataset.k.split('.').map(deSegK);
-    // les noms de classes contiennent des espaces mais pas de points : le chemin reste fiable
+    // un point dans un nom de classe, de régime ou de module est protégé par segK et rétabli ici (P53) : le chemin reste fiable
     let o = T; for (let i = 0; i < chemin.length - 1; i++) { const k = chemin[i]; if (o[k] === undefined) o[k] = chemin[0] === 'classes' && i === 1 ? { stage: [0, 0, 0], photocopie: 0 } : chemin[0] === 'regimes' && i === 1 ? { libelle: k, annuel: 0, remise: 0 } : {}; o = o[k]; }
     const der = chemin[chemin.length - 1], texte = el.type === 'checkbox' || /^(debut|fin|dateProlongation|du|au|nom)$/.test(der);
     // montant illisible (P6) : rien n'est retenu, la case passe en rouge ; une case vide vaut toujours 0
@@ -321,6 +357,7 @@ function vueTarifs() {
     if (!texte && !marquerMontant(el, !Number.isNaN(n))) return erreur(`${MSG_MONTANT}.`);
     if (!texte && !$('#vue').querySelector('[data-k][aria-invalid="true"]')) erreur('');
     o[der] = el.type === 'checkbox' ? el.checked : texte ? el.value.trim() : n ?? 0;
+    if (chemin[0] === 'trimestres' && der === 'nom') $('#vue').querySelectorAll('.module-resume').forEach((p, i) => { if (T.modules[i]) p.textContent = moduleResume(T, T.modules[i]); });
     if (chemin[0] === 'modules' && der === 'montant') o.montant = (o.aide ? -1 : 1) * Math.abs(o.montant);   // une aide garde un montant négatif
     maj();
     if (chemin[0] === 'modules') { const r = el.closest('.module-tarif'), m = T.modules[Number(chemin[1])]; if (r && m) r.querySelector('.module-resume').textContent = moduleResume(T, m); }
@@ -339,6 +376,29 @@ function vueTarifs() {
   vt.querySelectorAll('[data-mod-cible]').forEach(b => b.addEventListener('click', () => { const [m, , t] = modN(b.dataset.modCible); if (!m) return; m.cible = t; m.eleves = m.eleves || []; maj(); vueTarifs(); }));
   brancherChoixEleves(vt, 'mod', i => T.modules[Number(i)].eleves || [], (i, L) => { T.modules[Number(i)].eleves = L; maj(); vueTarifs(); });
   if ($('#mod-ajouter')) $('#mod-ajouter').addEventListener('click', () => { (T.modules ||= []).push({ id: 'm' + Date.now().toString(36), nom: '', montant: 0, trimestres: [0], classes: [], regimes: [], nouveaux: false, cible: 'classes', eleves: [] }); S.confModule = null; maj(); vueTarifs(); });
+  // P72 : ajouter ou retirer une période ; les semaines de stage des classes et les périodes cochées des modules suivent
+  if ($('#tri-ajouter')) $('#tri-ajouter').addEventListener('click', () => {
+    const der = tri[tri.length - 1], d = dmy(der.fin), lendemain = d ? new Date(d.getTime() + 864e5).toLocaleDateString('fr-FR', { timeZone: 'UTC' }) : '';
+    let n = tri.length + 1, nom = `T${n}`; while (tri.some(t => t.nom === nom)) nom = `T${++n}`;
+    tri.push({ nom, debut: lendemain, fin: lendemain, semaines: 0 });
+    Object.values(T.classes).forEach(c => { if (Array.isArray(c.stage)) while (c.stage.length < tri.length) c.stage.push(0); });
+    maj(); vueTarifs(); });
+  $('#vue').querySelectorAll('[data-tri-suppr]').forEach(b => b.addEventListener('click', () => { const k = Number(b.dataset.triSuppr);
+    if (tri.length < 2 || !tri[k] || periodeUtilisee((S.tarifs.trimestres.find(x => x.nom === tri[k].nom) || {}).nom)) return;
+    tri.splice(k, 1);
+    Object.values(T.classes).forEach(c => { if (Array.isArray(c.stage) && c.stage.length > k) c.stage.splice(k, 1); });
+    (T.modules || []).forEach(m => { m.trimestres = (m.trimestres || []).filter(i => i !== k).map(i => (i > k ? i - 1 : i)); });
+    maj(); vueTarifs(); }));
+  // P61, P75 : jours de prélèvement, nuits et public des week-ends
+  if ($('#tar-jours')) $('#tar-jours').addEventListener('input', ev => { const l = joursPrelevementLus(ev.target.value), reste = ev.target.value.replace(/[\d\s,;.et]/g, ''), nb = (ev.target.value.match(/\d+/g) || []).length;
+    if (!marquerMontant(ev.target, !reste && nb === l.length)) { ev.target.title = 'Écris des jours du mois (1 à 31) séparés par une virgule'; return erreur('Jours de prélèvement : écris des jours du mois (1 à 31) séparés par une virgule, par exemple « 5, 10 ».'); }
+    if (!$('#vue').querySelector('[aria-invalid="true"]')) erreur('');
+    T.joursPrelevement = l.length ? l : [...JOURS_PRELEVEMENT_DEFAUT]; maj(); });
+  $('#vue').querySelectorAll('[data-we-nuit-j]').forEach(cb => cb.addEventListener('change', () => {
+    T.weekendNuits = nuitsWESures([...$('#vue').querySelectorAll('[data-we-nuit-j]')].filter(x => x.checked).map(x => Number(x.dataset.weNuitJ)));
+    const n = T.weekendNuits.length; $('#we-nuits-lib').textContent = listeOu(nomsNuitsWE(T)); $('#we-nuits-nb').textContent = `${n} nuitée${n > 1 ? 's' : ''}`; maj(); }));
+  $('#vue').querySelectorAll('[data-we-liste]').forEach(cb => cb.addEventListener('change', () => { const k = cb.dataset.weListe;
+    T[k] = [...$('#vue').querySelectorAll(`[data-we-liste="${k}"]`)].filter(x => x.checked).map(x => x.value); maj(); }));
   $('#vue').querySelectorAll('[data-vac-suppr]').forEach(b => b.addEventListener('click', () => { T.vacances.splice(Number(b.dataset.vacSuppr), 1); maj(); vueTarifs(); }));
   if ($('#vac-ajouter')) $('#vac-ajouter').addEventListener('click', () => { (T.vacances = T.vacances || []).push({ nom: '', du: '', au: '' }); maj(); vueTarifs(); });
   $('#tar-annuler').addEventListener('click', () => { S.brouillonTarifs = null; S.tarifsModifies = false; vueTarifs(); });
@@ -348,8 +408,17 @@ function vueTarifs() {
 
 async function enregistrerTarifs() {
   const T = S.brouillonTarifs;
-  const illisible = $('#vue').querySelector('[data-k][aria-invalid="true"]');   // P6 : une case en rouge n'a pas été retenue
-  if (illisible) { illisible.focus(); return erreur(`${MSG_MONTANT} : une case en rouge n’a pas été prise en compte.`); }
+  const illisible = $('#vue').querySelector('[data-k][aria-invalid="true"], #tar-jours[aria-invalid="true"]');   // P6 : une case en rouge n'a pas été retenue
+  if (illisible) { illisible.focus(); return erreur(illisible.id === 'tar-jours' ? 'Jours de prélèvement : écris des jours du mois (1 à 31) séparés par une virgule.' : `${MSG_MONTANT} : une case en rouge n’a pas été prise en compte.`); }
+  // P72 : chaque période a un nom, unique ; une période utilisée (lot verrouillé, avoir, saisies) garde son nom et sa place dans la liste
+  T.trimestres.forEach(t => { t.nom = String(t.nom ?? '').trim(); });
+  if (T.trimestres.some(t => !t.nom)) return erreur('Chaque période a besoin d’un nom (T1, S1…).');
+  const doublon = T.trimestres.map(t => t.nom).find((n, i, a) => a.indexOf(n) !== i); if (doublon) return erreur(`Deux périodes s’appellent « ${doublon} » : donne-leur des noms différents.`);
+  try { await Promise.all([chargerVerrous(), chargerAvoirs()]); } catch (e) { /* lecture facultative : sans elle, seules les saisies comptent */ }
+  const perdue = (S.tarifs.trimestres || []).map(t => t.nom).find(n => periodeUtilisee(n) && !T.trimestres.some(t => t.nom === n));
+  if (perdue) return erreur(`La période « ${perdue} » a déjà un lot verrouillé, un avoir ou des saisies : elle ne peut être ni renommée ni retirée. Remets son nom, ou annule les changements.`);
+  T.seuilAvoir = seuilAvoirSur(T.seuilAvoir); T.joursPrelevement = joursPrelevementSurs(T.joursPrelevement); T.weekendNuits = nuitsWESures(T.weekendNuits);
+  T.weekendClasses = textesPension(T.weekendClasses); T.weekendRegimes = textesPension(T.weekendRegimes);
   const mauvaises = T.trimestres.filter(t => !dmy(t.debut) || !dmy(t.fin)).map(t => t.nom);
   if (mauvaises.length) return erreur(`Dates de trimestre invalides (${mauvaises.join(', ')}) : utilise le format jj/mm/aaaa.`);
   if (!dmy(T.dateProlongation)) return erreur('Date de prolongation invalide : utilise le format jj/mm/aaaa.');

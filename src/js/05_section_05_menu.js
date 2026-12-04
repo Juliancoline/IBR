@@ -13,7 +13,7 @@ function vueMenu() {
   // Chaque tuile : [couleur, titre, description, chiffre clé (calculé à la demande), onglet de l'infirmerie]
   const T = {
     eleves: [COULEURS_ESPACE.eleves, 'Élèves', 'Rechercher un élève et consulter sa fiche : identité, familles, scolarité, autorisations.', () => `${inscrits.length} inscrits, ${S.eleves.filter(e => cas(e).length).length} cas particuliers`],
-    stats: [COULEURS_ESPACE.stats, 'Statistiques', 'Effectifs par classe, régimes, origine géographique, établissements d’origine, besoins particuliers.', () => `${inscrits.filter(e => e[COL.regime] === 'Interne').length} internes, ${S.eleves.filter(e => e[P.statut] === DEMISSION).length} démissions`],
+    stats: [COULEURS_ESPACE.stats, 'Statistiques', 'Effectifs par classe, régimes, origine géographique, établissements d’origine, besoins particuliers.', () => `${S.eleves.filter(estInterne).length} internes, ${S.eleves.filter(e => e[P.statut] === DEMISSION).length} démissions`],
     tableaux: [COULEURS_ESPACE.tableaux, 'Tableaux de travail', 'Composer une liste d’élèves avec les informations utiles et ajouter ses propres colonnes à remplir.', () => S.tablesPretes ? (n => `${n} tableau${n > 1 ? 'x' : ''} disponible${n > 1 ? 's' : ''}`)(S.tableaux.filter(peutVoirTab).length) : 'Aucun tableau pour l’instant'],
     tarifs: [COULEURS_ESPACE.intendance, 'Tarifs', 'Remises de stage, tarifs de pension et de demi-pension, bilan par classe.', () => regimesTarif().slice(0, 2).map(r => `${courtRegime(r)} ${eur((S.tarifs.regimes[r] || {}).annuel || 0)}`).join(', ') || 'Régimes à régler'],
     pension: [COULEURS_ESPACE.intendance, 'Pensions', 'Calcul T1, T2, T3 et estimation annuelle par élève, tiers payeur, familles prélevées ou facturées, boursiers.', () => { const n = S.eleves.filter(e => e[P.statut] !== NON_VENU && changementsSansDate(e).length).length; return `${S.eleves.filter(e => cas(e).length).length} cas particuliers${n ? `, ${n} date${n > 1 ? 's' : ''} de changement manquante${n > 1 ? 's' : ''}` : ''}`; }],
@@ -233,17 +233,85 @@ const FAQ = {
   ]],
 };
 const sansAccents = t => String(t).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+// ----- P74 : chapitre facultatif « Notre établissement » (questions-réponses, contact, lien vers la documentation) -----
+// Saisi par l'administration dans l'aide elle-même, rangé avec la fiche de l'établissement (Parametres_generaux, clé « etablissement », champ « aide ») :
+// lisible par tous, modifiable avec le droit Administration. Tout est affiché comme du texte simple ; le lien n'est gardé que s'il est en http(s).
+const AIDE_ETAB_MAX = 30;
+const lienAideSur = u => { const t = typeof u === 'string' ? u.trim() : ''; if (!t || t.length > 500 || !/^https?:\/\/[^\s"'<>`\\]+$/i.test(t)) return '';
+  try { const x = new URL(t); return /^https?:$/.test(x.protocol) && !x.username && !x.password ? x.href : ''; } catch (e) { return ''; } };
+// Réglage absent, vide ou mal formé : chapitre vide, sans erreur
+function aideEtab() {
+  const a = ETAB && ETAB.aide && typeof ETAB.aide === 'object' && !Array.isArray(ETAB.aide) ? ETAB.aide : {};
+  const txt = (v, n) => (typeof v === 'string' ? v.trim().slice(0, n) : '');
+  return { contact: txt(a.contact, 500), lien: lienAideSur(a.lien),
+    questions: (Array.isArray(a.questions) ? a.questions : []).filter(x => Array.isArray(x)).map(x => [txt(x[0], 300), txt(x[1], 4000)]).filter(([q, r]) => q && r).slice(0, AIDE_ETAB_MAX) };
+}
+const aideEtabVide = a => !a.contact && !a.lien && !a.questions.length;
+const peutReglerAide = () => peutModifier('Administration');
+// Les chapitres de l'aide : ceux du widget, puis « Notre établissement » s'il est rempli (ou pour l'administration, qui peut le remplir)
+function chapitresAide() {
+  const a = aideEtab();
+  if (aideEtabVide(a) && !peutReglerAide()) return FAQ;
+  return { ...FAQ, etablissement: ['Notre établissement', '#5d6b64', [...a.questions, ...(a.contact ? [['Qui contacter dans l’établissement ?', a.contact]] : []), ...(a.lien ? [['Où trouver la documentation de l’établissement ?', a.lien]] : [])]] };
+}
+function editionAideEtabHTML() {
+  const B = S.aideBrouillon;
+  return `<h2 class="section texte-espace" style="--c:#5d6b64">Notre établissement</h2>
+    <p class="note">Ce chapitre est propre à ton établissement : tes consignes (qui prévenir, où sont rangées les pièces numérisées…), la personne qui administre le widget, un lien vers ta documentation. Tout le monde le lit dans l’aide.</p>
+    <label class="champ" style="display:block;margin-top:8px"><div class="lbl">Qui contacter (administrateur du widget)</div><input type="text" id="aide-etab-contact" value="${esc(B.contact)}" maxlength="500" placeholder="ex. le secrétariat, poste 12" style="width:100%"></label>
+    <label class="champ" style="display:block;margin-top:8px"><div class="lbl">Lien vers la documentation (adresse http ou https, facultatif)</div><input type="text" id="aide-etab-lien" value="${esc(B.lien)}" maxlength="500" placeholder="https://…" style="width:100%"></label>
+    <h2 class="section">Questions et réponses</h2>
+    ${B.questions.map(([q, r], i) => `<div class="champ" style="margin-bottom:10px"><div class="actions" style="gap:6px"><input type="text" data-aide-q="${i}" value="${esc(q)}" maxlength="300" placeholder="Question" aria-label="Question ${i + 1}" style="flex:1">
+      <button type="button" class="retirer" data-aide-retirer="${i}" title="Retirer cette question">✕</button></div>
+      <textarea data-aide-r="${i}" rows="3" maxlength="4000" placeholder="Réponse" aria-label="Réponse ${i + 1}" style="width:100%;margin-top:4px;font:inherit">${esc(r)}</textarea></div>`).join('') || '<p class="note">Aucune question pour l’instant.</p>'}
+    <div class="actions" style="margin-top:8px">${B.questions.length < AIDE_ETAB_MAX ? '<button type="button" class="bouton second" id="aide-etab-ajouter">Ajouter une question</button>' : ''}<span style="flex:1"></span>
+      <button type="button" class="bouton second" id="aide-etab-annuler">Annuler</button><button type="button" class="bouton" id="aide-etab-enregistrer">Enregistrer</button></div>`;
+}
+function brancherEditionAideEtab() {
+  const B = S.aideBrouillon;
+  $('#aide-etab-contact').addEventListener('input', ev => { B.contact = ev.target.value; });
+  $('#aide-etab-lien').addEventListener('input', ev => { B.lien = ev.target.value; });
+  $('#vue').querySelectorAll('[data-aide-q]').forEach(el => el.addEventListener('input', () => { B.questions[Number(el.dataset.aideQ)][0] = el.value; }));
+  $('#vue').querySelectorAll('[data-aide-r]').forEach(el => el.addEventListener('input', () => { B.questions[Number(el.dataset.aideR)][1] = el.value; }));
+  $('#vue').querySelectorAll('[data-aide-retirer]').forEach(b => b.addEventListener('click', () => { B.questions.splice(Number(b.dataset.aideRetirer), 1); vueAide(); }));
+  if ($('#aide-etab-ajouter')) $('#aide-etab-ajouter').addEventListener('click', () => { B.questions.push(['', '']); vueAide(); const n = $('#vue').querySelectorAll('[data-aide-q]'); if (n.length) n[n.length - 1].focus(); });
+  $('#aide-etab-annuler').addEventListener('click', () => { S.aideBrouillon = null; erreur(''); vueAide(); });
+  $('#aide-etab-enregistrer').addEventListener('click', async () => {
+    if (!peutReglerAide()) return erreur('Ce chapitre se règle avec le droit Administration.');
+    const lien = B.lien.trim();
+    if (lien && !lienAideSur(lien)) return erreur('Lien vers la documentation : il faut une adresse complète, qui commence par http:// ou https://.');
+    if (B.questions.some(([q, r]) => !!q.trim() !== !!r.trim())) return erreur('Chaque question a besoin de sa réponse (et l’inverse) : complète-la ou retire-la avec ✕.');
+    erreur('');
+    const avant = ETAB.aide, aide = { contact: B.contact.trim().slice(0, 500), lien: lienAideSur(lien), questions: B.questions.map(([q, r]) => [q.trim(), r.trim()]).filter(([q]) => q) };
+    if (await ecrireEtab({ aide })) { S.aideBrouillon = null; etat('Chapitre « Notre établissement » enregistré'); }
+    else if (avant === undefined) delete ETAB.aide; else ETAB.aide = avant;   // écriture refusée : la mémoire revient à ce qui est enregistré
+    if (S.page === 'aide' || $('#aide-recherche') || $('#aide-etab-contact')) vueAide();
+  });
+}
 function vueAide() {
-  const cle = FAQ[S.aideService] ? S.aideService : 'general', q = (S.aideRecherche || '').trim();
-  const trouves = q ? Object.entries(FAQ).flatMap(([k, [t, c, L]]) => L.filter(([a, b]) => sansAccents(a + ' ' + b).includes(sansAccents(q))).map(x => [t, c, ...x])) : null;
-  const [titre, c, questions] = FAQ[cle];
+  const F = chapitresAide(), a = aideEtab();
+  const cle = F[S.aideService] ? S.aideService : 'general', q = (S.aideRecherche || '').trim();
+  if (cle !== 'etablissement' || !peutReglerAide()) S.aideBrouillon = null;
+  const edition = !q && cle === 'etablissement' && !!S.aideBrouillon;
+  const trouves = q ? Object.entries(F).flatMap(([k, [t, c, L]]) => L.filter(([a, b]) => sansAccents(a + ' ' + b).includes(sansAccents(q))).map(x => [t, c, ...x])) : null;
+  const [titre, c, questions] = F[cle];
+  // « Notre établissement » : les questions saisies, puis le contact et le lien ; chaque texte est échappé, les retours à la ligne sont gardés
+  const chapitreEtab = () => `<h2 class="section texte-espace" style="--c:${c}">${esc(titre)}</h2>
+    ${a.questions.map(([x, y], i) => `<details ${i === 0 ? 'open' : ''}><summary>${esc(x)}</summary><p style="white-space:pre-line">${esc(y)}</p></details>`).join('')}
+    ${a.contact ? `<p id="aide-etab-qui"><strong>Qui contacter :</strong> ${esc(a.contact)}</p>` : ''}
+    ${a.lien ? `<p><strong>Documentation :</strong> <a id="aide-etab-doc" href="${esc(a.lien)}" target="_blank" rel="noopener noreferrer">${esc(a.lien)}</a></p>` : ''}
+    ${aideEtabVide(a) ? '<p class="note">Ce chapitre est vide. Tu peux y écrire les consignes de ton établissement : qui prévenir, où sont rangées les pièces numérisées, qui administre le widget.</p>' : ''}
+    ${peutReglerAide() ? '<div class="actions" style="margin-top:10px"><button type="button" class="bouton second" id="aide-etab-modifier">Modifier ce chapitre</button></div>' : ''}`;
   $('#vue').innerHTML = `<div class="page faq" style="max-width:900px"><h1>Aide</h1>
     <p class="intro">Questions fréquentes, par service. Tape un mot pour chercher dans toute l’aide (${esc(VERSION_WIDGET)}).</p>
     ${q ? '' : visitesAideHTML()}
     <input type="search" id="aide-recherche" placeholder="Rechercher dans l’aide…" value="${esc(q)}" style="width:100%;max-width:420px">
-    <div class="faq-services" role="tablist">${Object.entries(FAQ).map(([k, [t, col]]) => `<button role="tab" style="--c:${col}" data-faq="${k}" aria-pressed="${!q && k === cle}">${esc(t)}</button>`).join('')}</div>
+    <div class="faq-services" role="tablist">${Object.entries(F).map(([k, [t, col]]) => `<button role="tab" style="--c:${col}" data-faq="${k}" aria-pressed="${!q && k === cle}">${esc(t)}</button>`).join('')}</div>
     ${trouves ? `<h2 class="section">${trouves.length} réponse${trouves.length > 1 ? 's' : ''} pour « ${esc(q)} »</h2>${trouves.map(([t, col, a, b]) => `<details open><summary>${esc(a)} <span class="pastille-profil" style="--c:${col}">${esc(t)}</span></summary><p>${esc(b)}</p></details>`).join('') || '<p class="note">Aucune réponse : essaie un autre mot.</p>'}`
+      : edition ? editionAideEtabHTML() : cle === 'etablissement' ? chapitreEtab()
       : `<h2 class="section texte-espace" style="--c:${c}">${esc(titre)}</h2>${questions.map(([a, b], i) => `<details ${i === 0 ? 'open' : ''}><summary>${esc(a)}</summary><p>${esc(b)}</p></details>`).join('')}`}</div>`;
-  $('#vue').querySelectorAll('[data-faq]').forEach(b => b.addEventListener('click', () => { S.aideService = b.dataset.faq; S.aideRecherche = ''; vueAide(); }));
+  $('#vue').querySelectorAll('[data-faq]').forEach(b => b.addEventListener('click', () => { S.aideService = b.dataset.faq; S.aideRecherche = ''; S.aideBrouillon = null; vueAide(); }));
   const r = $('#aide-recherche'); r.addEventListener('input', () => { S.aideRecherche = r.value; const pos = r.selectionStart; vueAide(); const n = $('#aide-recherche'); n.focus(); n.setSelectionRange(pos, pos); });
+  if (edition) brancherEditionAideEtab();
+  else if ($('#aide-etab-modifier')) $('#aide-etab-modifier').addEventListener('click', () => { S.aideBrouillon = { contact: a.contact, lien: a.lien, questions: a.questions.map(x => [...x]) }; vueAide(); });
 }

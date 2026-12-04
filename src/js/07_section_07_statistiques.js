@@ -171,6 +171,18 @@ const anneeValide = a => { const m = RE_ANNEE.exec(String(a || '').trim()); retu
 const metaOct = O => { ['_annees', '_classes', '_masquees', '_classesRetirees'].forEach(k => { if (!Array.isArray(O[k])) O[k] = []; }); return O; };
 const anneesDe = O => Object.keys(O || {}).filter(k => RE_ANNEE.test(k));
 const aDesValeurs = v => (Array.isArray(v) ? v : Object.values(v || {})).some(x => x !== null && x !== undefined && x !== '');
+// P69 : une classe dont le libellé court a changé garde ses effectifs d'octobre sous l'ancien nom. La fusion les fait passer sous le nom actuel,
+// dans le détail O ({ année: { classe: effectif } }). Rend les années où les deux classes ont chacune un effectif : rien n'est alors changé
+// (deux classes différentes ne sont pas mélangées). Sert au bouton « Fusionner » de l'onglet ; peut servir au renommage d'une classe.
+function fusionnerClassesOctobre(O, de, vers) {
+  const plein = (a, c) => { const v = (O[a] || {})[c]; return v !== undefined && v !== null && v !== ''; };
+  if (!de || !vers || de === vers) return [];
+  const conflits = anneesDe(O).filter(a => plein(a, de) && plein(a, vers));
+  if (conflits.length) return conflits;
+  anneesDe(O).forEach(a => { if (!O[a] || typeof O[a] !== 'object') return; if (plein(a, de)) O[a][vers] = O[a][de]; delete O[a][de]; });
+  if (Array.isArray(O._classes)) O._classes = O._classes.filter(x => x !== de);
+  return [];
+}
 function vueOctobre() {
   const an = dmy(DATE_RENTREE).getUTCFullYear(), courante = `${an}-${an + 1}`;
   if (!S.brouillonOct) S.brouillonOct = cloner(S.octClasses || {});
@@ -195,6 +207,7 @@ function vueOctobre() {
   const couleursA = ['#a3aea8', '#6b4c9a', '#1d6fa3', '#5b8c2a', '#b7791f', '#a8436b', '#4a5568'];
   const seriesA = toutes.map((a, i) => ({ cle: a, nom: a, c: a === courante ? '#b42318' : couleursA[(toutes.length - 2 - i + couleursA.length * 3) % couleursA.length] }));
   const vue = S.octVue || 'classes', peutOct = peutModifier('Statistiques');
+  const fusion = S.octFusion && anciennes.includes(S.octFusion.de) ? S.octFusion : { de: anciennes[0] || '', vers: '' };
   const choixClasse = S.octClasse || '';
   // P8 : graphiques, écarts, totaux et notes sont refaits par des fonctions, pour une mise à jour sur place à chaque saisie (le tableau n'est pas redessiné)
   const grapheClasses = () => vue === 'classes'
@@ -232,6 +245,11 @@ function vueOctobre() {
       <label class="note" style="margin:0 0 0 16px">Classe <input type="text" id="oct-nouvelle-classe" placeholder="ex. BTS ACSE 1" style="width:140px"></label><button class="bouton second" id="oct-ajouter-classe">Ajouter la classe</button></div>
       <p class="note">Ajoute une année passée pour saisir ses effectifs, ou une classe qui n’existe plus pour garder la trace de ses effectifs. Retirer une année ou une ancienne classe efface ses effectifs d’octobre de ce tableau (les classes actuelles viennent du référentiel des classes). Pense à enregistrer.</p>` : ''}
     ${anciennes.length ? `<p class="note">Classes qui n’existent plus : ${esc(anciennes.join(', '))}.</p>` : ''}
+    ${anciennes.length && actuelles.length && peutOct ? `<div class="actions oct-fusion" style="margin-top:6px">
+      <label class="note" style="margin:0">Classe renommée ? Réunir <select id="oct-fusion-de">${anciennes.map(c => `<option ${c === fusion.de ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></label>
+      <label class="note" style="margin:0">avec la classe actuelle <select id="oct-fusion-vers"><option value="">— à choisir —</option>${actuelles.map(c => `<option ${c === fusion.vers ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></label>
+      <button class="bouton second" id="oct-fusionner">${S.octConfirme === `f:${fusion.de}>${fusion.vers}` ? `Confirmer : ${esc(fusion.de)} devient ${esc(fusion.vers)} ?` : 'Fusionner avec une classe actuelle'}</button></div>
+      <p class="note">Fusionner : pour une classe dont le libellé court a changé. Ses effectifs d’octobre des années passées passent sous le nom de la classe actuelle. Ne réunis pas deux classes différentes. Pense à enregistrer.</p>` : ''}
     <div id="oct-notes">${noteDetail()}</div>
   </div>`;
   brancherOngletsStats();
@@ -267,6 +285,21 @@ function vueOctobre() {
     if (!c) return erreur('Écris le nom (libellé court) de la classe à ajouter.');
     if (classes.includes(c)) return erreur(`La classe « ${c} » figure déjà dans le tableau.`);
     erreur(''); O._classesRetirees = O._classesRetirees.filter(x => x !== c); O._classes.push(c); modifie(); });
+  // P69 : fusion d'une ancienne classe avec une classe actuelle, après confirmation (second clic) ; refusée si les deux ont un effectif la même année
+  if ($('#oct-fusionner')) {
+    const choix = () => ({ de: $('#oct-fusion-de').value, vers: $('#oct-fusion-vers').value });
+    ['#oct-fusion-de', '#oct-fusion-vers'].forEach(id => $(id).addEventListener('change', () => { S.octFusion = choix(); if (String(S.octConfirme || '').startsWith('f:')) { S.octConfirme = null; vueOctobre(); } }));
+    $('#oct-fusionner').addEventListener('click', () => {
+      const { de, vers } = choix();
+      if (!anciennes.includes(de) || !actuelles.includes(vers)) return erreur('Choisis l’ancienne classe et la classe actuelle à réunir.');
+      const plein = (a, c) => { const v = (O[a] || {})[c]; return v !== undefined && v !== null && v !== ''; };
+      const conflits = anneesDe(O).filter(a => plein(a, de) && plein(a, vers));
+      if (conflits.length) return erreur(`Fusion impossible : en ${conflits.join(', ')}, « ${de} » et « ${vers} » ont chacune un effectif. Ce sont peut-être deux classes différentes ; sinon, efface l’un des deux effectifs avant de fusionner.`);
+      erreur('');
+      if (S.octConfirme !== `f:${de}>${vers}`) { S.octFusion = { de, vers }; S.octConfirme = `f:${de}>${vers}`; return vueOctobre(); }
+      fusionnerClassesOctobre(O, de, vers); S.octFusion = null; modifie();
+    });
+  }
   $('#oct-enregistrer').addEventListener('click', async () => {
     try {
       const propre = Object.fromEntries(Object.entries(O).filter(([a]) => a !== courante && RE_ANNEE.test(a)).map(([a, c]) => [a, Object.fromEntries(Object.entries(c).filter(([, n]) => n !== null && n !== ''))]));
@@ -300,8 +333,11 @@ function vuePluriannuel() {
   const an = dmy(DATE_RENTREE).getUTCFullYear(), courante = `${an}-${an + 1}`;
   if (!S.brouillonHisto) S.brouillonHisto = cloner(S.historique || {});
   const H = S.brouillonHisto;
-  for (let i = 5; i >= 1; i--) H[`${an - i}-${an - i + 1}`] ??= Array(12).fill(null);
-  const annees = Object.keys(H).filter(a => a !== courante).sort();
+  // P71 : plus de cinq années imposées. Seules les années qui ont des valeurs sont affichées, avec celles ajoutées pendant cette saisie ;
+  // une année se retire par ✕ (confirmation si elle a des valeurs), comme dans l'onglet d'octobre.
+  const ajoutees = (S.pluriAjoutees ||= []), peutPluri = peutModifier('Statistiques');
+  const annees = Object.keys(H).filter(a => RE_ANNEE.test(a) && a !== courante && Array.isArray(H[a]) && (aDesValeurs(H[a]) || ajoutees.includes(a))).sort();
+  const proposee = (() => { let d = annees.length ? Number(annees[0].slice(0, 4)) - 1 : an - 1; if (`${d}-${d + 1}` >= courante) d = an - 1; return `${d}-${d + 1}`; })();
   const enCours = effectifsMensuelsEnCours();
   const couleurs = ['#a3aea8', '#6b4c9a', '#1d6fa3', '#5b8c2a', '#b7791f', '#a8436b', '#4a5568', '#c05621'];
   const series = () => [...annees.map((a, i) => ({ nom: a, v: H[a], c: couleurs[(annees.length - 1 - i) % couleurs.length] })), { nom: courante, v: enCours, c: '#b42318', fort: true }];
@@ -321,15 +357,16 @@ function vuePluriannuel() {
       <div class="bascule">${[['annees', 'Années superposées'], ['lineaire', 'Vue linéaire (dans le temps)']].map(([v, l]) => `<button data-vue-pluri="${v}" aria-pressed="${(S.vuePluri || 'annees') === v}">${l}</button>`).join('')}</div>
       <button class="bouton second" id="pluri-pdf">PDF</button></div>
       <div id="pluri-courbe">${courbe()}</div></section>
-    <div class="actions" style="margin:4px 0 8px"><button class="bouton second" id="pluri-ajouter">Ajouter l’année ${esc(`${Number(annees[0].slice(0, 4)) - 1}-${annees[0].slice(0, 4)}`)}</button><span style="flex:1"></span>
+    <div class="actions" style="margin:4px 0 8px"><label class="note" style="margin:0">Année <input type="text" id="pluri-nouvelle-annee" placeholder="${esc(proposee)}" style="width:100px"></label><button class="bouton second" id="pluri-ajouter">Ajouter une année</button><span style="flex:1"></span>
       <span id="pluri-etat" class="note" style="margin:0;color:var(--ocre)">${S.histoModifie ? 'Modifications non enregistrées' : ''}</span>
       <button class="bouton second" id="pluri-annuler" ${S.histoModifie ? '' : 'disabled'}>Annuler</button>
       <button class="bouton" id="pluri-enregistrer" ${S.histoModifie ? '' : 'disabled'}>Enregistrer les effectifs</button></div>
     <div class="conteneur-table"><table class="eff"><thead><tr><th class="cl">Année scolaire</th>${MOIS_SCOLAIRES.map(m => `<th>${m}</th>`).join('')}<th>Moyenne</th><th>Maximum</th></tr></thead>
-      <tbody>${annees.map(a => `<tr><td class="cl">${esc(a)}</td>${H[a].map((v, j) => `<td><input type="text" inputmode="numeric" class="num" data-histo="${esc(a)}" data-mois="${j}" value="${esc(v ?? '')}" style="width:52px"></td>`).join('')}
+      <tbody>${annees.map(a => `<tr><td class="cl">${esc(a)}${peutPluri ? ` <button class="retirer" data-pluri-retirer="${esc(a)}" title="Retirer l’année ${esc(a)} de ce tableau">${S.pluriConfirme === a ? 'Confirmer ?' : '✕'}</button>` : ''}</td>${Array.from({ length: 12 }, (_, j) => H[a][j]).map((v, j) => `<td><input type="text" inputmode="numeric" class="num" data-histo="${esc(a)}" data-mois="${j}" value="${esc(v ?? '')}" style="width:52px"></td>`).join('')}
         <td class="fort" data-moy="${esc(a)}">${moy(H[a]) ?? '–'}</td><td data-max="${esc(a)}">${maxi(H[a]) ?? '–'}</td></tr>`).join('')}
         <tr class="annee-courante"><td class="cl"><strong>${esc(courante)}</strong><div class="note" style="margin:0">automatique</div></td>${enCours.map(v => `<td class="fort">${v ?? '–'}</td>`).join('')}
         <td class="fort">${moy(enCours) ?? '–'}</td><td>${maxi(enCours) ?? '–'}</td></tr></tbody></table></div>
+    <p class="note">${annees.length ? '' : 'Aucune année passée pour l’instant. '}Pour saisir une année passée, écris-la (ou laisse la case vide : ${esc(proposee)}) puis « Ajouter une année ». ✕ retire une année et ses effectifs de fin de mois (le détail par classe de l’onglet d’octobre n’est pas touché). Une année sans aucune valeur n’est pas gardée. Pense à enregistrer.</p>
     <div class="graphes" style="margin-top:16px" id="pluri-barres">${barres('Effectif moyen par année scolaire', resume(), { couleur: '#1d6fa3', max: 20 })}</div>
   </div>`;
   brancherOngletsStats();
@@ -355,13 +392,20 @@ function vuePluriannuel() {
       } },
       sections: [{ entetes: ['Année', ...MOIS_SCOLAIRES.map(m => m.slice(0, 4)), 'Moyenne', 'Max'], lignes: [...annees.map(a => [a, H[a]]), [courante, enCours]].map(([a, v]) => [a, ...v.map(x => x ?? ''), moy(v) ?? '', maxi(v) ?? '']), droite: [...Array(14).keys()].map(i => i + 1) }] });
   });
-  $('#pluri-ajouter').addEventListener('click', () => { const d = Number(annees[0].slice(0, 4)) - 1; H[`${d}-${d + 1}`] = Array(12).fill(null); S.histoModifie = true; vuePluriannuel(); });
-  $('#pluri-annuler').addEventListener('click', () => { S.brouillonHisto = null; S.histoModifie = false; vuePluriannuel(); });
+  $('#pluri-ajouter').addEventListener('click', () => { const a = $('#pluri-nouvelle-annee').value.trim().replace(/\s|\//g, '-').replace(/-+/g, '-') || proposee;
+    if (!anneeValide(a)) return erreur('Année : écris-la sous la forme 2019-2020.');
+    if (a >= courante) return erreur(`L’année ${courante} se calcule toute seule : ajoute une année passée.`);
+    if (annees.includes(a)) return erreur(`L’année ${a} figure déjà dans le tableau.`);
+    erreur(''); if (!Array.isArray(H[a])) H[a] = Array(12).fill(null); ajoutees.push(a); S.pluriConfirme = null; S.histoModifie = true; vuePluriannuel(); });
+  $('#vue').querySelectorAll('[data-pluri-retirer]').forEach(b => b.addEventListener('click', () => { const a = b.dataset.pluriRetirer;
+    if (aDesValeurs(H[a]) && S.pluriConfirme !== a) { S.pluriConfirme = a; return vuePluriannuel(); }
+    delete H[a]; S.pluriAjoutees = ajoutees.filter(x => x !== a); S.pluriConfirme = null; S.histoModifie = true; vuePluriannuel(); }));
+  $('#pluri-annuler').addEventListener('click', () => { S.brouillonHisto = null; S.histoModifie = false; S.pluriAjoutees = []; S.pluriConfirme = null; vuePluriannuel(); });
   $('#pluri-enregistrer').addEventListener('click', async () => {
     try {
-      const valeur = JSON.stringify(Object.fromEntries(Object.entries(H).filter(([a]) => a !== courante)));
+      const valeur = JSON.stringify(Object.fromEntries(Object.entries(H).filter(([a, v]) => a !== courante && RE_ANNEE.test(a) && aDesValeurs(v))));   // P71 : une année vide n'est plus enregistrée
       await paramEcrire('effectifs_historiques', valeur, S.historiqueLigne);
-      await chargerHistorique(); S.brouillonHisto = null; S.histoModifie = false; etat('Effectifs enregistrés'); vuePluriannuel();
+      await chargerHistorique(); S.brouillonHisto = null; S.histoModifie = false; S.pluriAjoutees = []; S.pluriConfirme = null; etat('Effectifs enregistrés'); vuePluriannuel();
     } catch (err) { erreur('Enregistrement impossible (droits insuffisants ?) : ' + err.message); }
   });
 }
@@ -426,6 +470,19 @@ function dessinerCourbePDF(doc, x0, y0, W, H, series, etiquettes) {
   });
 }
 
+// P71 : tranches d'âge calculées d'après les âges présents. Les bornes de départ (14 ans et moins, 21 ans et plus) conviennent à un lycée avec
+// des classes post-bac ; une borne ne bouge que si plus du quart des élèves s'y trouve, sur plusieurs âges (collège, formation d'adultes) :
+// elle recule alors jusqu'à l'âge qui les sépare, sans dépasser une dizaine d'âges détaillés entre les deux bornes.
+function tranchesAge(ages) {
+  const connus = (Array.isArray(ages) ? ages : []).filter(a => typeof a === 'number' && Number.isFinite(a)), n = connus.length || 1;
+  const part = f => connus.filter(f).length / n, distincts = f => new Set(connus.filter(f)).size;
+  let bas = 14, haut = 21;
+  while (bas > 1 && haut - bas < 11 && part(a => a <= bas) > 0.25 && distincts(a => a <= bas) > 1) bas--;
+  while (haut < 99 && haut - bas < 11 && part(a => a >= haut) > 0.25 && distincts(a => a >= haut) > 1) haut++;
+  const tranche = a => typeof a !== 'number' || !Number.isFinite(a) ? 'Non renseigné' : a <= bas ? `${bas} ans et moins` : a >= haut ? `${haut} ans et plus` : `${a} ans`;
+  const rang = t => t === 'Non renseigné' ? 1e9 : parseInt(t, 10) + (/moins$/.test(t) ? -0.5 : /plus$/.test(t) ? 0.5 : 0);
+  return { bas, haut, tranche, rang };
+}
 function vueStats() {
   if (S.ongletStats === 'pluri') return vuePluriannuel();
   if (S.ongletStats === 'octobre') return vueOctobre();
@@ -450,8 +507,8 @@ function vueStats() {
     nonvenus: { court: 'non venus', titre: 'Non venus (pas rentrés)', l: tous.filter(e => e[P.statut] === NON_VENU), detail: () => '' },
   };
   const n = L.length || 1;
-  const trancheAge = a => a === null ? 'Non renseigné' : a <= 14 ? '14 ans et moins' : a >= 21 ? '21 ans et plus' : `${a} ans`;
-  const ordreAge = ['14 ans et moins', '15 ans', '16 ans', '17 ans', '18 ans', '19 ans', '20 ans', '21 ans et plus', 'Non renseigné'];
+  // bornes calculées sur tous les inscrits : elles ne changent pas quand on choisit une classe
+  const TA = tranchesAge(S.eleves.filter(estInscrit).map(e => age(e[COL.naissance]))), trancheAge = TA.tranche;
   const besoins = [['PAP', L.filter(e => bool(e[COL.pap])).length], ['PAI', L.filter(e => bool(e[COL.pai])).length],
     ['PPS', L.filter(e => bool(e[COL.pps])).length], ['Aménagement d’épreuve', L.filter(e => bool(e[COL.amenagement])).length]];
 
@@ -464,7 +521,7 @@ function vueStats() {
       anneau('Régime', compter(L, e => e[COL.regime]), { action: 'regime' }),
       anneau('Inscription ou réinscription', compter(L, e => e[COL.inscription]), { couleurs: ['#1d6fa3', '#5b8c2a', '#a3aea8'] }),
       anneau('Filles et garçons', compter(L, e => e[COL.civilite] === 'Mme' ? 'Filles' : e[COL.civilite] === 'M' ? 'Garçons' : ''), { couleurs: ['#a8436b', '#1d6fa3', '#a3aea8'] }),
-      barres('Âge', compter(L, e => trancheAge(age(e[COL.naissance]))).sort((a, b) => ordreAge.indexOf(a[0]) - ordreAge.indexOf(b[0])), { total: n, couleur: '#4a5568', max: 12 }),
+      barres('Âge', compter(L, e => trancheAge(age(e[COL.naissance]))).sort((a, b) => TA.rang(a[0]) - TA.rang(b[0])), { total: n, couleur: '#4a5568', max: 12 }),
     ]],
     ['demissions', 'Démissions et cas particuliers', [
       S.statClasse ? '' : barres('Démissions par classe', compter(dem, e => e[COL.classe]).sort((a, b) => triClasses(a[0], b[0])), { max: 30, couleur: lib => couleurClasse(lib), note: dem.length ? `Taux de démission : ${Math.round(dem.length / Math.max(1, dem.length + L.length) * 1000) / 10} %` : 'Aucune démission enregistrée.' }),
@@ -484,7 +541,7 @@ function vueStats() {
     ['scolarite', 'Scolarité', [
       barres('Établissement d’origine', compter(L, etab), { total: n, couleur: '#6b4c9a', max: 12 }),
       anneau('Langue vivante', compter(L, e => e[COL.lv])),
-      barres('Options demandées', compter(L, e => OPTIONS.filter(([k]) => String(e[COL.options] || '').includes(k)).map(o => o[1])).filter(([k]) => k !== 'Non renseigné'), { couleur: '#c05621', note: `${L.filter(e => vide(e[COL.options])).length} élèves sans option. Un élève peut en choisir deux.` }),
+      barres('Options demandées', compter(L, e => OPTIONS.filter(([k]) => String(e[COL.options] || '').includes(k)).map(o => o[1])).filter(([k]) => k !== 'Non renseigné'), { couleur: '#c05621', note: `${L.filter(e => vide(e[COL.options])).length} élèves sans option.${optionsMax() ? ` Un élève peut en choisir ${nombreEnLettres(optionsMax())}.` : ''}` }),
     ]],
     ['familles', 'Familles', [
       barres('Lien du responsable n°1', compter(L, e => String(e[RESP(1).lien] || '').trim()), { total: n, couleur: '#5d6b64', max: 6 }),

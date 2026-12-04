@@ -5,7 +5,8 @@
 // démissionne (ou si son montant baisse), la différence se rend par un AVOIR, rangé à part dans l'onglet « Avoirs ».
 // Chaque proposition peut être transformée en avoir (montant modifiable) ou ignorée (elle ne revient plus).
 const STATUTS_AVOIR = ['À transmettre', 'Transmis'];
-const SEUIL_AVOIR = 0.5;   // écart minimal (en euros) pour proposer un avoir
+// Écart minimal (en euros) pour proposer un avoir : réglé dans Tarifs (P60), 0,50 € sans réglage
+const seuilAvoir = () => seuilAvoirSur((S.tarifs || {}).seuilAvoir);
 const COLS_BOURSE_AVOIR = ['Bourse_facturee', 'Bourse_recalculee', 'Reliquat_bourse', 'Reversement_bourse', 'Complement_pension'];   // ajoutées en v50.3 à v50.5
 // Régularisation d'un trimestre verrouillé. Position de la famille : facturé (négatif si la bourse dépassait la pension) ;
 // position correcte : pension due − bourse recalculée. L'écart se répartit ainsi :
@@ -104,7 +105,7 @@ function propositionsAvoirs(base) {
     const derniere = avoirsDe(dossier, t.nom).filter(a => a.Bourse_recalculee !== undefined && a.Bourse_recalculee !== null && a.Bourse_recalculee !== '').pop();
     const bourseDue = derniere ? r2(nombre(derniere.Bourse_recalculee)) : bourseCalc, duNet = r2(duHB - bourseDue);
     const dj = dejaRegul(dossier, t.nom), deja = dj.avoir, z0 = repartirRegul(facture, dj, duNet), ecart = r2(-z0.delta);
-    if (ecart < SEUIL_AVOIR) return;
+    if (ecart < seuilAvoir()) return;
     const dem = x.e[P.statut] === DEMISSION;
     L.push({ x, k, periode: t.nom, lot: f.v.Lot, facture, du: duNet, duHB, bourseFact, bourseDue, boursier: boursier(x.e) || bourseFact > 0, deja, dj, z0, ecart, demission: dem, ignore: ignoreAvoir(dossier, t.nom),
       motif: (() => { const dû = boursier(x.e) || bourseFact > 0 ? `pension due ${eur(duHB)} hors bourse` : `dû ${eur(du)}`;

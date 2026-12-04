@@ -78,7 +78,7 @@ async function corpsEtapePP(cle, ok) {
     <p class="note">Rien n’est écrit dans le code : tout ce que tu règles est enregistré dans les tables du document, et se modifie ensuite dans l’Administration.</p>`;
   if (cle === 'source') {
     if (ok.source) { const sy = typeof etatSynchro === 'function' ? etatSynchro() : null;
-      return `<p class="pp-reussi">✓ ${plF(nbDos, 'dossier')} reçu${nbDos > 1 ? 's' : ''} de la table <code>${esc(tableDS())}</code> (démarche n°${esc(NUM_DEMARCHE)}).</p>
+      return `<p class="pp-reussi">✓ ${plF(nbDos, 'dossier')} reçu${nbDos > 1 ? 's' : ''}${NUM_DEMARCHE ? ` de la table <code>${esc(tableDS())}</code> (démarche n°${esc(NUM_DEMARCHE)})` : ''}.</p>
         ${sy && sy.le ? `<p class="note">Dernière synchronisation : ${esc(sy.le.toLocaleString('fr-FR', { dateStyle: 'long', timeStyle: 'short' }))}.</p>` : ''}`; }
     return `${nbDos ? `<p class="motifs-cas">Le widget reçoit ${plF(nbDos, 'ligne')} qui ne ressemblent pas aux réponses d’une démarche : sa table source n’est pas la bonne.</p>` : '<p class="motifs-cas">Le widget ne reçoit encore aucun dossier.</p>'}
       <ol class="etapes"><li>Clique sur le widget, puis ouvre le panneau de droite de Grist, onglet « Données source » (ou « Données de la vue »).</li>
@@ -97,9 +97,12 @@ async function corpsEtapePP(cle, ok) {
     ${formulaireEtabHTML()}
     <p style="margin-top:12px"><button type="button" class="bouton" id="pp-etab-ok">Enregistrer${ok.etablissement ? '' : ' et continuer'}</button></p>`;
   if (cle === 'annee') { const r = dmy(DATE_RENTREE) || new Date();
-    return `<p>La date de rentrée sert aux effectifs, aux pensions et au calendrier. La démarche suivie est lue dans la synchronisation.</p>
+    // P55 : le numéro de la démarche vient de la synchronisation (Sync_metadata) ; quand elle ne le donne pas, il se saisit ici
+    const numSync = String((S.syncMeta || {}).demarche_number ?? '').trim(), syncDonne = /^\d+$/.test(numSync);
+    return `<p>La date de rentrée sert aux effectifs, aux pensions et au calendrier. ${syncDonne ? 'La démarche suivie est lue dans la synchronisation.' : 'La synchronisation ne donne pas le numéro de ta démarche : saisis-le (il figure dans le nom de la table des dossiers, « Demarche_&lt;numéro&gt;_champs »).'}</p>
       <div class="actions" style="flex-wrap:wrap;gap:14px"><label class="champ"><div class="lbl">Date de rentrée</div><input type="date" id="pp-rentree" value="${r.toISOString().slice(0, 10)}"></label>
-        <div class="champ"><div class="lbl">Démarche suivie</div><div class="val">n°${esc(NUM_DEMARCHE)}${S.syncMeta ? ' (lue dans la synchronisation)' : ''}</div></div></div>
+        ${syncDonne ? `<div class="champ"><div class="lbl">Démarche suivie</div><div class="val">n°${esc(NUM_DEMARCHE)} (lue dans la synchronisation)</div></div>`
+    : `<label class="champ"><div class="lbl">Numéro de la démarche</div><input type="text" inputmode="numeric" id="pp-demarche" value="${esc(ANNEE.demarche || NUM_DEMARCHE || '')}" placeholder="ex. 123456" style="width:140px"></label>`}</div>
       <p style="margin-top:12px"><button type="button" class="bouton" id="pp-annee-ok">Enregistrer${ok.annee ? '' : ' et continuer'}</button></p>`; }
   if (cle === 'formulaire') {
     const html = await ongletFormulaire();
@@ -144,7 +147,9 @@ function brancherPremiersPas(cle, ok) {
   });
   if ($('#pp-annee-ok')) $('#pp-annee-ok').addEventListener('click', async () => {
     const r = $('#pp-rentree').value; if (!r) return erreur('Indique la date de rentrée.');
-    const [a, m, d] = r.split('-'); ANNEE = { ...ANNEE, rentree: `${d}/${m}/${a}` };
+    const champNum = $('#pp-demarche'), num = champNum ? champNum.value.trim() : '';
+    if (num && !/^\d+$/.test(num)) return erreur('Le numéro de démarche ne contient que des chiffres.');
+    const [a, m, d] = r.split('-'); ANNEE = { ...ANNEE, rentree: `${d}/${m}/${a}`, ...(champNum ? { demarche: num } : {}) };
     try { await paramEcrire('annee', JSON.stringify(ANNEE), S.anneeLigne); S.anneeLigne = (await paramLire('annee')).ligne; }
     catch (err) { return erreur('Enregistrement impossible : ' + err.message); }
     erreur(''); appliquerAnnee(); recalculer(); etat('Année scolaire enregistrée'); aller_('formulaire');

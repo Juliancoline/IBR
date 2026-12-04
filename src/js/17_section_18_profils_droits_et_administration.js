@@ -49,7 +49,22 @@ const peutModifier = d => niveau(d) === 'Modification';
 function erreurSi(domaine, msg) { if (niveau(domaine) !== 'Aucun') erreur(msg); }
 
 // ----- Paramètres : chaque service a sa table (les anciennes valeurs de Pension_parametres restent lues en secours) -----
-const TABLE_PARAM = { annee: T_PGEN, formulaire: T_PGEN, classes: T_PGEN, regimes: T_PGEN, etablissement: T_PGEN, options: T_PGEN, sauvegarde: T_PGEN, tarifs: 'Pension_parametres', effectifs_historiques: T_PGEN, messagerie: T_PGEN, plans_internat: T_PVS, plans_icones: T_PVS, effectifs_octobre_classes: T_PGEN, vie_scolaire: T_PVS, discipline: 'Parametres_secretariat' };
+const TABLE_PARAM = { annee: T_PGEN, formulaire: T_PGEN, classes: T_PGEN, regimes: T_PGEN, etablissement: T_PGEN, options: T_PGEN, sauvegarde: T_PGEN, tarifs: 'Pension_parametres', effectifs_historiques: T_PGEN, messagerie: T_PGEN, plans_internat: T_PVS, plans_icones: T_PVS, effectifs_octobre_classes: T_PGEN, vie_scolaire: T_PVS, services_notes: T_PGEN, discipline: 'Parametres_secretariat' };
+// ----- P67 : service des notes de chaque profil (notes entre services, module 27) -----
+// Dans l'ordre : le réglage « Service des notes » du profil (Administration › Profils et droits, enregistré dans Parametres_generaux, clé
+// « services_notes » : { nom du profil : service }), puis le service des huit profils de départ (SERVICES_DU_PROFIL, inchangé), puis, pour un
+// profil créé par l'établissement, le service déduit du domaine qu'il peut modifier. Réglage absent, mal formé ou service inconnu : la suite de l'ordre.
+const DOMAINES_SERVICE_NOTES = [['Administration', 'administration'], ['Vie_scolaire', 'viesco'], ['Infirmerie', 'infirmerie'], ['Intendance', 'intendance'],
+  ['Secretariat', 'secretariat'], ['Discipline', 'secretariat'], ['Dossier_scolaire', 'secretariat']];
+const serviceNotesDeduit = droits => { const d = droits && typeof droits === 'object' ? droits : {}; return (DOMAINES_SERVICE_NOTES.find(([dom]) => d[dom] === 'Modification') || [])[1] || ''; };
+const serviceNotesRegle = (profil, reglage = S.servicesProfils) => { const R = reglage, r = R && typeof R === 'object' && !Array.isArray(R) && typeof profil === 'string' && Object.prototype.hasOwnProperty.call(R, profil) ? R[profil] : null;
+  return typeof r === 'string' && r !== 'tous' && SERVICES_NOTES.some(s => s[0] === r) ? r : ''; };
+// Sans réglage : le service du profil de départ, sinon celui déduit des droits
+function servicesNotesAuto(profil, droits) {
+  if (typeof profil === 'string' && Object.prototype.hasOwnProperty.call(SERVICES_DU_PROFIL, profil)) return [...SERVICES_DU_PROFIL[profil]];
+  const d = serviceNotesDeduit(droits); return d ? [d] : [];
+}
+function servicesNotesDuProfil(profil, droits) { const r = serviceNotesRegle(profil); return r ? [r] : servicesNotesAuto(profil, droits); }
 // Vide depuis l'alpha 0.73 : le document pilote n'a plus que « tarifs » dans Pension_parametres. Un document plus ancien retrouve ses réglages
 // après « Compléter l'installation », qui les déplace dans leur table (preparerDocument).
 const ANCIENNES_CLES_PARAM = [];
@@ -240,18 +255,19 @@ const REGLES = [
   { tables: [T_DRT], regles: [[R_('Administration'), 'R'], [M_('Administration'), 'C U D']] },
   { tables: [T_CNX], regles: [[`rec.Email != user.Email and ${R_('Administration')}`, 'R'], ['user.Access != OWNER', 'U'], [`rec.Email != user.Email and ${M_('Administration')}`, 'C D']],
     note: 'Sert à reconnaître la personne connectée : chacun ne crée que sa propre ligne (adresse remplie par Grist), personne ne la modifie ; l’administration voit les adresses exactes pour les déclarer sans erreur.' },
+  // P55 : tables de la démarche nommées d'après le numéro connu (« Demarche_<numéro>_… » tant qu'il ne l'est pas ; appliquerAnnee les renomme dès qu'il est lu)
   // _demandeurs reste lu avec les élèves : une information peut être reliée au déposant du dossier (civilité, nom, prénom, courriel du responsable 1, alpha 0.71)
-  { tables: ['Demarche_143979_champs', 'Demarche_143979_demandeurs', 'Sync_metadata'],
+  { tables: [tableDemarche('champs'), tableDemarche('demandeurs'), 'Sync_metadata'],
     regles: [[R_('Eleves'), 'R'], ['user.Access != OWNER', 'C U D']], note: 'Seule la synchronisation ' + SERVICE_INSCRIPTION + ' (compte propriétaire) écrit dans ces tables.' },
   // alpha 0.73.3 : la liste des dossiers (tous états) ne sert qu'à Administration › Synchronisation ; celle des instructeurs à aucun écran
-  { tables: ['Demarche_143979_dossiers', 'Demarche_143979_instructeurs'],
+  { tables: [tableDemarche('dossiers'), tableDemarche('instructeurs')],
     regles: [[R_('Administration'), 'R'], ['user.Access != OWNER', 'C U D']], note: 'Liste des dossiers (avec ceux non retenus) et des agents instructeurs : lue seulement par l’administration.' },
   // colonnes protégées : celles du formulaire relié (Administration › Formulaire), recalculées à chaque lecture de la correspondance (alpha 0.71)
-  { tables: ['Demarche_143979_champs'], colonnes: [...COLS_BANCAIRES], protege: 'bancaires', regles: [[R_('Donnees_bancaires'), 'R']], note: 'Règle de colonnes : ajoute ces colonnes une par une dans la règle.' },
-  { tables: ['Demarche_143979_champs'], colonnes: [...COLS_MEDICALES], protege: 'medicales', regles: [[R_('Donnees_medicales'), 'R']], note: 'Règle de colonnes.' },
-  { tables: ['Demarche_143979_champs'], colonnes: [...COLS_BESOINS], protege: 'besoins', regles: [[R_('Besoins_particuliers'), 'R']],
+  { tables: [tableDemarche('champs')], colonnes: [...COLS_BANCAIRES], protege: 'bancaires', regles: [[R_('Donnees_bancaires'), 'R']], note: 'Règle de colonnes : ajoute ces colonnes une par une dans la règle.' },
+  { tables: [tableDemarche('champs')], colonnes: [...COLS_MEDICALES], protege: 'medicales', regles: [[R_('Donnees_medicales'), 'R']], note: 'Règle de colonnes.' },
+  { tables: [tableDemarche('champs')], colonnes: [...COLS_BESOINS], protege: 'besoins', regles: [[R_('Besoins_particuliers'), 'R']],
     note: 'Règle de colonnes : PAI, PAP, PPS, leurs dates, aménagement d’épreuve (fermés à l’enseignement, à la vie scolaire et à l’intendance).' },
-  { tables: ['Demarche_143979_champs'], colonnes: [...COLS_FAMILIALES], protege: 'familiales', regles: [[R_('Donnees_familiales'), 'R']],
+  { tables: [tableDemarche('champs')], colonnes: [...COLS_FAMILIALES], protege: 'familiales', regles: [[R_('Donnees_familiales'), 'R']],
     note: 'Règle de colonnes : situation familiale, jugements, aide sociale à l’enfance, pièces d’identité (fermés à tous sauf administration, direction, secrétariat et CPE).' },
   { tables: [T_COR], regles: [[R_('Eleves'), 'R'], [EDITE_ELEVES, 'C U D'], [`${M_('Eleves')} and rec.Colonne in ["_statut", "_date_sortie", "_motif_sortie", "_date_arrivee"]`, 'C U D'],
     ['newRec.Colonne in ["id", "dossier_number"] or newRec.Colonne != rec.Colonne', 'C U']],
@@ -351,7 +367,7 @@ async function vueAdmin() {
       ${alerteAbsents}
       <div class="conteneur-table"><table class="travail"><thead><tr><th>Table</th><th>État</th></tr></thead><tbody>${attendues.map(t => `<tr><td class="s">${esc(t)}</td><td class="s">${tables.includes(t) ? ([T_DRT, T_USR].includes(t) && absents.length ? '<span style="color:var(--rouge)">présente, colonnes de droits à ajouter</span>' : '✓ présente') : !S.profilsActifs || etatR.complet ? '<span style="color:var(--rouge)">à créer</span>' : '<span class="note" style="margin:0">non visible avec ton profil</span>'}</td></tr>`).join('')}</tbody></table></div>
       <fieldset style="margin-top:14px"><legend>Installer</legend>
-        <label class="champ"><div class="lbl">Ton adresse (compte Grist), qui sera administrateur</div><input type="text" id="adm-email" value="${esc(S.moi || '')}" placeholder="prenom.nom@educagri.fr" style="width:320px"></label>
+        <label class="champ"><div class="lbl">Ton adresse (compte Grist), qui sera administrateur</div><input type="text" id="adm-email" value="${esc(S.moi || '')}" placeholder="${esc(exempleAdresse())}" style="width:320px"></label>
         <div class="actions" style="margin-top:10px">${peutModifier('Administration') ? `<button class="bouton" id="adm-installer">${installe ? 'Compléter l’installation' : 'Installer les profils'}</button>`
           : '<span class="note" style="margin:0">Ton profil consulte l’administration sans la modifier : l’installation se lance avec un profil qui peut la modifier.</span>'}</div></fieldset>`;
   } else if (onglet === 'utilisateurs') {
@@ -373,17 +389,19 @@ async function vueAdmin() {
           return `<tr><td class="s"><code>${esc(c.Email)}</code></td><td class="s">${esc(dateHeure(c.Le))}</td><td class="s" style="white-space:normal;${!u || u.Email !== c.Email ? 'color:var(--rouge)' : ''}">${esc(etatC)}</td>
             <td>${!u ? `<button class="bouton second petit" data-cnx-ajouter="${esc(c.Email)}">Déclarer</button>` : u.Email !== c.Email ? `<button class="bouton petit" data-cnx-corriger="${u.id}" data-email="${esc(c.Email)}">Corriger l’adresse</button>` : ''}</td></tr>`; }).join('')}</tbody></table></section>` : ''}
       <fieldset style="margin-top:14px"><legend>Ajouter</legend><div class="actions">
-        <input type="text" id="nv-nom" placeholder="Nom"><input type="text" id="nv-email" placeholder="adresse@educagri.fr" style="width:240px">${sel(profils[0], profils, 'id="nv-profil"')}
+        <input type="text" id="nv-nom" placeholder="Nom"><input type="text" id="nv-email" placeholder="${esc(exempleAdresse('adresse'))}" style="width:240px">${sel(profils[0], profils, 'id="nv-profil"')}
         <button class="bouton" id="nv-ajouter">Ajouter</button></div>
         <p class="note">Ajout en série : colle une personne par ligne sous la forme « Nom ; email ; profil ».</p>
-        <textarea id="nv-lot" rows="4" style="width:100%;font:inherit;padding:6px;border:1px solid var(--trait);border-radius:6px" placeholder="Dupont Marie ; marie.dupont@educagri.fr ; Vie scolaire"></textarea>
+        <textarea id="nv-lot" rows="4" style="width:100%;font:inherit;padding:6px;border:1px solid var(--trait);border-radius:6px" placeholder="Dupont Marie ; ${esc(exempleAdresse('marie.dupont'))} ; ${esc(profils.includes('Vie scolaire') ? 'Vie scolaire' : profils[0] || 'Vie scolaire')}"></textarea>
         <div class="actions" style="margin-top:6px"><button class="bouton second" id="nv-lot-ajouter">Ajouter la liste</button></div></fieldset>`;
   } else if (onglet === 'profils') {
     corps = `${alerteAbsents}<p class="intro">Une ligne par domaine (avec ce qu’il ouvre), une colonne par profil : choisis le niveau d’accès de chaque profil, <strong>Aucun</strong> (invisible), <strong>Lecture</strong> ou <strong>Modification</strong>. Le changement s’applique à tous les utilisateurs du profil.</p>
       <div class="conteneur-table plein"><table class="travail droits sans-tri"><thead><tr><th class="dom-tete">Domaine</th>${S.droitsProfils.map(p => { const n = nbUtil(p.Profil);
         return `<th class="prof-tete"><span class="prof-nom">${esc(p.Profil)}${n ? '' : ` <button class="retirer" data-drt-suppr="${p.id}" title="Supprimer ce profil (aucun utilisateur)">✕</button>`}</span><small>${n ? `${n} utilisateur${n > 1 ? 's' : ''}` : 'aucun utilisateur'}</small></th>`; }).join('')}</tr></thead>
       <tbody>${DOMAINES.map(([d, l, x]) => `<tr><td class="s dom"><strong>${esc(l)}</strong><small>${esc(x)}</small></td>${S.droitsProfils.map(p => absents.includes(d) ? `<td class="t niv-non"><select disabled title="Colonne absente : onglet Installation, « Compléter l’installation »" aria-label="${esc(p.Profil)} · ${esc(l)} : à installer"><option>à installer</option></select></td>`
-        : `<td class="t niv-${couleurNiv(p[d])}">${sel(p[d] || 'Aucun', NIVEAUX, `data-drt="${p.id}" data-dom="${d}" aria-label="${esc(p.Profil)} · ${esc(l)}"`)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
+        : `<td class="t niv-${couleurNiv(p[d])}">${sel(p[d] || 'Aucun', NIVEAUX, `data-drt="${p.id}" data-dom="${d}" aria-label="${esc(p.Profil)} · ${esc(l)}"`)}</td>`).join('')}</tr>`).join('')}</tbody>
+        <tfoot><tr class="svc-notes"><td class="s dom"><strong>Service des notes</strong><small>notes entre services reçues par défaut ; chacun choisit ensuite ses services dans le panneau des notes</small></td>${S.droitsProfils.map(p => { const regle = serviceNotesRegle(p.Profil), auto = servicesNotesAuto(p.Profil, p).map(libServiceNote).join(', ');
+          return `<td class="t"><select data-svc-notes="${esc(p.Profil)}" aria-label="${esc(p.Profil)} · Service des notes" ${peutModifier('Administration') ? '' : 'disabled'}><option value="">${esc(`Automatique (${auto || 'aucun service'})`)}</option>${SERVICES_NOTES.filter(([k]) => k !== 'tous').map(([k, l]) => `<option value="${esc(k)}" ${k === regle ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></td>`; }).join('')}</tr></tfoot></table></div>
       ${(() => { const pb = S.droitsProfils.map(p => [p.Profil, [...incoherences(p), ...alertesMedicales(p)]]).filter(([, l]) => l.length);
         return pb.length ? `<div class="import-zone" style="border-style:solid;background:#fdecea;margin-top:12px;display:block"><strong>Réglages incohérents :</strong><ul style="margin:6px 0 0 18px;padding:0">${pb.map(([n, l]) => l.map(x => `<li><strong>${esc(n)}</strong> : ${esc(x)}</li>`).join('')).join('')}</ul></div>` : ''; })()}
       <div class="actions" style="margin-top:12px"><input type="text" id="nv-prof" placeholder="Nom du nouveau profil (ex. Infirmerie)"><button class="bouton second" id="nv-prof-ajouter">Ajouter un profil</button></div>
@@ -480,6 +498,15 @@ async function vueAdmin() {
     const p = S.droitsProfils.find(x => x.id === Number(el.dataset.drt));
     if (p && p.Profil === 'Administrateur' && el.dataset.dom === 'Administration' && el.value !== 'Modification') { el.value = 'Modification'; return erreur('Le profil Administrateur garde toujours l’administration, pour éviter de se bloquer.'); }
     agir([['UpdateRecord', T_DRT, Number(el.dataset.drt), { [el.dataset.dom]: el.value }]], 'Droits mis à jour');
+  }));
+  // P67 : service des notes d'un profil ; « Automatique » retire le réglage (service du profil de départ, ou déduit des droits)
+  $('#vue').querySelectorAll('[data-svc-notes]').forEach(el => el.addEventListener('change', async () => {
+    const R = {}, profil = el.dataset.svcNotes;
+    S.droitsProfils.map(p => p.Profil).filter(p => p && p !== profil).forEach(p => { const r = serviceNotesRegle(p); if (r) R[p] = r; });   // seuls les profils existants sont gardés
+    if (el.value && el.value !== 'tous' && SERVICES_NOTES.some(s => s[0] === el.value)) R[profil] = el.value;
+    try { await paramEcrire('services_notes', JSON.stringify(R), S.servNotesLigne); S.servNotesLigne = (await paramLire('services_notes')).ligne; S.servicesProfils = R; etat('Service des notes enregistré'); }
+    catch (err) { erreur('Enregistrement impossible : ' + err.message); }
+    vueAdmin();
   }));
   $('#vue').querySelectorAll('[data-drt-suppr]').forEach(b => b.addEventListener('click', () => agir([['RemoveRecord', T_DRT, Number(b.dataset.drtSuppr)]], 'Profil supprimé')));
   if ($('#nv-prof-ajouter')) $('#nv-prof-ajouter').addEventListener('click', () => {

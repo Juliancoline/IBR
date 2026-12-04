@@ -35,6 +35,20 @@ const urlBnumValide = u => { const t = typeof u === 'string' ? u.trim() : ''; le
   return x && x.protocol === 'https:' && !x.username && !x.password && !x.search && !x.hash && t.length <= 300
     && /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$/i.test(x.hostname) ? x.href : ''; };
 const urlBnum = u => urlBnumValide(u) || MESSAGERIE_DEFAUT.url;
+// ----- P63 : réglage « Messagerie » (Parametres_generaux, clé « messagerie »), commun au signalement et au publipostage -----
+// nom : nom du webmail affiché sur les boutons ; signature : ajoutée à la fin des messages ; lot : adresses par courriel groupé ;
+// webmail false : l'établissement n'a pas de webmail, seule la messagerie de l'ordinateur est proposée.
+// Réglage absent, vide ou mal formé : les valeurs de départ, celles de l'établissement pilote (Mél / Bnum, 40 adresses, pas de signature).
+const NOM_WEBMAIL_DEFAUT = 'Mél (Bnum)', LOT_MAILS_DEFAUT = 40;
+const nomWebmail = (m = S.messagerie) => { const t = m && typeof m.nom === 'string' ? m.nom.trim().slice(0, 40) : ''; return t || NOM_WEBMAIL_DEFAUT; };
+// Formes du nom dans les phrases : « le Bnum », « du Bnum » pour le nom de départ ; le nom tel quel pour un autre webmail
+const formesWebmail = (m = S.messagerie) => { const nom = nomWebmail(m), d = nom === NOM_WEBMAIL_DEFAUT; return { nom, le: d ? 'le Bnum' : nom, du: d ? 'du Bnum' : `de ${nom}`, defaut: d }; };
+const tailleLotMails = (m = S.messagerie) => { const n = m ? m.lot : undefined; return typeof n === 'number' && Number.isInteger(n) && n >= 1 && n <= 500 ? n : LOT_MAILS_DEFAUT; };
+const signatureMessagerie = (m = S.messagerie) => (m && typeof m.signature === 'string' ? m.signature.trim().slice(0, 1000) : '');
+const webmailActif = (m = S.messagerie) => !(m && m.webmail === false);
+// Exemple d'adresse pour les champs de saisie : le domaine est celui de la personne connectée, sinon un domaine neutre
+const domaineExemple = () => { const x = /^[^@\s]+@([a-z0-9-]+(?:\.[a-z0-9-]+)+)$/i.exec(String(S.moi || '').trim()); return x ? x[1].toLowerCase() : 'exemple.fr'; };
+const exempleAdresse = (avant = 'prenom.nom') => `${avant}@${domaineExemple()}`;
 // Hôte réellement ouvert, affiché à côté des boutons ; une adresse saisie refusée est signalée
 const hoteBnum = u => `→ ${new URL(urlBnum(u)).host}${String(u ?? '').trim() && !urlBnumValide(u) ? ' (adresse saisie refusée : il faut une adresse https://…)' : ''}`;
 // Destinataires par défaut : propres à chaque personne (rangés sous son adresse de compte), plus communs à tous (alpha 0.73.5). Les anciens
@@ -46,7 +60,7 @@ async function chargerMessagerie() {
   S.messagerie = { ...MESSAGERIE_DEFAUT };
   try {
     const { ligne, valeur } = await paramLire('messagerie');
-    S.messagerieLigne = ligne; if (valeur) { try { Object.assign(S.messagerie, JSON.parse(valeur || '{}')); } catch (e) { /* ignoré */ } }
+    S.messagerieLigne = ligne; if (valeur) { try { const j = JSON.parse(valeur || '{}'); if (j && typeof j === 'object' && !Array.isArray(j)) Object.assign(S.messagerie, j); } catch (e) { /* ignoré */ } }
     S.messagerie.url = urlBnum(S.messagerie.url);
   } catch (e) { /* facultatif */ }
 }
@@ -62,7 +76,7 @@ function redigerMail(lignes) {
   const blocs = [...parEleve.entries()].map(([k, rs]) => { const [el, cl] = k.split('|');
     return [`Élève : ${el}${cl ? ` (${cl})` : ''}`, ...rs.map(r => `- ${r.Champ} : ${r.Ancienne_valeur || '(vide)'} → ${r.Nouvelle_valeur || '(vide)'}${r.Date_effet ? `, à compter du ${r.Date_effet}` : ''}`),
       `  Enregistré le ${dateHeure(rs[0].Date_heure) || dateHeure(rs[0].Saisi_le)}${rs[0].Auteur ? ` par ${rs[0].Auteur}` : ''} (${rs[0].Origine || 'modification'})`].join('\n'); });
-  const corps = `Bonjour,\n\nPour information, la modification suivante a été enregistrée dans la base élèves :\n\n${blocs.join('\n\n')}\n\nCordialement,${S.messagerie.signature ? `\n${S.messagerie.signature}` : ''}`;
+  const corps = `Bonjour,\n\nPour information, la modification suivante a été enregistrée dans la base élèves :\n\n${blocs.join('\n\n')}\n\nCordialement,${signatureMessagerie() ? `\n${signatureMessagerie()}` : ''}`;
   return { sujet, corps };
 }
 // « _extwin=1 » : fenêtre de rédaction autonome du webmail (avec sa propre barre d'outils et le bouton Envoyer)
@@ -93,7 +107,7 @@ function vueModifs() {
   const lignes = base.filter(r => !q || norm([r.Eleve, r.Classe, r.Champ, r.Ancienne_valeur, r.Nouvelle_valeur, r.Auteur, r.Origine].join(' ')).includes(q));
   S.mSel = new Set([...(S.mSel || [])].filter(id => toutes.some(r => r.id === id)));
   const aSignaler = S.mMail ? toutes.filter(r => S.mMail.includes(r.id)) : [];
-  const m = S.messagerie || MESSAGERIE_DEFAUT;
+  const m = S.messagerie || MESSAGERIE_DEFAUT, W = formesWebmail(m), webmail = webmailActif(m);
   const brouillon = S.mMail ? (S.mBrouillon ||= { ...destinatairesDefaut(m), ...redigerMail(aSignaler) }) : null;
 
   $('#vue').innerHTML = `<div class="page" style="max-width:1300px">
@@ -137,27 +151,36 @@ function vueModifs() {
       <span style="flex:1"></span><button class="bouton petit" id="mail-fermer">Fermer ✕</button></div>
     <div class="modale-corps">
       <div class="grille" style="grid-template-columns:1fr 1fr">
-        <label class="champ"><div class="lbl">À (séparer les adresses par des virgules)</div><input type="text" data-mail="a" value="${esc(brouillon.a)}" placeholder="agent.comptable@educagri.fr" style="width:100%"></label>
+        <label class="champ"><div class="lbl">À (séparer les adresses par des virgules)</div><input type="text" data-mail="a" value="${esc(brouillon.a)}" placeholder="${esc(exempleAdresse('agent.comptable'))}" style="width:100%"></label>
         <label class="champ"><div class="lbl">Copie</div><input type="text" data-mail="cc" value="${esc(brouillon.cc)}" style="width:100%"></label></div>
       <label class="champ" style="display:block;margin-top:10px"><div class="lbl">Objet</div><input type="text" data-mail="sujet" value="${esc(brouillon.sujet)}" style="width:100%"></label>
       <label class="champ" style="display:block;margin-top:10px"><div class="lbl">Message</div>
         <textarea data-mail="corps" rows="14" style="width:100%;font:inherit;padding:8px 10px;border:1px solid var(--trait);border-radius:6px">${esc(brouillon.corps)}</textarea></label>
       <p class="motifs-cas" id="mail-refus" hidden></p>
-      <label class="note" style="display:flex;gap:6px;align-items:center;margin:8px 0 0"><input type="checkbox" id="mail-defaut">Mémoriser ces destinataires (pour toi seulement) et l’adresse du Bnum (pour tous) pour les prochains signalements</label>
+      <label class="note" style="display:flex;gap:6px;align-items:center;margin:8px 0 0"><input type="checkbox" id="mail-defaut">Mémoriser ces destinataires (pour toi seulement)${webmail ? ` et l’adresse ${esc(W.du)} (pour tous)` : ''} pour les prochains signalements</label>
       <fieldset style="margin-top:14px"><legend>1. Ouvrir le message prérempli</legend>
         <div class="actions">
-          <a class="bouton" id="mail-bnum" target="_blank" rel="noopener noreferrer" href="#">Ouvrir dans Mél (Bnum)</a><span class="note" id="mail-hote" style="margin:0"></span>
-          <a class="bouton second" id="mail-mailto" href="#">Ouvrir avec ma messagerie</a>
+          <a class="bouton" id="mail-bnum" target="_blank" rel="noopener noreferrer" href="#" ${webmail ? '' : 'hidden'}>Ouvrir dans ${esc(W.nom)}</a><span class="note" id="mail-hote" style="margin:0" ${webmail ? '' : 'hidden'}></span>
+          <a class="bouton${webmail ? ' second' : ''}" id="mail-mailto" href="#">Ouvrir avec ma messagerie</a>
           <span style="flex:1"></span>
-          <label class="note" style="margin:0;display:flex;gap:6px;align-items:center">Affichage
+          <label class="note" style="margin:0;display:flex;gap:6px;align-items:center" ${webmail ? '' : 'hidden'}>Affichage
             <select id="mail-mode"><option value="extwin" ${(m.mode || 'extwin') === 'extwin' ? 'selected' : ''}>Fenêtre de rédaction autonome</option>
               <option value="" ${(m.mode || 'extwin') === 'extwin' ? '' : 'selected'}>Page de rédaction simple</option></select></label>
-          <label class="note" style="margin:0;display:flex;gap:6px;align-items:center">Adresse du Bnum <input type="text" id="mail-url" value="${esc(m.url)}" style="width:220px"></label></div>
-        <p class="note">Si la page de rédaction s’affiche mal ou sans bouton « Envoyer », essaie l’autre affichage, ou utilise l’étape de secours ci-dessous.</p></fieldset>
-      <fieldset><legend>Secours : créer le mail à la main dans le Bnum</legend>
-        <p class="aide" style="margin:0 0 8px">Dans le Bnum, clique sur « Créer » puis « Courriel », et colle chaque élément à sa place.</p>
+          <label class="note" style="margin:0;display:flex;gap:6px;align-items:center" ${webmail ? '' : 'hidden'}>Adresse ${esc(W.du)} <input type="text" id="mail-url" value="${esc(m.url)}" style="width:220px"></label></div>
+        <p class="note" ${webmail ? '' : 'hidden'}>Si la page de rédaction s’affiche mal ou sans bouton « Envoyer », essaie l’autre affichage, ou utilise l’étape de secours ci-dessous.</p>
+        ${peutModifier('Journal') ? `<details id="mail-reglages" ${S.mReglages ? 'open' : ''} style="margin-top:8px"><summary class="note" style="margin:0;cursor:pointer">Réglages de la messagerie (pour tous)</summary>
+          <div class="grille" style="grid-template-columns:1fr 1fr;margin-top:8px">
+            <label class="champ"><div class="lbl">Nom du webmail (affiché sur le bouton)</div><input type="text" id="mail-nom" value="${esc(W.nom)}" maxlength="40" style="width:100%"></label>
+            <label class="champ"><div class="lbl">Adresses par courriel groupé (publipostage)</div><input type="text" inputmode="numeric" id="mail-lot" value="${tailleLotMails(m)}" style="width:80px"></label></div>
+          <label class="champ" style="display:block;margin-top:8px"><div class="lbl">Signature (ajoutée à la fin de chaque message)</div>
+            <textarea id="mail-signature" rows="3" maxlength="1000" style="width:100%;font:inherit;padding:6px 10px;border:1px solid var(--trait);border-radius:6px">${esc(signatureMessagerie(m))}</textarea></label>
+          <label class="note" style="display:flex;gap:6px;align-items:center;margin:8px 0 0"><input type="checkbox" id="mail-sans-webmail" ${webmail ? '' : 'checked'}>Pas de webmail : ne proposer que la messagerie de l’ordinateur</label>
+          <div class="actions" style="margin-top:8px"><button type="button" class="bouton second" id="mail-reglages-enregistrer">Enregistrer ces réglages</button>
+            <span class="note" style="margin:0">${webmail ? 'L’adresse du webmail saisie ci-dessus est enregistrée avec ces réglages.' : 'Décoche la case pour retrouver le bouton et l’adresse du webmail.'}</span></div></details>` : ''}</fieldset>
+      <fieldset><legend>Secours : créer le mail à la main${webmail ? ` dans ${esc(W.le)}` : ''}</legend>
+        <p class="aide" style="margin:0 0 8px">${!webmail ? 'Crée un nouveau message dans ta messagerie, et colle chaque élément à sa place.' : W.defaut ? 'Dans le Bnum, clique sur « Créer » puis « Courriel », et colle chaque élément à sa place.' : `Dans ${esc(W.nom)}, crée un nouveau message, et colle chaque élément à sa place.`}</p>
         <div class="actions">
-          <a class="bouton second" id="mail-bnum-accueil" target="_blank" rel="noopener noreferrer" href="#">Ouvrir le Bnum</a>
+          <a class="bouton second" id="mail-bnum-accueil" target="_blank" rel="noopener noreferrer" href="#" ${webmail ? '' : 'hidden'}>Ouvrir ${esc(W.le)}</a>
           <button class="bouton second" data-copier="a">Copier les destinataires</button>
           <button class="bouton second" data-copier="sujet">Copier l’objet</button>
           <button class="bouton second" data-copier="corps">Copier le message</button></div></fieldset>
@@ -216,6 +239,23 @@ function vueModifs() {
     $('#mail-url').addEventListener('input', majLiens);
     $('#mail-mode').addEventListener('change', majLiens);
     majLiens();
+    // P63 : réglages communs de la messagerie (nom du webmail, signature, taille des courriels groupés, absence de webmail), enregistrés tout de suite
+    if ($('#mail-reglages')) {
+      $('#mail-reglages').addEventListener('toggle', () => { S.mReglages = $('#mail-reglages').open; });
+      $('#mail-reglages-enregistrer').addEventListener('click', async () => {
+        const brutLot = $('#mail-lot').value.trim(), lot = Number(brutLot), saisie = $('#mail-url').value.trim(), nom = $('#mail-nom').value.trim().slice(0, 40);
+        if (!/^\d{1,3}$/.test(brutLot) || lot < 1 || lot > 500) return erreur('Adresses par courriel groupé : un nombre entier de 1 à 500.');
+        if (saisie && !urlBnumValide(saisie)) return erreur('Adresse du webmail : il faut une adresse complète, qui commence par https://.');
+        erreur('');
+        const avant = redigerMail(aSignaler).corps, r = { ...m, url: urlBnum(saisie || m.url), mode: $('#mail-mode').value, signature: $('#mail-signature').value.trim().slice(0, 1000), lot };
+        if (nom && nom !== NOM_WEBMAIL_DEFAUT) r.nom = nom; else delete r.nom;
+        if ($('#mail-sans-webmail').checked) r.webmail = false; else delete r.webmail;
+        try { await enregistrerMessagerie(r); } catch (err) { return erreur('Enregistrement impossible (droits insuffisants ?) : ' + err.message); }
+        // le message pas encore retouché reprend la nouvelle signature ; un message déjà corrigé à la main est laissé tel quel
+        if (brouillon.corps === avant) brouillon.corps = redigerMail(aSignaler).corps;
+        S.mReglages = true; vueModifs(); etat('Réglages de la messagerie enregistrés');
+      });
+    }
     // P22 : deux écritures séparées. Le marquage des lignes d'abord : s'il réussit, la fenêtre se ferme et le message l'annonce, quoi qu'il arrive ensuite.
     // La mémorisation des réglages de messagerie vient après : si elle est refusée, un avertissement à part le dit, sans parler d'échec du signalement.
     const marquer = async () => {
@@ -233,7 +273,7 @@ function vueModifs() {
       let avertissement = '';
       if (garder || mode !== (m.mode ?? 'extwin')) {
         try { await enregistrerMessagerie({ ...m, url, mode, ...perso }); }
-        catch (err) { avertissement = `Les lignes sont bien marquées comme signalées, mais ${garder ? 'les destinataires et l’adresse du Bnum' : 'le choix d’affichage'} n’ont pas pu être mémorisés (${err.message}) : il faudra les saisir à nouveau la prochaine fois.`; }
+        catch (err) { avertissement = `Les lignes sont bien marquées comme signalées, mais ${garder ? `les destinataires et l’adresse ${W.du}` : 'le choix d’affichage'} n’ont pas pu être mémorisés (${err.message}) : il faudra les saisir à nouveau la prochaine fois.`; }
       }
       try { await chargerSuivi(); } catch (err) { /* le marquage est fait : la liste se relira au prochain affichage */ }
       S.mSel = new Set(); S.mMail = null; S.mBrouillon = null;
@@ -250,7 +290,7 @@ function vueModifs() {
     const LIB = { a: 'Destinataires', sujet: 'Objet', corps: 'Message' };
     $('#vue').querySelectorAll('[data-copier]').forEach(b => b.addEventListener('click', async () => {
       const k = b.dataset.copier, texte = k === 'a' ? [brouillon.a, brouillon.cc].filter(Boolean).join(', ') : brouillon[k];
-      try { await navigator.clipboard.writeText(texte); etat(`${LIB[k]} copié${k === 'a' ? 's' : ''} : colle dans le Bnum (Ctrl+V)`); b.textContent = '✓ Copié'; }
+      try { await navigator.clipboard.writeText(texte); etat(`${LIB[k]} copié${k === 'a' ? 's' : ''} : colle dans ${webmail ? W.le : 'ton message'} (Ctrl+V)`); b.textContent = '✓ Copié'; }
       catch (e) { const t = $(`[data-mail=${k}]`); t.focus(); t.select(); etat('Sélectionné : fais Ctrl+C pour copier'); }
     }));
   }

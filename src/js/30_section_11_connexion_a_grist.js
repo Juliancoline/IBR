@@ -92,7 +92,7 @@ function demarrer() {
       S.premiersPas = !elevesReconnus();   // alpha 0.72 : mise en place guidée, sans menu, tant que les élèves ne sont pas reconnus
       aller('menu');
       if (S.eleves.length && !(COL.nom in S.eleves[0])) pb = (S.colonnesSource || []).length > 20 && (S.colonnesSource || []).filter(c => c.etat === 'trouvée').length < 5
-        ? `Le formulaire de la démarche n°${NUM_DEMARCHE} n’est pas encore relié au widget : Administration › Formulaire propose les correspondances d’après le texte des questions ; vérifie-les puis enregistre.`
+        ? `Le formulaire de la ${libDemarche()} n’est pas encore relié au widget : Administration › Formulaire propose les correspondances d’après le texte des questions ; vérifie-les puis enregistre.`
         : `Colonnes introuvables : la source du widget doit être la table ${tableDS()} (ou vérifie Administration › Formulaire).`;
       if (!S.source.length) pb = `Le widget ne reçoit aucun dossier : vérifie que sa table source est ${tableDS()} et que cette table est remplie (Administration › Synchronisation).`;
       if (S.premiersPas) pb = pb && /corrections/.test(pb) ? pb : '';   // l'écran des premiers pas explique ce qui manque
