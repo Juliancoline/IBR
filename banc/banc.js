@@ -2,6 +2,8 @@
 const fs = require('fs'), path = require('path'), { JSDOM, VirtualConsole } = require('jsdom');
 const DB0 = fs.readFileSync(path.join(__dirname, 'donnees', 'db.json'), 'utf8');
 const sleep = ms => new Promise(r => setTimeout(r, ms));
+const crypto = require('crypto'), LIB = path.join(__dirname, '..', 'lib'), libLues = new Map();
+const lireLib = chemin => { if (!libLues.has(chemin)) libLues.set(chemin, fs.readFileSync(path.join(LIB, chemin))); return libLues.get(chemin); };
 
 function creer({ js, html, utilisateur = { email: 'proprietaire@educagri.fr', nom: 'proprietaire', acces: 'owners' }, acl = false, db: dbInit = null, formules: formulesInit = null, reglages = null, sortie = null, source = 'Demarche_143979_champs' } = {}) {
   const db = dbInit || JSON.parse(DB0);
@@ -14,10 +16,12 @@ function creer({ js, html, utilisateur = { email: 'proprietaire@educagri.fr', no
   const appels = { listTables: 0, fetchTable: 0, applyUserActions: 0, actions: 0, parTable: {} };
   const erreurs = [];                  // exceptions non rattrapées, rejets, console.error
   const fichiers = [];                 // téléchargements (CSV, PDF, XLSX)
+  let avert = [];                      // avertissements de jspdf-autotable (tableau plus large que la page, console de la page) : rattachés au PDF produit
   const vc = new VirtualConsole();
   vc.on('jsdomError', e => erreurs.push({ type: 'jsdom', msg: String(e.detail && e.detail.stack || e.stack || e.message || e) }));
-  vc.on('error', (...a) => erreurs.push({ type: 'console.error', msg: a.map(String).join(' ') }));
-  vc.on('warn', (...a) => { const m = a.map(String).join(' '); if (!/units width could not fit/.test(m)) erreurs.push({ type: 'console.warn', msg: m }); });
+  vc.on('error', (...a) => { const m = a.map(String).join(' '); if (/could not fit page|autotable|jsPDF/i.test(m)) avert.push(m); else erreurs.push({ type: 'console.error', msg: m }); });
+  vc.on('warn', (...a) => { const m = a.map(String).join(' '); if (/could not fit page|autotable|jsPDF/i.test(m)) avert.push(m); else erreurs.push({ type: 'console.warn', msg: m }); });
+  vc.on('log', (...a) => { const m = a.map(String).join(' '); if (/could not fit page|will not be (able to print|drawn correctly)/i.test(m)) avert.push(m); });   // jspdf-autotable 5 avertit par console.log
   const dom = new JSDOM(html, { runScripts: 'outside-only', pretendToBeVisual: true, virtualConsole: vc, url: 'https://grist.numerique.gouv.fr/widget' });
   const w = dom.window, d = w.document;
   w.addEventListener('error', e => erreurs.push({ type: 'window.onerror', msg: String(e.error && e.error.stack || e.message) }));
@@ -129,18 +133,37 @@ function creer({ js, html, utilisateur = { email: 'proprietaire@educagri.fr', no
         try { return { retValues: l.map(act) }; }
         catch (e) { ecrits.length = ne; const o = JSON.parse(copie); for (const k of Object.keys(db)) delete db[k]; Object.assign(db, o); const of = JSON.parse(copieF); for (const k of Object.keys(formules)) delete formules[k]; Object.assign(formules, of); throw e; } },   // transaction : tout ou rien
     } };
-  // ---------- bibliothèques et téléchargements ----------
-  const J = require('jspdf'); require('jspdf-autotable');
-  // avertissements de jspdf-autotable (tableau plus large que la page) : rattachés au PDF produit
-  let avert = []; const cErr = console.error, cWarn = console.warn;
-  const capter = (...a) => { const m = a.map(String).join(' '); if (/could not fit page|autotable|jsPDF/i.test(m)) avert.push(m); else cErr.apply(console, a); };
-  console.error = capter; console.warn = capter;
-  if (!J.jsPDF.API.__autoTableOrig) J.jsPDF.API.__autoTableOrig = J.jsPDF.API.autoTable;
-  J.jsPDF.API.autoTable = function (o) { const n = avert.length, r = J.jsPDF.API.__autoTableOrig.apply(this, arguments);
-    for (let i = n; i < avert.length; i++) avert[i] += ` [${this.internal.pageSize.getWidth() > 250 ? 'paysage' : 'portrait'} · ${(o.head && o.head[0] || []).length} col. : ${(o.head && o.head[0] || []).join(' / ').slice(0, 160)}]`; return r; };
-  J.jsPDF.API.save = function (n) { const buf = Buffer.from(this.output('arraybuffer')); fichiers.push({ nom: n, type: 'pdf', pages: this.internal.getNumberOfPages(), taille: buf.length, avert, page: w.__W.S.page }); avert = []; if (sortie) fs.writeFileSync(path.join(sortie, n), buf); };
-  w.jspdf = { jsPDF: J.jsPDF };
-  const XLSX = require('xlsx'); w.XLSX = { ...XLSX, writeFile: (wb, n) => { fichiers.push({ nom: n, type: 'xlsx', feuilles: wb.SheetNames.slice() }); } };
+  // ---------- bibliothèques (alpha 0.73.5) : les fichiers de lib/, fournis quand le widget les demande ----------
+  // Le widget ajoute une balise <script> (chargerLib, module 14). Comme le navigateur, le banc compare l'empreinte qu'elle porte (integrity)
+  // à celle du fichier de lib/, puis exécute le fichier dans la page simulée et appelle onload ; adresse hors de lib/, empreinte fausse,
+  // crossorigin absent ou module ES (pdf.js, aperçus non simulés) : onerror. Chaque demande est notée dans env.bibliotheques.
+  const bibliotheques = [];
+  const brancherLib = chemin => {
+    const A = w.jspdf && w.jspdf.jsPDF && w.jspdf.jsPDF.API;
+    if (/^jspdf\/[^/]+\/jspdf\.umd\.min\.js$/.test(chemin)) A.save = function (n) { const buf = Buffer.from(this.output('arraybuffer')); fichiers.push({ nom: n, type: 'pdf', pages: this.internal.getNumberOfPages(), taille: buf.length, avert, page: w.__W.S.page }); avert = []; if (sortie) fs.writeFileSync(path.join(sortie, n), buf); };
+    if (/^jspdf-autotable\/[^/]+\/jspdf\.plugin\.autotable\.min\.js$/.test(chemin)) { const orig = A.autoTable;
+      A.autoTable = function (o) { const n = avert.length, r = orig.apply(this, arguments);
+        for (let i = n; i < avert.length; i++) avert[i] += ` [${this.internal.pageSize.getWidth() > 250 ? 'paysage' : 'portrait'} · ${(o.head && o.head[0] || []).length} col. : ${(o.head && o.head[0] || []).join(' / ').slice(0, 160)}]`; return r; }; }
+    if (/^xlsx\/[^/]+\/xlsx\.full\.min\.js$/.test(chemin)) w.XLSX.writeFile = (wb, n) => { fichiers.push({ nom: n, type: 'xlsx', feuilles: wb.SheetNames.slice() }); };
+  };
+  const ajoutTete = d.head.appendChild;
+  d.head.appendChild = function (el) {
+    if (el && el.tagName === 'SCRIPT' && el.getAttribute('src')) setTimeout(() => {
+      const src = el.src, chemin = (/\/lib\/([\w./-]+)$/.exec(new URL(src).pathname) || [])[1], integrite = el.getAttribute('integrity') || el.integrity || '';
+      const note = { src, chemin, integrite, crossorigin: el.getAttribute('crossorigin') || el.crossOrigin || '', module: el.type === 'module', ok: false };
+      bibliotheques.push(note);
+      try {
+        if (!chemin || chemin.includes('..')) throw new Error('adresse hors de lib/');
+        if (note.module) throw new Error('module ES (pdf.js) non simulé par le banc');
+        if (note.crossorigin !== 'anonymous') throw new Error('crossorigin absent');
+        const contenu = lireLib(chemin);
+        if (integrite !== 'sha384-' + crypto.createHash('sha384').update(contenu).digest('base64')) throw new Error('empreinte différente');
+        w.eval(contenu.toString('utf8')); brancherLib(chemin); note.ok = true;
+      } catch (e) { note.erreur = e.message; if (el.onerror) el.onerror(new w.Event('error')); return; }
+      if (el.onload) el.onload(new w.Event('load'));
+    }, 0);
+    return ajoutTete.call(this, el);
+  };
   const blobs = new Map();
   w.URL.createObjectURL = b => { const u = 'blob:' + blobs.size; blobs.set(u, b); return u; }; w.URL.revokeObjectURL = () => {};
   const clicOrig = w.HTMLElement.prototype.click; w.HTMLAnchorElement.prototype.click = function () { if (!this.download && this.target !== '_blank') return clicOrig.call(this); if (this.download) { const b = blobs.get(this.href); fichiers.push({ nom: this.download, type: 'csv', blob: b }); } else if (this.target === '_blank') fichiers.push({ nom: this.href, type: 'lien' }); };
@@ -153,7 +176,7 @@ function creer({ js, html, utilisateur = { email: 'proprietaire@educagri.fr', no
   w.eval(js + '\n;window.__W = { evalInterne: s => eval(s), S, aller, ouvrir, COL, P, RESP, PROFILS_DEFAUT, DOMAINE_PAGE, get ANNEE() { return typeof ANNEE === "undefined" ? null : ANNEE; }, get DATE_RENTREE() { return DATE_RENTREE; }, get REGLES() { return typeof REGLES === "undefined" ? null : REGLES; } };');
   const T = sel => (d.querySelector(sel) || {}).textContent?.replace(/\s+/g, ' ').trim() || '';
   const ev = (el, t) => el.dispatchEvent(new w.Event(t, { bubbles: true }));
-  const env = { w, d, db, appels, erreurs, fichiers, formules, sleep, T, ev, utilisateur, refus, ecrits,
+  const env = { w, d, db, appels, erreurs, fichiers, formules, sleep, T, ev, utilisateur, refus, ecrits, bibliotheques,
     get S() { return w.__W.S; }, aller: p => w.__W.aller(p), ouvrir: p => w.__W.ouvrir(p), evalJS: s => w.eval(s),
     activerACL() { REGLES = JSON.parse(JSON.stringify(w.__W.REGLES)); acl = true;
       // les règles « saisies dans Grist » : visibles du propriétaire dans les tables de métadonnées

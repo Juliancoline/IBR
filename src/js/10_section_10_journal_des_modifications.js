@@ -3,10 +3,10 @@
 // =====================================================================
 const dateHeure = v => { if (vide(v)) return ''; const d = typeof v === 'number' ? new Date(v * 1000) : new Date(v); return isNaN(d) ? String(v) : d.toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }); };
 
+// Tous les CSV du widget passent par texteCSV (module 2) : cellules commençant par = + - @ neutralisées (alpha 0.73.5)
 function telechargerCSV(nom, entetes, lignes) {
-  const cell = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
   try {
-    const url = URL.createObjectURL(new Blob(['\ufeff' + [entetes, ...lignes].map(l => l.map(cell).join(';')).join('\r\n')], { type: 'text/csv;charset=utf-8' }));
+    const url = URL.createObjectURL(new Blob([texteCSV(entetes, lignes)], { type: 'text/csv;charset=utf-8' }));
     const lien = document.createElement('a'); lien.href = url; lien.download = `${nom}.csv`;
     document.body.appendChild(lien); lien.click(); lien.remove(); setTimeout(() => URL.revokeObjectURL(url), 2000);
   } catch (e) { erreur('Le téléchargement est bloqué par le navigateur dans ce widget. ' + e.message); }
@@ -20,7 +20,7 @@ async function annulerCorrection(entree) {
     await appliquerActions([
       ['RemoveRecord', T_COR, c.id],
       ['AddRecord', T_JOU, null, { Dossier: entree.Dossier, Eleve: entree.Eleve, Classe: entree.Classe, Champ: entree.Champ, Colonne: entree.Colonne,
-        Ancienne_valeur: ADRESSE_COLS.has(c.Colonne) ? adr(c.Valeur).label : c.Valeur, Nouvelle_valeur: ADRESSE_COLS.has(c.Colonne) ? adr(c.Valeur_origine).label : c.Valeur_origine, Origine: 'Annulation : retour à la valeur Démarches Simplifiées', Date_effet: '', Saisi_le: new Date().toISOString() }],
+        Ancienne_valeur: ADRESSE_COLS.has(c.Colonne) ? adr(c.Valeur).label : c.Valeur, Nouvelle_valeur: ADRESSE_COLS.has(c.Colonne) ? adr(c.Valeur_origine).label : c.Valeur_origine, Origine: 'Annulation : retour à la valeur ' + SERVICE_INSCRIPTION, Date_effet: '', Saisi_le: new Date().toISOString() }],
     ]);
     await chargerSuivi(); recalculer(); vueModifs();
   } catch (e) { erreur('Annulation impossible : ' + e.message); }
@@ -29,8 +29,19 @@ async function annulerCorrection(entree) {
 // ----- Signalement d'un changement par mail (messagerie Mél / Bnum) -----
 // Adresse du Bnum (Mél) : à ajuster si celle affichée dans ton navigateur est différente
 const MESSAGERIE_DEFAUT = { url: 'https://mel.din.developpement-durable.gouv.fr/bureau/', a: '', cc: '', signature: '', mode: 'extwin' };
-// Adresse relue de Parametres_generaux ou saisie : seule une adresse web (http ou https) est posée dans un lien, jamais « javascript: »
-const urlBnum = u => (typeof u === 'string' && /^https?:\/\/[^\s]/i.test(u.trim()) ? u.trim() : MESSAGERIE_DEFAUT.url);
+// Adresse du webmail relue de Parametres_generaux ou saisie (alpha 0.73.5) : https obligatoire, nom d'hôte valide, sans identifiants (« x@hôte »),
+// sans paramètres ni ancre ; sinon l'adresse d'origine. Tous les liens vers le webmail passent par ici (lienBnum la rappelle), jamais « javascript: ».
+const urlBnumValide = u => { const t = typeof u === 'string' ? u.trim() : ''; let x = null; try { x = /^https:\/\/[^\s"'<>`\\]+$/i.test(t) ? new URL(t) : null; } catch (e) { x = null; }
+  return x && x.protocol === 'https:' && !x.username && !x.password && !x.search && !x.hash && t.length <= 300
+    && /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$/i.test(x.hostname) ? x.href : ''; };
+const urlBnum = u => urlBnumValide(u) || MESSAGERIE_DEFAUT.url;
+// Hôte réellement ouvert, affiché à côté des boutons ; une adresse saisie refusée est signalée
+const hoteBnum = u => `→ ${new URL(urlBnum(u)).host}${String(u ?? '').trim() && !urlBnumValide(u) ? ' (adresse saisie refusée : il faut une adresse https://…)' : ''}`;
+// Destinataires par défaut : propres à chaque personne (rangés sous son adresse de compte), plus communs à tous (alpha 0.73.5). Les anciens
+// destinataires communs ne servent plus que de point de départ, tant que la personne n'a pas mémorisé les siens (ou si son compte n'est pas
+// reconnu) : rien ne disparaît à la mise à jour ; chacun voit et corrige les destinataires avant d'ouvrir le message.
+const destinatairesDefaut = m => { const p = S.moi && m.parPersonne && typeof m.parPersonne === 'object' ? m.parPersonne[S.moi] : null;
+  return p && typeof p === 'object' ? { a: String(p.a || ''), cc: String(p.cc || '') } : { a: String(m.a || ''), cc: String(m.cc || '') }; };
 async function chargerMessagerie() {
   S.messagerie = { ...MESSAGERIE_DEFAUT };
   try {
@@ -55,8 +66,13 @@ function redigerMail(lignes) {
   return { sujet, corps };
 }
 // « _extwin=1 » : fenêtre de rédaction autonome du webmail (avec sa propre barre d'outils et le bouton Envoyer)
-const lienBnum = (m, a, cc, sujet, corps) => `${m.url.replace(/\/?$/, '/')}?_task=mail&_action=compose${m.mode === 'extwin' ? '&_extwin=1' : ''}&_to=${encodeURIComponent(a)}${cc ? `&_cc=${encodeURIComponent(cc)}` : ''}&_subject=${encodeURIComponent(sujet)}&_body=${encodeURIComponent(corps)}`;
-const lienMailto = (a, cc, sujet, corps) => `mailto:${encodeURIComponent(a).replace(/%40/g, '@').replace(/%2C/gi, ',')}?${cc ? `cc=${encodeURIComponent(cc)}&` : ''}subject=${encodeURIComponent(sujet)}&body=${encodeURIComponent(corps)}`;
+// Destinataires (à, copie, copie cachée) : seules les adresses sûres (adresseMailSure, module 2) entrent dans le lien, séparées par des virgules.
+// L'objet et le texte restent dans l'adresse : le webmail (Roundcube) et la messagerie de l'ordinateur ne savent préremplir un message que par elle.
+const mailsLien = s => listeMailsSures(s).ok.join(',');
+const lienBnum = (m, a, cc, sujet, corps, bcc = '') => { const [to, c2, b2] = [a, cc, bcc].map(mailsLien);
+  return `${urlBnum(m.url).replace(/\/?$/, '/')}?_task=mail&_action=compose${m.mode === 'extwin' ? '&_extwin=1' : ''}&_to=${encodeURIComponent(to)}${c2 ? `&_cc=${encodeURIComponent(c2)}` : ''}&_subject=${encodeURIComponent(sujet)}&_body=${encodeURIComponent(corps)}${b2 ? `&_bcc=${encodeURIComponent(b2)}` : ''}`; };
+const lienMailto = (a, cc, sujet, corps, bcc = '') => { const [to, c2, b2] = [a, cc, bcc].map(s => listeMailsSures(s).ok);
+  return `mailto:${to.map(x => encodeURIComponent(x).replace(/%40/g, '@')).join(',')}?${c2.length ? `cc=${encodeURIComponent(c2.join(','))}&` : ''}subject=${encodeURIComponent(sujet)}&body=${encodeURIComponent(corps)}${b2.length ? `&bcc=${encodeURIComponent(b2.join(','))}` : ''}`; };
 
 // Lignes d'un même changement : même élève, même origine, enregistrées à moins de 2 minutes d'écart
 function groupeChangement(r, toutes) {
@@ -78,7 +94,7 @@ function vueModifs() {
   S.mSel = new Set([...(S.mSel || [])].filter(id => toutes.some(r => r.id === id)));
   const aSignaler = S.mMail ? toutes.filter(r => S.mMail.includes(r.id)) : [];
   const m = S.messagerie || MESSAGERIE_DEFAUT;
-  const brouillon = S.mMail ? (S.mBrouillon ||= { a: m.a, cc: m.cc, ...redigerMail(aSignaler) }) : null;
+  const brouillon = S.mMail ? (S.mBrouillon ||= { ...destinatairesDefaut(m), ...redigerMail(aSignaler) }) : null;
 
   $('#vue').innerHTML = `<div class="page" style="max-width:1300px">
     <h1>Modifications</h1>
@@ -94,9 +110,11 @@ function vueModifs() {
     <div class="outils">
       <input type="search" id="m-recherche" placeholder="Rechercher (élève, champ, auteur…)" value="${esc(S.qModif)}" aria-label="Rechercher">
       <button class="bouton" id="m-signaler-sel" ${S.mSel.size ? '' : 'disabled'}>Signaler la sélection${S.mSel.size ? ` (${S.mSel.size})` : ''}</button>
+      ${S.ongletJournal === 'archives' ? `<button class="bouton second" id="m-desarchiver-sel" ${S.mSel.size ? '' : 'disabled'} title="Remet les lignes cochées dans « Modifications en cours »">Désarchiver la sélection${S.mSel.size ? ` (${S.mSel.size})` : ''}</button>`
+        : `<button class="bouton second" id="m-archiver-sel" ${S.mSel.size ? '' : 'disabled'} title="Range les lignes cochées dans l’onglet « Archives » ; « Désarchiver » les en ressort">Archiver la sélection${S.mSel.size ? ` (${S.mSel.size})` : ''}</button>`}
       <span style="flex:1"></span>
       ${S.ongletJournal !== 'archives' && courantes.length ? `${restant ? `<span class="note" style="margin:0">${restant} anomalie${restant > 1 ? 's' : ''} FREGATA encore à traiter</span>` : ''}
-        <button class="bouton ${S.confArchive ? 'danger' : 'second'}" id="m-archiver">${S.confArchive ? `Confirmer l’archivage des ${courantes.length} lignes` : 'Archiver les modifications en cours'}</button>` : ''}
+        <button class="bouton ${S.confArchive ? 'danger' : 'second'}" id="m-archiver" title="Archive toutes les lignes en cours, quelles que soient la recherche et les cases cochées">${S.confArchive ? `Confirmer l’archivage des ${courantes.length} lignes` : 'Archiver les modifications en cours'}</button>` : ''}
       <button class="bouton second" id="m-csv">Télécharger (CSV)</button>
     </div>
     <div class="conteneur-table plein"><table class="journal"><thead><tr>
@@ -124,10 +142,11 @@ function vueModifs() {
       <label class="champ" style="display:block;margin-top:10px"><div class="lbl">Objet</div><input type="text" data-mail="sujet" value="${esc(brouillon.sujet)}" style="width:100%"></label>
       <label class="champ" style="display:block;margin-top:10px"><div class="lbl">Message</div>
         <textarea data-mail="corps" rows="14" style="width:100%;font:inherit;padding:8px 10px;border:1px solid var(--trait);border-radius:6px">${esc(brouillon.corps)}</textarea></label>
-      <label class="note" style="display:flex;gap:6px;align-items:center;margin:8px 0 0"><input type="checkbox" id="mail-defaut">Mémoriser ces destinataires pour les prochains signalements</label>
+      <p class="motifs-cas" id="mail-refus" hidden></p>
+      <label class="note" style="display:flex;gap:6px;align-items:center;margin:8px 0 0"><input type="checkbox" id="mail-defaut">Mémoriser ces destinataires (pour toi seulement) et l’adresse du Bnum (pour tous) pour les prochains signalements</label>
       <fieldset style="margin-top:14px"><legend>1. Ouvrir le message prérempli</legend>
         <div class="actions">
-          <a class="bouton" id="mail-bnum" target="_blank" rel="noopener" href="#">Ouvrir dans Mél (Bnum)</a>
+          <a class="bouton" id="mail-bnum" target="_blank" rel="noopener noreferrer" href="#">Ouvrir dans Mél (Bnum)</a><span class="note" id="mail-hote" style="margin:0"></span>
           <a class="bouton second" id="mail-mailto" href="#">Ouvrir avec ma messagerie</a>
           <span style="flex:1"></span>
           <label class="note" style="margin:0;display:flex;gap:6px;align-items:center">Affichage
@@ -138,7 +157,7 @@ function vueModifs() {
       <fieldset><legend>Secours : créer le mail à la main dans le Bnum</legend>
         <p class="aide" style="margin:0 0 8px">Dans le Bnum, clique sur « Créer » puis « Courriel », et colle chaque élément à sa place.</p>
         <div class="actions">
-          <a class="bouton second" id="mail-bnum-accueil" target="_blank" rel="noopener" href="#">Ouvrir le Bnum</a>
+          <a class="bouton second" id="mail-bnum-accueil" target="_blank" rel="noopener noreferrer" href="#">Ouvrir le Bnum</a>
           <button class="bouton second" data-copier="a">Copier les destinataires</button>
           <button class="bouton second" data-copier="sujet">Copier l’objet</button>
           <button class="bouton second" data-copier="corps">Copier le message</button></div></fieldset>
@@ -158,8 +177,21 @@ function vueModifs() {
       await chargerSuivi(); etat(`${ids.length} lignes archivées`); vueModifs();
     } catch (err) { erreur('Archivage impossible : ' + err.message); }
   });
+  // P31 : archiver ou désarchiver les seules lignes cochées (de l'onglet affiché)
+  const archiverSelection = async archiver => {
+    const ids = (archiver ? courantes : archivees).filter(r => S.mSel.has(r.id)).map(r => r.id); if (!ids.length) return;
+    try {
+      await assurerTablesSuivi();
+      const q2 = archiver ? new Date().toISOString() : '';
+      await appliquerActions([['BulkUpdateRecord', T_JOU, ids, { Archive_le: ids.map(() => q2) }]], { libelle: `${ids.length} ligne${ids.length > 1 ? 's' : ''} du journal ${archiver ? 'archivée' : 'désarchivée'}${ids.length > 1 ? 's' : ''}` });
+      await chargerSuivi(); S.mSel = new Set(); S.confArchive = false;
+      etat(`${ids.length} ligne${ids.length > 1 ? 's' : ''} ${archiver ? 'archivée' : 'désarchivée'}${ids.length > 1 ? 's' : ''}${archiver ? ' (onglet « Archives », « Désarchiver » pour revenir en arrière)' : ' : de retour dans « Modifications en cours »'}`); vueModifs();
+    } catch (err) { erreur(`${archiver ? 'Archivage' : 'Désarchivage'} impossible : ${err.message}`); }
+  };
+  if ($('#m-archiver-sel')) $('#m-archiver-sel').addEventListener('click', () => archiverSelection(true));
+  if ($('#m-desarchiver-sel')) $('#m-desarchiver-sel').addEventListener('click', () => archiverSelection(false));
   $('#m-recherche').addEventListener('input', ev => { S.qModif = ev.target.value; const pos = ev.target.selectionStart; vueModifs(); const i = $('#m-recherche'); i.focus(); i.setSelectionRange(pos, pos); });
-  $('#m-csv').addEventListener('click', () => telechargerCSV('Journal_modifications_DM', ['Date et heure', 'Par', 'Élève', 'Classe', 'Champ', 'Avant', 'Après', 'Effet le', 'Origine', 'Signalé le', 'Signalé à'],
+  $('#m-csv').addEventListener('click', () => telechargerCSV('Journal_modifications', ['Date et heure', 'Par', 'Élève', 'Classe', 'Champ', 'Avant', 'Après', 'Effet le', 'Origine', 'Signalé le', 'Signalé à'],
     lignes.map(r => [dateHeure(r.Date_heure) || dateHeure(r.Saisi_le), r.Auteur, r.Eleve, r.Classe, r.Champ, r.Ancienne_valeur, r.Nouvelle_valeur, r.Date_effet || '', r.Origine, dateHeure(r.Signale_le), r.Signale_a || ''])));
   $('#vue').querySelectorAll('[data-annuler]').forEach(b => b.addEventListener('click', () => annulerCorrection(toutes.find(r => r.id === Number(b.dataset.annuler)))));
   $('#vue').querySelectorAll('[data-sel]').forEach(cb => cb.addEventListener('change', () => { cb.checked ? S.mSel.add(Number(cb.dataset.sel)) : S.mSel.delete(Number(cb.dataset.sel)); vueModifs(); }));
@@ -172,31 +204,46 @@ function vueModifs() {
     const fermer = () => { S.mMail = null; S.mBrouillon = null; vueModifs(); };
     $('#mail-fermer').addEventListener('click', fermer);
     const majLiens = () => {
-      const url = urlBnum($('#mail-url').value);
+      const url = urlBnum($('#mail-url').value), refus = [...listeMailsSures(brouillon.a).ko, ...listeMailsSures(brouillon.cc).ko];
       $('#mail-bnum').href = lienBnum({ url, mode: $('#mail-mode').value }, brouillon.a, brouillon.cc, brouillon.sujet, brouillon.corps);
       $('#mail-bnum-accueil').href = url;
       $('#mail-mailto').href = lienMailto(brouillon.a, brouillon.cc, brouillon.sujet, brouillon.corps);
+      // Une adresse refusée (http, javascript:…) est remplacée par celle d'origine : l'hôte ouvert est affiché
+      $('#mail-hote').textContent = hoteBnum($('#mail-url').value);
+      $('#mail-refus').hidden = !refus.length; $('#mail-refus').textContent = refus.length ? `Adresse${refus.length > 1 ? 's' : ''} non reconnue${refus.length > 1 ? 's' : ''}, laissée${refus.length > 1 ? 's' : ''} hors du message : ${refus.join(', ')}` : '';
     };
     $('#vue').querySelectorAll('[data-mail]').forEach(el => el.addEventListener('input', () => { brouillon[el.dataset.mail] = el.value; majLiens(); }));
     $('#mail-url').addEventListener('input', majLiens);
     $('#mail-mode').addEventListener('change', majLiens);
     majLiens();
+    // P22 : deux écritures séparées. Le marquage des lignes d'abord : s'il réussit, la fenêtre se ferme et le message l'annonce, quoi qu'il arrive ensuite.
+    // La mémorisation des réglages de messagerie vient après : si elle est refusée, un avertissement à part le dit, sans parler d'échec du signalement.
     const marquer = async () => {
+      if (!listeMailsSures(brouillon.a).ok.length) { erreur('Indique au moins un destinataire, avec une adresse valide.'); return false; }
+      const ids = S.mMail, qd = new Date().toISOString();
+      // Réglage commun : l'affichage seul se mémorise d'office ; l'adresse du Bnum (contrôlée) et les destinataires seulement si « Mémoriser » est coché
+      // (alpha 0.73.5) ; les destinataires sont rangés sous l'adresse de la personne (destinatairesDefaut), un compte non reconnu garde l'ancien réglage commun
+      const garder = $('#mail-defaut').checked, url = garder ? urlBnum($('#mail-url').value) : m.url, mode = $('#mail-mode').value;
+      const dest = { a: listeMailsSures(brouillon.a).ok.join(', '), cc: listeMailsSures(brouillon.cc).ok.join(', ') };
+      const perso = garder && S.moi ? { parPersonne: { ...(m.parPersonne && typeof m.parPersonne === 'object' ? m.parPersonne : {}), [S.moi]: dest } } : garder ? dest : {};
       try {
-        if (!brouillon.a.trim()) { erreur('Indique au moins un destinataire.'); return false; }
         await assurerTablesSuivi();
-        const ids = S.mMail, qd = new Date().toISOString();
         await appliquerActions([['BulkUpdateRecord', T_JOU, ids, { Signale_le: ids.map(() => qd), Signale_a: ids.map(() => [brouillon.a, brouillon.cc].filter(Boolean).join(' ; ')) }]]);
-        const url = $('#mail-url').value.trim() || MESSAGERIE_DEFAUT.url, mode = $('#mail-mode').value;
-        if ($('#mail-defaut').checked || url !== m.url || mode !== (m.mode ?? 'extwin')) await enregistrerMessagerie({ ...m, url, mode, ...($('#mail-defaut').checked ? { a: brouillon.a, cc: brouillon.cc } : {}) });
-        await chargerSuivi();
-        S.mSel = new Set(); S.mMail = null; S.mBrouillon = null; etat(`${ids.length} ligne${ids.length > 1 ? 's' : ''} signalée${ids.length > 1 ? 's' : ''}`);
-        vueModifs();
-        return true;
       } catch (err) { erreur('Signalement impossible : ' + err.message); return false; }
+      let avertissement = '';
+      if (garder || mode !== (m.mode ?? 'extwin')) {
+        try { await enregistrerMessagerie({ ...m, url, mode, ...perso }); }
+        catch (err) { avertissement = `Les lignes sont bien marquées comme signalées, mais ${garder ? 'les destinataires et l’adresse du Bnum' : 'le choix d’affichage'} n’ont pas pu être mémorisés (${err.message}) : il faudra les saisir à nouveau la prochaine fois.`; }
+      }
+      try { await chargerSuivi(); } catch (err) { /* le marquage est fait : la liste se relira au prochain affichage */ }
+      S.mSel = new Set(); S.mMail = null; S.mBrouillon = null;
+      vueModifs();
+      etat(`${ids.length} ligne${ids.length > 1 ? 's' : ''} signalée${ids.length > 1 ? 's' : ''}${avertissement ? ' · destinataires non mémorisés' : ''}`);
+      erreur(avertissement);
+      return true;
     };
     ['#mail-bnum', '#mail-mailto'].forEach(id => $(id).addEventListener('click', ev => {
-      if (!brouillon.a.trim()) { ev.preventDefault(); erreur('Indique au moins un destinataire.'); return; }
+      if (!listeMailsSures(brouillon.a).ok.length) { ev.preventDefault(); erreur('Indique au moins un destinataire, avec une adresse valide.'); return; }
       erreur(''); etat('Message ouvert : relis-le, envoie-le, puis clique sur « Marquer comme signalé ».');
     }));
     $('#mail-marquer').addEventListener('click', marquer);

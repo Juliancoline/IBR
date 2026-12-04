@@ -4,7 +4,7 @@
 // =====================================================================
 const T_INT = 'Intendance_eleves';
 // Une seule copie des données : l'identité et les coordonnées des élèves et des responsables vivent uniquement dans la base élèves
-// (Démarches Simplifiées + corrections). Cette table ne garde que ce qui est propre à l'intendance, et le numéro du responsable tiers payeur.
+// (Démarche Numérique + corrections). Cette table ne garde que ce qui est propre à l'intendance, et le numéro du responsable tiers payeur.
 const COLS_INT = ['Dossier', 'Tiers_responsable', 'Echeances', 'Garant', 'Lien_engagement', 'Mandat', 'Lien_mandat', 'RIB', 'Lien_RIB', 'Commentaire', 'Lien_commentaire',
   'Alerte_ignoree', 'IBAN', 'BIC', 'Banque', 'Bureau', 'Reglement', 'Importe_le'];
 const COLS_INT_OBSOLETES = ['Tiers_lien', 'Tiers_nom', 'Tiers_prenom', 'Tiers_adresse', 'Tiers_cp_ville', 'Tiers_tel', 'Tiers_mail', 'Cas_particulier', 'Date_entree', 'Date_sortie', 'Regime_intendance'];
@@ -129,9 +129,10 @@ function planUnification() {
   return { lignes, repris: lignes.filter(x => x.aTiers && x.tiersRepris), nonRepris: lignes.filter(x => x.motif), autres: lignes.filter(x => x.garder.some(c => !/^Tiers_/.test(c))) };
 }
 // CSV des anciennes colonnes, lignes remplies seulement ; rend faux si le navigateur bloque le téléchargement
+// (cellules neutralisées par celluleCSV : une valeur commençant par = + - @ y reçoit une apostrophe ; sans gêne, ce fichier n'est jamais réimporté)
 function csvIntendanceObsolete() {
-  const L = [...S.intendance.values()].filter(I => COLS_INT_OBSOLETES.some(c => !vide(I[c]))), cell = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
-  const texte = '\ufeff' + [['Dossier', 'Élève', ...COLS_INT_OBSOLETES], ...L.map(I => [I.Dossier, I.Eleve, ...COLS_INT_OBSOLETES.map(c => valeurObsolete(I[c]))])].map(l => l.map(cell).join(';')).join('\r\n');
+  const L = [...S.intendance.values()].filter(I => COLS_INT_OBSOLETES.some(c => !vide(I[c])));
+  const texte = texteCSV(['Dossier', 'Élève', ...COLS_INT_OBSOLETES], L.map(I => [I.Dossier, I.Eleve, ...COLS_INT_OBSOLETES.map(c => valeurObsolete(I[c]))]));   // cellules neutralisées (alpha 0.73.5)
   return telechargerTexte(`Intendance anciennes colonnes ${new Date().toISOString().slice(0, 10)}.csv`, texte, 'text/csv;charset=utf-8');
 }
 async function unifierIntendance() {

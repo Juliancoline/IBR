@@ -9,7 +9,27 @@ Le widget s'installe par son adresse : **https://juliancoline.github.io/IBR/**. 
 - L'adresse est servie par GitHub Pages depuis la branche `main`, dossier racine : la page `index.html`, produite par `construire.js`, charge `dist/widget_eleves_JS.js`. Une version publiée sur `main` est en ligne en quelques minutes ; rechargez le document Grist (Ctrl + F5 si l'ancienne version reste en cache).
 - Le numéro de la publication d'essai (alpha 0.73.1, 0.73.2…) s'affiche dans la barre et sur l'accueil : c'est la seule façon sûre de savoir quelle version tourne.
 - Après une mise à jour, suivez la note de version (`docs/NOTE_VERSION_0.73.md`) : « Compléter l'installation », règles à ressaisir dans Grist, contrôles avec « Voir en tant que ».
-- **Installation de secours**, sans adresse : le « Custom Widget Builder » de Grist accepte encore `dist/widget_eleves_HTML.html` (onglet HTML) et `dist/widget_eleves_JS.js` (onglet JavaScript), puis « Preview » et Enregistrer. Une installation faite ainsi ne suit pas les publications.
+- Le widget ne s'installe que par cette adresse. L'ancienne installation de secours (deux fichiers collés dans le « Custom Widget Builder » de Grist) est retirée : `construire.js` ne produit plus de fichier pour elle.
+- **Ce que la page contacte** (depuis l'alpha 0.73.5) : le site du widget (code, bibliothèques et polices de `lib/`) et `docs.getgrist.com` (API de Grist), rien d'autre. `index.html` porte une Content-Security-Policy, écrite par `construire.js`, qui interdit au navigateur tout autre site, tout script en ligne et tout `eval`. **Le dossier `lib/` doit être publié sur `main` avec le reste** : sans lui, ni PDF, ni aperçu, ni Excel.
+
+## Bibliothèques et licences (`lib/`)
+
+Le widget n'utilise aucun CDN : ses bibliothèques et ses polices sont des copies à l'identique des paquets npm, rangées dans `lib/` et publiées avec lui. Chaque bibliothèque est dans un dossier qui porte sa version, avec sa licence à côté.
+
+| Fichier | Version | Licence | Sert à |
+|---|---|---|---|
+| `lib/jspdf/4.2.1/jspdf.umd.min.js` | jsPDF 4.2.1 | MIT | fabriquer les PDF |
+| `lib/jspdf-autotable/5.0.9/jspdf.plugin.autotable.min.js` | jspdf-autotable 5.0.9 | MIT | tableaux des PDF |
+| `lib/pdfjs/6.5.438/pdf.min.js`, `pdf.worker.min.js` | pdf.js (pdfjs-dist) 6.5.438, « legacy » | Apache 2.0 | aperçu des PDF |
+| `lib/xlsx/0.18.5/xlsx.full.min.js` | SheetJS 0.18.5 | Apache 2.0 | fichiers Excel (écriture seule) |
+| `lib/polices/albert-sans-latin-*-normal.woff2` | Albert Sans (@fontsource 5.1.0) | SIL OFL 1.1 | titres |
+| `lib/polices/Marianne-*.woff2` | Marianne (DSFR 1.12.1) | conditions du DSFR (`lib/polices/CGU-DSFR.md`) : réservée aux services de l'État et à leurs opérateurs | texte |
+
+- **Empreintes** : `construire.js` calcule l'empreinte sha384 de chaque bibliothèque et l'écrit dans `dist/widget_eleves_JS.js`. Le navigateur refuse un fichier modifié, même d'un octet. **Ne modifie jamais un fichier de `lib/` à la main** ; `npm run verifier` contrôle qu'il est identique au paquet npm et que les empreintes sont à jour.
+- **Un fichier publié n'est jamais remplacé ni supprimé** : une page ou un code restés en cache gardent les anciennes empreintes. Pour changer de version, ajoute un nouveau dossier (procédure dans `lib/LISEZ-MOI.txt`), puis `node construire.js`.
+- **SheetJS** reste en 0.18.5 : les versions corrigées ne sont publiées que sur `cdn.sheetjs.com`. Ses failles ne touchent que la lecture d'un classeur, que le widget ne fait pas. N'ajoute jamais de lecture de fichier Excel avec cette version.
+- **Marianne** : vérifie que l'établissement a le droit de l'utiliser. Sinon, retire les cinq fichiers et leurs `@font-face` dans `src/widget.html` : le widget prend les polices du poste.
+- `.gitattributes` empêche Git de changer les fins de ligne de ces fichiers (ce qui casserait les empreintes).
 
 ## Documentation
 
@@ -19,7 +39,7 @@ Le widget s'installe par son adresse : **https://juliancoline.github.io/IBR/**. 
 | `docs/DOCUMENTATION_CODE.md` | La documentation du code : architecture, modèle de sécurité (domaines, profils, règles Grist), dictionnaire des tables, chaque module. |
 | `docs/NOTE_VERSION_0.73.md` | Pour l'administrateur : passer à l'alpha 0.73 et à chaque publication d'essai (ce qui change, règles à saisir, contrôles). |
 | `docs/DECISIONS.md` | Les décisions de l'établissement pilote que le widget applique (qui lit quoi, installation, publication). |
-| `docs/PROPOSITIONS.md` | Propositions d'amélioration, chapitre par chapitre. |
+| `docs/PROPOSITIONS.md` | Propositions d'amélioration, chapitre par chapitre, avec l'état de chacune (P1 à P51 réalisées en alpha 0.73.6). |
 
 ## Contenu
 
@@ -29,13 +49,14 @@ Le widget s'installe par son adresse : **https://juliancoline.github.io/IBR/**. 
 | `src/widget.html` | La page HTML (structure et styles). |
 | `construire.js` | Assemble les modules en un seul fichier, vérifie la syntaxe et écrit `dist/` et `index.html`. |
 | `index.html`, `.nojekyll` | La page que GitHub Pages publie à l'adresse du widget (produite par `construire.js` : ne pas la modifier à la main). |
-| `dist/` | `widget_eleves_JS.js` (chargé par `index.html`), `index.html` (même page, pour un essai local) et `widget_eleves_HTML.html` (installation de secours par le Custom Widget Builder). |
+| `dist/` | `widget_eleves_JS.js` (chargé par `index.html`), et `index.html` (même page, pour un essai local). |
+| `lib/` | Bibliothèques (jsPDF, jspdf-autotable, pdf.js, SheetJS) et polices (Marianne, Albert Sans) publiées avec le widget, licences à côté : plus aucun chargement chez cdnjs ou jsDelivr (alpha 0.73.5). `construire.js` calcule leurs empreintes ; provenance et mise à jour : `lib/LISEZ-MOI.txt`. |
 | `banc/` | Le banc d'essai : le widget tourne dans un navigateur simulé, face à un faux Grist qui reproduit les tables, les formules d'auteur et de date, et les permissions avancées. `banc/jeu_fictif.js` fabrique un document entièrement inventé ; `banc/releve_tests.js` lance les tests un par un et compare deux relevés. |
 | `docs/` | Guide d'utilisation, documentation du code, note de version, décisions de l'établissement (voir plus haut). |
 | `extraire_donnees.py` | Prépare les données de test à partir d'un document Grist téléchargé (`.grist`). |
 | `decouper.js` | Redécoupe un fichier JavaScript complet en modules (utile si une version a été modifiée directement dans Grist). |
 
-Les modules ne sont pas chargés séparément : ils sont mis bout à bout par `construire.js` en un seul fichier (celui que charge `index.html`, et le seul que le Custom Widget Builder accepte). Ils partagent donc les mêmes variables globales ; garde l'ordre des numéros.
+Les modules ne sont pas chargés séparément : ils sont mis bout à bout par `construire.js` en un seul fichier (celui que charge `index.html`). Ils partagent donc les mêmes variables globales ; garde l'ordre des numéros.
 
 ## Préparer l'environnement (une fois)
 
@@ -43,7 +64,7 @@ Les modules ne sont pas chargés séparément : ils sont mis bout à bout par `c
 2. Dans ce dossier : `npm install`
 3. Télécharger le document Grist (menu du document › Télécharger › « Document Grist (.grist) »), puis :
    `python3 extraire_donnees.py mon_document.grist`
-   Cela crée `banc/donnees/db.json` (les dossiers Démarches Simplifiées).
+   Cela crée `banc/donnees/db.json` (les dossiers Démarche Numérique).
 4. Pour tester les imports, déposer dans `banc/donnees/` un export FREGATA nommé `fregata.csv` (le tableau d'intendance n'est plus importé depuis l'alpha 0.61). Le fichier `banc/donnees/reglages_beauregard.json` contient les réglages déjà rangés dans les tables du document de Beauregard (établissement, classes, régimes, options, effectifs, tarifs, plans, discipline) : le faux Grist les remet en place pour la démarche 143979, comme dans le vrai document.
 
 **Tester sans données réelles** : `node banc/jeu_fictif.js` remplace les étapes 3 et 4. Il écrit dans `banc/donnees/` un document entièrement inventé (205 élèves, 13 classes, responsables, réponses de santé, de besoins particuliers et bancaires factices, export FREGATA et réglages de l'établissement fictifs) sur lequel tous les tests tournent. `banc/donnees/` n'est jamais commité.
@@ -58,8 +79,8 @@ Ce jeu ne couvre pas ce qui fait la difficulté d'un vrai document : saisies irr
 1. Travailler sur une branche de travail, jamais directement sur `main` (la branche que publie GitHub Pages).
 2. Modifier le ou les modules concernés dans `src/js/` (ou `src/widget.html`).
 3. Donner à la publication son numéro (alpha 0.73.1, 0.73.2…) dans la première ligne de `src/js/00_en_tete.js`, dans `VERSION_WIDGET` (`01_section_01…`) et dans le commentaire de `src/widget.html`.
-4. `node construire.js` (ou `npm run construire`) : construit `dist/` et `index.html` ; `npm run verifier` : eslint.
-5. `npm test` : construit, puis lance les tests rapides (parcours de toutes les pages, effectifs, pensions, fonctions de la v48, de la v50 et de l’alpha 0.60, widget neutre, reprise de Beauregard, t14 à t23).
+4. `node construire.js` (ou `npm run construire`) : construit `dist/` et `index.html` (et calcule les empreintes des fichiers de `lib/`) ; `npm run verifier` : eslint, puis contrôle de `lib/` (identique aux paquets npm, empreintes à jour).
+5. `npm test` : construit, puis lance les tests rapides (parcours de toutes les pages, effectifs, pensions, fonctions de la v48, de la v50 et de l’alpha 0.60, widget neutre, reprise de Beauregard, t14 à t28).
 6. Avant de livrer : `npm run test:complet` (profils sous permissions avancées, imports réels, propriétaire, milliers d'actions au hasard ; une vingtaine de minutes), ou un relevé complet (`banc/releve_tests.js`) comparé à celui de la publication précédente.
 7. Mettre à jour `docs/` (note de version, guide, documentation du code).
 8. Publier sur `main` seulement avec l'accord de l'auteur : GitHub Pages sert la nouvelle version à l'adresse du widget. Vérifier le numéro affiché après rechargement.
@@ -80,7 +101,7 @@ Ce jeu ne couvre pas ce qui fait la difficulté d'un vrai document : saisies irr
 | `t10_fonctions_v50.js` | Fonctions de la v50 (61 vérifications) : règles sans la ligne du propriétaire, avoirs, modèles de documents, publipostage et courriels (texte modifié directement dans l’éditeur depuis l’alpha 0.67), cas particuliers par date de saisie. `DUMP=etat.json node banc/t10_fonctions_v50.js` enregistre l’état final (pour un aperçu dans un navigateur). |
 | `t11_classes.js` | Référentiel des classes (17 vérifications) : classes nouvelles détectées sans blocage, alerte, renommage avec reprise des réglages et des tarifs, libellé, couleur, type post-bac, ordre. |
 | `t12_neutre.js` | Widget neutre (25 vérifications) : document d’un autre établissement (autre démarche, autres classes et options) sans aucun réglage de Beauregard, assistant « Premiers pas » (étapes cochées, fiche établissement), classes encadrées toute la journée enregistrées dans `Parametres_vie_scolaire`, widget branché sur une mauvaise table. |
-| `t14_alpha060.js` | alpha 0.60, barre revue en alpha 0.66, quatre sous-espaces d’infirmerie depuis l’alpha 0.68 (42 vérifications) : élève présent dans FREGATA intégré sans dossier Démarches Simplifiées (formulaire, fiche, relecture, retrait), adresse des responsables modifiable (sans correction inutile, journal lisible, courriers), référentiel des régimes (détection, catégories, Tarifs et remises par régime, pensions, internat), effectifs d’octobre (années et anciennes classes ajoutées ou retirées, sans retour par la reprise), barre de navigation (services, Retour), nom de la mise à jour, aide par service. |
+| `t14_alpha060.js` | alpha 0.60, barre revue en alpha 0.66, quatre sous-espaces d’infirmerie depuis l’alpha 0.68 (42 vérifications) : élève présent dans FREGATA intégré sans dossier Démarche Numérique (formulaire, fiche, relecture, retrait), adresse des responsables modifiable (sans correction inutile, journal lisible, courriers), référentiel des régimes (détection, catégories, Tarifs et remises par régime, pensions, internat), effectifs d’octobre (années et anciennes classes ajoutées ou retirées, sans retour par la reprise), barre de navigation (services, Retour), nom de la mise à jour, aide par service. |
 | `t15_alpha061.js` | alpha 0.61 (14 vérifications) : import du tableau d’intendance retiré, mode de paiement lu dans la question de la démarche (saisie prioritaire, question facultative), correspondance des colonnes (nom attendu modifiable et validé, recherche dans les colonnes de la démarche, relecture). |
 | `t16_alpha062.js` | alpha 0.62 (24 vérifications ; en alpha 0.67, résumé du module mis à jour sans effacer ses cases) : plus aucune valeur de Beauregard dans le code (réglages lus dans les tables), aide complète avec recherche, tableaux de travail (dossiers et sous-dossiers, renommage, suppression sans perte, partage par profil en lecture ou modification, pastille du créateur, vue d’un autre profil), modules de facturation (création, trimestres, classes, ligne dans la pension, renommage, suppression). |
 | `t17_alpha063.js` | alpha 0.63 à 0.66 (107 vérifications) : classes en apprentissage (périodes en entreprise, pension calculée sur la présence au lycée) et vacances scolaires par classe, tableaux de travail en couleurs (dossiers sous « Créer un tableau ici », couleurs des dossiers et des tableaux), dossier scolaire (gommettes, liens Fichiers, pièces annexes, liste type modifiable, reprise des pièces déjà saisies, raccourcis pension, infirmerie et fiche élève, droits par service sous règles Grist), modèles de documents (mise en page réelle : éléments par page, colonnes, marges, taille du texte, aperçu), passe d’interface (graphiques, formulaires, onglets, matrice des droits) ; alpha 0.64 : panneau des pièces annexes (ajouts à la suite, modification, retrait confirmé) ; alpha 0.65 : identité Interface Beau Regard (logo dans la barre et sur l’accueil, pastille à la couleur de l’espace, couleurs des services, retour à l’accueil par le logo) ; alpha 0.66 : accueil de présentation (logo, devise, une entrée par espace, recherche, dernières modifications), logos d’espace dans la barre, petit logo de sous-espace en tête de page, infirmerie en espace à quatre sous-espaces, couleurs des élèves, statistiques et tableaux de travail, police Albert Sans des titres. |
@@ -90,6 +111,11 @@ Ce jeu ne couvre pas ce qui fait la difficulté d'un vrai document : saisies irr
 | `t21_alpha070.js` | alpha 0.70 (62 vérifications) : tableaux de travail par élèves choisis (reprise des classes cochées, recherche, Entrée, classe entière, retrait, « Tout retirer », enregistrement, onglets par classe, ajout et retrait depuis le tableau avec valeurs gardées, refus sans élève, anciens tableaux inchangés) ; visite guidée (proposition au premier passage, boîte de dialogue, clavier, chaque visite parcourue en entier avec tous ses éléments trouvés, brouillon de démonstration nettoyé, Échap, pied de page, aide, « Plus tard », « Ne plus proposer » et retour, trace par personne dans `Notes_services`, profils enseignant et infirmier, document sans table des notes). |
 | `t22_alpha071.js` | alpha 0.71 (63 vérifications) : un second formulaire construit autrement (`formulaire_b.js`) : libellés et zones (élève, responsables), nature des réponses, propositions automatiques (nom d’usage ou de naissance, filières conditionnelles, régime, langues, inscription traduite, responsables malgré des libellés identiques, civilité par le lien, PAP dans un choix multiple, mandat → prélevé, autorisations reconnues et ajoutées, colonnes protégées), réglages à la main (liste des questions, absente, mises bout à bout, valeur fixe, déposant, réponses traduites, informations et autorisations ajoutées, essentielles obligatoires), lecture des dossiers, vie scolaire, fiche, règles de colonnes, tableaux et courriers, export puis import dans un document aux colonnes nommées autrement, nouvelle session, enseignant, formulaire habituel inchangé ; alpha 0.73.3 : colonnes protégées des besoins particuliers et de la situation familiale, ce que reçoivent l’enseignant, le secrétariat et l’infirmerie sous règles simulées, PAP et PPS jamais lus « Non », installation à compléter signalée. |
 | `t23_alpha072.js` | alpha 0.72 (68 vérifications) : premiers pas guidés (menu caché tant que les élèves ne sont pas reconnus ; aucun dossier, mauvaise table, second formulaire de bout en bout : dossiers, tables, établissement, année, formulaire, « Ouvrir le widget » ; profil sans administration), onglet Formulaire simplifié (valider, tout valider, ✕ sur une ligne ou une question, essentielle « à relier », ignorer et reprendre une question, renommer une autorisation de départ, retirer et remettre une protection, effacer les traductions, « autre façon… », tout recommencer, export sans données d’élève et import), chaque information utilisée (fiche, infirmerie, tableaux de travail, courriers, adresse avec pays, tiers payeur, RIB, origine sociale) ; document habituel inchangé ; alpha 0.73.3 : profession, résidence et émancipation marquées « situation familiale » dans les tableaux et les courriers (vérifications adaptées : elles ne sont plus ouvertes à tous les profils). |
+| `t24_alpha073.js` | alpha 0.73.5 (31 vérifications) : sorties de données. Cellules CSV commençant par `= + - @` neutralisées (montants négatifs intacts, téléphone `+33` neutralisé) dans `telechargerCSV` et `exporterCSV` ; export Excel en texte, jamais en formule ; adresse du webmail contrôlée (`javascript:`, `http:`, identifiants refusés), hôte affiché ; `mailto` et destinataires refusés pour une adresse piégée (`a@b.fr?bcc=x`) ; destinataires par défaut propres à chaque personne (anciens destinataires communs proposés tant que la personne n'a pas mémorisé les siens) ; « Nom <adresse> » et apostrophe avant `@` acceptés. |
+| `t25_bibliotheques.js` | alpha 0.73.5 : bibliothèques chargées depuis `lib/` avec leur empreinte (jsPDF, autoTable, SheetJS ; le banc compare l'empreinte de la balise au fichier), fichier altéré refusé, empreintes de `dist/` à jour, aucun appel de lecture de SheetJS, logos (seules les images `data:image/…` passent, aucune requête pour une adresse web). |
+| `t26_propositions_a.js`, `t27_propositions_b.js`, `t28_propositions_c.js` | propositions P1 à P51 de `docs/PROPOSITIONS.md`, par groupe de modules (05 à 10 ; 11 à 26 ; 01 à 04, 17, 20, 27 à 30) : une série de vérifications par proposition réalisée. |
+| `verifier_lib.js` | alpha 0.73.5, lancé par `npm run verifier` : fichiers de `lib/` identiques aux paquets npm, empreintes de `dist/` à jour, fichiers déjà publiés sur `main` intacts, Content-Security-Policy présente et non affaiblie. |
+| `navigateur_csp.js` | alpha 0.73.5 : essai dans un vrai navigateur (Chromium par Playwright, à installer à part) de `index.html` avec sa Content-Security-Policy : accueil, fiche, PDF, CSV, Excel, aperçus pdf.js ; zéro violation, aucune requête hors du poste, fichier de `lib/` modifié refusé (`npm run test:navigateur`). |
 | `profil_rendu.js` | Temps de rendu de chaque page dans le navigateur simulé (`node banc/profil_rendu.js`), pour repérer les pages lentes. |
 | `compare_pensions.js` | Compare les pensions de deux versions élève par élève (`node banc/compare_pensions.js ancien.js ancien.html nouveau.js nouveau.html`) : 0 écart attendu après une réorganisation du calcul. |
 | `singe_par_page.sh` | Actions au hasard page par page, après installation (`NEUTRE=1`, `FORMB=1` : autres documents). `FORMB=1 PP=1 node banc/t2_singe.js <graine> <actions>` : actions au hasard dans les premiers pas guidés. |
@@ -106,7 +132,7 @@ Depuis l’alpha 0.66 (module 04) :
 - `logoIBR(hauteur, mots, espace)` dessine le logo de la barre, qui prend le nom de l’espace ouvert ; la barre se resserre pas à pas si les espaces ne tiennent pas (`ajusterBarre`) ;
 - `filEspace()` pose en tête de chaque page le petit logo de son espace et le nom du sous-espace (observateur sur `#vue`) ; un clic ouvre l’accueil de l’espace (`ouvrirEspace`).
 
-Les noms d’espace sont vectorisés (`TRACES_ESPACE`, Albert Sans 500 et 800) : aucune image ni police à charger pour les logos. Les titres utilisent la police Albert Sans (jsDelivr, @fontsource 5.1.0), avec Marianne en secours. Les fichiers de l’identité (logos, logos d’espace, icônes, favicon, charte PDF) sont livrés à part dans `IBR_identite_visuelle.zip`.
+Les noms d’espace sont vectorisés (`TRACES_ESPACE`, Albert Sans 500 et 800) : aucune image ni police à charger pour les logos. Les titres utilisent la police Albert Sans (@fontsource 5.1.0, hébergée dans `lib/polices/`), avec Marianne en secours. Les fichiers de l’identité (logos, logos d’espace, icônes, favicon, charte PDF) sont livrés à part dans `IBR_identite_visuelle.zip`.
 
 ## Vérification du code (alpha 0.67)
 

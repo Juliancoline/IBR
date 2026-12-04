@@ -20,6 +20,13 @@ function completerRegimesT(T) { T.regimes = T.regimes || {}; regimesTarif().forE
 const r2 = n => Math.round((Number(n) + Number.EPSILON) * 100) / 100;
 const eur = n => `${r2(n || 0).toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €`;
 const nombre = v => { const x = parseFloat(String(v ?? '').replace(/\s|\u00a0|€/g, '').replace(',', '.')); return isNaN(x) ? 0 : x; };
+// Montant tapé dans une case (P6) : null = case vide, NaN = saisie illisible (« 1 2OO », « abc »), sinon le nombre. Espaces, « € » et virgule acceptés.
+// nombre() reste réservé aux valeurs déjà enregistrées : pour une saisie, il changerait une faute de frappe en 0.
+const MSG_MONTANT = 'Écris un montant (la virgule est acceptée)';
+const montantSaisi = v => { const t = String(v ?? '').replace(/[\s\u00a0\u202f€]/g, '').replace(/^\u2212/, '-');
+  return t === '' ? null : /^[+-]?(\d+([.,]\d*)?|[.,]\d+)$/.test(t) ? parseFloat(t.replace(',', '.')) : NaN; };
+// Case refusée : bord rouge, message ; case acceptée : retour à la normale
+const marquerMontant = (el, bon) => { el.style.borderColor = bon ? '' : 'var(--rouge)'; if (bon) { el.removeAttribute('aria-invalid'); el.removeAttribute('title'); } else { el.setAttribute('aria-invalid', 'true'); el.title = MSG_MONTANT; } return bon; };
 const cloner = o => JSON.parse(JSON.stringify(o));
 const courtClasse = c => ((REF_CLASSES && REF_CLASSES.get(c)) || {}).court || ((EFFECTIFS.find(x => x[0] === c) || [])[1] ?? c);
 const semainesTotal = T => T.trimestres.reduce((s, t) => s + (Number(t.semaines) || 0), 0) || 1;
@@ -133,11 +140,12 @@ async function assurerTablesPension() {
 }
 
 async function chargerPension() {
-  S.tarifs = fusionTarifs(null); S.tarifsLigne = null; S.ajust = new Map();
+  S.tarifs = fusionTarifs(null); S.tarifsLigne = null; S.ajust = new Map(); S.compteurAvoirs = {};
   try {
     const tables = await listerTables();
     if (tables.includes(T_PAR)) {
-      const l = enLignes(await grist.docApi.fetchTable(T_PAR)).find(r => r.Cle === 'tarifs');
+      const reglages = enLignes(await grist.docApi.fetchTable(T_PAR)), l = reglages.find(r => r.Cle === 'tarifs');
+      S.compteurAvoirs = compteurAvoirsSur((reglages.find(r => r.Cle === CLE_COMPTEUR_AVOIRS) || {}).Valeur || {});   // plus grand numéro d'avoir attribué (P40)
       if (l) { S.tarifsLigne = l; try { S.tarifs = fusionTarifs((JSON.parse(l.Valeur))); } catch (e) { erreur('Paramètres de tarifs illisibles, valeurs par défaut utilisées.'); } }
       else S.tarifs = fusionTarifs((null));
     } else S.tarifs = fusionTarifs((null));
@@ -307,8 +315,12 @@ function vueTarifs() {
     const chemin = el.dataset.k.split('.').map(deSegK);
     // les noms de classes contiennent des espaces mais pas de points : le chemin reste fiable
     let o = T; for (let i = 0; i < chemin.length - 1; i++) { const k = chemin[i]; if (o[k] === undefined) o[k] = chemin[0] === 'classes' && i === 1 ? { stage: [0, 0, 0], photocopie: 0 } : chemin[0] === 'regimes' && i === 1 ? { libelle: k, annuel: 0, remise: 0 } : {}; o = o[k]; }
-    const der = chemin[chemin.length - 1];
-    o[der] = el.type === 'checkbox' ? el.checked : (/^(debut|fin|dateProlongation|du|au|nom)$/.test(der) ? el.value.trim() : nombre(el.value));
+    const der = chemin[chemin.length - 1], texte = el.type === 'checkbox' || /^(debut|fin|dateProlongation|du|au|nom)$/.test(der);
+    // montant illisible (P6) : rien n'est retenu, la case passe en rouge ; une case vide vaut toujours 0
+    const n = texte ? null : montantSaisi(el.value);
+    if (!texte && !marquerMontant(el, !Number.isNaN(n))) return erreur(`${MSG_MONTANT}.`);
+    if (!texte && !$('#vue').querySelector('[data-k][aria-invalid="true"]')) erreur('');
+    o[der] = el.type === 'checkbox' ? el.checked : texte ? el.value.trim() : n ?? 0;
     if (chemin[0] === 'modules' && der === 'montant') o.montant = (o.aide ? -1 : 1) * Math.abs(o.montant);   // une aide garde un montant négatif
     maj();
     if (chemin[0] === 'modules') { const r = el.closest('.module-tarif'), m = T.modules[Number(chemin[1])]; if (r && m) r.querySelector('.module-resume').textContent = moduleResume(T, m); }
@@ -336,6 +348,8 @@ function vueTarifs() {
 
 async function enregistrerTarifs() {
   const T = S.brouillonTarifs;
+  const illisible = $('#vue').querySelector('[data-k][aria-invalid="true"]');   // P6 : une case en rouge n'a pas été retenue
+  if (illisible) { illisible.focus(); return erreur(`${MSG_MONTANT} : une case en rouge n’a pas été prise en compte.`); }
   const mauvaises = T.trimestres.filter(t => !dmy(t.debut) || !dmy(t.fin)).map(t => t.nom);
   if (mauvaises.length) return erreur(`Dates de trimestre invalides (${mauvaises.join(', ')}) : utilise le format jj/mm/aaaa.`);
   if (!dmy(T.dateProlongation)) return erreur('Date de prolongation invalide : utilise le format jj/mm/aaaa.');

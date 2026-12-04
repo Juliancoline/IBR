@@ -8,7 +8,7 @@ const reperesSurs = l => (Array.isArray(l) ? l.filter(r => typeof r === 'string'
 const COL_SANTE = { antecedents: 'antecedents_medicaux_ou_chirurgicaux_de_l_eleve', allergies: 'allergie_s_de_l_eleve', traitementOui: 'votre_enfant_prend_t_il_un_traitement',
   traitement: 'indiquez_le_traitement_de_votre_enfant', vaccins: 'copie_du_carnet_de_vaccinations_avec_le_nom_de_l_apprenant' };
 const COL_MAP = { candidat: 'souhaitez_vous_deposer_une_candidature_pour_le_poste_de_maitre_au_pair', lettre: 'lettre_de_motivation_pour_le_poste_de_maitre_au_pair' };
-// Candidature aux instances : une colonne par responsable (1, 2, 3) dans le dossier DS
+// Candidature aux instances : une colonne par responsable (1, 2, 3) dans le dossier Démarche Numérique
 const COL_INSTANCES = n => n === 1 ? 'souhaitez_vous_portez_une_candidature_aux_differentes_instances_de_l_etablissement' : `souhaitez_vous_portez_une_candidature_aux_differentes_instances_de_l_etablissement_${n - 1}`;
 const INSTANCES = [['ca', 'Conseil d’administration', /administration/i, 2, '2 représentants élus des parents. Délibère 3 fois par an sur les affaires de l’établissement (budget, sécurité, règlement intérieur, projet d’établissement, emplois…). Instance de décision.'],
   ['ci', 'Conseil intérieur', /int[ée]rieur/i, 3, '3 représentants élus des parents. Examine l’organisation pédagogique et éducative (règlement intérieur, sécurité, hygiène, discipline, projets, voyages, cadre de vie). Rôle consultatif, 2 réunions par an.'],
@@ -60,7 +60,7 @@ async function majCandidature(type, e, resp, champs) {
 // ----- Candidatures maître au pair (vie scolaire) -----
 // Lettre de motivation : texte saisi, ou pièce jointe (nom de fichier ou adresse de téléchargement) dont le widget ne montre que l'existence (constat 58)
 const lettreMAP = e => { const t = String(e[COL_MAP.lettre] ?? '').trim();
-  return /^https?:\/\//i.test(t) || (EXT_FICHIER.test(t) && !/\n/.test(t) && t.length <= 300) ? 'Pièce déposée (lettre jointe au dossier Démarches Simplifiées)' : t; };
+  return /^https?:\/\//i.test(t) || (EXT_FICHIER.test(t) && !/\n/.test(t) && t.length <= 300) ? 'Pièce déposée (lettre jointe au dossier ' + SERVICE_INSCRIPTION + ')' : t; };
 function vueMap() {
   const L = trierEleves(S.eleves.filter(e => e[P.statut] !== NON_VENU && bool(e[COL_MAP.candidat]) === true));
   const statut = e => (S.cand.get(`MAP|${e[COL.dossier]}|`) || {}).Statut || '';
@@ -179,6 +179,9 @@ function reperesHTML(e, peut) {
   return `<div class="reperes">${l.map(r => `<span class="mini violet">${esc(r)}${peut ? `<button data-rep-suppr="${idSur(e.id)}" data-rep="${esc(r)}" title="Retirer">✕</button>` : ''}</span>`).join(' ')}
     ${peut ? `<input type="text" data-rep-ajout="${idSur(e.id)}" placeholder="+ repère" list="liste-reperes" style="width:110px;font-size:12px;padding:2px 6px">` : (l.length ? '' : '<span class="note">–</span>')}</div>`;
 }
+// Suggestions de repères : ceux déjà employés pour d'autres élèves (P38 : la même liste dans « Listes par classe » et dans la fiche santé,
+// pour qu'un même repère ne finisse pas écrit de plusieurs façons)
+const listeReperesHTML = () => `<datalist id="liste-reperes">${[...new Set([...(S.santeMaj || new Map()).values()].flatMap(d => reperesSurs((d || {}).reperes)))].sort((a, b) => a.localeCompare(b, 'fr')).map(r => `<option value="${esc(r)}">`).join('')}</datalist>`;
 function brancherReperes(scope, apres) {
   const eleve = id => S.eleves.find(x => x.id === Number(id));
   $('#vue').querySelectorAll('[data-rep-ajout]').forEach(i => i.addEventListener('change', async () => { const v = i.value.trim(); if (!v) return;
@@ -223,13 +226,13 @@ function vueInfirmerie() {
       .map(m => `<span class="mini ${m === 'SUIVI' || m === 'PAI' ? 'rouge' : ''}">${m}</span>`).join(' '); };
     corps = `<div class="actions" style="margin-bottom:6px"><label class="note" style="margin:0;display:flex;gap:6px;align-items:center"><input type="checkbox" id="inf-manquantes" ${S.infManquantes ? 'checked' : ''}>
         Afficher seulement les dossiers de santé incomplets (${nbManq})</label></div>
-      <datalist id="liste-reperes">${[...new Set([...S.santeMaj.values()].flatMap(d => d.reperes || []))].sort().map(r => `<option value="${esc(r)}">`).join('')}</datalist>
+      ${listeReperesHTML()}
       ${groupes.map(([c, l]) => `<h2 class="section">${esc(courtClasse(c))} <span class="note" style="font-weight:400">${l.length} élèves</span></h2>
       <div class="conteneur-table"><table class="travail liste-sante"><thead><tr><th>Élève</th><th>Régime</th><th>Âge</th><th>Repères santé</th><th>Documents (dossier scolaire)</th><th>Note rapide</th><th>Notes</th></tr></thead><tbody>${l.map(e => `<tr>
         <td class="s">${lienE(e)}</td><td class="s">${esc(e[COL.regime] || '')}</td><td class="s">${age(e[COL.naissance]) ?? ''}</td>
         <td class="s" style="white-space:normal;min-width:180px">${auto(e)} ${reperesHTML(e, peut)}</td>
         <td class="s">${bandeDossier(e, 'infirmerie') || '<span class="note">–</span>'}</td>
-        <td class="s">${peut ? `<div class="note-rapide"><input type="text" data-note-rapide="${idSur(e.id)}" placeholder="Écrire une note…"><label title="Suivi particulier"><input type="checkbox" data-note-part="${idSur(e.id)}">part.</label><button class="bouton second petit" data-note-ok="${idSur(e.id)}">+</button></div>` : ''}</td>
+        <td class="s">${peut ? `<div class="note-rapide"><input type="text" data-note-rapide="${idSur(e.id)}" placeholder="Écrire une note…"><label title="La note signale un suivi particulier"><input type="checkbox" data-note-part="${idSur(e.id)}">Suivi particulier</label><button class="bouton second petit" data-note-ok="${idSur(e.id)}">Ajouter la note</button></div>` : ''}</td>
         <td class="s">${notesDe(e).length || ''}</td></tr>`).join('')}</tbody></table></div>`).join('') || '<p class="vide">Aucun élève.</p>'}`;
     const flat = groupes.flatMap(([, l]) => l);
     pdf = { entetes: ['Élève', 'Classe', 'Régime', 'Âge', 'Antécédents', 'Allergies', 'Traitement', 'Repères', 'Documents manquants'], lignes: flat.map(e => { const s = sante(e);
@@ -253,7 +256,7 @@ function vueInfirmerie() {
   $('#vue').innerHTML = `<div class="page" style="max-width:none">
     <h1>${esc({ listes: 'Listes par classe', stats: 'Statistiques de santé', carnet: 'Carnet de bord' }[onglet] || 'Santé des élèves')}</h1>
     <p class="intro">Infirmerie : données de santé issues des dossiers d’inscription et carnet de bord. Accès réservé. Clique sur un élève pour ouvrir sa fiche santé.</p>
-    ${aTransferer.length && peutModifier('Infirmerie') ? `<div class="import-zone" style="border-style:solid;background:#fff7e6;margin-bottom:12px"><span><strong>${aTransferer.length} élève${aTransferer.length > 1 ? 's ont' : ' a'} des aménagements d’épreuve saisis ici en alpha 0.67.</strong> Ils sont désormais suivis par le secrétariat (Secrétariat › Aménagement d’épreuve), toujours visibles d’ici.</span>
+    ${aTransferer.length && peutModifier('Infirmerie') ? `<div class="import-zone" style="border-style:solid;background:#fff7e6;margin-bottom:12px"><span><strong>${aTransferer.length} élève${aTransferer.length > 1 ? 's ont' : ' a'} des aménagements d’épreuve saisis à l’infirmerie dans une ancienne version du widget.</strong> Ils sont désormais suivis par le secrétariat (Secrétariat › Aménagement d’épreuve), toujours visibles d’ici.</span>
       <button class="bouton" id="inf-transferer-am">Les transférer au secrétariat</button></div>` : ''}
     <div class="statuts" role="tablist">${VUES.map(([k, l, f]) => `<button role="tab" data-inf="${k}" aria-selected="${onglet === k}">${esc(l)}${['antecedents', 'allergies', 'traitement', 'particulier'].includes(k) ? `<span class="nb">${base.filter(e => f(e)).length}</span>` : ''}</button>`).join('')}</div>
     <div class="outils"><select id="inf-classe"><option value="">Toutes les classes</option>${classes.map(c => `<option value="${esc(c)}" ${c === S.infClasse ? 'selected' : ''}>${esc(courtClasse(c))}</option>`).join('')}</select>
@@ -313,14 +316,14 @@ function formulaireSante(e) {
   const choix = (k, titre) => `<div class="fs-dispositif"><span>${esc(titre)}</span><div class="bascule">${[['Oui', true], ['Non', false]].map(([l, b]) =>
     `<button type="button" data-sante-bool="${k}" data-val="${b}" aria-pressed="${s[k] === b}">${l}</button>`).join('')}</div>
     <span class="note" style="margin:0">dossier : ${ouiNonDispositif(o[k])}</span></div>`;
-  return `<form class="fs-form" onsubmit="return false">
+  return `<form class="fs-form">
     <div class="fs-colonnes">
       ${texte('antecedents', 'Antécédents médicaux ou chirurgicaux', 'Laisser vide si rien à signaler')}
       ${texte('allergies', 'Allergies', 'Ex. arachide, pénicilline… Laisser vide si aucune')}
       ${texte('traitement', 'Traitement en cours', 'Médicament, posologie… Laisser vide si aucun')}
       ${voitBesoins() ? `<div class="fs-champ"><div class="fs-tete"><label>Dispositifs</label></div>${choix('pai', 'PAI (projet d’accueil individualisé)')}${choix('pps', 'PPS (projet personnalisé de scolarisation)')}${choix('pap', 'PAP (plan d’accompagnement personnalisé)')}</div>` : ''}
     </div>
-    <div class="actions" style="margin-top:12px"><span class="note" style="margin:0">Les modifications sont réservées à l’infirmerie et ne changent pas le dossier Démarches Simplifiées.</span><span style="flex:1"></span>
+    <div class="actions" style="margin-top:12px"><span class="note" style="margin:0">Les modifications sont réservées à l’infirmerie et ne changent pas le dossier ${SERVICE_INSCRIPTION}.</span><span style="flex:1"></span>
       <button class="bouton second" type="button" id="fs-annuler">Annuler</button><button class="bouton" type="button" id="fs-enregistrer">Enregistrer la fiche</button></div>
   </form>`;
 }
@@ -344,13 +347,13 @@ function ficheSante() {
       ${ed ? '' : champTexte('antecedents', 'Antécédents médicaux ou chirurgicaux', s.antecedents, undefined)}
       ${ed ? '' : champTexte('allergies', 'Allergies', s.allergies, undefined)}
       ${ed ? '' : champTexte('traitement', 'Traitement', s.traitement, undefined)}
-      <section class="graphe"><h2>Repères santé</h2>${reperesHTML(e, peut)}</section>
+      <section class="graphe"><h2>Repères santé</h2>${reperesHTML(e, peut)}${peut ? listeReperesHTML() : ''}</section>
       ${ed ? '' : `<section class="graphe"><h2>Dispositifs${['pai', 'pps', 'pap'].some(k => k in m) ? ' <span class="mini">mis à jour</span>' : ''}</h2><p style="margin:0">PAI : <strong>${ouiNonDispositif(s.pai)}</strong> · PPS : <strong>${ouiNonDispositif(s.pps)}</strong> · PAP : <strong>${ouiNonDispositif(s.pap)}</strong><br>
-        <span class="note">Carnet de vaccination déposé sur Démarches Simplifiées : ${s.vaccins ? 'oui' : 'non'}</span></p></section>`}
+        <span class="note">Carnet de vaccination déposé sur ${SERVICE_INSCRIPTION} : ${s.vaccins ? 'oui' : 'non'}</span></p></section>`}
       ${sectionEPS(e)}
       <section class="graphe"><h2>Aménagements d’épreuve</h2>${amenagementsDe(e).length ? amenagementsDe(e).map(a => `<p style="margin:0 0 6px">${pastilleStatutAm(a.statut)} <strong>${esc(a.examen || 'Examen non précisé')}</strong>${a.origine ? ` <span class="note" style="margin:0">(${esc(libOrigineAm(a.origine))})</span>` : ''}<br>
         <span>${esc([...(a.mesures || [])].join(', ') || 'mesures à préciser')}</span></p>`).join('') : '<p class="note" style="margin:0">Aucun aménagement saisi.</p>'}
-        ${amenagementsSante(e).length ? `<p class="note" style="margin:4px 0 0">${amenagementsSante(e).length} aménagement${amenagementsSante(e).length > 1 ? 's' : ''} saisi${amenagementsSante(e).length > 1 ? 's' : ''} ici en alpha 0.67, à transférer au secrétariat (page Infirmerie).</p>` : ''}
+        ${amenagementsSante(e).length ? `<p class="note" style="margin:4px 0 0">${amenagementsSante(e).length} aménagement${amenagementsSante(e).length > 1 ? 's' : ''} saisi${amenagementsSante(e).length > 1 ? 's' : ''} à l’infirmerie dans une ancienne version du widget, à transférer au secrétariat (page Infirmerie).</p>` : ''}
         ${peutVoir('examens') ? '<button class="lien-bouton" id="fs-amenagements" style="margin-top:4px">Ouvrir dans le secrétariat</button>' : '<p class="note" style="margin:4px 0 0">Suivis par le secrétariat (Secrétariat › Aménagement d’épreuve).</p>'}</section>
       <section class="graphe"><h2>Contacts</h2>${[1, 2, 3].map(n => { const r = RESP(n); return vide(e[r.nom]) ? '' : `<p style="margin:0 0 4px"><strong>${esc(`${e[r.prenom] || ''} ${maj(e[r.nom])}`)}</strong> <span class="note">${esc(e[r.lien] || '')}</span><br>${esc(e[r.tel] || '')}${e[r.telPro] ? ` · pro ${esc(e[r.telPro])}` : ''}</p>`; }).join('') || '<p class="note">Aucun responsable renseigné.</p>'}</section>
       ${santeFormHTML(e)}

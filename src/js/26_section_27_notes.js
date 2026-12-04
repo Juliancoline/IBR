@@ -156,7 +156,7 @@ function dessinerNotes(premiere = false) {
         <p class="pop-erreur" id="note-erreur" role="alert" hidden></p>
         <div class="actions"><button type="button" class="bouton" id="note-envoyer">Envoyer la note</button></div>
         <p class="pop-astuce">Ctrl + Entrée : envoyer · Échap : fermer le panneau</p></div></details>
-      <div class="statuts notes-filtres" role="tablist" aria-label="Notes">${filtres.map(([k, l, X]) => `<button role="tab" data-note-filtre="${k}" aria-selected="${P.filtre === k}">${esc(l)} <span class="nb">${k === 'moi' ? X.filter(nonLue).length || X.length : X.length}</span></button>`).join('')}</div>
+      <div class="statuts notes-filtres" role="tablist" aria-label="Notes">${filtres.map(([k, l, X]) => `<button role="tab" data-note-filtre="${k}" aria-selected="${P.filtre === k}">${esc(l)} <span class="nb">${X.length}</span>${k === 'moi' && X.some(nonLue) ? ` <span class="note-pastille">${X.filter(nonLue).length} non lue${X.filter(nonLue).length > 1 ? 's' : ''}</span>` : ''}</button>`).join('')}</div>
       ${P.filtre === 'moi' && nl > 1 ? '<div class="actions" style="margin:4px 0"><button type="button" class="lien-bouton" id="notes-tout-lu">Tout marquer comme lu</button></div>' : ''}
       ${L.length ? `<ul class="notes-liste">${L.map(ligne).join('')}</ul>` : `<div class="annexes-vide"><p><strong>${P.filtre === 'corbeille' ? 'La corbeille est vide' : P.filtre === 'envoyees' ? 'Tu n’as envoyé aucune note' : 'Aucune note'}</strong>${P.filtre === 'moi' ? 'Les notes adressées à tes services (ou à tout le monde) arrivent ici.' : ''}</p></div>`}
     </div>`;

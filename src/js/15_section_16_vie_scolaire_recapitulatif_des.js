@@ -9,15 +9,19 @@ const AUTS = [...AUTORISATIONS.map(([l, c], i) => ({ c, long: l, court: AUT_COUR
 // Récapitulatif : uniquement ce qui concerne l'entrée et la sortie des élèves
 const AUTS_RECAP = AUTS.slice(0, 7);
 const AUTS_IMAGE = [AUTS[8], AUTS[9], AUTS[10]];
+// P28 : ce qui n'est rangé ni dans « Entrées et sorties » ni dans « Droit à l’image » (activités des associations, élève véhiculé) a son onglet
+// « Autres autorisations ». Calculé à l'affichage, par colonne : il suit de lui-même le découpage refait par le formulaire (majAutorisationsForm).
+const autsAutres = () => AUTS.filter(a => ![...AUTS_RECAP, ...AUTS_IMAGE].some(x => x.c === a.c));
 // Ce que montre chaque tuile du récapitulatif : la réponse qui demande une action de la vie scolaire
 const CIBLE_AUT = {
   [AUTORISATIONS[0][1]]: ['Oui', 'doivent être présents dès 8h'], [AUTORISATIONS[1][1]]: ['Oui', 'doivent rester jusqu’à 17h'],
   [AUTORISATIONS[2][1]]: ['Non', 'ne doivent pas sortir quand ils n’ont pas cours'], [AUTORISATIONS[3][1]]: ['Oui', 'mangent le mercredi midi'],
   [AUTORISATIONS[4][1]]: ['Non', 'ne doivent pas sortir le mercredi après-midi'], [AUTORISATIONS[5][1]]: ['Oui', 'partent le mercredi, retour le jeudi matin'],
   [AUTORISATIONS[6][1]]: ['Oui', 'majeurs interlocuteurs de l’administration'], [AUTORISATIONS[8][1]]: ['Non', 'refusent les photos scolaires'],
-  [AUTORISATIONS[9][1]]: ['Non', 'refusent le droit à l’image'], [AUTORISATIONS[10][1]]: ['Non', 'refusent la captation de la voix'] };
+  [AUTORISATIONS[9][1]]: ['Non', 'refusent le droit à l’image'], [AUTORISATIONS[10][1]]: ['Non', 'refusent la captation de la voix'],
+  [AUTORISATIONS[7][1]]: ['Non', 'ne participent pas aux activités des associations'], [COL.vehicule]: ['Oui', 'viennent avec leur véhicule'] };
 const cibleAut = a => CIBLE_AUT[a.c] || ['Non', 'réponse « Non »'];
-// Chaque question du dossier ne concerne que certains élèves (comme dans Démarches Simplifiées)
+// Chaque question du dossier ne concerne que certains élèves (comme dans Démarche Numérique)
 function finAnneeScolaire() { return dmy((S.tarifs || {}).dateProlongation) || new Date(Date.UTC(dmy(DATE_RENTREE).getUTCFullYear() + 1, 6, 31)); }
 function majeurDansAnnee(e) {
   const n = enDate(e[COL.naissance]); if (!n) return true;
@@ -65,7 +69,8 @@ const triNaturel = (a, b) => (!a) - (!b) || String(a || '').localeCompare(String
 
 // ----- Récapitulatif des autorisations -----
 function vueAutorisations() {
-  const onglet = S.aOnglet || 'es', SET = onglet === 'image' ? AUTS_IMAGE : AUTS_RECAP;
+  const AUTRES = autsAutres(), onglet = S.aOnglet === 'image' || (S.aOnglet === 'autres' && AUTRES.length) ? S.aOnglet : 'es';
+  const SET = onglet === 'image' ? AUTS_IMAGE : onglet === 'autres' ? AUTRES : AUTS_RECAP;
   const q = norm(S.aQ).trim(), ins = trierEleves(S.eleves.filter(estInscrit));
   const classes = [...new Set(ins.map(e => e[COL.classe]).filter(Boolean))].sort(triClasses);
   const regimes = [...new Set(ins.map(e => e[COL.regime]).filter(Boolean))].sort();
@@ -94,7 +99,7 @@ function vueAutorisations() {
 
   $('#vue').innerHTML = `<div class="page" style="max-width:none">
     <h1>Récapitulatif des autorisations</h1>
-    <div class="statuts" role="tablist">${[['es', 'Entrées et sorties'], ['image', 'Droit à l’image']].map(([k, l]) => `<button role="tab" data-aonglet="${k}" aria-selected="${onglet === k}">${l}</button>`).join('')}</div>
+    <div class="statuts" role="tablist">${[['es', 'Entrées et sorties'], ['image', 'Droit à l’image'], ...(AUTRES.length ? [['autres', 'Autres autorisations']] : [])].map(([k, l]) => `<button role="tab" data-aonglet="${k}" aria-selected="${onglet === k}">${l}</button>`).join('')}</div>
     <p class="intro">Clique sur une tuile pour afficher la liste des élèves concernés (par exemple ceux qui doivent être présents dès 8h, ou qui ne doivent pas sortir). Seuls les élèves concernés sont comptés (« n/c » = non concerné). Les autorisations se modifient dans la fiche élève, onglet Vie scolaire.</p>
     <div class="outils">
       <select id="a-classe"><option value="">Toutes les classes</option>${classes.map(c => `<option value="${esc(c)}" ${c === S.aClasse ? 'selected' : ''}>${esc(courtClasse(c))}</option>`).join('')}</select>
@@ -137,7 +142,7 @@ function vueAutorisations() {
     $('#al-pdf').addEventListener('click', () => exporterPDF({ modele: 'autorisations-liste', nom: titreL, titre: titreL, sousTitre: `${liste.non.length} élèves sur ${liste.conc.length} concernés${filtres ? ` · ${filtres}` : ''}`, paysage: false,
       sections: [{ entetes: ['Élève', 'Classe', 'Régime', 'Tél. responsable 1'], lignes: lignesL, largeurs: { 0: 70, 1: 30, 2: 40, 3: 40 }, separer: i => (triL[i] || {})[COL.classe] || '' }] }));
   }
-  const titre = `Récapitulatif des autorisations · ${onglet === 'image' ? 'droit à l’image' : 'entrées et sorties'}`;
+  const titre = `Récapitulatif des autorisations · ${onglet === 'image' ? 'droit à l’image' : onglet === 'autres' ? 'autres autorisations' : 'entrées et sorties'}`;
   const filtresT = [filtres, aAut !== '' && `${SET[aAut].long} : ${({ Oui: 'Oui', Non: 'Non', nr: 'sans réponse' })[S.aVal || 'Oui']}`, q && `Recherche : ${S.aQ}`].filter(Boolean).join(' · ');
   const lignes = L.map(e => [`${maj(e[COL.nom])} ${e[COL.prenom] || ''}`, courtClasse(e[COL.classe] || ''), e[COL.regime] || '', ...SET.map(a => rep(e, a) || '-')]);
   $('#a-csv').addEventListener('click', () => telechargerCSV(titre, ['Élève', 'Classe', 'Régime', ...SET.map(a => a.long)], lignes));
@@ -294,7 +299,7 @@ function vuePlans() {
   $('#np-creer').addEventListener('click', async () => {
     const modele = $('#np-modele').value, cle = 'p' + Date.now().toString(36);
     const plan = modele ? cloner(S.plans[modele]) : { rangees: [[ch('CH 1', 4), ch('CH 2', 4), ch('CH 3', 4), { t: 'couloir' }, ch('CH 4', 4), ch('CH 5', 4), ch('CH 6', 4)]] };
-    plan.titre = $('#np-titre').value.trim() || (modele ? `${S.plans[modele].titre} (copie)` : 'Nouveau plan'); plan.public = $('#np-public').value;
+    plan.titre = $('#np-titre').value.trim() || (modele ? `${S.plans[modele].titre} (copie)` : 'Plan sans titre'); plan.public = $('#np-public').value;
     try { await enregistrerPlans(cle, plan); S.planCourant = cle; S.planEdition = cle; S.brouillonPlan = cloner(plan); S.planAttendu = cloner(plan); S.peConfEcrase = false; etat('Plan créé'); vuePlans(); }
     catch (err) { erreur('Création impossible (droits insuffisants ?) : ' + err.message); }
   });
@@ -539,7 +544,11 @@ function vueCahiers() {
       <div class="classes-etude"><span class="note" style="margin:0">Classes de la salle ${(S.esOnglet || 0) + 1} :</span>
         ${g[1].map(c => `<span class="puce-classe" style="--c:${couleurClasse(c)}">${esc(courtClasse(c))}<button data-es-retirer="${esc(c)}" title="Retirer cette classe de la salle" aria-label="Retirer ${esc(courtClasse(c))}">✕</button></span>`).join('')}
         <select data-es-ajouter aria-label="Ajouter une classe"><option value="">+ Ajouter une classe…</option>${toutesClasses.filter(c => !g[1].includes(c)).map(c => { const ailleurs = GR.findIndex(x => x[1].includes(c));
-          return `<option value="${esc(c)}">${esc(courtClasse(c))}${ailleurs >= 0 ? ` (retirée de la salle ${ailleurs + 1})` : ''}</option>`; }).join('')}</select></div>
+          return `<option value="${esc(c)}">${esc(courtClasse(c))}${ailleurs >= 0 ? ` (retirée de la salle ${ailleurs + 1})` : ''}</option>`; }).join('')}</select>
+        <span style="flex:1"></span>
+        <button class="bouton second petit" id="es-salle-ajouter">+ Ajouter une salle</button>
+        ${GR.length > 1 ? (() => { const i = S.esOnglet || 0, conf = S.esConfSuppr === i, vers = i === 0 ? 2 : 1;   // P29 : les classes d'une salle supprimée vont dans la première salle restante
+          return `<button class="bouton ${conf ? 'danger' : 'second'} petit" id="es-salle-supprimer">${conf ? `Confirmer : supprimer la salle ${i + 1} (${g[1].length} classe${g[1].length > 1 ? 's' : ''} vers la salle ${vers})` : 'Supprimer la salle'}</button>`; })() : ''}</div>
       <p class="note">Internes uniquement. Les cases du mercredi sont grisées sur le PDF pour les élèves qui rentrent chez eux le mercredi soir.</p>
       <div class="conteneur-table plein"><table class="travail cahier"><thead><tr><th>Élève</th><th>Classe</th><th>Chambre</th><th>Part mercredi, retour jeudi</th><th>Tél. responsable 1</th></tr></thead>
       <tbody>${G.map(e => `<tr><td class="s">${lienE(e)}</td><td class="s">${esc(courtClasse(e[COL.classe] || ''))}</td><td class="s">${esc(vsco(e).Chambre || '')}</td>
@@ -598,10 +607,10 @@ function vueCahiers() {
       <select id="c-classe"><option value="">Toutes les classes</option>${classes.map(c => `<option value="${esc(c)}" ${c === S.cClasse ? 'selected' : ''}>${esc(courtClasse(c))}</option>`).join('')}</select>
       ${k === 'etude' ? '' : selTri(internat ? [['chambre', 'chambre'], ['nom', 'nom'], ['classe', 'classe']] : [['classe', 'classe'], ['nom', 'nom']])}
       ${internat ? '<button class="bouton second" id="c-plan">Voir le plan</button>' : ''}
-      ${k === 'etude-soir' ? '<button class="bouton second" id="c-pdf-tous">PDF des 3 études</button>' : ''}
+      ${k === 'etude-soir' ? `<button class="bouton second" id="c-pdf-tous">${groupesEtudeSoir().length > 1 ? `PDF des ${groupesEtudeSoir().length} études` : 'PDF de l’étude'}</button>` : ''}
       <span style="flex:1"></span><button class="bouton second" id="c-csv">CSV</button><button class="bouton second" id="c-pdf">PDF</button></div>
     ${corps}</div>`;
-  $('#c-retour').addEventListener('click', () => { S.cahier = null; S.cQ = ''; S.cClasse = ''; vueCahiers(); });
+  $('#c-retour').addEventListener('click', () => { S.cahier = null; S.cQ = ''; S.cClasse = ''; S.esConfSuppr = null; vueCahiers(); });
   rechercheVive('#c-q', x => { S.cQ = x; }, () => vueCahiers());
   $('#c-classe').addEventListener('input', ev => { S.cClasse = ev.target.value; vueCahiers(); });
   if ($('#c-tri')) $('#c-tri').addEventListener('input', ev => { S.cTri = ev.target.value; vueCahiers(); });
@@ -612,7 +621,15 @@ function vueCahiers() {
   const sous = `${desc} · ${L.length} élèves${S.cClasse ? ` · ${courtClasse(S.cClasse)}` : ''}`;
   $('#c-csv').addEventListener('click', () => telechargerCSV(titre, (pdf.csv || pdf).entetes, (pdf.csv || pdf).lignes));
   $('#c-pdf').addEventListener('click', () => exporterPDF({ modele: `cahier-${S.cahier}`, nom: titre, titre, sousTitre: `${sous} · ${typeof pdf.sousTitre === 'function' ? pdf.sousTitre() : pdf.sousTitre}`, sections: pdf.sections, paysage: pdf.paysage !== false, bordsNets: true, annotations: pdf.annotations || null }));
-  $('#vue').querySelectorAll('[data-esonglet]').forEach(b => b.addEventListener('click', () => { S.esOnglet = Number(b.dataset.esonglet); vueCahiers(); }));
+  $('#vue').querySelectorAll('[data-esonglet]').forEach(b => b.addEventListener('click', () => { S.esOnglet = Number(b.dataset.esonglet); S.esConfSuppr = null; vueCahiers(); }));
+  // P29 : ajouter une salle (vide, on y range ensuite des classes) ou supprimer la salle affichée ; une salle qui contient des classes
+  // demande un second clic, et ses classes rejoignent la première salle restante
+  if ($('#es-salle-ajouter')) $('#es-salle-ajouter').addEventListener('click', () => { S.esConfSuppr = null; majSalles(G => { G.push([]); S.esOnglet = G.length - 1; }); });
+  if ($('#es-salle-supprimer')) $('#es-salle-supprimer').addEventListener('click', () => { const i = S.esOnglet || 0, G0 = groupesEtudeSoir();
+    if (G0.length < 2 || !G0[i]) return;
+    if (G0[i][1].length && S.esConfSuppr !== i) { S.esConfSuppr = i; etat(`Supprimer la salle ${i + 1} : ses classes iront dans la salle ${i === 0 ? 2 : 1}. Clique à nouveau pour confirmer.`); return vueCahiers(); }
+    S.esConfSuppr = null;
+    majSalles(G => { if (G.length < 2 || !G[i]) return; const [retiree] = G.splice(i, 1); G[0] = [...new Set([...G[0], ...retiree])]; S.esOnglet = 0; }); });
   const majSalles = async fn => { await enregistrerParamVS(() => { const G = groupesEtudeSoir().map(x => [...x[1]]); fn(G, S.esOnglet || 0); S.etudeSoir = G; }); etat('Salles d’étude enregistrées'); vueCahiers(); };
   $('#vue').querySelectorAll('[data-es-retirer]').forEach(b => b.addEventListener('click', () => majSalles((G, i) => { G[i] = G[i].filter(c => c !== b.dataset.esRetirer); })));
   const selEs = $('#vue').querySelector('[data-es-ajouter]');
@@ -781,7 +798,7 @@ function vueWeekends() {
     <div class="actions" style="margin-top:10px"><span style="flex:1"></span><button class="bouton second" id="we-pdf">PDF de la feuille du week-end</button></div>
   </div>`;
   const eleve = id => S.eleves.find(e => e.id === Number(id));
-  $('#c-retour').addEventListener('click', () => { S.cahier = null; vueCahiers(); });
+  $('#c-retour').addEventListener('click', () => { S.cahier = null; S.esConfSuppr = null; vueCahiers(); });
   $('#we-semaine').addEventListener('input', ev => { S.weSemaine = ev.target.value; vueWeekends(); });
   $('#we-prec').addEventListener('click', () => { S.weSemaine = V[iv - 1]; vueWeekends(); });
   $('#we-suiv').addEventListener('click', () => { S.weSemaine = V[iv + 1]; vueWeekends(); });

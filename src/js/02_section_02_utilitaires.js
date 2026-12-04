@@ -19,7 +19,7 @@ function age(v) {
   if (n.getMonth() < d.getUTCMonth() || (n.getMonth() === d.getUTCMonth() && n.getDate() < d.getUTCDate())) a--;
   return a;
 }
-// Les adresses Démarches Simplifiées arrivent en JSON : on en extrait les morceaux utiles
+// Les adresses Démarche Numérique arrivent en JSON : on en extrait les morceaux utiles
 function adr(v) {
   if (vide(v)) return {};
   try {
@@ -30,7 +30,7 @@ function adr(v) {
       depCode: a.departmentCode || (j.departement || {}).code || '', region: a.regionName || '' };
   } catch (e) { return { label: String(v) }; }
 }
-// Adresse découpée pour la saisie (rue, code postal, commune), et recomposée au format Démarches Simplifiées
+// Adresse découpée pour la saisie (rue, code postal, commune), et recomposée au format Démarche Numérique
 function adrParts(v) {
   if (vide(v)) return { rue: '', cp: '', ville: '' };
   let j = null; try { j = typeof v === 'string' ? JSON.parse(v) : v; } catch (e) { return { rue: String(v), cp: '', ville: '' }; }
@@ -65,7 +65,24 @@ function champ(label, valeur, html = false) {
   return `<div class="champ"><div class="lbl">${esc(label)}</div><div class="val ${ok ? '' : 'manque'}">${ok ? (html ? valeur : esc(valeur)) : 'Non renseigné'}</div></div>`;
 }
 const lienTel = t => vide(t) ? '' : `<a href="tel:${esc(String(t).replace(/\s/g, ''))}">${esc(t)}</a>`;
-const lienMail = m => vide(m) ? '' : `<a href="mailto:${esc(m)}">${esc(m)}</a>`;
+// Adresse électronique venue des données (famille, responsable, réglage) : posée dans un lien mailto ou dans le webmail seulement si elle a la forme
+// d'une adresse, sans espace ni retour à la ligne, sans ? & # , ; (qui ajouteraient un destinataire caché ou un objet) et de longueur raisonnable ; sinon '' (alpha 0.73.5)
+// La forme « Nom <adresse> » (copiée d'une messagerie) est acceptée : seule l'adresse entre chevrons est contrôlée et gardée. L'apostrophe
+// (o'neil@…) est admise avant @ : elle est encodée dans les liens et échappée par esc dans la page. Domaines accentués : à écrire en xn--…
+const adresseMailSure = m => { let t = String(m ?? '').trim(); const c = /^[^<>@]{0,200}<([^<>]*)>$/.exec(t); if (c) t = c[1].trim();
+  return t.length <= 254 && /^[^\s@?&#,;:%<>"()[\]\\\u0000-\u001f\u007f]{1,64}@[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$/i.test(t) ? t : ''; };
+// Liste saisie (« a@x.fr, b@y.fr ») : { ok: adresses sûres, ko: morceaux refusés }
+const listeMailsSures = s => { const L = String(s ?? '').split(/[,;\n]+/).map(x => x.trim()).filter(Boolean); return { ok: L.map(adresseMailSure).filter(Boolean), ko: L.filter(x => !adresseMailSure(x)) }; };
+const hrefMailto = m => `mailto:${encodeURIComponent(m).replace(/%40/g, '@')}`;
+// Lien cliquable seulement pour une adresse sûre ; sinon l'adresse est affichée en texte, sans lien
+const lienMail = m => { if (vide(m)) return ''; const a = adresseMailSure(m); return a ? `<a href="${esc(hrefMailto(a))}">${esc(m)}</a>` : esc(m); };
+// Cellule de CSV : entre guillemets, guillemets doublés. Un texte qui commence par = + - @ (même après des espaces), par une tabulation ou un retour chariot
+// reçoit une apostrophe devant : le tableur ne le lit jamais comme une formule (alpha 0.73.5). Un nombre pur (« -12,50 », « -3 », « -1 234,50 € ») reste tel quel ;
+// un tiret seul (case sans valeur) aussi ; un téléphone « +33 … » est neutralisé (il s'affiche avec l'apostrophe).
+const NOMBRE_CSV = /^-?\d[\d \u00a0\u202f]*(?:[.,]\d+)?(?:[ \u00a0\u202f]?[€%])?$/;
+const celluleCSV = v => { let t = String(v ?? ''); if (/^(?:\s*[=+\-@]|[\t\r\n])/.test(t) && !NOMBRE_CSV.test(t.trim()) && t.trim() !== '-') t = `'${t}`; return `"${t.replace(/"/g, '""')}"`; };
+// Texte d'un fichier CSV : marque d'ordre UTF-8, point-virgule, fins de ligne Windows, chaque cellule par celluleCSV
+const texteCSV = (entetes, lignes) => '\ufeff' + [entetes, ...lignes].map(l => l.map(celluleCSV).join(';')).join('\r\n');
 // ----- Accès à Grist -----
 // La liste des tables est demandée une seule fois pour une rafale d'appels (démarrage, enregistrement) : elle est gardée 10 secondes
 // et oubliée dès qu'une table est créée. Sous permissions avancées, Grist ne liste PAS les tables masquées au profil connecté.
@@ -86,15 +103,27 @@ function appliquerActions(actions, opts = {}) {
 function erreur(msg) {
   // Table absente (version plus récente que l'installation) : on dit quoi faire
   if (msg && /Invalid table|Table not found|No such table/i.test(msg)) msg += ' — Une table du widget manque : le propriétaire du document doit ouvrir Administration, onglet Installation, et cliquer sur « Compléter l’installation ».';
-  const el = $('#erreur'); el.textContent = msg || ''; el.style.display = msg ? 'block' : 'none';
+  // P18 : le texte va dans #erreur-texte, à côté du bouton ✕ (dessiné par la feuille de style : le texte du bandeau reste le message seul)
+  const el = $('#erreur'), t = $('#erreur-texte') || el; t.textContent = msg || ''; el.style.display = msg ? 'block' : 'none';
 }
+// P18 : le ✕ du bandeau d'erreur le ferme sans attendre un changement de page
+if ($('#erreur-fermer')) $('#erreur-fermer').addEventListener('click', () => erreur(''));
 // Recherche à la frappe (alpha 0.67) : la page n'est redessinée qu'une fois la frappe posée, le curseur reste en place
 function rechercheVive(sel, fixer, rendre, delai = 140) {
   const i = $(sel); if (!i) return; let m = null;
   i.addEventListener('input', ev => { fixer(ev.target.value); clearTimeout(m); m = setTimeout(async () => { const avant = $(sel), p = avant ? avant.selectionStart : null; await rendre();
     const j = $(sel); if (j && p !== null) { j.focus(); try { j.setSelectionRange(p, p); } catch (e) { /* type sans curseur */ } } }, delai); });
 }
-function etat(msg) { $('#etat').textContent = msg || ''; $('#etat').title = msg || ''; if (typeof ajusterBarre === 'function') ajusterBarre(); }   // la barre se resserre si le message prend de la place
+// P18 : le message d'état s'efface de lui-même après une durée confortable (8 secondes au moins, plus pour un message long, 30 au plus).
+// Un message qui finit par « … » annonce un travail en cours : il reste jusqu'au message suivant.
+const dureeEtat = msg => { const t = String(msg || ''); return !t || /(…|\.\.\.)\s*$/.test(t) ? 0 : Math.min(30000, Math.max(8000, 90 * t.length)); };
+let _etatMinuteur = null;
+function etat(msg) {
+  const el = $('#etat'); el.textContent = msg || ''; el.title = msg || '';
+  clearTimeout(_etatMinuteur); _etatMinuteur = null;
+  const d = dureeEtat(msg); if (d) _etatMinuteur = setTimeout(() => { _etatMinuteur = null; if (el.textContent === msg) etat(''); }, d);
+  if (typeof ajusterBarre === 'function') ajusterBarre();   // la barre se resserre si le message prend de la place
+}
 
 
 // ----- Choix d'élèves un par un, toutes classes confondues (alpha 0.69 pour les modules, partagé avec les tableaux de travail en alpha 0.70) -----

@@ -10,13 +10,28 @@ const paramDiscDefaut = () => ({ ville: ETAB.ville || '', references: '', etabli
   signataireFonction: 'Le chef d’établissement', signataireNom: '', cpe: '', salles: ['Salle du conseil'], chapitres: [],
   pied: [ETAB.nom, ...String(ETAB.adresse || '').split('\n')].map(x => String(x || '').trim()).filter(Boolean), logos: {}, suiviPar: '' });
 // Logos relus de Grist (paramètres de discipline, réglages communs des modèles) : seule une image « data:…;base64,… », celle que produit
-// le choix d'un fichier, est gardée (ni adresse web, ni guillemet) ; largeur et hauteur forcées en nombres
-const DATA_IMAGE = /^data:[a-z0-9.+/-]*;base64,[a-z0-9+/=]+$/i;
+// le choix d'un fichier, est gardée (ni adresse web, ni guillemet) ; largeur et hauteur forcées en nombres.
+// alpha 0.73.5 (constat 68) : PNG, JPEG, GIF ou WebP seulement (ni SVG ni autre type), 600 000 caractères au plus ; une adresse http(s)
+// ne doit jamais atteindre jsPDF (qui irait la chercher) ni une balise <img>. Une image déjà vérifiée n'est pas relue (publipostage).
+// LOGO_MAX vaut 1 500 000 caractères (fichier d'environ 1,1 Mo) pour garder les logos enregistrés avant la limite d'envoi de 400 Ko ; le danger visé
+// est l'adresse web, pas la taille. Les types mal déclarés par le système (image/jpg, image/pjpeg, image/x-png) sont ramenés au bon (normImage).
+const DATA_IMAGE = /^data:image\/(?:png|jpeg|gif|webp);base64,[A-Za-z0-9+/]+={0,2}$/, LOGO_MAX = 1500000, _imagesVerifiees = new Set();
+const normImage = v => typeof v === 'string' ? v.replace(/^data:image\/(?:jpg|pjpeg)(?=;base64,)/i, 'data:image/jpeg').replace(/^data:image\/x-png(?=;base64,)/i, 'data:image/png') : v;
+const imageSure = v => typeof v === 'string' && v.length <= LOGO_MAX && (_imagesVerifiees.has(v) || (DATA_IMAGE.test(v) && !!_imagesVerifiees.add(v)));
+const LOGOS_CLES = ['entete', 'piedGauche', 'piedDroit'];
 function logosSurs(l) {
   const out = {}, dim = v => { const n = Number(v); return Number.isFinite(n) && n > 0 ? n : 0; };
-  if (estDicoJSON(l)) ['entete', 'piedGauche', 'piedDroit'].forEach(k => { const x = l[k]; if (estDicoJSON(x) && typeof x.data === 'string' && DATA_IMAGE.test(x.data)) out[k] = { data: x.data, w: dim(x.w), h: dim(x.h) }; });
+  if (estDicoJSON(l)) LOGOS_CLES.forEach(k => { const x = l[k], d = estDicoJSON(x) ? normImage(x.data) : null; if (imageSure(d)) out[k] = { data: d, w: dim(x.w), h: dim(x.h) }; });
   return out;
 }
+// Logos enregistrés mais écartés par logosSurs (adresse web, SVG, type inconnu, trop lourd) : signalés sur la page des réglages, jamais en silence
+const logosRefuses = l => estDicoJSON(l) ? LOGOS_CLES.filter(k => estDicoJSON(l[k]) && !vide(l[k].data) && !imageSure(normImage(l[k].data))) : [];
+const AVIS_LOGO_REFUSE = '<p class="note" style="margin:4px 0;color:var(--rouge)">Logo enregistré trop lourd ou d’un format non pris en charge (ou adresse web) : il n’apparaît plus dans les PDF. Ré-importe-le en PNG ou JPEG de moins de 400 Ko.</p>';
+// Fichier de logo choisi : rend l'image prête à enregistrer, ou affiche pourquoi elle est refusée
+// Poids maximal d'un logo importé : le même pour le conseil de discipline et pour les réglages communs (P45)
+const LOGO_ENVOI_MAX = 400000, MSG_LOGO_LOURD = 'Image trop lourde (plus de 400 Ko) : réduis-la avant de l’importer.';
+const logoChoisi = (f, donnee) => { const d = normImage(donnee); if (imageSure(d)) return d;
+  erreur(`Image non reconnue (type reçu : ${String((f && f.type) || 'inconnu').slice(0, 40)}) : choisis un fichier PNG, JPEG, GIF ou WebP.`); return ''; };
 async function chargerDiscipline() {
   S.disc = { membres: [], conseils: [], param: paramDiscDefaut(), paramLigne: null, bruts: new Map() };
   try {
@@ -31,7 +46,10 @@ async function chargerDiscipline() {
     const D0 = S.disc.param; S.disc.param = { ...D0, ...(estDicoJSON(sauve) ? sauve : {}) };
     // chaque réglage connu ramené à son type : texte, ou liste de textes (un objet à la place ferait lever esc() à l'affichage)
     Object.keys(D0).forEach(k => { const v = S.disc.param[k]; if (k !== 'logos' && (Array.isArray(D0[k]) ? !Array.isArray(v) : typeof v !== 'string')) S.disc.param[k] = D0[k]; else if (Array.isArray(v)) S.disc.param[k] = v.filter(x => typeof x === 'string'); });
-    S.disc.param.logos = logosSurs(S.disc.param.logos);
+    S.disc.logosRefuses = logosRefuses(S.disc.param.logos); S.disc.param.logos = logosSurs(S.disc.param.logos);
+    // P45 : un pied enregistré ici est « propre au conseil » ; sans lui, les lettres du conseil prennent celui des réglages communs
+    // (même vide : un pied vidé exprès reste vide, les lettres du conseil n'ont alors pas de pied de page)
+    S.disc.piedPropre = estDicoJSON(sauve) && Array.isArray(sauve.pied);
   } catch (e) { /* non autorisé */ }
 }
 async function assurerTablesDiscipline() {
@@ -41,6 +59,12 @@ async function assurerTablesDiscipline() {
   if (!tables.includes(T_DCON)) { await appliquerActions([['AddTable', T_DCON, [col('Date'), col('Heure'), col('Dossier'), col('Donnees'), col('Eleve')]]]); await colonneEleveCalculee(T_DCON); }
   await assurerTableParam(T_PSEC);
 }
+// Logos et pied des lettres du conseil (P45) : ceux enregistrés ici s'il y en a (« propres au conseil »), sinon ceux de
+// Modèles de documents › Réglages communs. Un conseil qui a déjà ses logos ou son pied ne change donc pas d'aspect.
+const logosConseilPropres = () => Object.keys(logosSurs(((S.disc || {}).param || {}).logos)).length > 0;
+const logosConseil = () => (logosConseilPropres() ? logosSurs(S.disc.param.logos) : logosSurs(communModeles().logos));
+const piedHerite = () => { const p = communModeles().pied; return Array.isArray(p) && p.length ? p.filter(x => typeof x === 'string') : paramDiscDefaut().pied; };
+const piedConseil = () => (S.disc.piedPropre ? S.disc.param.pied || [] : piedHerite());
 const ordreQualite = m => { const i = QUALITES.indexOf(m.Qualite); return i < 0 ? 99 : i; };
 const salutation = civ => /^m(me|lle)/i.test(civ || '') ? 'Madame' : /^m/i.test(civ || '') ? 'Monsieur' : 'Madame, Monsieur';
 const civEleve = e => e[COL.civilite] === 'Mme' ? 'Mme' : e[COL.civilite] === 'M' ? 'M.' : '';
@@ -48,7 +72,7 @@ const civResp = c => c === 'Mme' ? 'Mme' : c === 'M' || c === 'M.' ? 'M.' : (c |
 const dateLongue = iso => { if (!iso) return ''; const s = new Date(iso + 'T12:00:00').toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }); return s.charAt(0).toUpperCase() + s.slice(1); };
 const dateLettre = iso => iso ? new Date(iso + 'T12:00:00').toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }) : '';
 const heureFr = h => String(h || '').replace(':', 'h');
-// Adresse sur deux lignes, en majuscules, à partir de l'adresse Démarches Simplifiées
+// Adresse sur deux lignes, en majuscules, à partir de l'adresse Démarche Numérique
 function adresseLignes(v) {
   if (vide(v)) return '';
   let j = null; try { j = typeof v === 'string' ? JSON.parse(v) : v; } catch (e) { return String(v).toUpperCase(); }
@@ -111,12 +135,15 @@ function lettreDiscipline(doc, c, d, t = 10.5) {
   const nomEleve = `${maj(e[COL.nom])} ${e[COL.prenom] || ''}`.trim(), classe = c.classeLib || e[COL.classe] || '';
   const W = 210, mg = 15, larg = W - 2 * mg, droite = W - mg;
   // En-tête : logo, références, date, objet
-  const logo = (P.logos || {}).entete;
+  const logo = logosConseil().entete;
   if (logo && logo.data) { const h = 22, w = Math.min(45, h * (logo.w / logo.h || 1.5)); try { doc.addImage(logo.data, 18, 8, w, h); } catch (err) { /* image illisible */ } }
   doc.setFont('times', 'normal'); doc.setFontSize(11); doc.setTextColor(20);
   doc.text(pdfTexte(`${P.ville}, le ${dateLettre(c.dateLettre)}`), droite, 36, { align: 'right' });
-  const refs = [['Nos références :', `${P.references}${c.numero || ''}`], ['Vos références :', ''], ['Dossier suivi par :', ''], ...(d.type === 'eleve' || d.type === 'famille' ? [['AR :', '']] : []),
-    ['Objet :', 'Convocation devant le conseil de discipline'], ['', 'Lettre recommandée avec A/R']];
+  // P17 : « Dossier suivi par » repris du réglage (comme les notifications) ; la mention recommandée seulement pour l'élève et sa famille
+  // (membres, professeur principal et délégués reçoivent leur convocation en main propre)
+  const parPoste = d.type === 'eleve' || d.type === 'famille';
+  const refs = [['Nos références :', `${P.references}${c.numero || ''}`], ['Vos références :', ''], ['Dossier suivi par :', P.suiviPar || ''], ...(parPoste ? [['AR :', '']] : []),
+    ['Objet :', 'Convocation devant le conseil de discipline'], ...(parPoste ? [['', 'Lettre recommandée avec A/R']] : [])];
   let y = 37; refs.forEach(([l, v]) => { doc.text(pdfTexte(l), 50, y, { align: 'right' }); if (v) doc.text(pdfTexte(v), 52, y); y += 4.6 * k; });
   // Bloc de droite : destinataire ou qualité
   doc.setFont('times', 'bold'); doc.setFontSize(12.5);
@@ -144,13 +171,7 @@ function lettreDiscipline(doc, c, d, t = 10.5) {
   y += 10 * k; doc.setFont('helvetica', 'bolditalic'); doc.setFontSize(t + 0.5);
   const sig = signataire(c); doc.text(pdfTexte(sig.fonction), droite, y, { align: 'right' }); doc.text(pdfTexte(sig.nom), droite, y + 5.5, { align: 'right' });
   const fin = y + 7;
-  // Pied de page : logos et coordonnées
-  const pg = (P.logos || {}).piedGauche, pdr = (P.logos || {}).piedDroit;
-  if (pg && pg.data) { const h = 20, w = Math.min(40, h * (pg.w / pg.h || 1.8)); try { doc.addImage(pg.data, 14, 271, w, h); } catch (err) { /* ignoré */ } }
-  if (pdr && pdr.data) { const h = 20, w = Math.min(28, h * (pdr.w / pdr.h || 1)); try { doc.addImage(pdr.data, W - 14 - w, 271, w, h); } catch (err) { /* ignoré */ } }
-  doc.setFont('times', 'normal'); let yp = 276;
-  (P.pied || []).forEach((l, i) => { doc.setFontSize(i === 0 ? 10.5 : 9); doc.setTextColor(...(/^https?:/.test(l) ? [40, 70, 160] : [20, 20, 20])); doc.text(pdfTexte(l), W / 2, yp, { align: 'center' }); yp += i === 0 ? 5 : 4.2; });
-  doc.setTextColor(20);
+  piedDiscipline(doc);   // pied de page : logos et coordonnées (le même que la notification)
   return fin;
 }
 async function pdfConvocations(c, liste, nom) {
@@ -183,7 +204,7 @@ function lettreNotification(doc, c, d, t = 11) {
   const P = S.disc.param, e = S.eleves.find(x => String(x[COL.dossier]) === String(c.dossier)), dec = c.decision || {}, k = t / 11;
   const nomEleve = `${maj(e[COL.nom])} ${e[COL.prenom] || ''}`.trim(), classe = c.classeLib || e[COL.classe] || '';
   const W = 210, mg = 15, larg = W - 2 * mg, droite = W - mg, F = 'times';
-  const logo = (P.logos || {}).entete;
+  const logo = logosConseil().entete;
   if (logo && logo.data) { const h = 22, w = Math.min(45, h * (logo.w / logo.h || 1.5)); try { doc.addImage(logo.data, 18, 8, w, h); } catch (err) { /* ignoré */ } }
   doc.setFont(F, 'normal'); doc.setFontSize(11); doc.setTextColor(20);
   doc.text(pdfTexte(`${P.ville}, le ${dateLettre(dec.date || c.date)}`), droite, 40, { align: 'right' });
@@ -217,11 +238,11 @@ function lettreNotification(doc, c, d, t = 11) {
   return fin;
 }
 function piedDiscipline(doc) {
-  const P = S.disc.param, W = 210, pg = (P.logos || {}).piedGauche, pdr = (P.logos || {}).piedDroit;
+  const W = 210, LP = logosConseil(), pg = LP.piedGauche, pdr = LP.piedDroit;
   if (pg && pg.data) { const h = 20, w = Math.min(40, h * (pg.w / pg.h || 1.8)); try { doc.addImage(pg.data, 14, 271, w, h); } catch (err) { /* ignoré */ } }
   if (pdr && pdr.data) { const h = 20, w = Math.min(28, h * (pdr.w / pdr.h || 1)); try { doc.addImage(pdr.data, W - 14 - w, 271, w, h); } catch (err) { /* ignoré */ } }
   doc.setFont('times', 'normal'); let yp = 276;
-  (P.pied || []).forEach((l, i) => { doc.setFontSize(i === 0 ? 10.5 : 9); doc.setTextColor(...(/^https?:/.test(l) ? [40, 70, 160] : [20, 20, 20])); doc.text(pdfTexte(l), W / 2, yp, { align: 'center' }); yp += i === 0 ? 5 : 4.2; });
+  piedConseil().forEach((l, i) => { doc.setFontSize(i === 0 ? 10.5 : 9); doc.setTextColor(...(/^https?:/.test(l) ? [40, 70, 160] : [20, 20, 20])); doc.text(pdfTexte(l), W / 2, yp, { align: 'center' }); yp += i === 0 ? 5 : 4.2; });
   doc.setTextColor(20);
 }
 function versoRecours(doc) {
@@ -298,16 +319,25 @@ function vueDiscipline() {
         <button class="bouton" id="nm-ajouter">Ajouter</button></div></fieldset>`;
   } else {
     const P = D.param;
+    // P45 : les réglages communs (Modèles de documents) servent de repli ; ils sont chargés ici s'ils ne le sont pas encore
+    if (!S.modeles) chargerUneFois(chargerModeles).catch(() => {}).then(() => { if (S.modeles && S.page === 'discipline' && (S.discOnglet || 'conseils') === 'parametres' && !S.discConseil) vueDiscipline(); });
+    const LC = logosSurs(communModeles().logos), propres = logosConseilPropres();
     const champ = (k, l, w = '100%') => `<label class="champ"><div class="lbl">${esc(l)}</div><input type="text" data-dp="${k}" value="${esc(P[k] || '')}" style="width:${w}"></label>`;
-    const logo = (k, l) => `<div class="champ"><div class="lbl">${esc(l)}</div>${(P.logos || {})[k] ? `<img src="${esc((P.logos || {})[k].data)}" alt="" style="max-height:60px;max-width:160px;display:block;margin:4px 0">` : '<p class="note" style="margin:4px 0">aucune image</p>'}
+    const logo = (k, l) => `<div class="champ"><div class="lbl">${esc(l)}</div>${logosSurs(P.logos)[k] ? `<img src="${esc(logosSurs(P.logos)[k].data)}" alt="" style="max-height:60px;max-width:160px;display:block;margin:4px 0">`
+      : !propres && LC[k] ? `<img src="${esc(LC[k].data)}" alt="" style="max-height:60px;max-width:160px;display:block;margin:4px 0;opacity:.6"><p class="note" style="margin:4px 0">repris des Réglages communs</p>` : '<p class="note" style="margin:4px 0">aucune image</p>'}${(D.logosRefuses || []).includes(k) ? AVIS_LOGO_REFUSE : ''}
       <input type="file" accept="image/png,image/jpeg" data-logo="${k}">${(P.logos || {})[k] ? ` <button class="lien-bouton" data-logo-suppr="${k}">retirer</button>` : ''}</div>`;
     corps = `<p class="intro">Ces éléments sont communs à toutes les convocations. Ils rendent le module utilisable par n’importe quel établissement.</p>
       <p class="note">Le <strong>texte</strong> des convocations et des notifications (paragraphes, formules) se modifie dans ${peutVoir('modeles') ? '<a href="#" id="dp-vers-modeles">Modèles de documents</a>' : 'Modèles de documents (Secrétariat)'}.</p>
       <fieldset><legend>En-tête et signature</legend><div class="grille">${champ('ville', 'Ville (« …, le date »)')}${champ('references', 'Début des références (ex. CB/JG N° 26-)')}
         ${champ('etablissement', 'Règlement intérieur de… (ex. le lycée agricole de …)')}${champ('cpe', 'Rendez-vous auprès de (ex. Mme Martin, CPE)')}
-        ${champ('signataireFonction', 'Signataire par défaut : fonction')}${champ('signataireNom', 'Signataire par défaut : nom')}${champ('suiviPar', 'Dossier suivi par (notifications)')}</div></fieldset>
-      <fieldset><legend>Logos (PNG ou JPG, de préférence légers)</legend><div class="grille">${logo('entete', 'En-tête, en haut à gauche')}${logo('piedGauche', 'Pied de page, à gauche')}${logo('piedDroit', 'Pied de page, à droite')}</div></fieldset>
-      <fieldset><legend>Pied de page (une ligne par ligne)</legend><textarea data-dp-liste="pied" rows="4" style="width:100%;font:inherit;padding:6px;border:1px solid var(--trait);border-radius:6px">${esc((P.pied || []).join('\n'))}</textarea></fieldset>
+        ${champ('signataireFonction', 'Signataire par défaut : fonction')}${champ('signataireNom', 'Signataire par défaut : nom')}${champ('suiviPar', 'Dossier suivi par (convocations et notifications)')}</div></fieldset>
+      <fieldset><legend>Logos propres au conseil (facultatif ; PNG ou JPG de moins de 400 Ko)</legend>
+        <p class="note" style="margin-top:0" id="dp-logos-origine">${propres ? 'Les lettres du conseil portent les logos ci-dessous. Retire-les tous pour reprendre ceux de Modèles de documents › Réglages communs.'
+          : 'Aucun logo propre au conseil : les convocations et les notifications portent les logos de Modèles de documents › Réglages communs. Importe une image ici seulement si le conseil doit en avoir d’autres.'}</p>
+        <div class="grille">${logo('entete', 'En-tête, en haut à gauche')}${logo('piedGauche', 'Pied de page, à gauche')}${logo('piedDroit', 'Pied de page, à droite')}</div></fieldset>
+      <fieldset><legend>Pied de page propre au conseil (facultatif ; une ligne par ligne)</legend><textarea data-dp-liste="pied" rows="4" style="width:100%;font:inherit;padding:6px;border:1px solid var(--trait);border-radius:6px">${esc(piedConseil().join('\n'))}</textarea>
+        <p class="note" style="margin:4px 0 0" id="dp-pied-origine">${D.piedPropre ? `Pied propre au conseil${(P.pied || []).length ? '' : ' : vide, les lettres n’ont pas de pied de page'}.${peutModifier('Discipline') ? ' <button class="lien-bouton" id="dp-pied-commun" data-ecriture>Reprendre celui des Réglages communs</button>' : ''}`
+          : 'Repris des Réglages communs (Modèles de documents) tant que tu ne le modifies pas ici.'}</p></fieldset>
       <fieldset><legend>Voies de recours (verso de la notification ; un paragraphe par ligne)</legend><textarea data-dp-liste="recours" rows="6" style="width:100%;font:inherit;padding:6px;border:1px solid var(--trait);border-radius:6px">${esc((P.recours && P.recours.length ? P.recours : RECOURS_DEFAUT).join('\n'))}</textarea></fieldset>
       <fieldset><legend>Salles proposées (une par ligne)</legend><textarea data-dp-liste="salles" rows="3" style="width:100%;font:inherit;padding:6px;border:1px solid var(--trait);border-radius:6px">${esc((P.salles || []).join('\n'))}</textarea></fieldset>
       <fieldset><legend>Chapitres du règlement intérieur (un par ligne)</legend><textarea data-dp-liste="chapitres" rows="6" style="width:100%;font:inherit;padding:6px;border:1px solid var(--trait);border-radius:6px">${esc((P.chapitres || []).join('\n'))}</textarea></fieldset>
@@ -344,15 +374,22 @@ function vueDiscipline() {
       agir([['AddRecord', T_DMEM, null, { Civilite: $('#nm-civ').value, Nom: nom, Prenom: $('#nm-prenom').value.trim(), Fonction: $('#nm-fonction').value.trim(), Email: $('#nm-email').value.trim(), Qualite: q }]], 'Membre ajouté');
     });
   } else {
-    const P = cloner(D.param);
+    const P = cloner(D.param); P.pied = [...piedConseil()];
     $('#vue').querySelectorAll('[data-dp]').forEach(i => i.addEventListener('input', () => { P[i.dataset.dp] = i.value; }));
     $('#vue').querySelectorAll('[data-dp-liste]').forEach(t => t.addEventListener('input', () => { P[t.dataset.dpListe] = t.value.split('\n').map(x => x.trim()).filter(Boolean); }));
-    const sauver = async (msg) => { try { await assurerTablesDiscipline(); await paramEcrire('discipline', JSON.stringify(P), D.paramLigne); await chargerDiscipline(); etat(msg); vueDiscipline(); } catch (err) { erreur('Enregistrement impossible : ' + err.message); } };
+    // P45 : un pied identique à celui des réglages communs n'est pas copié ici (il continuera de suivre les réglages communs), ni après
+    // « Reprendre celui des Réglages communs ». Un pied vidé à la main est gardé vide : pas de pied sur les lettres du conseil
+    let reprendreCommun = false;
+    const aEcrire = () => { const z = { ...P }; if (reprendreCommun || JSON.stringify(z.pied || []) === JSON.stringify(piedHerite())) delete z.pied; return z; };
+    if ($('#dp-pied-commun')) $('#dp-pied-commun').addEventListener('click', () => { if (!peutModifier('Discipline')) return; reprendreCommun = true; sauver('Pied de page : celui des Réglages communs'); });
+    const sauver = async (msg) => { try { await assurerTablesDiscipline(); await paramEcrire('discipline', JSON.stringify(aEcrire()), D.paramLigne); await chargerDiscipline(); etat(msg); vueDiscipline(); } catch (err) { erreur('Enregistrement impossible : ' + err.message); } };
     $('#dp-enregistrer').addEventListener('click', () => sauver('Paramètres enregistrés'));
     $('#vue').querySelectorAll('[data-logo]').forEach(inp => inp.addEventListener('change', () => {
       const f = inp.files[0]; if (!f) return;
-      if (f.size > 400000) return erreur('Image trop lourde (plus de 400 Ko) : réduis-la avant de l’importer.');
-      const r = new FileReader(); r.onload = () => { const img = new Image(); img.onload = () => { P.logos = { ...(P.logos || {}), [inp.dataset.logo]: { data: r.result, w: img.width, h: img.height } }; sauver('Logo enregistré'); }; img.src = r.result; };
+      if (f.size > LOGO_ENVOI_MAX) return erreur(MSG_LOGO_LOURD);
+      const r = new FileReader(); r.onload = () => { const data = logoChoisi(f, r.result); if (!data) return;
+        const img = new Image(); img.onerror = () => erreur('Image illisible : choisis un autre fichier PNG ou JPEG.');
+        img.onload = () => { P.logos = { ...(P.logos || {}), [inp.dataset.logo]: { data, w: img.width, h: img.height } }; sauver('Logo enregistré'); }; img.src = data; };
       r.readAsDataURL(f);
     }));
     $('#vue').querySelectorAll('[data-logo-suppr]').forEach(b => b.addEventListener('click', () => { const l = { ...(P.logos || {}) }; delete l[b.dataset.logoSuppr]; P.logos = l; sauver('Logo retiré'); }));

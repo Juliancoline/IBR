@@ -12,11 +12,11 @@ let A; const I = s => A.w.__W.evalInterne(s);
 (async () => {
   A = creer({ js, html }); await A.demarrer(); await sleep(500);
 
-  titre('Point 1 · élève présent dans FREGATA sans dossier Démarches Simplifiées');
+  titre('Point 1 · élève présent dans FREGATA sans dossier Démarche Numérique');
   A.ouvrir('fregata'); await sleep(200); deposer(A, '#f-fichier', FREGATA, 'Apprenants.csv'); await sleep(2500);
   A.S.fStatut = 'tout'; A.ouvrir('fregata'); await sleep(400);
   const bouton = A.d.querySelector('[data-act="integrer"]');
-  verifier(!!bouton, 'bouton « Intégrer l’élève » sur l’écart « Présence dans Démarches Simplifiées »');
+  verifier(!!bouton, 'bouton « Intégrer l’élève » sur l’écart « Présence dans Démarche Numérique »');
   const avant = A.S.eleves.length, cle = bouton && bouton.dataset.cle, anomalie = A.S.anomalies.find(a => a.cle === cle), nom = anomalie && anomalie.eleve;
   await clic(A, bouton, 300);
   verifier(!!A.d.querySelector('#int-classe') && !!A.d.querySelector('#int-regime'), 'formulaire : classe et régime à confirmer');
@@ -30,7 +30,7 @@ let A; const I = s => A.w.__W.evalInterne(s);
   A.ouvrir('fregata'); await sleep(400);
   verifier(!A.S.anomalies.some(a => a.cle === cle && a.champId === 'absentDM'), 'l’écart disparaît : l’élève est rapproché de sa ligne FREGATA');
   I(`ouvrirFiche(${h.id})`); await sleep(400);
-  verifier(/Sans dossier Démarches Simplifiées/.test(A.T('#fiche')) && !/dossier n°-/.test(A.T('#fiche')), 'fiche : mention « Sans dossier Démarches Simplifiées »');
+  verifier(/Sans dossier Démarche Numérique/.test(A.T('#fiche')) && !/dossier n°-/.test(A.T('#fiche')), 'fiche : mention « Sans dossier Démarche Numérique »');
   // relecture : l'élève revient au démarrage suivant
   const B = creer({ js, html, db: JSON.parse(JSON.stringify(A.db)) }); await B.demarrer(); await sleep(600);
   verifier(B.S.eleves.some(e => e.dossier_number === h.dossier_number && e.nom_de_famille_de_l_eleve === h.nom_de_famille_de_l_eleve), 'l’élève intégré est relu à l’ouverture suivante');

@@ -40,6 +40,7 @@ async function chargerTableaux() {
     S.tableaux = lignes.filter(([, c]) => c.type !== 'dossiers').map(([r, conf]) => ({ id: r.id, nom: String(r.Nom || 'Sans titre'), modifie: r.Modifie_le, ...normaliserConfigTableau(conf) }))
       .sort((a, b) => String(b.modifie).localeCompare(String(a.modifie)));
     S.valeurs = new Map(enLignes(await grist.docApi.fetchTable(T_VAL)).map(r => [cle(r.Tableau, r.Dossier, r.Colonne), { rowId: r.id, valeur: r.Valeur }]));
+    S.valeursLuesLe = Date.now();
   } catch (e) { erreurSi('Tableaux', 'Lecture des tableaux impossible : vérifie que le widget a le niveau « Accès complet au document ». ' + e.message); }
 }
 
@@ -53,9 +54,43 @@ async function creerTablesSiBesoin() {
   S.tablesPretes = true;
 }
 
+// P36 : la première saisie d'une session met à jour la date du tableau, pour que le tri « Récents » suive aussi la saisie. Écriture à part,
+// sans « ↶ Annuler » ni corbeille : si elle est refusée, la valeur saisie reste enregistrée et rien n'est signalé
+function daterSaisieTableau(tid) {
+  const faits = (S.tabDates ||= new Set()); if (faits.has(tid)) return;
+  faits.add(tid);
+  const quand = new Date().toISOString();
+  appliquerActions([['UpdateRecord', T_TAB, tid, { Modifie_le: quand }]], { sansAnnulation: true, sansCorbeille: true })
+    .then(() => { const t = (S.tableaux || []).find(x => x.id === tid); if (t) t.modifie = quand; }).catch(() => { /* date non écrite (droits) : pas de nouvel essai dans la session */ });
+}
+// P36 : relecture des seules valeurs du tableau ouvert (saisies des collègues), toutes les minutes et au retour sur la page. Rien n'est relu pendant
+// un enregistrement ; une saisie partie pendant la lecture l'annule ; la case qui a le curseur et une case refusée (nombre invalide) ne sont pas touchées
+async function relireValeursTableau() {
+  const id = S.tableauId, ouvert = () => S.page === 'tableau' && S.tableauId === id && !!$('#tab-corps');
+  if (!ouvert() || !S.tablesPretes || S.tabEnCours || document.visibilityState === 'hidden') return false;
+  const jeton = S.tabSaisies || 0;
+  let lignes; try { lignes = enLignes(await grist.docApi.fetchTable(T_VAL)); } catch (e) { return false; }
+  if (!ouvert() || S.tabEnCours || (S.tabSaisies || 0) !== jeton) return false;
+  S.valeurs = new Map(lignes.map(r => [cle(r.Tableau, r.Dossier, r.Colonne), { rowId: r.id, valeur: r.Valeur }])); S.valeursLuesLe = Date.now();
+  let n = 0;
+  $('#tab-corps').querySelectorAll('td.t').forEach(td => {
+    const el = td.querySelector('input, select'); if (!el || el === document.activeElement || el.getAttribute('aria-invalid') === 'true') return;
+    const v = String((S.valeurs.get(cle(id, td.dataset.dossier, td.dataset.col)) || {}).valeur ?? '');
+    if (el.type === 'checkbox') { if (el.checked !== !!v) { el.checked = !!v; n++; } return; }
+    if (el.value === v) return;
+    if (el.tagName === 'SELECT' && v && ![...el.options].some(o => o.value === v)) el.add(new Option(v, v));
+    // seul un changement réel est compté : une case de date qui refuse une ancienne valeur en texte reste vide, sans message à chaque relecture
+    const avant = el.value; el.value = v; if (el.value !== avant) n++;
+  });
+  if (n) etat(`${n} case${n > 1 ? 's' : ''} mise${n > 1 ? 's' : ''} à jour : saisie d’une autre personne`);
+  return true;
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') relireValeursTableau(); });
+
 // Les enregistrements d'une même cellule passent dans une file pour éviter les doublons
 function enregistrerValeur(tid, dossier, col, valeur) {
   const k = cle(tid, dossier, col);
+  S.tabSaisies = (S.tabSaisies || 0) + 1; S.tabEnCours = (S.tabEnCours || 0) + 1;   // P36 : pas de relecture des valeurs pendant un enregistrement
   const suite = (S.file.get(k) || Promise.resolve()).then(async () => {
     etat('Enregistrement…');
     const ex = S.valeurs.get(k);
@@ -68,7 +103,8 @@ function enregistrerValeur(tid, dossier, col, valeur) {
       S.valeurs.set(k, { rowId: r.retValues[0], valeur });
     }
     etat(`Enregistré à ${new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}`);
-  }).catch(e => { etat(''); erreur('Enregistrement impossible : ' + e.message); });
+    daterSaisieTableau(tid);
+  }).catch(e => { etat(''); erreur('Enregistrement impossible : ' + e.message); }).finally(() => { S.tabEnCours = Math.max(0, (S.tabEnCours || 0) - 1); });
   S.file.set(k, suite);
   return suite;
 }
@@ -96,6 +132,9 @@ async function ecrireDossiers(liste, couleurs = (S.dossiersTab || {}).couleurs |
   else { const r = await appliquerActions([['AddRecord', T_TAB, null, { Nom: '(dossiers des tableaux)', Config: conf, Modifie_le: '' }]]); S.dossiersTab.rowId = r.retValues[0]; }
   S.dossiersTab.liste = liste; S.dossiersTab.couleurs = couleurs;
 }
+// Composition d'un tableau (nom et configuration, hors dossier) : distingue une vraie modification par une autre personne d'une simple saisie
+// de valeurs, qui ne change que la date du tableau (P36)
+const signatureTableau = (nom, conf) => `${String(nom || 'Sans titre')}\n${configTableau({ ...normaliserConfigTableau(conf), dossier: '' })}`;
 // alpha 0.70 : « cible » eleves = élèves choisis un par un (numéros de dossier dans « eleves »), sinon classes et régimes cochés
 const configTableau = t => JSON.stringify({ sources: t.sources, colonnes: t.colonnes, classes: t.classes, regimes: t.regimes, cible: t.cible === 'eleves' ? 'eleves' : 'classes', eleves: t.cible === 'eleves' ? (t.eleves || []).map(String) : [], dossier: t.dossier || '', proprietaire: t.proprietaire || null, partage: t.partage || { mode: 'tous', lecture: [], modification: [] }, couleur: t.couleur || '' });
 // renommer ou supprimer un dossier : les tableaux et sous-dossiers suivent (supprimer remonte le contenu d'un niveau), leurs couleurs aussi
@@ -141,7 +180,7 @@ async function vueTableaux() {
         ${t.modifie ? `<span class="note" style="margin:0 0 0 auto">${esc(dateCourte(t.modifie))}</span>` : ''}</span></button>`;
   $('#vue').innerHTML = `<div class="page page-tableaux">
     <h1>Tableaux de travail</h1>
-    <p class="intro">Les informations des élèves proviennent de Démarches Simplifiées et restent en lecture seule. Seules les colonnes de travail que tu ajoutes sont modifiables. Range les tableaux dans des dossiers (glisse une carte sur un dossier) ; leur créateur choisit quels profils peuvent les voir ou les modifier.</p>
+    <p class="intro">Les informations des élèves proviennent de ${SERVICE_INSCRIPTION} et restent en lecture seule. Seules les colonnes de travail que tu ajoutes sont modifiables. Range les tableaux dans des dossiers (glisse une carte sur un dossier) ; leur créateur choisit quels profils peuvent les voir ou les modifier.</p>
     <div class="tab-barre">${ariane}<span style="flex:1"></span>
       <input type="search" id="tab-q" placeholder="Chercher un tableau…" value="${esc(S.tabQ || '')}" aria-label="Chercher un tableau dans tous les dossiers">
       <div class="bascule" role="group" aria-label="Ordre des tableaux"><button data-tab-tri="recent" aria-pressed="${tri === 'recent'}">Récents</button><button data-tab-tri="nom" aria-pressed="${tri === 'nom'}">A → Z</button></div></div>
@@ -240,18 +279,21 @@ function vueEditeur() {
       <div class="cases">${groupes.map(g => `<h4>${esc(g)}</h4>` + SOURCES.filter(s => s.groupe === g && sourceProposee(s)).map(s =>
         `<label><input type="checkbox" data-liste="sources" value="${esc(s.id)}" ${B.sources.includes(s.id) ? 'checked' : ''}>${esc(s.label)}</label>`).join('')).join('')}</div></fieldset>
     <fieldset><legend>Colonnes de travail (modifiables)</legend>
-      <p class="aide">Pour une liste de choix, indique les valeurs séparées par des virgules, par exemple : Rendu, Manquant, Relancé.</p>
+      <p class="aide">Pour une liste de choix, indique les valeurs séparées par des virgules, par exemple : Rendu, Manquant, Relancé. Les flèches ↑ et ↓ changent l’ordre des colonnes ; les valeurs déjà saisies suivent leur colonne.</p>
       <div id="ed-colonnes">${B.colonnes.map((c, i) => `<div class="col-travail" data-i="${i}">
         <input type="text" data-champ="nom" value="${esc(c.nom)}" placeholder="Nom de la colonne" aria-label="Nom de la colonne">
         <select data-champ="type" aria-label="Type">${Object.entries(TYPES).map(([k, l]) => `<option value="${k}" ${c.type === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
         <input type="text" data-champ="choix" value="${esc(c.choix || '')}" placeholder="Valeurs possibles" aria-label="Valeurs possibles" ${c.type === 'choix' ? '' : 'hidden'}>
-        <button class="bouton danger" data-retirer="${i}">Retirer</button></div>`).join('')}</div>
+        <span class="col-actions">
+          <button type="button" class="bouton second petit" data-monter="${i}" title="Monter cette colonne" aria-label="Monter la colonne ${esc(c.nom || `n° ${i + 1}`)}" ${i === 0 ? 'disabled' : ''}>↑</button>
+          <button type="button" class="bouton second petit" data-descendre="${i}" title="Descendre cette colonne" aria-label="Descendre la colonne ${esc(c.nom || `n° ${i + 1}`)}" ${i === B.colonnes.length - 1 ? 'disabled' : ''}>↓</button>
+          <button class="bouton danger" data-retirer="${i}">Retirer</button></span></div>`).join('')}</div>
       ${retirees.length ? `<p class="motifs-cas">${retirees.map(({ c, n }) => `Colonne « ${esc(c.nom)} » retirée${n ? ` : ses ${n} valeur${n > 1 ? 's' : ''} saisie${n > 1 ? 's' : ''} seront supprimées à l’enregistrement` : ' (aucune valeur saisie)'}`).join('<br>')}.</p>` : ''}
       <button class="bouton second" id="ed-ajouter">Ajouter une colonne</button></fieldset>
     <div class="actions">
       <button class="bouton" id="ed-enregistrer">${B.id ? 'Enregistrer les modifications' : 'Créer le tableau'}</button>
       <button class="bouton second" id="ed-annuler">Annuler</button>
-      ${B.id ? `<button class="bouton danger" id="ed-supprimer" style="margin-left:auto">${S.confirmer ? `Confirmer la suppression définitive (${nbVal} valeur${nbVal > 1 ? 's' : ''} saisie${nbVal > 1 ? 's' : ''})` : 'Supprimer ce tableau'}</button>` : ''}
+      ${B.id ? `<button class="bouton danger" id="ed-supprimer" style="margin-left:auto">${S.confirmer ? `Confirmer la suppression (récupérable dans la corbeille)${nbVal ? ` : ${nbVal} valeur${nbVal > 1 ? 's' : ''} saisie${nbVal > 1 ? 's' : ''}` : ''}` : 'Supprimer ce tableau'}</button>` : ''}
     </div></div>`;
 
   $('#ed-nom').addEventListener('input', ev => { B.nom = ev.target.value; });
@@ -280,10 +322,17 @@ function vueEditeur() {
     if (ev.target.dataset.champ === 'type') ligne.querySelector('[data-champ=choix]').hidden = c.type !== 'choix';
   });
   $('#ed-colonnes').addEventListener('click', ev => {
-    const i = ev.target.dataset.retirer; if (i === undefined) return;
-    B.colonnes.splice(Number(i), 1); B.confirme = null; vueEditeur();
+    const b = ev.target.closest('button'); if (!b) return;
+    if (b.dataset.retirer !== undefined) { B.colonnes.splice(Number(b.dataset.retirer), 1); B.confirme = null; return vueEditeur(); }
+    // P30 : monter ou descendre une colonne. Chaque colonne garde son identifiant : ses valeurs la suivent
+    const sens = b.dataset.monter !== undefined ? -1 : b.dataset.descendre !== undefined ? 1 : 0; if (!sens) return;
+    const i = Number(sens < 0 ? b.dataset.monter : b.dataset.descendre), j = i + sens; if (!(j >= 0 && j < B.colonnes.length)) return;
+    [B.colonnes[i], B.colonnes[j]] = [B.colonnes[j], B.colonnes[i]]; vueEditeur();
+    const f = [sens < 0 ? 'monter' : 'descendre', sens < 0 ? 'descendre' : 'monter'].map(a => $(`#ed-colonnes [data-${a}="${j}"]`)).find(x => x && !x.disabled); if (f) f.focus();
   });
-  $('#ed-ajouter').addEventListener('click', () => { B.colonnes.push({ id: nouvelId(), nom: '', type: 'texte', choix: '' }); vueEditeur(); });
+  // P35 : le curseur arrive dans le nom de la colonne ajoutée
+  $('#ed-ajouter').addEventListener('click', () => { B.colonnes.push({ id: nouvelId(), nom: '', type: 'texte', choix: '' }); vueEditeur();
+    const n = $('#ed-colonnes .col-travail:last-child [data-champ=nom]'); if (n) n.focus(); });
   $('#ed-annuler').addEventListener('click', () => B.id ? (S.tableauId = B.id, aller('tableau')) : aller('tableaux'));
   $('#ed-enregistrer').addEventListener('click', enregistrerTableau);
   if (B.id) $('#ed-supprimer').addEventListener('click', async () => {
@@ -292,8 +341,10 @@ function vueEditeur() {
       const ids = [...S.valeurs.entries()].filter(([k]) => k.startsWith(`${B.id}|`)).map(([, v]) => v.rowId);
       const actions = [['RemoveRecord', T_TAB, B.id]];
       if (ids.length) actions.unshift(['BulkRemoveRecord', T_VAL, ids]);
-      await appliquerActions(actions);
-      S.brouillon = null; aller('tableaux');
+      await appliquerActions(actions, { libelle: `suppression du tableau « ${B.nom} »` });
+      const nom = B.nom; S.brouillon = null; aller('tableaux');
+      // P11 : la suppression n'est pas définitive, le message le rappelle
+      etat(`Tableau « ${nom} » supprimé : « ↶ Annuler » le rétablit, et il reste dans la corbeille.`);
     } catch (e) { erreur('Suppression impossible : ' + e.message); }
   });
 }
@@ -335,7 +386,8 @@ async function enregistrerTableau() {
       const colsGrist = normaliserConfigTableau(objetConf(conf) ? conf : {}).colonnes, gardees = new Set(B.colonnes.map(c => c.id));
       const retirees = colsGrist.filter(c => !gardees.has(c.id));
       const valeurs = enLignes(await grist.docApi.fetchTable(T_VAL)).filter(r => Number(r.Tableau) === B.id && retirees.some(c => c.id === String(r.Colonne)));
-      const pleines = valeurs.filter(r => !vide(r.Valeur)), autre = !!(B.modifie && frais.Modifie_le !== B.modifie);
+      // P36 : la date change aussi à la première saisie de valeurs ; « modifié par une autre personne » seulement si le nom ou la composition ont changé
+      const pleines = valeurs.filter(r => !vide(r.Valeur)), autre = !!(B.modifie && frais.Modifie_le !== B.modifie && (B.signature === undefined || signatureTableau(frais.Nom, objetConf(conf) ? conf : {}) !== B.signature));
       const signe = `${autre ? frais.Modifie_le : ''}|${retirees.map(c => c.id).join(',')}|${pleines.length}`;
       if ((autre || pleines.length) && B.confirme !== signe) {
         B.confirme = signe;
@@ -386,35 +438,47 @@ function feuillesTableau(t) {
   const L = lignesTableau(t), classes = [...new Set(L.map(e => e[COL.classe] || 'Sans classe'))].sort(triClasses);
   return classes.map(c => [c, L.filter(e => (e[COL.classe] || 'Sans classe') === c)]);
 }
+// P26 : PDF, Excel et CSV passent par la même préparation. Mêmes colonnes, mêmes valeurs (une case cochée vaut « X »), même règle pour les lignes :
+// la classe de l'onglet affiché si un onglet est choisi, sinon toutes les classes. Le filtre de recherche des lignes n'est suivi par aucun export
+// (les infobulles des boutons le disent). L'onglet ne compte que pour le tableau affiché.
+function preparerExportTableau(t) {
+  const feuille = S.tabFeuilleDe === t.id ? (S.tabFeuille || '') : '';
+  const sources = t.sources.filter(sourceVue), entetes = [...sources.map(id => SOURCE[id].label), ...t.colonnes.map(c => c.nom)];
+  const ligne = e => [...sources.map(id => SOURCE[id].get(e) ?? ''), ...t.colonnes.map(c => valeurTravail(t, e, c))];
+  const feuilles = feuillesTableau(t).filter(([c]) => !feuille || c === feuille);
+  return { feuille, sources, entetes, ligne, feuilles, total: feuilles.reduce((n, [, l]) => n + l.length, 0), nom: `${t.nom}${feuille ? ` ${courtClasse(feuille)}` : ''}` };
+}
+// Ce que les exports contiennent, pour les infobulles des boutons
+function contenuExportTableau(t) {
+  const X = preparerExportTableau(t), n = feuillesTableau(t).length;
+  return `${X.feuille ? `la classe affichée (${courtClasse(X.feuille)}) ; pour toutes les classes, reviens sur l’onglet « Toutes »` : n > 1 ? `les ${n} classes du tableau` : 'tous les élèves du tableau'}. Le filtre des lignes n’est pas suivi. Une case cochée vaut « X ».`;
+}
 async function pdfTableau(t, parPage) {
   const O = await optionsDoc('tableau-travail');
-  const sources = t.sources.filter(sourceVue), entetes = [...sources.map(id => SOURCE[id].label), ...t.colonnes.map(c => c.nom)];
-  const ligne = e => [...sources.map(id => String(SOURCE[id].get(e) ?? '')), ...t.colonnes.map(c => valeurTravail(t, e, c))];
-  const feuilles = feuillesTableau(t).filter(([c]) => !S.tabFeuille || c === S.tabFeuille);
-  const total = feuilles.reduce((n, [, l]) => n + l.length, 0);
+  const X = preparerExportTableau(t), { sources, entetes, feuilles, total } = X, ligne = e => X.ligne(e).map(v => String(v ?? ''));
   if (parPage === undefined) parPage = O.parClasse !== 'non';
   // Les colonnes à remplir à la main gardent une largeur confortable ; lignes et colonnes vides : modèle « Tableaux de travail »
   const largeurs = Object.fromEntries(t.colonnes.map((c, i) => [sources.length + i, c.type === 'case' ? 14 : c.type === 'date' ? 22 : undefined]).filter(([, w]) => w));
   const sections = sectionsTravail(t.nom, entetes, feuilles.map(([c, l]) => [c, l.map(ligne)]), parPage, O, largeurs);
-  exporterPDF({ modele: 'tableau-travail', nom: t.nom, titre: t.nom, paysage: entetes.length + (Number(O.colonnesVides) || 0) > 5, bordsNets: t.colonnes.length > 0 || Number(O.colonnesVides) > 0,
-    sousTitre: `${total} élève${total > 1 ? 's' : ''}${S.tabFeuille ? ` · ${S.tabFeuille}` : feuilles.length > 1 ? ` · ${feuilles.length} classes${parPage ? ', une par page' : ''}` : ''}`, sections });
+  exporterPDF({ modele: 'tableau-travail', nom: X.nom, titre: t.nom, paysage: entetes.length + (Number(O.colonnesVides) || 0) > 5, bordsNets: t.colonnes.length > 0 || Number(O.colonnesVides) > 0,
+    sousTitre: `${total} élève${total > 1 ? 's' : ''}${X.feuille ? ` · ${X.feuille}` : feuilles.length > 1 ? ` · ${feuilles.length} classes${parPage ? ', une par page' : ''}` : ''}`, sections });
 }
 async function excelTableau(t) {
   try {
     etat('Préparation du classeur…');
-    if (!window.XLSX) await chargerScript('https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js');
-    const sources = t.sources.filter(sourceVue), entetes = [...sources.map(id => SOURCE[id].label), ...t.colonnes.map(c => c.nom)];
-    const ligne = e => [...sources.map(id => SOURCE[id].get(e) ?? ''), ...t.colonnes.map(c => valeurTravail(t, e, c))];
+    // SheetJS 0.18.5 (lib/xlsx, alpha 0.73.5) : écriture seule. Ses failles connues touchent la LECTURE d'un classeur : ne jamais ajouter
+    // XLSX.read ou readFile avec cette version (passer d'abord à 0.20.3 ou plus, voir lib/LISEZ-MOI.txt)
+    if (!window.XLSX) await chargerLib('xlsx/0.18.5/xlsx.full.min.js');
+    const { entetes, ligne, feuilles, feuille, nom } = preparerExportTableau(t);
     const wb = window.XLSX.utils.book_new(), noms = new Set();
     const nomFeuille = n => { let b = String(n).replace(/[[\]:*?/\\]/g, ' ').slice(0, 31).trim() || 'Feuille', x = b, k = 2; while (noms.has(x)) x = `${b.slice(0, 28)} ${k++}`; noms.add(x); return x; };
     const ajouter = (nom, lignes) => { const ws = window.XLSX.utils.aoa_to_sheet([entetes, ...lignes]);
       ws['!cols'] = entetes.map((h, i) => ({ wch: Math.min(40, Math.max(String(h).length, ...lignes.map(l => String(l[i] ?? '').length)) + 2) }));
       ws['!autofilter'] = { ref: ws['!ref'] }; window.XLSX.utils.book_append_sheet(wb, ws, nomFeuille(nom)); };
-    const feuilles = feuillesTableau(t);
     if (feuilles.length > 1) ajouter('Toutes les classes', feuilles.flatMap(([, l]) => l).map(ligne));
     feuilles.forEach(([c, l]) => ajouter(courtClasse(c), l.map(ligne)));
-    window.XLSX.writeFile(wb, `${t.nom.replace(/[^\p{L}\d]+/gu, '_')}.xlsx`);
-    etat(`Classeur téléchargé : ${feuilles.length} onglet${feuilles.length > 1 ? 's' : ''} de classe`);
+    window.XLSX.writeFile(wb, `${nom.replace(/[^\p{L}\d]+/gu, '_')}.xlsx`);
+    etat(`Classeur téléchargé : ${feuille ? `la classe affichée (${courtClasse(feuille)})` : `${feuilles.length} onglet${feuilles.length > 1 ? 's' : ''} de classe`}`);
   } catch (err) { etat(''); erreur(`Création du fichier Excel impossible : ${err.message}. Tu peux utiliser le CSV.`); }
 }
 
@@ -429,23 +493,24 @@ async function vueTableau() {
   $('#vue').innerHTML = `<div class="page page-classeur" style="max-width:none">
     <h1>${esc(t.nom)} ${pastilleProfil(t)}</h1>
     ${t.cible === 'eleves' ? `<p class="note">${resumeElevesTab(t)}</p>` : ''}
-    ${S.tabEditable ? '' : '<p class="note">Ce tableau t’est partagé en lecture seule.</p>'}
+    ${S.tabEditable ? '' : `<p class="note">${peutModifier('Tableaux') ? 'Ce tableau t’est partagé en lecture seule.' : 'Ton profil consulte les tableaux sans les modifier.'}</p>`}
     <div class="outils">
       <input type="search" id="tab-recherche" placeholder="Filtrer les lignes…" value="${esc(S.qTab)}" aria-label="Filtrer les lignes">
       <span id="tab-compteur" class="note" style="margin:0"></span>
       <span style="flex:1"></span>
       ${S.tabEditable && t.cible === 'eleves' ? `<button class="bouton second" id="tab-eleves" aria-expanded="${!!S.tabElevesOuvert}">Élèves (${(t.eleves || []).length})</button>` : ''}
       ${S.tabEditable ? '<button class="bouton second" id="tab-modifier">Modifier colonnes, élèves et partage</button>' : ''}
+      ${peutModifier('Tableaux') ? '<button class="bouton second" id="tab-dupliquer" title="Ouvre un nouveau tableau avec les mêmes élèves, informations et colonnes, sans les valeurs saisies">Dupliquer</button>' : ''}
       ${feuilles.length > 1 ? `<label class="note" style="margin:0;display:flex;gap:6px;align-items:center" title="Chaque classe commence sur une nouvelle page (réglage par défaut : Modèles de documents › Tableaux de travail)"><input type="checkbox" id="tab-parpage" ${(S.tabParPage ?? (optionsDe('tableau-travail', modeleBrut('tableau-travail')).parClasse !== 'non')) ? 'checked' : ''}>une classe par page</label>` : ''}
-      <button class="bouton second" id="tab-pdf">PDF</button>
-      <button class="bouton second" id="tab-xlsx" title="Un onglet par classe">Excel</button>
-      <button class="bouton second" id="tab-csv">CSV</button>
-      <button class="bouton second" id="tab-actualiser">Actualiser</button>
+      <button class="bouton second" id="tab-pdf" title="${esc(`PDF : ${contenuExportTableau(t)}`)}">PDF</button>
+      <button class="bouton second" id="tab-xlsx" title="${esc(`Excel${!S.tabFeuille && feuilles.length > 1 ? ' (un onglet « Toutes les classes » et un onglet par classe)' : ''} : ${contenuExportTableau(t)}`)}">Excel</button>
+      <button class="bouton second" id="tab-csv" title="${esc(`CSV : ${contenuExportTableau(t)}`)}">CSV</button>
+      <button class="bouton second" id="tab-actualiser" title="Relit le tableau et ses valeurs ; les saisies des autres personnes arrivent aussi d’elles-mêmes, toutes les minutes">Actualiser</button>
     </div>
     ${S.tabEditable && t.cible === 'eleves' && S.tabElevesOuvert ? `<section class="tab-eleves-panneau" aria-label="Élèves du tableau">${choixElevesHTML('tv', 'tv', t.eleves, { quoi: 'au tableau', titre: 'Élèves du tableau' })}
       <p class="note">Chaque ajout ou retrait est enregistré aussitôt ; les valeurs déjà saisies pour un élève retiré sont gardées s’il revient.</p></section>` : ''}
     <div class="conteneur-table"><table class="travail"><thead><tr>
-      ${t.sources.filter(sourceVue).map(id => `<th>${esc(SOURCE[id].label)} <span class="cadenas" title="Donnée Démarches Simplifiées, non modifiable">(lecture seule)</span></th>`).join('')}
+      ${t.sources.filter(sourceVue).map(id => `<th>${esc(SOURCE[id].label)} <span class="cadenas" title="Donnée ${SERVICE_INSCRIPTION}, non modifiable">(lecture seule)</span></th>`).join('')}
       ${t.colonnes.map(c => `<th class="t">${esc(c.nom)}</th>`).join('')}
     </tr></thead><tbody id="tab-corps"></tbody></table></div>
     ${feuilles.length > 1 ? `<nav class="onglets-feuilles" aria-label="Classes">${[['', `Toutes (${feuilles.reduce((n, [, l]) => n + l.length, 0)})`], ...feuilles.map(([c, l]) => [c, `${courtClasse(c)} (${l.length})`])].map(([c, l]) =>
@@ -455,7 +520,16 @@ async function vueTableau() {
   if ($('#tab-modifier')) $('#tab-modifier').addEventListener('click', () => {
     S.brouillon = { id: t.id, nom: t.nom, classes: [...t.classes], regimes: [...t.regimes], cible: t.cible, eleves: [...(t.eleves || [])], sources: [...t.sources], colonnes: t.colonnes.map(c => ({ ...c })),
       dossier: t.dossier || '', proprietaire: t.proprietaire, partage: { mode: 'tous', lecture: [], modification: [], ...cloner(t.partage || {}) }, couleur: t.couleur || '',
-      modifie: t.modifie || '', dossierOuvert: t.dossier || '' };   // alpha 0.73 (lot 3) : date de la version ouverte, comparée à celle de Grist à l'enregistrement
+      modifie: t.modifie || '', dossierOuvert: t.dossier || '', signature: signatureTableau(t.nom, t) };   // alpha 0.73 (lot 3) : date de la version ouverte, comparée à celle de Grist à l'enregistrement (P36 : et sa composition)
+    aller('editeur');
+  });
+  // P48 : copie de la composition (élèves, informations, colonnes, partage), sans les valeurs. Chaque colonne reçoit un nouvel identifiant,
+  // sinon les deux tableaux partageraient leurs valeurs ; les informations que le profil ne lit pas ne sont pas copiées
+  if ($('#tab-dupliquer')) $('#tab-dupliquer').addEventListener('click', () => {
+    const pris = new Set(t.colonnes.map(c => c.id)), neuf = () => { let x; do { x = nouvelId(); } while (pris.has(x)); pris.add(x); return x; };
+    S.brouillon = { id: null, nom: `${t.nom} (copie)`, classes: [...t.classes], regimes: [...t.regimes], cible: t.cible, eleves: [...(t.eleves || [])], sources: t.sources.filter(sourceVue),
+      colonnes: t.colonnes.map(c => ({ ...c, id: neuf() })), dossier: t.dossier || '', proprietaire: { email: S.moi || '', profil: S.profil || '' },
+      partage: { mode: 'tous', lecture: [], modification: [], ...cloner(t.partage || {}) }, couleur: t.couleur || '' };
     aller('editeur');
   });
   if ($('#tab-eleves')) $('#tab-eleves').addEventListener('click', () => { S.tabElevesOuvert = !S.tabElevesOuvert; vueTableau(); if (S.tabElevesOuvert) { const x = $('[data-tv-cherche]'); if (x) x.focus(); } });
@@ -466,14 +540,21 @@ async function vueTableau() {
   $('#tab-xlsx').addEventListener('click', () => excelTableau(t));
   if ($('#tab-parpage')) $('#tab-parpage').addEventListener('change', ev => { S.tabParPage = ev.target.checked; });
   $('#vue').querySelectorAll('[data-feuille]').forEach(b => b.addEventListener('click', () => { S.tabFeuille = b.dataset.feuille; vueTableau(); }));
+  // P36 : les valeurs sont relues au retour sur le tableau (lecture de plus de 30 secondes), puis toutes les minutes tant que la page reste ouverte
+  if (Date.now() - (S.valeursLuesLe || 0) > 30000) relireValeursTableau();
+  if (!S._minuteurTableau) S._minuteurTableau = setInterval(() => { if (S.page !== 'tableau') { clearInterval(S._minuteurTableau); S._minuteurTableau = null; return; } relireValeursTableau(); }, 60000);
 
   const corps = $('#tab-corps');
   const sauver = ev => {
     const el = ev.target, td = el.closest('td.t'); if (!td || !S.tabEditable) return;
     const c = t.colonnes.find(x => x.id === td.dataset.col);
     const v = el.type === 'checkbox' ? (el.checked ? 'Oui' : '') : el.value.trim();
-    if (c && c.type === 'nombre' && v !== '' && isNaN(Number(v.replace(',', '.')))) { el.style.borderColor = 'var(--rouge)'; return; }
-    el.style.borderColor = '';
+    // P12 : un nombre refusé est expliqué (il n'est pas enregistré) ; le message part à la saisie valide suivante
+    if (c && c.type === 'nombre' && v !== '' && isNaN(Number(v.replace(',', '.')))) { el.style.borderColor = 'var(--rouge)'; el.setAttribute('aria-invalid', 'true');
+      S.tabMsgNombre = `Colonne « ${c.nom} » : écris un nombre (la virgule est acceptée). « ${v} » n’est pas enregistré.`; erreur(S.tabMsgNombre); return; }
+    el.style.borderColor = ''; el.removeAttribute('aria-invalid');
+    if (S.tabMsgNombre && $('#erreur').textContent === S.tabMsgNombre) erreur('');
+    S.tabMsgNombre = null;
     enregistrerValeur(t.id, td.dataset.dossier, td.dataset.col, v);
   };
   corps.addEventListener('change', sauver);
@@ -510,15 +591,8 @@ function remplirCorps(t) {
     || `<tr><td colspan="${sources.length + t.colonnes.length}" class="vide">Aucun élève.</td></tr>`;
 }
 
+// Même fichier que les autres CSV (telechargerCSV, module 10 : cellules neutralisées, alpha 0.73.5) ; mêmes lignes et mêmes valeurs que le PDF et Excel (P26)
 function exporterCSV(t) {
-  const sources = t.sources.filter(sourceVue);
-  const cell = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
-  const lignes = [[...sources.map(id => SOURCE[id].label), ...t.colonnes.map(c => c.nom)].map(cell).join(';'),
-    ...lignesTableau(t).map(e => [...sources.map(id => SOURCE[id].get(e)), ...t.colonnes.map(c => (S.valeurs.get(cle(t.id, e[COL.dossier], c.id)) || {}).valeur || '')].map(cell).join(';'))];
-  try {
-    const url = URL.createObjectURL(new Blob(['\ufeff' + lignes.join('\r\n')], { type: 'text/csv;charset=utf-8' }));
-    const a = document.createElement('a'); a.href = url; a.download = `${t.nom.replace(/[\\/:*?"<>|]/g, '_')}.csv`;
-    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 2000);
-  } catch (e) { erreur('Le téléchargement est bloqué par le navigateur dans ce widget. ' + e.message); }
+  const { entetes, ligne, feuilles, nom } = preparerExportTableau(t);
+  telechargerCSV(nom.replace(/[\\/:*?"<>|]/g, '_'), entetes, feuilles.flatMap(([, l]) => l).map(ligne));
 }
-

@@ -141,7 +141,7 @@ Version décrite : alpha 0.73 (publications d’essai 0.73.1 à 0.73.3) · mise 
   - [Écrire, lire et ranger les notes](#écrire-lire-et-ranger-les-notes)
 - [17. Administration](#17-administration)
   - [La page « Administration » : vue d’ensemble](#la-page--administration---vue-densemble)
-  - [Onglet « Premiers pas » (liste des étapes de mise en place)](#onglet--premiers-pas--liste-des-étapes-de-mise-en-place)
+  - [Onglet « Liste de mise en place »](#onglet--liste-de-mise-en-place-)
   - [Onglet « Installation »](#onglet--installation-)
   - [Onglet « Utilisateurs »](#onglet--utilisateurs-)
   - [Onglet « Profils et droits »](#onglet--profils-et-droits-)
@@ -169,6 +169,7 @@ Version décrite : alpha 0.73 (publications d’essai 0.73.1 à 0.73.3) · mise 
 - [20. Aide et visites guidées](#20-aide-et-visites-guidées)
   - [L’aide](#laide)
   - [Les visites guidées](#les-visites-guidées)
+  - [Ce qui a changé récemment (propositions P1 à P51)](#ce-qui-a-changé-récemment-propositions-p1-à-p51)
 - [21. Glossaire](#21-glossaire)
 - [22. Points à compléter par l’établissement ou l’auteur](#22-points-à-compléter-par-létablissement-ou-lauteur)
 
@@ -179,7 +180,7 @@ Ce guide présente l’outil de bout en bout : le formulaire d’inscription en 
 - Les chapitres 1 à 6 expliquent la chaîne complète, l’installation et les droits.
 - Les chapitres suivants décrivent le widget espace par espace. Chaque fonction suit le même plan : « À quoi ça sert », « Qui y a accès », « Pas à pas », « Où vont les données », « Bon à savoir ».
 - Les textes entre guillemets sont recopiés de l’écran. Le widget tutoie ses utilisateurs ; ce guide vous vouvoie.
-- À l’écran, les dossiers d’inscription sont parfois appelés « Démarches Simplifiées », « DS » ou « DM ». C’est l’ancien nom de Démarche Numérique.
+- À l’écran, le service des inscriptions porte un seul nom : « Démarche Numérique », abrégé « DN » dans la page FREGATA (« seulement dans DN », « Enregistrer dans DN », « Corriger DN avec FREGATA »). Dans les versions précédentes, on lisait aussi « Démarches Simplifiées », « DS » ou « DM » : c’est l’ancien nom du même service. Les lignes déjà écrites dans le journal gardent l’ancien nom.
 - Les droits cités « par défaut » sont ceux des profils livrés avec le widget. Votre établissement a pu les changer.
 - La rubrique « Où vont les données » cite le nom des tables du document Grist. Ces noms servent à repérer les données, par exemple pour le registre des traitements.
 - La mention « À compléter » signale une information que le code du widget ne donne pas : fonctionnement d’un autre outil, organisation de l’établissement. Toutes ces mentions sont reprises dans le dernier chapitre.
@@ -319,7 +320,7 @@ Le code du widget ne contient aucune écriture vers les tables de la démarche n
 - un élève présent dans FREGATA sans dossier est rangé dans « Eleves_hors_demarche » ;
 - les autres saisies vont dans les tables de chaque service (chapitre 19).
 
-Les corrections sont donc rangées à part des réponses recopiées : une synchronisation qui ne réécrit que les tables de la démarche et « Sync_metadata » ne les touche pas. À compléter : confirmer qu’OTP n’écrit dans aucune autre table du document. Les règles d’accès proposées par le widget vont dans le même sens : lecture des tables de la démarche pour les profils qui ont le domaine « Élèves » (« _dossiers » et « _instructeurs » : domaine « Administration » seulement), écriture réservée au propriétaire du document. Dans « Demarche_<numéro>_champs », quatre groupes de colonnes sont en plus réservés à leur propre domaine : santé, banque, besoins particuliers, situation familiale et pièces (chapitre 6). La note de l’onglet « Règles Grist » précise : « Seule la synchronisation Démarches Simplifiées (compte propriétaire) écrit dans ces tables. »
+Les corrections sont donc rangées à part des réponses recopiées : une synchronisation qui ne réécrit que les tables de la démarche et « Sync_metadata » ne les touche pas. À compléter : confirmer qu’OTP n’écrit dans aucune autre table du document. Les règles d’accès proposées par le widget vont dans le même sens : lecture des tables de la démarche pour les profils qui ont le domaine « Élèves » (« _dossiers » et « _instructeurs » : domaine « Administration » seulement), écriture réservée au propriétaire du document. Dans « Demarche_<numéro>_champs », quatre groupes de colonnes sont en plus réservés à leur propre domaine : santé, banque, besoins particuliers, situation familiale et pièces (chapitre 6). La note de l’onglet « Règles Grist » précise : « Seule la synchronisation Démarche Numérique (compte propriétaire) écrit dans ces tables. »
 
 ## Le fonctionnement d’OTP
 
@@ -386,12 +387,12 @@ Le détail de ces écrans est au chapitre 12.
 1. **Ajouter le widget.** Dans une page du document Grist, ajoutez un widget personnalisé. Dans son panneau de droite, choisissez l’URL personnalisée et saisissez l’adresse https://juliancoline.github.io/IBR/. Le widget se charge : la barre du haut affiche le numéro de la publication (par exemple « alpha 0.73.3 »).
 2. **Brancher le widget sur les dossiers.** Dans le panneau de droite du widget, choisissez comme données source la table « Demarche_<numéro>_champs ». Réglez le niveau d’accès sur « Accès complet au document ».
 3. **Suivre les premiers pas.** Le widget s’ouvre sur un écran de mise en place, une étape à la fois : dossiers reçus, création des tables, établissement, année scolaire, formulaire. Comptez une dizaine de minutes. Le détail est plus bas.
-4. **Terminer les réglages.** Le menu apparaît. Un rappel « Premiers pas » reste sur l’accueil. Administration › Premiers pas liste les étapes restantes : classes, régimes, calendrier et tarifs, utilisateurs, règles Grist, et deux étapes facultatives (documents, services utilisés). Voir le chapitre 17.
+4. **Terminer les réglages.** Le menu apparaît. Un rappel « Mise en place » reste sur l’accueil. Administration › Liste de mise en place liste les étapes restantes : classes, régimes, calendrier et tarifs, utilisateurs, règles Grist, et une étape facultative (documents). Les réglages propres aux services (conseil de discipline, plans d’internat, messagerie) sont proposés en liens sous la liste. Voir le chapitre 17.
 5. **Déclarer les utilisateurs.** Invitez chaque personne sur le document Grist avec le rôle Éditeur. Puis déclarez-la dans Administration › Utilisateurs, avec l’adresse exacte de son compte Grist et son profil.
 6. **Saisir les règles d’accès.** Administration › Règles Grist donne, bloc par bloc, les règles à recopier dans les permissions avancées de Grist. Le propriétaire les saisit une seule fois. Tant qu’elles ne sont pas en place, seul le widget masque les pages : les données ne sont pas protégées dans Grist, et un bandeau rouge le rappelle sur l’accueil. Le cadre « Vérification automatique des règles installées » de cet onglet doit finir au vert.
 7. **Vérifier.** Dans Grist, « Voir en tant que » (permissions avancées) montre le document avec les droits d’une personne. Chaque personne peut aussi ouvrir « Mon accès », en bas de l’accueil, pour contrôler ce que son profil lui permet de voir.
 
-**Installation de secours, sans adresse.** Si l’adresse ne peut pas être utilisée, le « Custom Widget Builder » de Grist accepte encore les deux fichiers du dossier « dist » du dépôt : « widget_eleves_HTML.html » dans l’onglet HTML, « widget_eleves_JS.js » dans l’onglet JavaScript, puis « Preview » et enregistrer. Le widget installé ainsi ne suit pas les mises à jour : il faut recoller les deux fichiers à chaque version.
+Le widget ne s’installe que par cette adresse. L’ancienne installation par copie de deux fichiers dans le « Custom Widget Builder » de Grist n’est plus proposée ni mise à jour. Le site juliancoline.github.io doit rester joignable depuis les postes : le widget y prend son code, ses outils (PDF, aperçu, Excel) et ses polices.
 
 ## Le détail des premiers pas guidés
 
@@ -435,7 +436,7 @@ Pour passer d’une étape à l’autre : « ← Précédent » et « Continuer 
 - Si vous ouvrez l’aide ou l’administration, le bouton « ← Revenir aux premiers pas » s’affiche en haut de la page.
 - Une étape peut en demander une autre : l’écran l’indique (« Cette étape demande d’abord : … »).
 - Si vous rechargez la page en cours de route, l’écran revient sur « Bienvenue ». Cliquez sur « Commencer → » : le widget reprend à la première étape non faite. Rien n’est perdu.
-- Après « Ouvrir le widget », il reste des réglages à faire : classes et régimes, calendrier et tarifs, utilisateurs et profils, règles de Grist. Un rappel « Premiers pas » reste affiché sur l’accueil.
+- Après « Ouvrir le widget », il reste des réglages à faire : classes et régimes, calendrier et tarifs, utilisateurs et profils, règles de Grist. Un rappel « Mise en place » reste affiché sur l’accueil.
 - La création des tables ne se défait pas depuis cet écran.
 
 ## L’écran « Aucun dossier reçu »
@@ -470,7 +471,6 @@ Rien n’est enregistré.
 2. Rechargez la page du document Grist (touche F5). Si l’ancienne version s’affiche encore, rechargez en vidant le cache (Ctrl + F5).
 3. Vérifiez le numéro de la publication dans la barre du haut et en bas de l’accueil (« alpha 0.73.3 »…) : c’est la seule façon sûre de savoir quelle version vous utilisez.
 4. Si la mise à jour ajoute une table ou un droit, le propriétaire clique d’abord sur « Compléter l’installation » (Administration › Installation), puis saisit les règles correspondantes (Administration › Règles Grist). La note de version (dossier « docs » du dépôt) donne les règles à ressaisir et les contrôles à faire.
-5. Avec l’installation de secours, remplacez le contenu des deux onglets du Custom Widget Builder par les nouveaux fichiers, puis « Preview » et enregistrer.
 
 ## Qui fait quoi à l’installation
 
@@ -700,9 +700,9 @@ L’accueil signale ce qui demande une action : une mise en place à terminer, u
 |---|---|
 | « Les données des élèves ne sont pas encore protégées : … » (rouge) et le bouton « Voir les règles Grist » | Le propriétaire du document, tant que la vérification des règles Grist trouve un écart (aucune règle, règle différente, case « structure » cochée, propriété « Acces » absente…) |
 | « Document non protégé : ton compte peut lire la table … » (rouge) | Un compte qui lit une table que son profil n’ouvre pas : les règles de Grist ne sont pas, ou plus, en place |
-| « Premiers pas : paramètre le widget pour … » et le bouton « Paramétrer le widget » | Domaine « Administration » en Modification, ou tout le monde tant que les profils ne sont pas activés |
+| « Mise en place : paramètre le widget pour … » et le bouton « Paramétrer le widget » | Domaine « Administration » en Modification, ou tout le monde tant que les profils ne sont pas activés |
 | « Une classe nouvelle dans la démarche » et le lien « Voir les classes » | Domaine « Administration » en Modification |
-| « La dernière synchronisation avec Démarches Simplifiées a échoué » ou « Pas de synchronisation depuis N jours » | Tout profil qui voit les élèves ; le lien « Voir le détail » demande l’administration |
+| « La dernière synchronisation avec Démarche Numérique a échoué » ou « Pas de synchronisation depuis N jours » | Tout profil qui voit les élèves ; le lien « Voir le détail » demande l’administration |
 | « Attention : ton profil ne peut pas lire la table Corrections_DM » | Le profil concerné |
 | « Ton compte n’est pas déclaré dans le widget. » | Le compte concerné |
 | « Aucun élève n’est lisible avec ton profil. » | Le profil concerné |
@@ -710,7 +710,7 @@ L’accueil signale ce qui demande une action : une mise en place à terminer, u
 **Pas à pas**
 
 1. Lisez l’encadré.
-2. Cliquez sur son bouton ou son lien : « Paramétrer le widget » ouvre Administration › Premiers pas, « Voir les classes » ouvre Administration › Classes, « Voir le détail » ouvre Administration › Synchronisation.
+2. Cliquez sur son bouton ou son lien : « Paramétrer le widget » ouvre Administration › Liste de mise en place, « Voir les classes » ouvre Administration › Classes, « Voir le détail » ouvre Administration › Synchronisation.
 3. Pour un compte non déclaré : transmettez à l’administrateur l’adresse affichée dans l’encadré, exactement telle qu’elle est écrite.
 
 **Où vont les données**
@@ -719,7 +719,7 @@ Rien n’est enregistré par les encadrés eux-mêmes.
 
 **Bon à savoir**
 
-- Le rappel « Premiers pas » disparaît quand l’administrateur déclare la mise en place terminée (Administration › Premiers pas).
+- Le rappel « Mise en place » disparaît quand l’administrateur déclare la mise en place terminée (Administration › Liste de mise en place).
 - Une classe nouvelle ne bloque rien : le widget lui donne un libellé et une couleur par défaut, à vérifier.
 - Si la table des corrections est illisible pour votre profil, les chiffres affichés sont ceux des dossiers d’origine, sans les démissions ni les corrections saisies depuis.
 - L’alerte de synchronisation ancienne se déclenche après sept jours par défaut.
@@ -855,7 +855,7 @@ Rien n’est enregistré.
 
 **Bon à savoir.**
 
-- La page annonce une garde de 30 jours. En pratique, rien ne se vide tout seul : c’est l’administrateur qui purge les éléments de plus de 30 jours (onglet « Données et RGPD »).
+- La page annonce que les éléments sont gardés jusqu’à la purge par l’administration, proposée après 30 jours. Rien ne se vide tout seul : c’est l’administrateur qui purge les éléments de plus de 30 jours (onglet « Données et RGPD »).
 - Les corrections des fiches ne passent pas par la corbeille : elles se rattrapent avec « Annuler » ou depuis la fiche. Les lignes du journal des modifications non plus.
 - La suppression définitive ne s’annule pas.
 - Restaurer un utilisateur ou un droit d’accès demande une confirmation de plus : un encadré « Restaurer des droits d’accès ? » rappelle qui a fait la suppression ; vérifiez la personne et le profil, puis cliquez sur « Confirmer la restauration ». Une restauration impossible est signalée par « Restauration refusée : … ».
@@ -935,7 +935,8 @@ Dans un fichier PDF téléchargé sur votre ordinateur. Rien n’est écrit dans
 - Les lettres qui n’existent pas dans l’alphabet latin courant (par exemple ł, ş, ğ, lettres cyrilliques) disparaissent du PDF. Vérifiez les noms concernés.
 - En cas de problème, le message « Édition du PDF impossible » s’affiche. Le bouton « CSV », quand il existe, donne les mêmes données dans un tableau.
 - Une fois téléchargé, le fichier n’est plus protégé par les droits du widget : rangez-le avec soin.
-- Les PDF sont fabriqués dans votre navigateur, puis téléchargés sur votre ordinateur. Pour cela, le widget télécharge un outil de fabrication de PDF depuis le site cdnjs.cloudflare.com. Sans accès à ce site, aucun PDF n’est possible.
+- Les PDF sont fabriqués dans votre navigateur, puis téléchargés sur votre ordinateur. Pour cela, le widget charge un outil de fabrication de PDF publié avec lui (même site que le widget) et vérifie qu’il n’a pas été modifié. Si l’outil a été modifié, le navigateur le refuse et le message « Édition du PDF impossible » s’affiche.
+- Dans un fichier CSV, un texte qui commence par =, + ou @, ou par - suivi d’autre chose qu’un nombre, reçoit une apostrophe devant (« '+33 6 12 34 56 78 »). Sans elle, un tableur pourrait prendre ce texte pour une formule et l’exécuter : une famille pourrait ainsi glisser une formule dans un champ de son dossier. Les montants négatifs (« -12,50 ») restent tels quels. Si vous recopiez la valeur ailleurs, retirez l’apostrophe.
 
 # 8. Élèves
 
@@ -1013,7 +1014,7 @@ Le domaine « Élèves ». La colonne « Boursier » se modifie si votre profil 
 
 1. Dans le tableau des effectifs, cliquez sur le nom d’une classe.
 2. Lisez la phrase de résumé : nombre d’élèves, filles et garçons, régimes, boursiers.
-3. Dans la colonne « Boursier », choisissez « Oui » ou « Non » pour un élève. Le choix est enregistré aussitôt.
+3. Dans la colonne « Boursier », choisissez « Oui » ou « Non » pour un ou plusieurs élèves, puis cliquez sur « Enregistrer les boursiers ». Tant que vous n’avez pas cliqué, rien n’est enregistré : un compteur indique le nombre de choix en attente.
 4. Cliquez sur un nom ou un prénom pour ouvrir la fiche de l’élève.
 5. Cliquez sur « Télécharger la liste (CSV) » pour obtenir la liste.
 6. Cliquez sur « ← Effectifs » pour revenir au tableau.
@@ -1025,7 +1026,7 @@ Le choix « Boursier » est rangé dans la table « Corrections_DM » et tracé 
 **Bon à savoir**
 
 - La mention « demande déposée » signale un élève dont la famille a indiqué une demande de bourse dans le formulaire, et pour qui rien n’est encore saisi. La mention « boursier l’an dernier » fonctionne de la même façon.
-- Chaque choix se fait un par un : il n’y a pas de bouton « Enregistrer ».
+- Quitter la page avec des choix « Boursier » en attente demande un second clic : le premier affiche un avertissement. Les choix en attente restent dans les cases si la page se met à jour (synchronisation, « Annuler »).
 - La partie « Sortis de la classe » distingue « Pas rentré » et « Démission en cours d’année », avec la date et le motif.
 
 ## La liste de tous les élèves par classe
@@ -1109,11 +1110,11 @@ Le domaine « Élèves ». L’onglet « Dossier scolaire » n’apparaît que s
 
 **Où vont les données**
 
-Consulter une fiche ne modifie aucune donnée de l’élève. Une exception à connaître : ouvrir l’onglet « Besoins particuliers » d’un élève dont le dossier contient des données médicales ou des besoins particuliers lisibles par votre profil, ou un onglet qui montre sa situation familiale (« Familles », l’étiquette « Émancipé »…), ajoute une ligne au journal des consultations (table « Journal_acces » : dossier, élève, nature des données, contexte), une fois par session et par élève. Le PDF de la fiche est noté de la même façon. Le PDF est téléchargé sur votre poste ; son nom contient le nom de l’élève. Un clic sur un téléphone ou un courriel ouvre le téléphone ou la messagerie de votre poste.
+Consulter une fiche ne modifie aucune donnée de l’élève. Une exception à connaître : ouvrir l’onglet « Besoins particuliers » d’un élève dont le dossier contient des données médicales ou des besoins particuliers lisibles par votre profil, ou un onglet qui montre sa situation familiale (« Familles », l’étiquette « Émancipé »…), ajoute une ligne au journal des consultations (table « Journal_acces » : dossier, élève, nature des données, contexte), une fois par session et par élève. Le PDF de la fiche est noté de la même façon. Le PDF est téléchargé sur votre poste ; son nom contient le nom de l’élève. Un clic sur un téléphone ou un courriel ouvre le téléphone ou la messagerie de votre poste. Une adresse de courriel mal formée (par exemple avec « ?bcc= » ou un espace) s’affiche en texte, sans lien : elle pourrait ajouter des destinataires cachés au message. Corrigez-la dans le dossier.
 
 **Bon à savoir**
 
-- L’étiquette « Sans dossier Démarches Simplifiées » désigne un élève ajouté dans le widget sans dossier de la démarche : toutes ses données ont été saisies dans le widget.
+- L’étiquette « Sans dossier Démarche Numérique » désigne un élève ajouté dans le widget sans dossier de la démarche : toutes ses données ont été saisies dans le widget.
 - L’étiquette « n données corrigées » indique que des réponses de la famille ont été corrigées ; le détail est dans la page « Modifications ».
 - L’onglet « Besoins particuliers » n’affiche pas le détail médical (antécédents, traitements, allergies).
 - Une réponse que votre profil ne lit pas n’est jamais affichée « Non » : elle est absente, ou notée « non communiqué ».
@@ -1297,7 +1298,7 @@ Rien n’est enregistré dans Grist. Les fichiers PDF et CSV sont téléchargés
 - « Origine sociale » et « Professions des responsables » n’apparaissent que si le formulaire de la démarche demande la profession des responsables, pour un profil qui a le domaine « Situation familiale et pièces », pour tout l’établissement (jamais pour une classe choisie) et à partir de 10 élèves. Une profession citée moins de 5 fois est comptée dans « Autres professions ».
 - La tuile « avec PAP, PAI ou PPS », sa liste et le graphique « Besoins éducatifs particuliers » ne s’affichent qu’avec le domaine « Besoins particuliers ».
 - Les graphiques imprimés et leur présentation se règlent dans « Modèles de documents », modèle « Statistiques (page complète) ».
-- Le graphique « Civilité » compte les filles et les garçons ; « Responsable n°1 » compte le lien de parenté du premier responsable.
+- Le graphique « Filles et garçons » (appelé « Civilité » auparavant) compte les filles et les garçons ; « Lien du responsable n°1 » (auparavant « Responsable n°1 ») compte le lien de parenté du premier responsable. Les graphiques sont regroupés par thème (effectifs et régimes, démissions et cas particuliers, besoins particuliers, origine géographique, scolarité, familles), avec un sommaire « Aller à » en tête ; les deux graphiques cliquables (classe, régime) portent la mention « Graphique cliquable ». Le PDF suit le même ordre.
 - À compléter : les règles de l’établissement pour la diffusion de listes nominatives téléchargées (majeurs, besoins particuliers, démissionnaires).
 
 ## L’onglet « Effectif pluriannuel »
@@ -1364,7 +1365,7 @@ Le détail par classe est enregistré dans la table « Parametres_generaux », s
 - Retirer une année ou une ancienne classe efface ses effectifs d’octobre. Tant que vous n’avez pas cliqué sur « Enregistrer », « Annuler » les fait revenir.
 - Les classes actuelles ne se retirent pas ici : elles viennent de la liste des classes réglée par l’administrateur.
 - Avant le 31 octobre, l’année en cours est comptée à la date du jour.
-- Chaque case modifiée redessine la page : cliquez dans la case suivante pour continuer la saisie.
+- La saisie ne redessine pas la page : la touche Tab passe à la case suivante.
 
 # 10. Tableaux de travail
 
@@ -1435,7 +1436,7 @@ La composition du tableau (nom, élèves, informations, colonnes, dossier, créa
 - Passer de « Par classe et régime » à « Élèves choisis un par un » reprend les élèves des classes cochées : il ne reste qu’à ajouter ou retirer.
 - Seuls les élèves inscrits figurent dans un tableau : un démissionnaire ou un non venu n’y apparaît plus.
 - Retirer une colonne de travail efface, à l’enregistrement, tout ce qui y avait été saisi. Aucun message ne le rappelle.
-- « Supprimer ce tableau », puis « Confirmer la suppression définitive », retire le tableau et toutes ses valeurs. La suppression passe par la Corbeille (lien en bas de l’accueil) et peut être annulée avec « ↶ Annuler ».
+- « Supprimer ce tableau », puis « Confirmer la suppression (récupérable dans la corbeille) », retire le tableau et toutes ses valeurs. La suppression passe par la Corbeille (lien en bas de l’accueil) et peut être annulée avec « ↶ Annuler » : le message affiché après la suppression le rappelle.
 - Parmi les informations élève, le groupe « Besoins particuliers » propose PAP, PAI, PPS et aménagement d’épreuve (oui ou non), aux seuls profils qui ont le domaine « Besoins particuliers ». Les réponses de santé et bancaires ne sont jamais proposées ; celles de la situation familiale ne le sont qu’avec le domaine « Situation familiale et pièces ».
 - Une colonne sans nom n’est pas enregistrée.
 
@@ -1561,7 +1562,7 @@ Chaque case remplie est une ligne de la table « Tableaux_valeurs » : le tablea
 
 **Bon à savoir**
 
-- Dans une colonne « Nombre », une saisie qui n’est pas un nombre n’est pas enregistrée : le bord de la case devient rouge, sans autre message.
+- Dans une colonne « Nombre », une saisie qui n’est pas un nombre n’est pas enregistrée : le bord de la case devient rouge et un message l’explique : « Colonne « … » : écris un nombre (la virgule est acceptée). »
 - Les colonnes marquées « (lecture seule) » ne se modifient pas ici : elles viennent de la fiche de l’élève.
 - Les valeurs saisies pour un élève retiré du tableau sont gardées ; elles reviennent s’il est remis.
 - Les saisies de vos collègues n’apparaissent pas toutes seules : utilisez « Actualiser ».
@@ -1586,12 +1587,13 @@ Toute personne qui voit le tableau, en « Lecture » comme en « Modification »
 
 **Où vont les données**
 
-Les fichiers sont téléchargés sur votre poste, sous le nom du tableau. Ils contiennent les informations élève choisies et les valeurs saisies. Pour le fichier Excel, le widget télécharge d’abord un outil depuis un site extérieur (cdnjs), puis fabrique le fichier ; le code du widget n’envoie pas le contenu du tableau à ce site.
+Les fichiers sont téléchargés sur votre poste, sous le nom du tableau. Ils contiennent les informations élève choisies et les valeurs saisies. Pour le fichier Excel, le widget charge d’abord un outil publié avec lui (même site que le widget, contenu vérifié), puis fabrique le fichier sur votre poste ; le contenu du tableau n’est envoyé nulle part.
 
 **Bon à savoir**
 
 - Dans le PDF et le fichier Excel, une case cochée est notée « X ». Dans le CSV, elle est notée « Oui ».
-- Les fichiers Excel et CSV contiennent toujours toutes les classes, quel que soit l’onglet affiché. Aucun export ne tient compte du filtre des lignes.
+- Dans le CSV, une valeur qui commence par =, +, - ou @ reçoit une apostrophe devant (sauf un nombre, comme « -12,50 ») : c’est une protection contre les formules piégées (voir « Les documents PDF »). Le fichier Excel n’en met pas : il écrit toutes les valeurs comme du texte, jamais comme des formules.
+- Le PDF, le fichier Excel et le CSV sortent le même contenu : la classe de l’onglet affiché, sinon toutes les classes. Aucun export ne tient compte du filtre des lignes.
 - Des lignes et des colonnes vides, à remplir à la main, peuvent être ajoutées au PDF dans « Modèles de documents », modèle « Tableaux de travail ».
 - Si le fichier Excel ne peut pas être créé, un message propose d’utiliser le CSV.
 - Un fichier téléchargé sort du widget : il n’est plus protégé par les droits de Grist. À compléter : la consigne de l’établissement pour le rangement et la suppression de ces fichiers.
@@ -1623,7 +1625,7 @@ Le domaine « FREGATA » ouvre la page. En « Lecture », l’import est désact
 3. Choisissez le fichier exporté de FREGATA sur votre ordinateur.
 4. Attendez le message d’état « … apprenants importés ». Si le fichier contient moins de la moitié des apprenants de l’import en place (qui en compte au moins 20), rien n’est importé : un cadre rouge l’indique, avec « Remplacer quand même l’import en place » et « Abandonner cet import ».
 5. Lisez la ligne placée à côté du bouton : « Dernier import : », suivi du nom du fichier, du nombre d’apprenants et de la date.
-6. Regardez les quatre chiffres : « élèves rapprochés », « seulement dans DS », « seulement dans FREGATA », « anomalies à traiter ».
+6. Regardez les quatre chiffres : « élèves rapprochés », « seulement dans DN », « seulement dans FREGATA », « anomalies à traiter ».
 
 **Où vont les données**
 
@@ -1651,9 +1653,9 @@ Le domaine « FREGATA ». En « Lecture », on voit les écarts et on peut filtr
 
 1. Choisissez un onglet : « À traiter », « À corriger dans FREGATA », « Laissées telles quelles », « Corrigées autrement » ou « Tout ».
 2. Si besoin, filtrez avec « Toutes les classes » et « Tous les écarts ».
-3. Lisez la carte d’un élève. Chaque ligne donne l’« Écart », la valeur « Démarches Simplifiées », la valeur « FREGATA » et la « Décision ».
-4. Si FREGATA a raison, cliquez sur « Corriger DM avec FREGATA ».
-5. Si aucune des deux valeurs n’est bonne, cliquez sur « Autre valeur… », saisissez la valeur, puis « Enregistrer dans DM ». « Annuler » referme la saisie.
+3. Lisez la carte d’un élève. Chaque ligne donne l’« Écart », la valeur « Démarche Numérique », la valeur « FREGATA » et la « Décision ».
+4. Si FREGATA a raison, cliquez sur « Corriger DN avec FREGATA ».
+5. Si aucune des deux valeurs n’est bonne, cliquez sur « Autre valeur… », saisissez la valeur, puis « Enregistrer dans DN ». « Annuler » referme la saisie.
 6. Si le dossier a raison et que FREGATA doit être corrigé, cliquez sur « À corriger dans FREGATA ».
 7. Si l’écart est sans importance, cliquez sur « Laisser tel quel ».
 8. Pour revenir sur une décision, ouvrez l’onglet correspondant et cliquez sur « Rouvrir ».
@@ -1661,7 +1663,7 @@ Le domaine « FREGATA ». En « Lecture », on voit les écarts et on peut filtr
 
 Certaines lignes proposent un bouton particulier :
 
-- « Ajouter dans DM (responsable 1, 2 ou 3) » : un responsable connu de FREGATA manque dans le dossier.
+- « Ajouter dans DN (responsable 1, 2 ou 3) » : un responsable connu de FREGATA manque dans le dossier.
 - « Réintégrer l’élève » : l’élève est noté « non venu » alors qu’il figure dans FREGATA.
 - « Marquer non venu » : l’élève a un dossier accepté mais ne figure pas dans FREGATA.
 - « Intégrer l’élève » : l’apprenant figure dans FREGATA mais n’a pas de dossier (voir plus bas).
@@ -1724,7 +1726,7 @@ Le domaine « FREGATA » en « Modification », avec « Modification » sur « �
 
 **Pas à pas**
 
-1. Dans l’onglet « À traiter », repérez la ligne « Présence dans Démarches Simplifiées » avec le message « Apprenant présent dans FREGATA mais sans dossier Démarches Simplifiées ».
+1. Dans l’onglet « À traiter », repérez la ligne « Présence dans Démarche Numérique » avec le message « Apprenant présent dans FREGATA mais sans dossier Démarche Numérique ».
 2. Cliquez sur « Intégrer l’élève ».
 3. Choisissez la « Classe ». Elle est obligatoire.
 4. Vérifiez le « Régime ».
@@ -1740,7 +1742,7 @@ Une ligne dans la table « Eleves_hors_demarche », une correction par informati
 
 - Sont repris de FREGATA : nom, prénom, civilité, date et commune de naissance, classe, régime, téléphone, courriel, langue vivante, ainsi que le nom, le prénom et le lien du premier responsable.
 - Le téléphone et le courriel du responsable, et le second responsable, ne sont pas repris à ce moment. Ils reviennent comme écarts à traiter.
-- La fiche de l’élève porte la mention « sans dossier Démarches Simplifiées ».
+- La fiche de l’élève porte la mention « sans dossier Démarche Numérique ».
 - Le retrait efface la fiche et toutes ses corrections. Le journal en garde la trace. Juste après, le bouton « ↶ Annuler » de la barre peut encore le défaire.
 - Le premier élève intégré après un retrait peut recevoir le numéro de l’élève retiré : dans « Modifications », vérifiez l’élève concerné par les anciennes lignes.
 
@@ -1778,7 +1780,7 @@ La page « Modifications » montre l’historique de toutes les corrections : qu
 
 **Qui y a accès**
 
-Le domaine « Journal des modifications » ouvre la page. En « Lecture », on peut chercher, cocher des lignes et télécharger. Les boutons « Signaler », « Annuler » et « Archiver les modifications en cours » demandent « Modification ». Dans les profils créés d’office par le widget, seul le profil « Administrateur » a ce niveau.
+Le domaine « Journal des modifications » ouvre la page. En « Lecture », on peut chercher, cocher des lignes et télécharger. Les boutons « Signaler », « Annuler », « Archiver la sélection », « Désarchiver la sélection » et « Archiver les modifications en cours » demandent « Modification ». Dans les profils créés d’office par le widget, seul le profil « Administrateur » a ce niveau.
 
 **Pas à pas**
 
@@ -1791,7 +1793,7 @@ Le domaine « Journal des modifications » ouvre la page. En « Lecture », on p
 
 **Où vont les données**
 
-La consultation n’enregistre rien. « Télécharger (CSV) » crée le fichier « Journal_modifications_DM.csv » sur votre ordinateur, avec les lignes affichées à ce moment (onglet et recherche compris).
+La consultation n’enregistre rien. « Télécharger (CSV) » crée le fichier « Journal_modifications.csv » sur votre ordinateur, avec les lignes affichées à ce moment (onglet et recherche compris).
 
 **Bon à savoir**
 
@@ -1814,7 +1816,7 @@ Le domaine « Journal des modifications » en « Modification ». Les règles Gr
 
 1. Dans « Modifications en cours », retrouvez la ligne à annuler.
 2. Cliquez sur « Annuler », en rouge au bout de la ligne.
-3. Vérifiez qu’une nouvelle ligne apparaît, avec l’origine « Annulation : retour à la valeur Démarches Simplifiées ».
+3. Vérifiez qu’une nouvelle ligne apparaît, avec l’origine « Annulation : retour à la valeur Démarche Numérique ».
 
 **Où vont les données**
 
@@ -1843,8 +1845,8 @@ Le domaine « Journal des modifications » en « Modification ».
 2. Ou bien cochez plusieurs lignes, puis cliquez sur « Signaler la sélection ».
 3. Dans la fenêtre « Signaler le changement », remplissez « À (séparer les adresses par des virgules) » et, si besoin, « Copie ».
 4. Relisez « Objet » et « Message ». Vous pouvez les modifier.
-5. Cochez « Mémoriser ces destinataires pour les prochains signalements » si ce sont toujours les mêmes.
-6. Dans « 1. Ouvrir le message prérempli », cliquez sur « Ouvrir dans Mél (Bnum) » ou sur « Ouvrir avec ma messagerie ».
+5. Cochez « Mémoriser ces destinataires (pour toi seulement) et l’adresse du Bnum (pour tous) pour les prochains signalements » si ce sont toujours les mêmes.
+6. Dans « 1. Ouvrir le message prérempli », cliquez sur « Ouvrir dans Mél (Bnum) » ou sur « Ouvrir avec ma messagerie ». À côté du bouton du Bnum, le widget affiche le site qui va s’ouvrir (« → mel.din.developpement-durable.gouv.fr »).
 7. Dans votre messagerie, relisez puis envoyez le message.
 8. Revenez au widget et cliquez sur « Marquer comme signalé ».
 
@@ -1864,7 +1866,11 @@ Si le message s’ouvre mal :
 
 - Le message contient le nom de l’élève, sa classe, l’information changée, l’ancienne et la nouvelle valeur. Vérifiez les destinataires avant d’envoyer.
 - Si vous fermez la fenêtre sans cliquer sur « Marquer comme signalé », la ligne reste « non signalée », même si le courriel est parti.
-- L’adresse de la messagerie et les destinataires ne sont mémorisés qu’au clic sur « Marquer comme signalé ».
+- L’adresse de la messagerie et les destinataires ne sont mémorisés qu’au clic sur « Marquer comme signalé », et seulement si la case « Mémoriser » est cochée. Le mode d’affichage, lui, est toujours retenu.
+- Les destinataires mémorisés sont propres à chaque personne. Tant que vous n’avez pas mémorisé les vôtres, le widget propose les anciens destinataires communs. L’adresse du Bnum, elle, vaut pour tout le monde.
+- L’adresse du Bnum doit commencer par « https:// ». Une autre adresse est ignorée : le widget garde l’adresse d’origine et écrit « adresse saisie refusée » à côté du bouton.
+- Une adresse de destinataire mal formée est laissée hors du message ; la fenêtre la liste en rouge (« Adresse non reconnue, laissée hors du message »). La forme « Nom <adresse> », copiée d’une messagerie, est acceptée.
+- L’objet et le message passent dans l’adresse qui ouvre le webmail : c’est le seul moyen de préremplir le message. Cette adresse est chiffrée (https) et va directement au serveur de votre messagerie.
 - Il faut au moins un destinataire. Sinon le widget répond : « Indique au moins un destinataire. »
 - Si « Signalement impossible » s’affiche après « Marquer comme signalé », fermez la fenêtre et regardez la colonne « Signalé » : les lignes ont pu être marquées, seul l’enregistrement de vos réglages de messagerie a échoué.
 - À compléter : la liste des changements que l’établissement demande de signaler, et à qui.
@@ -1883,7 +1889,7 @@ Le domaine « Journal des modifications » en « Modification ».
 
 1. Ouvrez l’onglet « Modifications en cours ».
 2. Regardez la mention à gauche du bouton : elle indique s’il reste des « anomalies FREGATA encore à traiter ».
-3. Cliquez sur « Archiver les modifications en cours ».
+3. Cliquez sur « Archiver les modifications en cours » pour tout archiver. Pour n’archiver que certaines lignes, cochez-les puis cliquez sur « Archiver la sélection ». Dans l’onglet « Archives », cochez des lignes puis « Désarchiver la sélection » pour les remettre en cours. Ces actions s’annulent avec « ↶ Annuler ».
 4. Le bouton devient rouge : « Confirmer l’archivage des … lignes ». Cliquez de nouveau.
 5. Retrouvez les lignes dans l’onglet « Archives », avec la colonne « Archivé le ».
 
@@ -1977,7 +1983,7 @@ Dans la table Grist « Dossier_scolaire », une ligne par annexe : nom, lien, se
 
 - Un lien collé sans nom propose le nom du fichier.
 - Depuis l’alpha 0.73.3, le nom du document limite « Qui peut la voir ? », selon les décisions de l’établissement : une pièce de la situation familiale ou d’identité (jugement, livret de famille, carte d’identité, passeport, titre de séjour, acte de naissance…) reste au secrétariat ou à la vie scolaire (la vie scolaire depuis l’alpha 0.73.4) ; un PAP, PAI, PPS, un aménagement ou une notification MDPH reste au secrétariat ou à l’infirmerie, jamais à la vie scolaire ni à l’intendance. Les autres choix sont grisés et l’enregistrement est refusé. Une annexe déjà rangée ailleurs porte la mention « à restreindre : modifie « Qui peut la voir ? » ».
-- Retirer une annexe retire seulement le lien : le fichier reste sur Fichiers. L’annexe passe dans la Corbeille. L’écran annonce une garde de 30 jours ; en pratique, elle y reste jusqu’à une purge par l’administrateur (chapitre 7, « La page « Corbeille » »).
+- Retirer une annexe retire seulement le lien : le fichier reste sur Fichiers. L’annexe passe dans la Corbeille et y reste jusqu’à une purge par l’administrateur (chapitre 7, « La page « Corbeille » »).
 - Le panneau ne se ferme pas d’un clic à côté tant qu’une saisie est en cours.
 
 ## Dossier scolaire : pièces et rubriques
@@ -2088,7 +2094,7 @@ Par défaut : Administrateur et Secrétariat en Modification ; Direction en Lect
 2. Filtrez avec « Toutes les classes » et « Classes d’examen seulement ». Un clic sur un chiffre (accordés, demandes en cours, à demander, refusés) filtre par statut.
 3. Dépliez la liste « à examiner » : elle montre les élèves qui ont un PAP, un PPS, un PAI ou une demande à l’inscription, sans aménagement saisi. « Préparer » ouvre le formulaire pour l’élève.
 4. Sinon, cliquez sur « + Nouvel aménagement » et choisissez l’élève.
-5. Remplissez « Examen ou session », « Date de la demande » (jj/mm/aaaa), « Dispositif à l’origine », les « Mesures », « Autre mesure (séparer par des virgules) », « Date de la décision », « Statut » et « Notes ».
+5. Remplissez « Examen ou session », « Date de la demande » (à choisir dans le calendrier), « Dispositif à l’origine », les « Mesures », « Autre mesure (séparer par des virgules) », « Date de la décision », « Statut » et « Notes ».
 6. Cliquez sur « Enregistrer l’aménagement », ou sur « Annuler ».
 7. Dans le tableau, « Modifier » rouvre un aménagement ; ✕ puis « Confirmer ? » le retire.
 8. « CSV » et « PDF » donnent la liste affichée.
@@ -2103,7 +2109,7 @@ Dans la table Grist « Dossier_scolaire », avec le dossier de l’élève. Chaq
 - Le dispositif (PAP, PPS, PAI, avis médical) est une information sensible : n’écrivez dans « Notes » que ce qui sert à l’organisation de l’épreuve.
 - Indiquez au moins l’examen ou une mesure, sinon l’enregistrement est refusé.
 - Les mesures déjà saisies pour d’autres élèves sont proposées dans la liste.
-- Les aménagements saisis à l’infirmerie en alpha 0.67 se transfèrent au secrétariat par le bouton « Les transférer au secrétariat » de l’infirmerie. Le transfert les retire de la fiche santé.
+- Les aménagements saisis à l’infirmerie dans une ancienne version du widget se transfèrent au secrétariat par le bouton « Les transférer au secrétariat » de l’infirmerie. Le transfert les retire de la fiche santé. « Date de la demande » et « Date de la décision » se choisissent dans un calendrier.
 - Depuis l’alpha 0.73.2, le widget relit les aménagements de l’élève juste avant d’enregistrer : un aménagement ajouté par une autre personne entre-temps est gardé ; un aménagement qu’elle a retiré ou modifié entre-temps n’est pas touché, et un message le signale.
 - Si le widget ne reçoit pas les réponses PAP, PAI et PPS du dossier d’inscription (formulaire sans ces questions, ou droit pas encore installé dans Grist), la page l’indique : la liste « à examiner » n’est alors pas établie.
 
@@ -2255,7 +2261,8 @@ Dans la table Grist « Parametres_secretariat », sur une ligne « discipline »
 
 **Bon à savoir**
 
-- Une image de plus de 400 Ko est refusée.
+- Une image de plus de 400 Ko est refusée. Seules les images PNG, JPEG, GIF et WebP sont acceptées (pas de SVG).
+- Un logo enregistré avant l’alpha 0.73.5 qui n’est pas une vraie image (par exemple une adresse web), ou qui est très lourd, n’apparaît plus dans les PDF : un message rouge le signale sous le logo. Ré-importez-le en PNG ou JPEG. Le widget ne va jamais chercher une image sur un autre site.
 - Choisir ou retirer un logo enregistre aussitôt les paramètres, y compris ce que vous avez déjà tapé dans les autres champs.
 - Les voies de recours proposées au départ citent la DRAAF d’Occitanie à Toulouse. Un établissement d’une autre région doit les réécrire.
 - Le texte des lettres (paragraphes, formules) ne se règle pas ici mais dans « Modèles de documents ».
@@ -2320,10 +2327,10 @@ Dans la table Grist « Modeles_documents », sur une ligne réservée à la char
 
 **Bon à savoir**
 
-- Au départ, le nom, la ville et l’adresse viennent de la fiche établissement (Administration › Premiers pas). Après un premier enregistrement, ils ne suivent plus cette fiche : corrigez-les ici aussi.
+- Le nom, la ville et l’adresse viennent de la fiche établissement (Administration › Liste de mise en place) : sous chaque champ, « repris de la fiche établissement ». Tant que vous ne les modifiez pas ici, ils suivent la fiche, même après un enregistrement. Un champ modifié ici porte « propre aux documents », avec un bouton « Reprendre la fiche ».
 - Choisir ou retirer un logo enregistre aussitôt tout le formulaire.
 - Sans logo choisi ici, les courriers reprennent ceux du conseil de discipline. Les convocations du conseil, elles, utilisent toujours les logos de leurs propres paramètres.
-- Aucune limite de poids n’est appliquée aux logos de cet onglet : préférez des images légères.
+- Depuis l’alpha 0.73.5, les logos de cet onglet suivent les mêmes règles que ceux du conseil : PNG, JPEG, GIF ou WebP, 400 Ko au plus. Un logo déjà enregistré qui n’est pas une vraie image est signalé en rouge et n’apparaît plus dans les PDF : ré-importez-le.
 
 ## Publipostage
 
@@ -2361,7 +2368,7 @@ Par défaut : Administrateur, Direction et Secrétariat en Modification.
 **Bon à savoir**
 
 - Les PDF utilisent le texte affiché, même s’il n’est pas enregistré.
-- « Dupliquer » et « + Nouveau courrier » créent tout de suite un courrier enregistré.
+- « Dupliquer » crée tout de suite un courrier enregistré. « + Nouveau courrier » ouvre un brouillon : le courrier n’est créé qu’avec « Enregistrer le texte ».
 - « Rétablir le texte d’origine » et « Supprimer ce courrier » demandent une confirmation. Un courrier supprimé va dans la Corbeille.
 - Les informations s’écrivent en clair, par exemple {Prénom de l’élève}. Un nom mal écrit reste tel quel dans le courrier.
 - Une information d’un groupe protégé ({Aménagements accordés}, la situation familiale ou la profession d’un responsable…) reste vide pour un profil qui n’a pas le domaine correspondant (« Besoins particuliers », « Situation familiale et pièces ») ; sa puce est grisée et la vérification sous le texte le signale.
@@ -2382,7 +2389,7 @@ Les personnes qui ouvrent la page « Publipostage ».
 
 **Pas à pas**
 
-1. Cliquez sur « Courriels (n) ». Seuls les destinataires qui ont une adresse électronique sont comptés.
+1. Cliquez sur « Courriels (n) ». Seuls les destinataires qui ont une adresse électronique valable sont comptés.
 2. Choisissez « Un courriel par destinataire (texte personnalisé) » ou « Courriel groupé en copie cachée (lots de 40) ».
 3. Dans « Ouvrir avec », choisissez « Mél (Bnum) » ou « Ma messagerie ». Vérifiez l’« Adresse du Bnum ».
 4. Un courriel par destinataire : cliquez sur « Ouvrir » sur chaque ligne. Le message s’ouvre prérempli ; ajoutez la pièce jointe si besoin, relisez, envoyez. La mention « ouvert » marque les lignes déjà traitées.
@@ -2398,7 +2405,8 @@ Le message et les adresses sont transmis à votre messagerie dans le lien qui l�
 - L’objet et le texte se modifient dans le bloc « Courriel » de la page, pas dans cette fenêtre.
 - Dans un courriel groupé, les informations propres à chaque élève restent vides : un avertissement le signale.
 - La lettre PDF n’est pas jointe automatiquement.
-- L’adresse du Bnum changée dans cette fenêtre n’est pas gardée pour la prochaine fois.
+- L’adresse du Bnum changée dans cette fenêtre n’est pas gardée pour la prochaine fois. Elle doit commencer par « https:// » ; le site qui va s’ouvrir s’affiche à côté.
+- Une adresse de famille mal formée (par exemple avec « ?bcc= ») est marquée « adresse non valable » dans la liste. Elle n’entre dans aucun courriel, ni individuel ni groupé : corrigez-la dans le dossier.
 
 ## Candidatures des parents aux instances
 
@@ -2580,7 +2588,7 @@ Le domaine « Vie scolaire ». En « Modification », vous pouvez changer la com
 2. Choisissez l’onglet de la salle : « Étude 1 : … », « Étude 2 : … »…
 3. Pour retirer une classe de la salle, cliquez sur le ✕ de sa pastille.
 4. Pour ajouter une classe, choisissez-la dans « + Ajouter une classe… ». Si elle était dans une autre salle, la liste l’indique (« retirée de la salle n ») : elle quitte l’autre salle.
-5. Cliquez sur « PDF » pour la salle affichée, ou sur « PDF des 3 études » pour toutes les salles (une salle par page).
+5. Cliquez sur « PDF » pour la salle affichée, ou sur « PDF des n études » (n = nombre de salles) pour toutes les salles (une salle par page).
 
 **Où vont les données**
 
@@ -2588,8 +2596,8 @@ La composition des salles est enregistrée dans la table Grist « Parametres_vie
 
 **Bon à savoir**
 
-- Au départ, il n’y a qu’une salle avec toutes les classes. Aucun écran du widget ne permet d’ajouter ou de supprimer une salle : on ne peut que déplacer des classes entre les salles déjà enregistrées. Plusieurs salles ne s’obtiennent qu’en modifiant le réglage directement dans Grist. À compléter : la procédure suivie par l’établissement pilote.
-- Le bouton s’appelle « PDF des 3 études » quel que soit le nombre de salles : il sort toutes les salles existantes.
+- Au départ, il n’y a qu’une salle avec toutes les classes.
+- « + Ajouter une salle » crée une salle vide ; « Supprimer la salle » retire la salle affichée (second clic si elle contient des classes : elles rejoignent la première salle restante). Le bouton du PDF porte le nombre réel de salles (« PDF de l’étude » s’il n’y en a qu’une).
 - Seuls les internes figurent dans l’étude du soir.
 
 ## Cahier d’étude
@@ -2864,7 +2872,7 @@ Le recrutement modifie aussi le régime de l’élève : d’après la règle Gr
 - Si l’élève est déjà en régime maître au pair, « Recruté » ne change que la décision.
 - Le dossier d’inscription n’est jamais modifié : le changement de régime est une correction rangée à part.
 - En « Lecture », le bouton « Classé sans suite » reste cliquable par erreur ; le clic se termine par un message « Action impossible (droits insuffisants ?) » et rien n’est enregistré.
-- La lettre de motivation est affichée telle qu’elle figure dans le dossier quand elle est saisie en texte. Déposée en pièce jointe, elle s’affiche « Pièce déposée (lettre jointe au dossier Démarches Simplifiées) » : le widget n’en montre ni le nom ni l’adresse.
+- La lettre de motivation est affichée telle qu’elle figure dans le dossier quand elle est saisie en texte. Déposée en pièce jointe, elle s’affiche « Pièce déposée (lettre jointe au dossier Démarche Numérique) » : le widget n’en montre ni le nom ni l’adresse.
 
 # 14. Intendance
 
@@ -3375,7 +3383,7 @@ Le domaine « Infirmerie ». En « Modification », vous ajoutez des repères et
 1. Ouvrez l’espace « Infirmerie », puis la tuile « Listes par classe ».
 2. Cochez « Afficher seulement les dossiers de santé incomplets » pour ne garder que les élèves à qui il manque un document.
 3. Pour ajouter un repère (exemple : asthme), tapez-le dans « + repère », puis validez. Le ✕ d’une pastille retire le repère.
-4. Pour une note rapide, écrivez dans « Écrire une note… », cochez « part. » si elle demande un suivi particulier, puis cliquez sur « + » ou appuyez sur Entrée.
+4. Pour une note rapide, écrivez dans « Écrire une note… », cochez « Suivi particulier » si elle demande un suivi particulier, puis cliquez sur « Ajouter la note » ou appuyez sur Entrée.
 5. Cliquez sur « PDF » pour imprimer toutes les classes affichées.
 
 **Où vont les données**
@@ -3584,17 +3592,17 @@ La page « Administration » sert à installer et régler le widget. Elle dépen
 
 1. Cliquez sur « Admin » dans la barre du haut.
 2. Lisez la ligne « Connecté : … · profil : … » : elle rappelle l’adresse de votre compte et votre profil.
-3. Choisissez un onglet : « Premiers pas », « Installation », « Utilisateurs », « Profils et droits », « Règles Grist », « Année scolaire », « Formulaire », « Classes », « Régimes », « Synchronisation », « Données et RGPD ».
+3. Choisissez un onglet : « Liste de mise en place », « Installation », « Utilisateurs », « Profils et droits », « Règles Grist », « Année scolaire », « Formulaire », « Classes », « Régimes », « Synchronisation », « Données et RGPD ».
 
 **Où vont les données.** Rien n’est écrit en ouvrant la page.
 
 **Bon à savoir.**
 
-- Tant que l’installation n’est pas faite, seuls « Premiers pas » et « Installation » sont cliquables.
+- Tant que l’installation n’est pas faite, seuls « Liste de mise en place » et « Installation » sont cliquables.
 - Une pastille rouge sur un onglet signale quelque chose à vérifier : « ! » sur « Formulaire », un nombre sur « Classes » ou « Régimes » (classes ou régimes nouveaux).
 - Si un bandeau « Attention : ton adresse est enregistrée « … » mais Grist te connaît sous « … » » apparaît, cliquez sur « Corriger ». Sans cela, les règles ne vous reconnaîtraient pas.
 
-## Onglet « Premiers pas » (liste des étapes de mise en place)
+## Onglet « Liste de mise en place »
 
 **À quoi ça sert.** Cet onglet liste les étapes pour rendre le widget utilisable dans un établissement. Chaque étape se coche d’elle-même une fois réglée. Il sert aussi à saisir le nom et l’adresse de l’établissement.
 
@@ -3602,10 +3610,10 @@ La page « Administration » sert à installer et régler le widget. Elle dépen
 
 **Pas à pas.**
 
-1. Ouvrez « Administration », onglet « Premiers pas ».
+1. Ouvrez « Administration », onglet « Liste de mise en place ».
 2. Regardez la barre d’avancement et la phrase « n étapes sur 9 ».
 3. Pour chaque étape non cochée, cliquez sur « Régler ». Pour revoir une étape faite, cliquez sur « Revoir ».
-4. Les étapes sont, dans l’ordre : « Brancher le widget sur les dossiers », « Créer les tables du widget », « Renseigner l’établissement », « Régler l’année scolaire et relier le formulaire de la démarche », « Valider les classes », « Valider les régimes », « Saisir le calendrier et les tarifs », « Déclarer les utilisateurs et leurs profils », « Protéger les données dans les règles Grist ». Deux étapes sont marquées « facultatif » : « Personnaliser les documents (logos, pied de page) » et « Régler les services utilisés ».
+4. Les étapes sont, dans l’ordre : « Brancher le widget sur les dossiers », « Créer les tables du widget », « Renseigner l’établissement », « Régler l’année scolaire et relier le formulaire de la démarche », « Valider les classes », « Valider les régimes », « Saisir le calendrier et les tarifs », « Déclarer les utilisateurs et leurs profils », « Protéger les données dans les règles Grist ». Une étape est marquée « facultatif » : « Personnaliser les documents (logos, pied de page) ». Sous la liste, une phrase donne trois liens vers les réglages des services (conseil de discipline, plans d’internat, messagerie de la page Modifications) : ce n’est pas une étape à cocher.
 5. À l’étape « Renseigner l’établissement », remplissez « Nom de l’établissement », « Ville », « Adresse (une ligne par ligne) » et, si vous le souhaitez, « Titre de l’accueil (facultatif, sinon le nom) ». Cliquez sur « Enregistrer l’établissement ».
 6. Quand tout est prêt, cliquez sur « J’ai terminé : masquer le rappel sur l’accueil ».
 
@@ -3616,8 +3624,8 @@ La page « Administration » sert à installer et régler le widget. Elle dépen
 - Le nom de l’établissement est obligatoire pour enregistrer.
 - Le rappel masqué se réaffiche avec « Afficher de nouveau le rappel ».
 - L’étape « Protéger les données dans les règles Grist » ne peut être vérifiée que par le propriétaire du document. Pour les autres, elle affiche « Vérification réservée au propriétaire du document. »
-- L’étape « Régler les services utilisés » ne se coche jamais : elle sert de rappel.
-- Un autre écran porte le même nom : la mise en place guidée qui s’ouvre toute seule à la première utilisation. Il est décrit au chapitre 5.
+- Les boutons « J’ai terminé : masquer le rappel sur l’accueil » et « Afficher de nouveau le rappel » ne s’affichent que pour un profil qui peut modifier l’administration.
+- Un autre écran sert à la mise en place : les « Premiers pas », qui s’ouvrent tout seuls à la première utilisation (chapitre 5). Les deux écrans partagent le même formulaire de l’établissement.
 - D’après les règles prévues par le widget, enregistrer l’établissement demande que votre profil ait « Statistiques » ou « Journal des modifications » en « Modification ». Le profil « Administrateur » de départ les a.
 
 ## Onglet « Installation »
@@ -4154,10 +4162,11 @@ Les données de santé se trouvent dans les colonnes médicales du formulaire, d
 
 ## Ce qui sort du document Grist
 
-- **Fichiers téléchargés.** PDF, CSV, Excel, sauvegardes et correspondance du formulaire sont enregistrés sur le poste de la personne. Ils ne sont plus protégés par les droits de Grist.
+- **Fichiers téléchargés.** PDF, CSV, Excel, sauvegardes et correspondance du formulaire sont enregistrés sur le poste de la personne. Ils ne sont plus protégés par les droits de Grist. Dans un CSV, une valeur qui commence par = + - ou @ reçoit une apostrophe devant (« '+33 6… ») pour qu’un tableur ne l’exécute pas comme une formule : c’est voulu, retire-la si tu recopies la valeur (par exemple dans FREGATA). L’export Excel n’en met pas.
 - **Courriels.** Le widget prépare les courriels et ouvre la messagerie du poste ou le webmail de l’établissement : le texte et les adresses passent dans le lien qui l’ouvre. Il n’envoie rien lui-même.
 - **Mémoire du navigateur.** Le navigateur garde l’adresse du compte de la personne, ses filtres, tris et onglets, et le dernier mode de recherche. Si la table des notes manque, il garde aussi les visites guidées déjà vues. Aucune donnée d’élève n’y est rangée.
-- **Outils chargés depuis Internet.** Pour fabriquer les PDF, afficher leur aperçu et produire les fichiers Excel, le widget charge des outils depuis le site cdnjs.cloudflare.com. Les polices de caractères viennent de cdn.jsdelivr.net. Si Grist ne la fournit pas, la bibliothèque de liaison avec Grist vient de docs.getgrist.com. Ces chargements ne contiennent aucune donnée d’élève.
+- **Outils chargés depuis Internet.** Pour fabriquer les PDF, afficher leur aperçu et produire les fichiers Excel, le widget charge des outils publiés avec lui, sur le même site que le widget (juliancoline.github.io), et vérifie leur empreinte avant de les utiliser. Les polices de caractères viennent du même endroit. La bibliothèque de liaison avec Grist vient de docs.getgrist.com, à chaque ouverture du widget. Ce site voit l’adresse IP du poste et l’heure. Ces chargements ne contiennent aucune donnée d’élève.
+- **Barrière du navigateur.** La page du widget (juliancoline.github.io/IBR) demande au navigateur de refuser tout autre site : aucun script venu d’ailleurs ne peut s’exécuter et aucune donnée ne peut être envoyée vers un autre site, même en cas d’erreur dans le widget. Cette barrière s’appelle « Content-Security-Policy ».
 - **Liens sortants.** Un numéro de dossier ouvre le dossier sur le site de la démarche. Une pièce ouvre le document sur Fichiers. Un téléphone ou un courriel ouvre l’application correspondante du poste.
 
 ## À fixer par l’établissement
@@ -4217,7 +4226,7 @@ Les données de santé se trouvent dans les colonnes médicales du formulaire, d
 
 **Bon à savoir.**
 
-- Les lignes proposées : « Consultations de données sensibles de plus de 12 mois », « Connexions de plus de 6 mois », « Corbeille : éléments de plus de 30 jours », « Journal des modifications : archives de plus de 2 ans », et, table par table, « Élèves qui ne sont plus dans Démarches Simplifiées ».
+- Les lignes proposées : « Consultations de données sensibles de plus de 12 mois », « Connexions de plus de 6 mois », « Corbeille : éléments de plus de 30 jours », « Journal des modifications : archives de plus de 2 ans », et, table par table, « Élèves qui ne sont plus dans Démarche Numérique ».
 - Une purge ne passe ni par la corbeille du widget ni par « Annuler ». Grist garde toutefois une trace des lignes supprimées dans l’historique du document et ses versions enregistrées, que le propriétaire peut encore consulter ; pour un effacement complet, il supprime aussi ces anciennes versions.
 - Rien n’est purgé automatiquement : sans clic, les données restent, y compris dans la corbeille.
 - La purge des élèves partis compare les tables à la table source complète des dossiers, relue au moment du clic. Les élèves sans dossier (ajoutés depuis FREGATA) et les lignes communes de « Dossier_scolaire » ne sont jamais proposés. Si la table source ne peut pas être lue ou est vide, la purge est refusée.
@@ -4288,7 +4297,7 @@ Une visite guidée fait découvrir un espace en quelques étapes. Elle ouvre les
 
 | Visite | Nombre d’étapes au plus |
 |---|---|
-| « Premiers pas » (découverte de l’interface) | 9 |
+| « Découverte de l’interface » | 9 |
 | « Élèves » | 7 |
 | « Statistiques » | 5 |
 | « Tableaux de travail » | 8 |
@@ -4325,9 +4334,38 @@ Chaque personne voit les visites des espaces ouverts à son profil. Les étapes 
 - Dans l’aide, une visite terminée porte la mention « ✓ faite ».
 - La visite « Tableaux de travail » montre un tableau de démonstration : il n’est pas enregistré et disparaît à la fin. Un tableau que vous étiez en train de composer est rendu tel quel à la fin de la visite.
 - La visite « Élèves » garde la fiche de l’élève déjà ouvert ; à défaut, elle ouvre la fiche du premier inscrit.
-- Si un élément à montrer n’existe pas sur votre écran (droits, données absentes), la visite attend quelques secondes puis passe à l’étape suivante.
-- La visite de l’interface s’appelle « Premiers pas », comme l’écran de mise en place et comme l’onglet de l’administration : ce sont trois choses différentes.
+- Si un élément à montrer n’existe pas sur votre écran (droits, données absentes), la visite attend la fin de l’affichage de la page, puis passe presque aussitôt à l’étape suivante (elle n’attend plus 4 secondes à chaque fois).
+- La visite de l’interface s’appelle « Découverte de l’interface ». « Premiers pas » ne désigne plus que l’écran de mise en place ; l’onglet de l’administration s’appelle « Liste de mise en place ».
 - Aucune visite n’est proposée pendant la mise en place.
+
+## Ce qui a changé récemment (propositions P1 à P51)
+
+Cette liste résume, espace par espace, les changements visibles apportés par les propositions P1 à P51, publiés avec l’alpha 0.73.6. La même publication retire l’installation de secours (Custom Widget Builder) : le widget ne s’installe plus que par son adresse (chapitre 5). L’état de chaque proposition est noté dans `docs/PROPOSITIONS.md` ; la note `docs/NOTE_VERSION_0.73.md` dit quoi contrôler après la mise à jour. Les chapitres ci-dessus n’ont été retouchés que là où un libellé a changé.
+
+**Partout.**
+- Le service des inscriptions s’appelle « Démarche Numérique » (« DN » dans la page FREGATA) sur tous les écrans.
+- Le message de la barre d’état s’efface seul après quelques secondes (plus longtemps pour un message long). Le bandeau d’erreur se ferme avec « ✕ ».
+- « ← Retour » ramène à l’endroit quitté : la fiche d’un élève, la liste d’une classe, une fiche santé, un cahier, un plan, un tableau.
+- En consultation seule, le bandeau reste affiché sur les pages qui se redessinent ; les filtres du publipostage et les tuiles des plans restent utilisables.
+- Dans les PDF, une lettre que la police ne connaît pas est remplacée par sa forme simple (« Łukasz » devient « Lukasz ») et la barre d’état le signale.
+
+**Accueil.** Les alertes qui empêchent de travailler (compte non déclaré, aucun élève lisible, synchronisation en échec, corrections illisibles, données non protégées) sont affichées en haut. La tuile FREGATA rappelle les sorties et arrivées à reporter.
+
+**Élèves.** L’espace rouvre sur le dernier mode choisi (effectifs, fiches ou liste par classe). Dans la liste d’une classe, les choix « Boursier » s’enregistrent en une fois avec « Enregistrer les boursiers » ; quitter la page avec des choix en attente demande un second clic. La liste par classe porte une lettre F ou G à côté de chaque nom et reprend la date choisie dans le tableau des effectifs.
+
+**Statistiques.** Dans « Effectifs d’octobre », la saisie ne redessine plus la page : la touche Tab passe d’une case à l’autre. Quand le total d’octobre d’une année passée manque, la somme des classes le remplace, signalée « (somme des classes) ».
+
+**Tableaux de travail.** Bouton « Dupliquer » ; flèches ↑ et ↓ pour déplacer une colonne ; le curseur arrive dans la colonne ajoutée ; un nombre refusé affiche un message ; PDF, Excel et CSV sortent le même contenu (la classe de l’onglet affiché, sinon toutes les classes ; une case cochée vaut « X ») ; les valeurs saisies par les collègues apparaissent d’elles-mêmes ; saisir dans un tableau le remonte dans le tri « Récents ». Deux messages distincts expliquent la lecture seule : « Ton profil consulte les tableaux sans les modifier. » ou « Ce tableau t’est partagé en lecture seule. »
+
+**Intendance.** Un montant illisible (« 1 2OO », « abc ») n’est plus enregistré : la case passe en rouge avec « Écris un montant (la virgule est acceptée) ». Les tuiles « Élèves » et « Cas particuliers » sont dans une rangée « Élèves affichés ». Le CSV et le PDF des pensions donnent les mêmes élèves et les mêmes montants que l’écran (un lot verrouillé exporté en partie porte « _filtre » dans le nom du fichier). Un numéro d’avoir n’est jamais redonné, même après une suppression : la suite peut donc avoir des trous (règle à valider avec l’agence comptable). Un profil qui ne modifie pas l’intendance ne voit pas « Revenir au calcul automatique », « Annuler l’intégration » ni « Unifier les données ».
+
+**Secrétariat.** Journal : « Archiver la sélection » et « Désarchiver la sélection ». Conseil de discipline : la mention « Lettre recommandée avec A/R » n’est écrite que pour l’élève et sa famille, « Dossier suivi par » est rempli ; les lettres prennent les logos et le pied des Réglages communs, sauf si le conseil a les siens (facultatifs) ; un pied vidé exprès dans les paramètres du conseil reste vide. Publipostage : « + Nouveau courrier » ouvre un brouillon, enregistré seulement avec « Enregistrer le texte ». Aménagements d’épreuve : calendriers pour les deux dates.
+
+**Vie scolaire.** Récapitulatif des autorisations : onglet « Autres autorisations » (activités des associations, véhiculé). Étude du soir : « + Ajouter une salle », « Supprimer la salle ». Un plan créé sans titre s’appelle « Plan sans titre ».
+
+**Infirmerie.** La fiche santé propose les repères déjà employés. La note rapide a une case « Suivi particulier » et un bouton « Ajouter la note ».
+
+**Administration.** L’onglet « Premiers pas » s’appelle « Liste de mise en place » (dix étapes) ; la visite de l’interface s’appelle « Découverte de l’interface ». L’écran « Premiers pas » reprend à la première étape non faite, et « Vérifier de nouveau » annonce le nombre de dossiers reçus. Une adresse modifiée dans la liste des utilisateurs est contrôlée (forme, doublon). L’installation ne laisse plus rien dans « ↶ Annuler ». « Mon accès » et la sauvegarde couvrent les élèves ajoutés sans dossier.
 
 # 21. Glossaire
 
@@ -4339,8 +4377,8 @@ Chaque personne voit les visites des espaces ouverts à son profil. Les étapes 
 | Consultation seule | Ce que voit un profil réglé sur « Lecture » : la page s’affiche, les boutons d’enregistrement sont grisés. |
 | Corbeille | Page et table du widget qui gardent une copie de ce qui est supprimé, pour pouvoir le restaurer. |
 | Correction | Changement apporté dans le widget à une réponse de la famille. La réponse d’origine n’est pas modifiée : la correction est rangée à part. |
-| Custom Widget Builder | Outil de Grist où l’on colle les deux fichiers du widget (HTML et JavaScript). Ce n’est plus que l’installation de secours : le widget s’installe par son adresse (chapitre 5). |
-| Démarche Numérique | Service en ligne où les familles remplissent le formulaire d’inscription. Ancien nom : Démarches Simplifiées (« DS », parfois « DM » à l’écran). |
+| Custom Widget Builder | Outil de Grist où l’on collait autrefois deux fichiers du widget (HTML et JavaScript). Il ne sert plus : le widget s’installe par son adresse (chapitre 5). |
+| Démarche Numérique | Service en ligne où les familles remplissent le formulaire d’inscription. Abrégé « DN » dans la page FREGATA. Ancien nom : Démarches Simplifiées (« DS » ou « DM » dans les anciennes versions et dans les anciennes lignes du journal). |
 | Démarche | Le formulaire d’inscription d’un établissement sur Démarche Numérique, désigné par un numéro (143979 pour l’établissement pilote). |
 | Déposant | Personne qui a déposé le dossier sur Démarche Numérique. |
 | Document Grist | Le classeur Grist de l’établissement, qui contient toutes les tables. |
@@ -4356,7 +4394,7 @@ Chaque personne voit les visites des espaces ouverts à son profil. Les étapes 
 | Niveau | Réglage d’un domaine pour un profil : « Aucun », « Lecture » ou « Modification ». |
 | OTP (One Trick Pony) | Autre widget Grist qui recopie les dossiers de Démarche Numérique dans les tables du document. Il ne fait pas partie de ce widget. |
 | PAI, PAP, PPS | Dispositifs d’accompagnement d’un élève, déclarés dans le formulaire (« besoins particuliers »). |
-| Premiers pas | Trois choses différentes : l’écran de mise en place qui s’ouvre tant que les élèves ne sont pas reconnus, l’onglet de l’administration qui liste les étapes, et la visite guidée de l’interface. |
+| Premiers pas | L’écran de mise en place qui s’ouvre tant que les élèves ne sont pas reconnus. L’onglet de l’administration qui liste les étapes s’appelle « Liste de mise en place » ; la visite guidée de l’interface s’appelle « Découverte de l’interface ». |
 | Profil | Ensemble de droits donné à une personne (Administrateur, Secrétariat, Enseignant…). |
 | Propriétaire | Compte Grist qui possède le document. Lui seul crée les tables du widget et saisit les règles d’accès. |
 | Règles d’accès | Permissions avancées de Grist, saisies par le propriétaire. Ce sont elles qui protègent réellement les données. |
@@ -4441,7 +4479,6 @@ Cette liste reprend toutes les mentions « À compléter » du guide, chapitre p
 
 - Qui, dans l’établissement, tient chaque cahier et chaque plan d’internat.
 - L’organisation de l’internat du pôle BTS (bâtiments, surveillance des week-ends).
-- La procédure suivie par l’établissement pilote. À propos de : Plusieurs salles ne s’obtiennent qu’en modifiant le réglage directement dans Grist. *(section : Étude du soir)*
 - Qui coche les présences le week-end, et à quel moment. *(section : Présences du week-end (étudiants de BTS))*
 
 **14. Intendance**

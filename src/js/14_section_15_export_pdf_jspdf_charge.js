@@ -1,21 +1,72 @@
 // =====================================================================
-// 15. Export PDF (jsPDF chargé à la demande depuis cdnjs)
+// 15. Export PDF (jsPDF chargé à la demande depuis le dossier lib/ du widget)
 // =====================================================================
-function chargerScript(src, delai = 20000) {
-  return new Promise((ok, ko) => {
-    const s = document.createElement('script'); s.src = src;
+// Bibliothèques (alpha 0.73.5) : copies des paquets npm rangées dans le dossier lib/ du dépôt et publiées avec le widget ; plus aucune
+// requête vers cdnjs ni jsDelivr. Chaque fichier est vérifié par le navigateur avec son empreinte sha384 (EMPREINTES_LIB), calculée par
+// construire.js sur les fichiers de lib/ et écrite dans dist/widget_eleves_JS.js : un fichier modifié sur le serveur ou en chemin est refusé.
+// Adresse : servi par une adresse (index.html), le widget prend lib/ à côté de son propre script (dist/widget_eleves_JS.js → ../lib/) ;
+// si cette adresse ne peut pas être lue (banc d'essai jsdom, qui exécute le code sans balise <script>), il prend la copie publiée sur
+// GitHub Pages : même fichier, même empreinte.
+// Chaque bibliothèque est rangée dans un dossier qui porte sa version (lib/jspdf/4.2.1/…) et un fichier publié n'est jamais remplacé ni
+// supprimé : une page ou un code restés en cache avec d'anciennes empreintes trouve toujours ses fichiers (npm run verifier le contrôle).
+const ADRESSE_PUBLIQUE_LIB = 'https://juliancoline.github.io/IBR/lib/';
+const EMPREINTES_LIB = {/* EMPREINTES_LIB : rempli par construire.js */};
+const ADRESSE_LIB = (() => { try { const s = document.currentScript && document.currentScript.src; if (s && /^https?:/i.test(s)) return new URL('../lib/', s).href; } catch (e) { /* adresse illisible */ } return ADRESSE_PUBLIQUE_LIB; })();
+const urlLib = chemin => new URL(chemin, ADRESSE_LIB).href;
+const empreinteLib = chemin => { const e = EMPREINTES_LIB[chemin]; if (!e) throw new Error(`empreinte de ${chemin} absente (widget mal construit : relance construire.js)`); return e; };
+// Charge une bibliothèque de lib/ par une balise <script> (module ES si module) ; une seule fois par chemin et par session
+const _libChargees = new Map();
+function chargerLib(chemin, { module = false, delai = 30000 } = {}) {
+  if (_libChargees.has(chemin)) return _libChargees.get(chemin);
+  const p = new Promise((ok, ko) => {
+    const s = document.createElement('script'); if (module) s.type = 'module';
+    s.integrity = empreinteLib(chemin); s.crossOrigin = 'anonymous'; s.referrerPolicy = 'no-referrer'; s.src = urlLib(chemin);
     const minuterie = setTimeout(() => ko(new Error('bibliothèque inaccessible (délai dépassé)')), delai);
-    s.onload = () => { clearTimeout(minuterie); ok(); }; s.onerror = () => { clearTimeout(minuterie); ko(new Error('bibliothèque PDF inaccessible')); };
+    s.onload = () => { clearTimeout(minuterie); ok(); };
+    s.onerror = () => { clearTimeout(minuterie); s.remove(); ko(new Error(`bibliothèque ${chemin} inaccessible ou refusée (empreinte différente)`)); };
     document.head.appendChild(s);
   });
+  _libChargees.set(chemin, p); p.catch(() => _libChargees.delete(chemin));   // un échec (réseau coupé) pourra être retenté
+  return p;
+}
+// Contenu d'un fichier de lib/ vérifié par son empreinte (worker de pdf.js : l'attribut integrity ne s'applique pas à un worker)
+async function fichierLibVerifie(chemin) {
+  const r = await fetch(urlLib(chemin), { integrity: empreinteLib(chemin), credentials: 'omit', referrerPolicy: 'no-referrer' });
+  if (!r.ok) throw new Error(`bibliothèque ${chemin} inaccessible (${r.status})`);
+  return r.blob();
 }
 async function chargerJsPDF() {
-  if (!(window.jspdf && window.jspdf.jsPDF)) await chargerScript('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js');
-  if (!window.jspdf.jsPDF.API.autoTable) await chargerScript('https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js');
+  if (!(window.jspdf && window.jspdf.jsPDF)) await chargerLib('jspdf/4.2.1/jspdf.umd.min.js');
+  if (!window.jspdf.jsPDF.API.autoTable) await chargerLib('jspdf-autotable/5.0.9/jspdf.plugin.autotable.min.js');
+  // jsPDF va chercher par une requête toute « image » qui n'est pas une donnée encodée (adresse web) : neutralisé (constat 68)
+  const A = window.jspdf.jsPDF.API; A.loadFile = A.loadImageFile = () => undefined;
 }
 // Les polices standard du PDF ne connaissent que l'alphabet latin : on remplace les caractères spéciaux
-const pdfTexte = v => String(v ?? '').replace(/œ/g, 'oe').replace(/Œ/g, 'OE').replace(/[’‘]/g, "'").replace(/[“”]/g, '"').replace(/…/g, '...').replace(/—/g, '-').replace(/[   ]/g, ' ').replace(/[−–]/g, '-').replace(/→/g, '>').replace(/[✓]/g, 'Oui').replace(/[✗]/g, 'Non')
-  .replace(/🔒\s?/g, '').replace(/[^\x09\x0A\x0D\x20-\x7E\xA0-\xFF€’‘“”…—•]/g, '');
+// P46 : une lettre que la police ne connaît pas (ł, ı, ş, ğ, č, ő…) n'est plus effacée en silence : elle est écrite sous sa forme simple
+// (« Łukasz » → « Lukasz », « Yılmaz » → « Yilmaz ») et la barre d'état le signale une fois le PDF prêt. Les lettres d'Europe de l'Ouest
+// (é, ç, ñ, ø, ß…) ne changent pas. Une lettre sans forme simple (autre alphabet) est toujours retirée, mais signalée elle aussi.
+const LETTRES_SIMPLES = { 'ł': 'l', 'Ł': 'L', 'ı': 'i', 'İ': 'I', 'đ': 'd', 'Đ': 'D', 'ħ': 'h', 'Ħ': 'H', 'ŧ': 't', 'Ŧ': 'T', 'ŋ': 'n', 'Ŋ': 'N', 'ĸ': 'k', 'ə': 'e', 'Ə': 'E',
+  'ĳ': 'ij', 'Ĳ': 'IJ', 'ŀ': 'l', 'Ŀ': 'L', 'ſ': 's', 'ẞ': 'SS', 'ƒ': 'f' };
+const lettreSimple = ch => { if (LETTRES_SIMPLES[ch] !== undefined) return LETTRES_SIMPLES[ch];
+  const d = ch.normalize('NFD').replace(/[̀-ͯ]/g, ''); return d !== ch && /^[\x20-\x7E\xA0-\xFF]+$/.test(d) ? d : ''; };
+const _pdfAdaptes = new Map(); let _pdfAdaptesMinuteur = null;
+function signalerAdaptationsPDF() {
+  if (!_pdfAdaptes.size || !$('#etat')) return;
+  const [[mot, ecrit]] = _pdfAdaptes, n = _pdfAdaptes.size, base = $('#etat').textContent || ''; _pdfAdaptes.clear();
+  etat(`${base ? `${base} · ` : ''}PDF : ${n > 1 ? `${n} noms adaptés` : 'un nom adapté'} à la police du document (« ${mot} » écrit « ${ecrit || '…'} »${n > 1 ? ', entre autres' : ''})`);
+}
+function adapterLettresPDF(t) {
+  if (!/[^\x00-\xFF€•]/.test(t)) return t;
+  return t.replace(/[^\s]*[^\x00-\xFF€•\s][^\s]*/gu, mot => {
+    const adapte = mot.replace(/[^\x00-\xFF€•]/gu, lettreSimple);
+    // seul un mot qui contient une lettre inconnue de la police est signalé (pas un pictogramme retiré)
+    if (/\p{L}/u.test(mot.replace(/[\x00-\xFF]/g, ''))) { _pdfAdaptes.set(mot, adapte); clearTimeout(_pdfAdaptesMinuteur); _pdfAdaptesMinuteur = setTimeout(signalerAdaptationsPDF, 500); }
+    return adapte; });
+}
+const pdfTexte = v => adapterLettresPDF(pdfTexteBrut(v)).replace(PDF_HORS_POLICE, '');
+const pdfTexteBrut = v => String(v ?? '').replace(/œ/g, 'oe').replace(/Œ/g, 'OE').replace(/[’‘]/g, "'").replace(/[“”]/g, '"').replace(/…/g, '...').replace(/—/g, '-').replace(/[   ]/g, ' ').replace(/[−–]/g, '-').replace(/→/g, '>').replace(/[✓]/g, 'Oui').replace(/[✗]/g, 'Non')
+  .replace(/🔒\s?/g, '');
+const PDF_HORS_POLICE = /[^\x09\x0A\x0D\x20-\x7E\xA0-\xFF€’‘“”…—•]/g;   // ce qui reste hors de la police est retiré
 
 // ----- Mise en page (alpha 0.63) : réglages du modèle (page « Modèles de documents »), sinon ceux prévus par le document -----
 const MEP_MARGES = { etroites: 7, normales: 10, larges: 16 }, MEP_POLICE = { petite: 0.88, normale: 1, grande: 1.18 };
