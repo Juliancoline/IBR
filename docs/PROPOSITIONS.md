@@ -18,7 +18,7 @@ Les propositions sont rangées en quatre parties : ce qui change la vie des util
 
 Les défauts de sécurité ne figurent pas ici : ils sont traités à part. Les relevés portent sur tous les chapitres du widget : accueil, aide, visite guidée, premiers pas, élèves, statistiques, tableaux de travail, FREGATA, journal des modifications, formulaire, administration, intendance (tarifs, pensions, avoirs), vie scolaire (autorisations, options, cahiers, plans, week-ends), infirmerie, candidatures et élections, notes entre services, PDF, secrétariat (conseil de discipline, modèles de documents, publipostage), dossier scolaire et examens. Quand plusieurs relevés décrivaient le même défaut, ils ont été réunis en une seule proposition.
 
-Le document compte 129 propositions : 51 pour les utilisateurs, 24 pour la souplesse, 19 pour la rapidité, 25 pour la réorganisation du code, et 10 points restés ouverts après le lot de sécurité 5 (alpha 0.73.5), ajoutés en cinquième partie.
+Le document compte 137 propositions : 51 pour les utilisateurs, 24 pour la souplesse, 19 pour la rapidité, 25 pour la réorganisation du code, et 10 points restés ouverts après le lot de sécurité 5 (alpha 0.73.5), ajoutés en cinquième partie, et 8 remarques du propriétaire (4 décembre 2026), en sixième partie.
 
 ## Tableau récapitulatif
 
@@ -153,6 +153,14 @@ Le document compte 129 propositions : 51 pour les utilisateurs, 24 pour la soupl
 | P127 | Courriels : moins de données d'élèves dans l'adresse du webmail | Suites du lot 5 | moyen | À faire |
 | P128 | Inventaire des installations de secours et ménage dans lib/ | Suites du lot 5 | petit | Sans objet en partie (0.73.6) |
 | P129 | CSV : écrire les téléphones sans « + » pour éviter l'apostrophe | Suites du lot 5 | petit | À faire |
+| P130 | Accueil : accorder la partie du bas au reste du menu | Remarques du propriétaire | petit | À faire |
+| P131 | Publipostage et tableaux de travail : listes d'envoi préparées, ergonomie du publipostage | Remarques du propriétaire | grand | À faire |
+| P132 | Aide : questions écrites ou modifiées par l'administrateur | Remarques du propriétaire | moyen | À faire |
+| P133 | Mise en place : une étape sur OTP, et OTP dans la documentation | Remarques du propriétaire | moyen | À faire |
+| P134 | Accueil : déplacer ou masquer des modules, par service | Remarques du propriétaire | grand | À faire |
+| P135 | Visites guidées : les retravailler et détailler certains points | Remarques du propriétaire | moyen | À faire |
+| P136 | FREGATA : se servir de l'INE et de l'INA pour rattacher les élèves, d'une année à l'autre | Remarques du propriétaire | grand | À faire |
+| P137 | Tableaux de travail : un peu plus de tableur (totaux…) | Remarques du propriétaire | moyen | À faire |
 
 ---
 
@@ -2160,3 +2168,133 @@ Ces points sont restés ouverts après le lot 5 de sécurité. Ils ne sont pas d
 **Risque.** Un numéro étranger garde le « + » et donc l'apostrophe ; vérifier que t24 couvre les deux cas.
 
 <sub>Emplacement : 02 celluleCSV, texteCSV ; 10 telechargerCSV ; exports de listes avec téléphones ; constat 55.</sub>
+
+---
+
+## 6. Remarques du propriétaire (4 décembre 2026)
+
+Huit remarques faites par le propriétaire après avoir utilisé l'alpha 0.73.8. Elles sont **notées ici pour être réalisées plus tard**, au moment jugé opportun : rien n'est encore fait. Les pièces jointes à ces remarques (installation d'OTP, clé d'API de Grist, jeton d'API de Démarche Numérique) sont résumées dans `docs/INSTALLATION_OTP.md`.
+
+### P130. Accueil : accorder la partie du bas au reste du menu
+
+- [ ] À faire
+
+**Constat.** Le bas de la page d'accueil (sous les tuiles des services) n'a pas la même présentation que le reste du menu.
+
+**Proposition.** Réarranger cette partie pour qu'elle reprenne la présentation des tuiles et des sections du menu (mêmes titres de section, mêmes cartes, mêmes espacements).
+
+**Effort.** Petit.
+
+**Risque.** Affichage sur petit écran ; consultation seule et profils qui ne voient qu'une partie des liens (les éléments masqués ne doivent pas laisser de trou).
+
+<sub>Emplacement : 05 vueMenu (bloc du bas, « derniers », liens d'aide et de mise en place) ; src/widget.html (styles du menu). À faire de préférence avec P134, qui touche la même page.</sub>
+
+### P131. Publipostage et tableaux de travail : listes d'envoi préparées, ergonomie du publipostage
+
+- [ ] À faire
+
+**Constat.** Les tableaux de travail et le publipostage permettent déjà beaucoup, mais ils ne se parlent pas : on ne peut pas choisir comme destinataires d'un courrier les élèves d'un tableau de travail, ni garder une liste d'envoi pour la réutiliser. Le publipostage reste par ailleurs imparfait à l'usage (choix des destinataires, enchaînement des étapes).
+
+**Proposition.** Un concept à pousser, en plusieurs temps :
+
+1. des **listes d'envoi préparées** : une liste nommée d'élèves, créée à partir d'un tableau de travail (ses lignes, ou ses lignes filtrées), d'une classe, d'un régime ou d'une sélection à la main, enregistrée et réutilisable ;
+2. dans le publipostage, un choix « Destinataires : une liste d'envoi » à côté des filtres actuels, et dans un tableau de travail un bouton « Écrire à ces élèves » qui ouvre le publipostage sur cette liste ;
+3. une relecture complète de l'ergonomie du publipostage (ordre des étapes, aperçu, messages), à faire avec le propriétaire sur des cas réels.
+
+**Effort.** Grand (à découper : listes d'envoi d'abord, ergonomie ensuite).
+
+**Risque.** Droits : une liste d'envoi ne doit jamais donner accès à des élèves ou à des informations que le profil ne lit pas ; une liste gardée doit suivre les départs d'élèves. Adresses contrôlées par `adresseMailSure`, lots de courriels (réglage de la messagerie, P63). Voir aussi P49 et P84 (déjà réalisée ou prévue) pour ne pas refaire deux fois le même travail.
+
+<sub>Emplacement : 08 (tableaux de travail : vueTableau, stockage) ; 23 (publipostage : vuePublipostage, brancherPublipostage, modaleMailsPubli) ; table de stockage des tableaux ou Parametres_secretariat pour les listes.</sub>
+
+### P132. Aide : questions écrites ou modifiées par l'administrateur
+
+- [ ] À faire
+
+**Constat.** Depuis l'alpha 0.73.8 (P74), l'administrateur peut ajouter un chapitre « Notre établissement » à l'aide. Les autres questions de l'aide restent écrites dans le code : il ne peut ni les corriger, ni les compléter, ni en retirer une qui ne concerne pas son établissement.
+
+**Proposition.** Laisser l'administrateur écrire ses propres questions dans n'importe quel chapitre, et modifier ou masquer une question fournie avec le widget. Garder le texte d'origine en réserve (bouton « Revenir au texte d'origine »), pour qu'une mise à jour du widget puisse encore corriger une réponse non modifiée.
+
+**Effort.** Moyen.
+
+**Risque.** Texte saisi affiché comme du texte simple, échappé (comme P74) ; une réponse modifiée ne reçoit plus les corrections des mises à jour : le signaler à l'écran. Taille du réglage dans Parametres_generaux.
+
+<sub>Emplacement : 05 FAQ, vueAide, aideEtab, chapitresAide, editionAideEtabHTML ; clé « etablissement » de Parametres_generaux (champ « aide »).</sub>
+
+### P133. Mise en place : une étape sur OTP, et OTP dans la documentation
+
+- [ ] À faire
+
+**Constat.** La mise en place guidée (premiers pas) suppose que la table des dossiers existe déjà. Elle n'explique pas comment installer OTP, le widget qui synchronise Démarche Numérique vers Grist, ni comment obtenir les deux clés qu'il demande. La documentation ne décrit pas non plus cette étape, alors que tout le fonctionnement en dépend.
+
+**Proposition.**
+
+1. Ajouter aux premiers pas une étape « Installer OTP » avant la reconnaissance des élèves : créer le document, ajouter la vue personnalisée d'OTP, lui accorder l'accès complet, créer le jeton d'API de Démarche Numérique (lecture seule, limité à la démarche, réseaux autorisés d'OTP, durée limitée) et la clé d'API de Grist, tester la connexion, lancer la première synchronisation. L'étape se valide d'elle-même quand la table `Demarche_<numéro>_champs` existe et contient des dossiers.
+2. Reprendre la même procédure dans `docs/GUIDE_FONCTIONNEL.md` (chapitre Démarche Numérique → Fichiers → widget) et dans l'aide, à partir de `docs/INSTALLATION_OTP.md`.
+3. En profiter pour documenter ce qu'OTP écrit dans `Sync_metadata` (point resté « à compléter » de P55).
+
+**Effort.** Moyen.
+
+**Risque.** Le widget ne doit jamais demander, afficher ni stocker le jeton de Démarche Numérique ou la clé de Grist : il explique seulement où les saisir dans OTP. L'adresse d'OTP et les adresses réseau à autoriser peuvent changer : les donner comme « à vérifier dans la documentation d'OTP ».
+
+<sub>Emplacement : 29 vuePremiersPas, corpsEtapePP, etatPremiersPas ; 20 etapesDemarrage, ongletSynchro ; 05 FAQ ; docs/GUIDE_FONCTIONNEL.md ; docs/INSTALLATION_OTP.md.</sub>
+
+### P134. Accueil : déplacer ou masquer des modules, par service
+
+- [ ] À faire
+
+**Constat.** L'ordre et la liste des tuiles de l'accueil sont les mêmes pour tous les profils d'un service. Un secrétariat qui ne se sert pas du conseil de discipline (il le traite autrement) le voit quand même, et ne peut pas mettre le publipostage en premier.
+
+**Proposition.** Un mode « Organiser l'accueil » : déplacer les tuiles par glisser-déposer (avec des boutons ↑ ↓ pour le clavier et le tactile) et masquer celles dont on ne se sert pas. Réglage par service (posé par l'administrateur pour tout un profil), avec si possible une préférence par personne par-dessus. Bouton « Revenir à l'ordre d'origine ».
+
+**Effort.** Grand.
+
+**Risque.** Masquer n'est pas interdire : c'est un confort d'affichage, les droits restent ceux des profils (une tuile masquée ne retire aucun droit, une tuile déplacée n'en donne aucun). Un module ajouté par une mise à jour doit apparaître même si l'ordre a été réglé avant. Recherche de l'accueil, visite guidée et aide citent les tuiles : à garder cohérents. À coordonner avec P119 (déclarer une page à un seul endroit) et P130.
+
+<sub>Emplacement : 05 vueMenu (table T, tuile) ; 04 SERVICES_DEF, ESPACES_GENERAUX ; 17 profils et droits ; 20 FILTRES_MEMO (préférences par personne) ; 27 VISITES.</sub>
+
+### P135. Visites guidées : les retravailler et détailler certains points
+
+- [ ] À faire
+
+**Constat.** Les visites guidées passent trop vite sur certains points qui demandent un peu plus d'explication, et plusieurs écrans ont changé depuis leur écriture (propositions P1 à P75).
+
+**Proposition.** Relire chaque visite avec le propriétaire : lister les points à détailler, ajouter les étapes manquantes, mettre à jour celles qui décrivent un écran modifié, et vérifier que chaque étape pointe encore un élément qui existe. Ajouter une visite pour les nouveautés importantes (réglages d'établissement, listes d'envoi si P131 est faite).
+
+**Effort.** Moyen (surtout de la rédaction).
+
+**Risque.** Une étape qui vise un élément absent pour le profil doit être sautée sans attente (P51) ; textes à garder courts.
+
+<sub>Emplacement : 27 VISITES, montrerEtape, attendreElement, proposerVisite. La liste des points à détailler est à établir avec le propriétaire.</sub>
+
+### P136. FREGATA : se servir de l'INE et de l'INA pour rattacher les élèves, d'une année à l'autre
+
+- [ ] À faire
+
+**Constat.** L'import FREGATA contient l'INE et l'INA de chaque élève, mais le rapprochement avec les dossiers se fait sur le nom et la date de naissance. D'une année scolaire à l'autre, le numéro de dossier de Démarche Numérique change : rien ne relie aujourd'hui l'élève de l'an dernier à son nouveau dossier, et tout ce qui est rangé par numéro de dossier (suivi, corrections, notes, santé, dossier scolaire…) repart de zéro.
+
+**Proposition.** À étudier avant de coder :
+
+1. garder l'INE (et l'INA) de chaque élève dès qu'un import FREGATA le donne, rattaché à son dossier ;
+2. s'en servir comme clé de rapprochement prioritaire, avant le nom et la date de naissance ;
+3. au changement d'année, proposer un rapprochement « élèves déjà présents l'an dernier » fondé sur l'INE, avec validation par une personne, puis reprendre pour ces élèves les informations qui doivent suivre (à lister avec le propriétaire, service par service).
+
+**Effort.** Grand (une étude d'abord : quelles données suivent l'élève, lesquelles repartent de zéro).
+
+**Risque.** L'INE est un identifiant national : à traiter comme une donnée protégée (droits par domaine, jamais dans un export sans nécessité) et à citer dans la saisine du DPO. Un mauvais rapprochement reporterait les données d'un élève sur un autre : validation humaine obligatoire, et retour arrière possible. Durées de conservation : ce qui suit l'élève d'une année à l'autre doit rester justifié.
+
+<sub>Emplacement : 09 importerFregata, rapprocher, cleFreg, ENTETES_FREGATA, calculerAnomalies ; 20 TABLES_PAR_DOSSIER, purge des élèves partis ; changement d'année (17, 20) ; docs/DECISIONS.md pour les choix de conservation.</sub>
+
+### P137. Tableaux de travail : un peu plus de tableur (totaux…)
+
+- [ ] À faire
+
+**Constat.** Un tableau de travail affiche et laisse saisir des valeurs, mais n'offre presque aucun calcul : pas de total, pas de comptage.
+
+**Proposition.** Ajouter un petit nombre de fonctions de tableur, sans en faire un tableur complet : ligne de total en pied (somme, moyenne, nombre de cases remplies, nombre de « oui ») par colonne, sous-totaux par classe, et éventuellement une colonne calculée simple (somme ou différence de deux colonnes). Les totaux figurent aussi dans les exports PDF, Excel et CSV, à l'identique (P26).
+
+**Effort.** Moyen.
+
+**Risque.** Aucune formule libre saisie par l'utilisateur (ni `eval`, ni formule envoyée à Grist ou écrite dans un CSV : voir `celluleCSV`). Les totaux doivent suivre le filtre affiché et le dire. Colonnes protégées : un total ne doit pas révéler une donnée que le profil ne lit pas.
+
+<sub>Emplacement : 08 vueTableau, vueEditeur, valeurTravail, exporterCSV, excelTableau, pdfTableau, feuillesTableau.</sub>
