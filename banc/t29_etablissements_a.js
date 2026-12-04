@@ -26,8 +26,9 @@ const reglage = (db, cle) => { const l = lignes(db, 'Parametres_generaux').find(
   await essai('P52', async () => {
     A.ouvrir('menu'); await sleep(300);
     const chiffre = () => ([...A.d.querySelectorAll('.espace-puce')].map(b => b.title).find(t => /internes, \d+ démissions/.test(t)) || '');   // chiffre clé de l'espace Statistiques (infobulle)
-    const n0 = J('S.eleves.filter(estInterne).length');
-    verifier(new RegExp(`· ${n0} internes, \\d+ démissions`).test(chiffre()), 'régimes de départ : même chiffre que la tuile Cahiers', `${n0} / ${chiffre()}`);
+    // catégorie « interne » du régime (l'interne-externé a sa propre catégorie : il n'était pas compté avant, il ne l'est pas davantage)
+    const n0 = J('S.eleves.filter(e => estInscrit(e) && estCategorie(e, "interne")).length'), nAvant = J('S.eleves.filter(e => estInscrit(e) && e[COL.regime] === "Interne").length');
+    verifier(n0 === nAvant && new RegExp(`· ${n0} internes, \\d+ démissions`).test(chiffre()), 'régimes de départ : le chiffre est celui d’avant (régime « Interne »)', `${n0} / ${nAvant} / ${chiffre()}`);
     // un établissement dont le régime s'appelle « Pensionnaire » (catégorie interne)
     I(`window.__reg0 = REF_REGIMES; REF_REGIMES = [...REF_REGIMES, { nom: 'Pensionnaire', court: 'PENS', categorie: 'interne' }];
       window.__ext = S.eleves.filter(e => estInscrit(e) && estCategorie(e, 'externe')).slice(0, 2); window.__ext.forEach(e => { e.__r = e[COL.regime]; e[COL.regime] = 'Pensionnaire'; });`);

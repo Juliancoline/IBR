@@ -13,7 +13,7 @@ function vueMenu() {
   // Chaque tuile : [couleur, titre, description, chiffre clé (calculé à la demande), onglet de l'infirmerie]
   const T = {
     eleves: [COULEURS_ESPACE.eleves, 'Élèves', 'Rechercher un élève et consulter sa fiche : identité, familles, scolarité, autorisations.', () => `${inscrits.length} inscrits, ${S.eleves.filter(e => cas(e).length).length} cas particuliers`],
-    stats: [COULEURS_ESPACE.stats, 'Statistiques', 'Effectifs par classe, régimes, origine géographique, établissements d’origine, besoins particuliers.', () => `${S.eleves.filter(estInterne).length} internes, ${S.eleves.filter(e => e[P.statut] === DEMISSION).length} démissions`],
+    stats: [COULEURS_ESPACE.stats, 'Statistiques', 'Effectifs par classe, régimes, origine géographique, établissements d’origine, besoins particuliers.', () => `${inscrits.filter(e => estCategorie(e, 'interne')).length} internes, ${S.eleves.filter(e => e[P.statut] === DEMISSION).length} démissions`],
     tableaux: [COULEURS_ESPACE.tableaux, 'Tableaux de travail', 'Composer une liste d’élèves avec les informations utiles et ajouter ses propres colonnes à remplir.', () => S.tablesPretes ? (n => `${n} tableau${n > 1 ? 'x' : ''} disponible${n > 1 ? 's' : ''}`)(S.tableaux.filter(peutVoirTab).length) : 'Aucun tableau pour l’instant'],
     tarifs: [COULEURS_ESPACE.intendance, 'Tarifs', 'Remises de stage, tarifs de pension et de demi-pension, bilan par classe.', () => regimesTarif().slice(0, 2).map(r => `${courtRegime(r)} ${eur((S.tarifs.regimes[r] || {}).annuel || 0)}`).join(', ') || 'Régimes à régler'],
     pension: [COULEURS_ESPACE.intendance, 'Pensions', 'Calcul T1, T2, T3 et estimation annuelle par élève, tiers payeur, familles prélevées ou facturées, boursiers.', () => { const n = S.eleves.filter(e => e[P.statut] !== NON_VENU && changementsSansDate(e).length).length; return `${S.eleves.filter(e => cas(e).length).length} cas particuliers${n ? `, ${n} date${n > 1 ? 's' : ''} de changement manquante${n > 1 ? 's' : ''}` : ''}`; }],
@@ -249,10 +249,19 @@ function aideEtab() {
 const aideEtabVide = a => !a.contact && !a.lien && !a.questions.length;
 const peutReglerAide = () => peutModifier('Administration');
 // Les chapitres de l'aide : ceux du widget, puis « Notre établissement » s'il est rempli (ou pour l'administration, qui peut le remplir)
+// Deux réponses de l'aide du widget suivent l'établissement : la documentation (le lien saisi, s'il existe) et la question sur les deux
+// autorisations de présence, dont les heures viennent du formulaire (P64). À l'établissement pilote, sans lien saisi, le texte est inchangé.
+function faqAdaptee(a) {
+  const m = courtPresence('presentMatin'), so = courtPresence('presentSoir'), pilote = m === 'Présent dès 8h' && so === 'Présent jusqu’à 17h';
+  if (!a.lien && pilote) return FAQ;
+  const adapter = ([q, r]) => (a.lien && q === 'Où se trouve la documentation complète ?' ? [q, `${r} La documentation de ton établissement : ${a.lien} (chapitre « Notre établissement »).`]
+    : !pilote && /^Quelles classes ont les autorisations « présent dès 8h/.test(q) ? [`Quelles classes ont les autorisations « ${minuscule(m)} » et « ${minuscule(so)} » ?`, r] : [q, r]);
+  return Object.fromEntries(Object.entries(FAQ).map(([k, [t, c, L]]) => [k, [t, c, L.map(adapter)]]));
+}
 function chapitresAide() {
-  const a = aideEtab();
-  if (aideEtabVide(a) && !peutReglerAide()) return FAQ;
-  return { ...FAQ, etablissement: ['Notre établissement', '#5d6b64', [...a.questions, ...(a.contact ? [['Qui contacter dans l’établissement ?', a.contact]] : []), ...(a.lien ? [['Où trouver la documentation de l’établissement ?', a.lien]] : [])]] };
+  const a = aideEtab(), F = faqAdaptee(a);
+  if (aideEtabVide(a) && !peutReglerAide()) return F;
+  return { ...F, etablissement: ['Notre établissement', '#5d6b64', [...a.questions, ...(a.contact ? [['Qui contacter dans l’établissement ?', a.contact]] : []), ...(a.lien ? [['Où trouver la documentation de l’établissement ?', a.lien]] : [])]] };
 }
 function editionAideEtabHTML() {
   const B = S.aideBrouillon;

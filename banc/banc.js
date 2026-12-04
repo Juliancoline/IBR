@@ -179,6 +179,10 @@ function creer({ js, html, utilisateur = { email: 'proprietaire@educagri.fr', no
   const env = { w, d, db, appels, erreurs, fichiers, formules, sleep, T, ev, utilisateur, refus, ecrits, bibliotheques,
     get S() { return w.__W.S; }, aller: p => w.__W.aller(p), ouvrir: p => w.__W.ouvrir(p), evalJS: s => w.eval(s),
     activerACL() { REGLES = JSON.parse(JSON.stringify(w.__W.REGLES)); acl = true;
+      // P55 : avant la lecture du numéro de démarche, le widget nomme ses tables « Demarche_<numéro>_… » ; les règles « saisies dans Grist »
+      // visent, elles, les vraies tables du document (numéro tiré du nom de la table source)
+      const numSource = (/^Demarche_(\d+)_/.exec(source) || [])[1];
+      if (numSource) REGLES.forEach(r => { r.tables = r.tables.map(t => t.replace(/^Demarche_<numéro>_/, `Demarche_${numSource}_`)); });
       // les règles « saisies dans Grist » : visibles du propriétaire dans les tables de métadonnées
       // ressource par défaut : la case « structure » décochée (ligne « user.Access != OWNER » / « -S », rangée là par Grist), puis les deux lignes d'origine
       const res = { id: [1], tableId: ['*'], colIds: ['*'] }, reg = { id: [1, 2, 3, 4], resource: [1, 1, 1, 1], aclFormula: ['user.Access != OWNER', 'user.Access in [EDITOR, OWNER]', 'user.Access in [VIEWER]', ''], userAttributes: ['', '', '', '{"name": "Acces", "tableId": "Utilisateurs", "charId": "Email", "lookupColId": "Email"}'], rulePos: [1, 10, 11, 12], permissionsText: ['-S', 'all', '+R', ''] };

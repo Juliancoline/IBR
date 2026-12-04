@@ -500,7 +500,9 @@ async function vueModeles() {
   }
   const cle = S.modOuvert && CATALOGUE_PDF.some(c => c[0] === S.modOuvert) ? S.modOuvert : (S.modOuvert = 'statistiques');
   if (!S.modBrouillon || S.modBrouillon.cle !== cle) { S.modBrouillon = { cle, d: cloner(modeleBrut(cle)) }; S.modModifie = false; }
-  const [, service, nom, ou, type] = CATALOGUE_PDF.find(c => c[0] === cle), d = S.modBrouillon.d, D = DETAILS_PDF[cle] || {};
+  const [, service, nom, ou0, type] = CATALOGUE_PDF.find(c => c[0] === cle), d = S.modBrouillon.d, D = DETAILS_PDF[cle] || {};
+  // P60/P75 : « Week-ends BTS » seulement quand le public des week-ends est bien celui des BTS (tagWE, module 16)
+  const ou = cle === 'weekend' && tagWE() !== 'BTS' ? 'Cahiers › Présences du week-end' : ou0;
   const ex = S.modeles.get(cle), contenu = reglagesContenu(cle, d, peut);
   const bloc = (id, titre, sous, corps, ouvert = true) => `<details class="mod-bloc" data-bloc="${id}" ${(S.modBlocs || {})[id] === false ? '' : ouvert ? 'open' : ''}><summary><strong>${esc(titre)}</strong><span class="note">${esc(sous)}</span></summary><div class="mod-bloc-corps">${corps}</div></details>`;
   const avecMep = type === 'tableau';

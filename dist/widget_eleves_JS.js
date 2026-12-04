@@ -702,7 +702,7 @@ function vueMenu() {
   // Chaque tuile : [couleur, titre, description, chiffre clé (calculé à la demande), onglet de l'infirmerie]
   const T = {
     eleves: [COULEURS_ESPACE.eleves, 'Élèves', 'Rechercher un élève et consulter sa fiche : identité, familles, scolarité, autorisations.', () => `${inscrits.length} inscrits, ${S.eleves.filter(e => cas(e).length).length} cas particuliers`],
-    stats: [COULEURS_ESPACE.stats, 'Statistiques', 'Effectifs par classe, régimes, origine géographique, établissements d’origine, besoins particuliers.', () => `${S.eleves.filter(estInterne).length} internes, ${S.eleves.filter(e => e[P.statut] === DEMISSION).length} démissions`],
+    stats: [COULEURS_ESPACE.stats, 'Statistiques', 'Effectifs par classe, régimes, origine géographique, établissements d’origine, besoins particuliers.', () => `${inscrits.filter(e => estCategorie(e, 'interne')).length} internes, ${S.eleves.filter(e => e[P.statut] === DEMISSION).length} démissions`],
     tableaux: [COULEURS_ESPACE.tableaux, 'Tableaux de travail', 'Composer une liste d’élèves avec les informations utiles et ajouter ses propres colonnes à remplir.', () => S.tablesPretes ? (n => `${n} tableau${n > 1 ? 'x' : ''} disponible${n > 1 ? 's' : ''}`)(S.tableaux.filter(peutVoirTab).length) : 'Aucun tableau pour l’instant'],
     tarifs: [COULEURS_ESPACE.intendance, 'Tarifs', 'Remises de stage, tarifs de pension et de demi-pension, bilan par classe.', () => regimesTarif().slice(0, 2).map(r => `${courtRegime(r)} ${eur((S.tarifs.regimes[r] || {}).annuel || 0)}`).join(', ') || 'Régimes à régler'],
     pension: [COULEURS_ESPACE.intendance, 'Pensions', 'Calcul T1, T2, T3 et estimation annuelle par élève, tiers payeur, familles prélevées ou facturées, boursiers.', () => { const n = S.eleves.filter(e => e[P.statut] !== NON_VENU && changementsSansDate(e).length).length; return `${S.eleves.filter(e => cas(e).length).length} cas particuliers${n ? `, ${n} date${n > 1 ? 's' : ''} de changement manquante${n > 1 ? 's' : ''}` : ''}`; }],
@@ -938,10 +938,19 @@ function aideEtab() {
 const aideEtabVide = a => !a.contact && !a.lien && !a.questions.length;
 const peutReglerAide = () => peutModifier('Administration');
 // Les chapitres de l'aide : ceux du widget, puis « Notre établissement » s'il est rempli (ou pour l'administration, qui peut le remplir)
+// Deux réponses de l'aide du widget suivent l'établissement : la documentation (le lien saisi, s'il existe) et la question sur les deux
+// autorisations de présence, dont les heures viennent du formulaire (P64). À l'établissement pilote, sans lien saisi, le texte est inchangé.
+function faqAdaptee(a) {
+  const m = courtPresence('presentMatin'), so = courtPresence('presentSoir'), pilote = m === 'Présent dès 8h' && so === 'Présent jusqu’à 17h';
+  if (!a.lien && pilote) return FAQ;
+  const adapter = ([q, r]) => (a.lien && q === 'Où se trouve la documentation complète ?' ? [q, `${r} La documentation de ton établissement : ${a.lien} (chapitre « Notre établissement »).`]
+    : !pilote && /^Quelles classes ont les autorisations « présent dès 8h/.test(q) ? [`Quelles classes ont les autorisations « ${minuscule(m)} » et « ${minuscule(so)} » ?`, r] : [q, r]);
+  return Object.fromEntries(Object.entries(FAQ).map(([k, [t, c, L]]) => [k, [t, c, L.map(adapter)]]));
+}
 function chapitresAide() {
-  const a = aideEtab();
-  if (aideEtabVide(a) && !peutReglerAide()) return FAQ;
-  return { ...FAQ, etablissement: ['Notre établissement', '#5d6b64', [...a.questions, ...(a.contact ? [['Qui contacter dans l’établissement ?', a.contact]] : []), ...(a.lien ? [['Où trouver la documentation de l’établissement ?', a.lien]] : [])]] };
+  const a = aideEtab(), F = faqAdaptee(a);
+  if (aideEtabVide(a) && !peutReglerAide()) return F;
+  return { ...F, etablissement: ['Notre établissement', '#5d6b64', [...a.questions, ...(a.contact ? [['Qui contacter dans l’établissement ?', a.contact]] : []), ...(a.lien ? [['Où trouver la documentation de l’établissement ?', a.lien]] : [])]] };
 }
 function editionAideEtabHTML() {
   const B = S.aideBrouillon;
@@ -1176,7 +1185,7 @@ const PANNEAUX = {
     <p class="note" id="vie-options-note" style="margin:0 0 4px">${esc(noteOptionsMax())}</p>
     ${peutModifier('Administration') ? reglagesOptionsHTML() : ''}
     <h2 class="section">Autorisations</h2>
-    <ul class="autorisations">${AUTS.map(a => !concerne(e, a.c) ? `<li class="non-concerne"><span class="rep nr" style="width:70px;margin-right:10px">n/c</span><span>${esc(a.long)} <em class="note">(non concerné${a.c === AUTORISATIONS[6][1] ? ' : mineur toute l’année' : a.c === AUTORISATIONS[3][1] ? ' : externe' : ''})</em></span></li>` : `<li><select data-aut="${esc(a.c)}" class="sel-aut ${({ Oui: 'oui', Non: 'non' })[repAut(e[a.c], e, a.c)] || 'nr'}" aria-label="${esc(a.long)}">
+    <ul class="autorisations">${AUTS.map(a => !concerne(e, a.c) ? `<li class="non-concerne"><span class="rep nr" style="width:70px;margin-right:10px">n/c</span><span>${esc(a.long)} <em class="note">(non concerné${raisonNonConcerne(a.c)})</em></span></li>` : `<li><select data-aut="${esc(a.c)}" class="sel-aut ${({ Oui: 'oui', Non: 'non' })[repAut(e[a.c], e, a.c)] || 'nr'}" aria-label="${esc(a.long)}">
       ${[['', '—'], ['Oui', 'Oui'], ['Non', 'Non']].map(([v, l]) => `<option value="${v}" ${repAut(e[a.c], e, a.c) === v ? 'selected' : ''}>${l}</option>`).join('')}</select><span>${esc(a.long)}</span></li>`).join('')}</ul>
     ${estCategorie(e, 'interne', 'interne-externe') ? `<p class="note" style="margin-top:12px">Chambre à l’internat : <strong>${esc(vsco(e).Chambre || 'non attribuée')}</strong>${vsco(e).Remarque ? ` · ${esc(vsco(e).Remarque)}` : ''}</p>` : ''}
     <div class="actions" style="margin-top:14px"><button class="bouton" id="vie-enregistrer" disabled>Enregistrer la vie scolaire</button><span class="note" id="vie-etat" style="margin:0"></span></div>
@@ -2733,6 +2742,8 @@ const ENTETES_RESP_FREGATA = { lien: 'lien resp.', civilite: 'civilité', nom: '
 const enteteResp = (k, champ) => `Resp.Lég${k} : ${ENTETES_RESP_FREGATA[champ]}`;
 // Sans ces deux colonnes, aucun rapprochement n'est possible : le fichier est refusé. Les autres en-têtes absents sont nommés après l'import
 // (les informations correspondantes restent vides) ; « Règlement » des responsables n'est attendu que pour le premier (tiers payeur).
+// Valeur de la colonne « Règlement » qui désigne un prélèvement (« Banque-Euro ») ; toute autre valeur non vide : facturé (module 13, infosPaiement)
+const REGLEMENT_PRELEVE_FREGATA = /banque/i;
 const ENTETES_FREGATA_REQUIS = ['nom', 'naissance'];
 function entetesFregataManquants(entetes) {
   const la = new Set((Array.isArray(entetes) ? entetes : []).map(h => String(h).trim()));
@@ -4250,10 +4261,11 @@ function infosPaiement(e, fParDossier) {
   const tiers = tiersDe(e);
   let modeF = '', alerte = '';
   if (f) {
-    const lui = /lui-m[eê]me/i.test(Fv(f, 'Resp.Lég1 : lien resp.'));
-    const reg = lui ? Fv(f, 'Règlement') : Fv(f, 'Resp.Lég1 : Règlement');
-    modeF = /banque/i.test(reg) ? 'Prélevé' : reg ? 'Facturé' : '';
-    const nomF = Fv(f, 'Resp.Lég1 : nom'), prenomF = Fv(f, 'Resp.Lég1 : prénom'), completF = `${capitaliser(prenomF)} ${nomF}`.trim();
+    // P70 : colonnes lues par la table des en-têtes de l'export (module 09), contrôlées à l'import
+    const lui = /lui-m[eê]me/i.test(Fv(f, enteteResp(1, 'lien')));
+    const reg = lui ? Fv(f, EF.reglement) : Fv(f, enteteResp(1, 'reglement'));
+    modeF = REGLEMENT_PRELEVE_FREGATA.test(reg) ? 'Prélevé' : reg ? 'Facturé' : '';
+    const nomF = Fv(f, enteteResp(1, 'nom')), prenomF = Fv(f, enteteResp(1, 'prenom')), completF = `${capitaliser(prenomF)} ${nomF}`.trim();
     const kF = [1, 2, 3].find(n => !vide(e[RESP(n).nom]) && egalInclus(e[RESP(n).nom], nomF) && (vide(e[RESP(n).prenom]) || !prenomF || lettres(e[RESP(n).prenom]) === lettres(prenomF)));
     const ignoree = I && lettres(I.Alerte_ignoree) === lettres(completF);
     if (!lui && nomF && String(kF || '') !== tiersNumero(e) && !ignoree)
@@ -5153,7 +5165,8 @@ const COLS_INT = ['Dossier', 'Tiers_responsable', 'Echeances', 'Garant', 'Lien_e
   'Alerte_ignoree', 'IBAN', 'BIC', 'Banque', 'Bureau', 'Reglement', 'Importe_le'];
 const COLS_INT_OBSOLETES = ['Tiers_lien', 'Tiers_nom', 'Tiers_prenom', 'Tiers_adresse', 'Tiers_cp_ville', 'Tiers_tel', 'Tiers_mail', 'Cas_particulier', 'Date_entree', 'Date_sortie', 'Regime_intendance'];
 // Colonne « Eleve » calculée par Grist à partir de la base élèves (lisibilité des tables, sans copie)
-let FORMULE_ELEVE = 'r = Demarche_143979_champs.lookupOne(dossier_number=$Dossier)\nreturn ((r.nom_de_famille_de_l_eleve or "").upper() + " " + (r.prenom_de_l_eleve or "")).strip()';
+// (P55 : la table porte le repère « <numéro> » tant que le numéro de démarche n'est pas lu ; appliquerAnnee, module 21, y met le vrai nom)
+let FORMULE_ELEVE = 'r = Demarche_<numéro>_champs.lookupOne(dossier_number=$Dossier)\nreturn ((r.nom_de_famille_de_l_eleve or "").upper() + " " + (r.prenom_de_l_eleve or "")).strip()';
 // P54 : la formule cite les colonnes réellement reliées au nom, au prénom et au numéro de dossier (Administration › Formulaire) au moment où
 // la colonne est créée. Seul un identifiant de colonne Grist (lettres, chiffres, « _ ») entre dans la formule ; sinon le nom d'origine reste.
 const IDENT_GRIST = /^[A-Za-z_][A-Za-z0-9_]*$/;
@@ -5187,6 +5200,8 @@ async function assurerTableIntendance() {
   await colonneEleveCalculee(T_INT);
 }
 async function colonneEleveCalculee(table, forcer = false) {
+  // numéro de démarche inconnu : la formule citerait une table qui n'existe pas, rien n'est lu ni écrit (P55)
+  if (!NUM_DEMARCHE) return false;
   try {
     // Déjà calculée ? (des lignes existent et la colonne est remplie) : rien à faire, on évite une écriture à chaque session
     const t = await grist.docApi.fetchTable(table);
@@ -5558,23 +5573,28 @@ async function exporterPDF({ modele = '', nom, titre, sousTitre = '', entetes, l
 // =====================================================================
 const T_VSC = 'Vie_scolaire_eleves';
 // Libellés courts des autorisations (mêmes données que l'onglet Vie scolaire de la fiche)
-const AUT_COURTS = ['Présent dès 8h', 'Présent jusqu’à 17h', 'Sortie sans cours', 'Repas mercredi midi', 'Sortie mercredi AM', 'Part mercredi, retour jeudi',
-  'Majeur interlocuteur', 'Activités associations', 'Photos scolaires', 'Droit à l’image', 'Voix'];
-const AUTS = [...AUTORISATIONS.map(([l, c], i) => ({ c, long: l, court: AUT_COURTS[i] })), { c: COL.vehicule, long: 'Élève véhiculé', court: 'Véhiculé' }];
+// P56 : par clé d'autorisation, jamais par rang. P64 : les deux présences sont sans heure ici ; dès que les dossiers sont lus, leur libellé court
+// et leur phrase prennent l'heure de la question reliée (majAutorisationsForm, module 29 : « Présent dès 8h » à l'établissement pilote).
+const AUT_COURTS = { presentMatin: 'Présent le matin', presentSoir: 'Présent le soir', sortieSansCours: 'Sortie sans cours', repasMercredi: 'Repas mercredi midi', sortieMercredi: 'Sortie mercredi AM',
+  departMercredi: 'Part mercredi, retour jeudi', majeurInterlocuteur: 'Majeur interlocuteur', associations: 'Activités associations', photos: 'Photos scolaires', image: 'Droit à l’image', voix: 'Voix' };
+const AUTS = [...AUTORISATIONS.map(([l, c, cle]) => ({ c, long: l, court: AUT_COURTS[cle], cle })), { c: COL.vehicule, long: 'Élève véhiculé', court: 'Véhiculé' }];
+// Rangement des autorisations de départ dans les onglets du récapitulatif, par clé (P56) : entrées et sorties, droit à l'image ; le reste va dans « Autres »
+const AUTS_ENTREES_SORTIES = new Set(['presentMatin', 'presentSoir', 'sortieSansCours', 'repasMercredi', 'sortieMercredi', 'departMercredi', 'majeurInterlocuteur']);
+const AUTS_DROIT_IMAGE = new Set(['photos', 'image', 'voix']);
 // Récapitulatif : uniquement ce qui concerne l'entrée et la sortie des élèves
-const AUTS_RECAP = AUTS.slice(0, 7);
-const AUTS_IMAGE = [AUTS[8], AUTS[9], AUTS[10]];
+const AUTS_RECAP = AUTS.filter(a => AUTS_ENTREES_SORTIES.has(a.cle));
+const AUTS_IMAGE = AUTS.filter(a => AUTS_DROIT_IMAGE.has(a.cle));
 // P28 : ce qui n'est rangé ni dans « Entrées et sorties » ni dans « Droit à l’image » (activités des associations, élève véhiculé) a son onglet
 // « Autres autorisations ». Calculé à l'affichage, par colonne : il suit de lui-même le découpage refait par le formulaire (majAutorisationsForm).
 const autsAutres = () => AUTS.filter(a => ![...AUTS_RECAP, ...AUTS_IMAGE].some(x => x.c === a.c));
 // Ce que montre chaque tuile du récapitulatif : la réponse qui demande une action de la vie scolaire
 const CIBLE_AUT = {
-  [AUTORISATIONS[0][1]]: ['Oui', 'doivent être présents dès 8h'], [AUTORISATIONS[1][1]]: ['Oui', 'doivent rester jusqu’à 17h'],
-  [AUTORISATIONS[2][1]]: ['Non', 'ne doivent pas sortir quand ils n’ont pas cours'], [AUTORISATIONS[3][1]]: ['Oui', 'mangent le mercredi midi'],
-  [AUTORISATIONS[4][1]]: ['Non', 'ne doivent pas sortir le mercredi après-midi'], [AUTORISATIONS[5][1]]: ['Oui', 'partent le mercredi, retour le jeudi matin'],
-  [AUTORISATIONS[6][1]]: ['Oui', 'majeurs interlocuteurs de l’administration'], [AUTORISATIONS[8][1]]: ['Non', 'refusent les photos scolaires'],
-  [AUTORISATIONS[9][1]]: ['Non', 'refusent le droit à l’image'], [AUTORISATIONS[10][1]]: ['Non', 'refusent la captation de la voix'],
-  [AUTORISATIONS[7][1]]: ['Non', 'ne participent pas aux activités des associations'], [COL.vehicule]: ['Oui', 'viennent avec leur véhicule'] };
+  [colAut('presentMatin')]: ['Oui', 'doivent être présents le matin'], [colAut('presentSoir')]: ['Oui', 'doivent rester jusqu’au soir'],
+  [colAut('sortieSansCours')]: ['Non', 'ne doivent pas sortir quand ils n’ont pas cours'], [colAut('repasMercredi')]: ['Oui', 'mangent le mercredi midi'],
+  [colAut('sortieMercredi')]: ['Non', 'ne doivent pas sortir le mercredi après-midi'], [colAut('departMercredi')]: ['Oui', 'partent le mercredi, retour le jeudi matin'],
+  [colAut('majeurInterlocuteur')]: ['Oui', 'majeurs interlocuteurs de l’administration'], [colAut('photos')]: ['Non', 'refusent les photos scolaires'],
+  [colAut('image')]: ['Non', 'refusent le droit à l’image'], [colAut('voix')]: ['Non', 'refusent la captation de la voix'],
+  [colAut('associations')]: ['Non', 'ne participent pas aux activités des associations'], [COL.vehicule]: ['Oui', 'viennent avec leur véhicule'] };
 const cibleAut = a => CIBLE_AUT[a.c] || ['Non', 'réponse « Non »'];
 // Chaque question du dossier ne concerne que certains élèves (comme dans Démarche Numérique)
 function finAnneeScolaire() { return dmy((S.tarifs || {}).dateProlongation) || new Date(Date.UTC(dmy(DATE_RENTREE).getUTCFullYear() + 1, 6, 31)); }
@@ -5582,17 +5602,55 @@ function majeurDansAnnee(e) {
   const n = enDate(e[COL.naissance]); if (!n) return true;
   return new Date(Date.UTC(n.getUTCFullYear() + 18, n.getUTCMonth(), n.getUTCDate())) <= finAnneeScolaire();
 }
-// Classes encadrées toute la journée (autorisations « présent dès 8h / jusqu’à 17h », cahier d’étude) : réglage enregistré,
+// Classes encadrées toute la journée (autorisations de présence du matin et du soir, cahier d’étude) : réglage enregistré,
 // sinon les classes de 3ème trouvées dans la démarche
 const classesEncadrees = () => (Array.isArray(S.classesEncadrees) ? S.classesEncadrees : ORDRE_CLASSES.filter(c => /^3\s*(e|è|ème|eme)\b/i.test(c)));
 const estEncadre = e => classesEncadrees().includes(e[COL.classe]);
 function concerne(e, c) {
   if (!e || !c) return true;
-  if (c === AUTORISATIONS[0][1] || c === AUTORISATIONS[1][1]) return estEncadre(e);          // présent dès 8h / jusqu'à 17h : classes encadrées (3ème)
-  if (c === AUTORISATIONS[2][1]) return !estPostBac(e[COL.classe]);                                      // sortie sans cours : pas les BTS
-  if (c === AUTORISATIONS[3][1]) return !!e[COL.regime] && !estCategorie(e, 'externe'); // repas du mercredi midi
-  if (c === AUTORISATIONS[6][1]) return majeurDansAnnee(e);                                                               // élève majeur (ou le devenant dans l'année)
-  return true;
+  // P64 : la règle de chaque autorisation de départ est un réglage de la vie scolaire (regleConcerne, module 01). Sans réglage, celles de
+  // l'établissement pilote : présences du matin et du soir pour les classes encadrées, sortie sans cours hors post-bac, repas du mercredi hors
+  // externes, élève majeur (ou le devenant dans l'année). Autorisation ajoutée ou « véhiculé » : tous les élèves.
+  switch (regleConcerne(cleAut(c))) {
+    case 'encadrees': return estEncadre(e);
+    case 'hors-postbac': return !estPostBac(e[COL.classe]);
+    case 'hors-externes': return !!e[COL.regime] && !estCategorie(e, 'externe');
+    case 'majeurs': return majeurDansAnnee(e);
+    default: return true;
+  }
+}
+// En-têtes et libellés des deux présences (P64) : l'heure vient de la question reliée (HORAIRES_AUT), le nom saisi dans Administration › Formulaire passe avant
+const autDe = cle => AUTS.find(a => a.c === colAut(cle));
+const courtPresence = cle => (autDe(cle) || {}).court || AUT_COURTS[cle];
+function entetePresence(cle, forme) {   // forme : 'long' (écran du cahier d'étude), 'court' (PDF), sinon le libellé court
+  const a = autDe(cle), h = HORAIRES_AUT[cle] || '', matin = cle === 'presentMatin';
+  if (a && a.renomme) return a.court;
+  if (forme === 'court') return h ? `Présent ${h.split(' (')[0]}` : matin ? 'Présent matin' : 'Présent soir';
+  if (forme === 'long' && h) return `${matin ? 'Présent dès' : 'Présent jusqu’à'} ${h.replace(' le ', ' ')}`;
+  return courtPresence(cle);
+}
+// Pourquoi un élève n'est pas concerné, dit sur sa fiche quand la règle le permet (P56 : d'après la règle, plus d'après le rang de l'autorisation)
+const raisonNonConcerne = c => ({ majeurs: ' : mineur toute l’année', 'hors-externes': ' : externe' })[regleConcerne(cleAut(c))] || '';
+// Petit écran « Qui est concerné » de la page Autorisations (P64) : une règle par autorisation de départ, enregistrée avec les réglages de la vie scolaire
+function reglagesConcerneHTML() {
+  if (!peutModifier('Vie_scolaire')) return '';
+  const L = AUTS.filter(a => cleAut(a.c));
+  if (!L.length) return '';
+  const change = Object.keys(S.reglesConcerne || {}).length;
+  return `<details class="pp-form" id="a-concerne"${S.aConcerneOuvert ? ' open' : ''}><summary>Qui est concerné par chaque autorisation${change ? ` (${change} règle${change > 1 ? 's' : ''} modifiée${change > 1 ? 's' : ''})` : ''}</summary>
+    <p class="note">Un élève non concerné est noté « n/c » et n’est pas compté. Le choix est enregistré tout de suite, pour tous. Les classes encadrées se choisissent dans Cahiers › Cahier d’étude.</p>
+    <div class="grille">${L.map(a => { const cle = cleAut(a.c), r = regleConcerne(cle);
+      return `<label class="champ"><div class="lbl">${esc(a.long)}</div><select data-concerne="${esc(cle)}">${REGLES_CONCERNE.map(([v, l]) => `<option value="${esc(v)}" ${v === r ? 'selected' : ''}>${esc(l)}${v === (CONCERNE_DEFAUT[cle] || 'tous') ? ' (réglage de départ)' : ''}</option>`).join('')}</select></label>`; }).join('')}</div></details>`;
+}
+function brancherReglagesConcerne() {
+  const d = $('#a-concerne'); if (!d) return;
+  d.addEventListener('toggle', () => { S.aConcerneOuvert = d.open; });
+  d.querySelectorAll('[data-concerne]').forEach(sel => sel.addEventListener('change', async () => {
+    const cle = sel.dataset.concerne, v = sel.value; S.aConcerneOuvert = true;
+    const ok = await enregistrerParamVS(() => { S.reglesConcerne = reglesConcerneSures({ ...(S.reglesConcerne || {}), [cle]: v }); });
+    if (ok) etat('Règle enregistrée');
+    S.aListe = null; vueAutorisations();
+  }));
 }
 const repAut = (v, e, c) => { if (e && c && !concerne(e, c)) return 'n/c'; const b = bool(v); return b === true ? 'Oui' : b === false ? 'Non' : ''; };
 const celluleAut = (v, e, c) => { const r = repAut(v, e, c); if (r === 'n/c') return '<td class="aut nc" title="Non concerné">n/c</td>'; return r === 'Oui' ? '<td class="aut oui">✓</td>' : r === 'Non' ? '<td class="aut non">✗</td>' : '<td class="aut nr">–</td>'; };
@@ -5655,11 +5713,12 @@ function vueAutorisations() {
   $('#vue').innerHTML = `<div class="page" style="max-width:none">
     <h1>Récapitulatif des autorisations</h1>
     <div class="statuts" role="tablist">${[['es', 'Entrées et sorties'], ['image', 'Droit à l’image'], ...(AUTRES.length ? [['autres', 'Autres autorisations']] : [])].map(([k, l]) => `<button role="tab" data-aonglet="${k}" aria-selected="${onglet === k}">${l}</button>`).join('')}</div>
-    <p class="intro">Clique sur une tuile pour afficher la liste des élèves concernés (par exemple ceux qui doivent être présents dès 8h, ou qui ne doivent pas sortir). Seuls les élèves concernés sont comptés (« n/c » = non concerné). Les autorisations se modifient dans la fiche élève, onglet Vie scolaire.</p>
+    <p class="intro">Clique sur une tuile pour afficher la liste des élèves concernés (par exemple ceux qui ${esc((CIBLE_AUT[colAut('presentMatin')] || [])[1] || 'doivent être présents le matin')}, ou qui ne doivent pas sortir). Seuls les élèves concernés sont comptés (« n/c » = non concerné). Les autorisations se modifient dans la fiche élève, onglet Vie scolaire.</p>
+    ${reglagesConcerneHTML()}
     <div class="outils">
       <select id="a-classe"><option value="">Toutes les classes</option>${classes.map(c => `<option value="${esc(c)}" ${c === S.aClasse ? 'selected' : ''}>${esc(courtClasse(c))}</option>`).join('')}</select>
       <select id="a-regime"><option value="">Tous les régimes</option>${regimes.map(r => `<option ${r === S.aRegime ? 'selected' : ''}>${esc(r)}</option>`).join('')}</select></div>
-    <div class="lots">${tuiles.map(t => `<button class="lot periode ${t.a.c === AUTORISATIONS[2][1] ? 'lot-anomalies' : ''}" data-aliste="${t.i}" aria-pressed="${liste === t}">
+    <div class="lots">${tuiles.map(t => `<button class="lot periode ${t.a.c === colAut('sortieSansCours') ? 'lot-anomalies' : ''}" data-aliste="${t.i}" aria-pressed="${liste === t}">
       <strong>${esc(t.a.court)}</strong><b>${t.non.length}</b><span>${esc(t.phrase)} (sur ${t.conc.length} concerné${t.conc.length > 1 ? 's' : ''}${t.nr.length ? `, ${t.nr.length} sans réponse` : ''})</span></button>`).join('')}</div>
     ${panneauListe}
     <h2 class="section">Tableau complet</h2>
@@ -5676,6 +5735,7 @@ function vueAutorisations() {
       <td class="s">${esc(courtClasse(e[COL.classe] || ''))}</td><td class="s">${esc(e[COL.regime] || '')}</td>${SET.map(a => celluleAut(e[a.c], e, a.c)).join('')}</tr>`).join('')
       || `<tr><td colspan="${SET.length + 3}" class="vide">Aucun élève.</td></tr>`}</tbody></table></div></div>`;
   const re = fn => ev => { fn(ev.target.value); vueAutorisations(); };
+  brancherReglagesConcerne();
   $('#vue').querySelectorAll('[data-aonglet]').forEach(b => b.addEventListener('click', () => { S.aOnglet = b.dataset.aonglet; S.aAut = ''; S.aListe = null; S.aTri = null; vueAutorisations(); }));
   $('#vue').querySelectorAll('[data-aliste]').forEach(b => b.addEventListener('click', () => { const i = Number(b.dataset.aliste); S.aListe = S.aListe === i ? null : i; vueAutorisations(); }));
   rechercheVive('#a-q', x => { S.aQ = x; }, () => vueAutorisations());
@@ -5722,7 +5782,7 @@ const listeOu = l => (l.length > 1 ? `${l.slice(0, -1).join(', ')} ou ${l[l.leng
 const listeEt = l => (l.length > 1 ? `${l.slice(0, -1).join(', ')} et ${l[l.length - 1]}` : l[0] || '');
 // « Pas du tout autorisé à sortir » : ni sortie sans cours, ni sortie le mercredi après-midi
 // Élèves qui ne doivent pas sortir de l'établissement quand ils n'ont pas cours (même règle que le récapitulatif des autorisations)
-const sortieInterdite = e => concerne(e, AUTORISATIONS[2][1]) && bool(e[AUTORISATIONS[2][1]]) === false;
+const sortieInterdite = e => concerne(e, colAut('sortieSansCours')) && bool(e[colAut('sortieSansCours')]) === false;
 const CRENEAUX_DEFAUT = ['8h', '9h', '10h', '11h', '13h', '14h', '15h', '16h'];
 const creneauxEtude = () => (S.etudeCreneaux && S.etudeCreneaux.length ? S.etudeCreneaux : CRENEAUX_DEFAUT);
 // Salles d'étude du soir : [libellé, classes], modifiables depuis le cahier
@@ -5731,7 +5791,7 @@ const CAHIERS = [
   ['garcons', 'Cahier internat garçons', 'Internes garçons de l’internat lycée, avec leur chambre', e => elevesPublic('G').includes(e)],
   ['filles', 'Cahier internat filles', 'Internes filles de l’internat lycée, avec leur chambre', e => elevesPublic('F').includes(e)],
   ['bts', 'Cahier internat pôle BTS', 'Étudiants de BTS internes au pôle BTS, avec leur chambre', e => elevesPublic('bts').includes(e)],
-  ['mercredi', 'Cahier du mercredi midi', 'Élèves qui prennent le repas du mercredi midi', e => concerne(e, AUTORISATIONS[3][1]) && bool(e[AUTORISATIONS[3][1]]) === true],
+  ['mercredi', 'Cahier du mercredi midi', 'Élèves qui prennent le repas du mercredi midi', e => concerne(e, colAut('repasMercredi')) && bool(e[colAut('repasMercredi')]) === true],
   ['etude-soir', 'Étude du soir', 'Internes en étude du soir, par groupe de classes', e => estCategorie(e, 'interne') && groupesEtudeSoir().some(g => g[1].includes(e[COL.classe]))],
   ['etude', 'Cahier d’étude', 'Élèves des classes encadrées (3ème) et élèves qui ne doivent pas sortir quand ils n’ont pas cours', e => estEncadre(e) || sortieInterdite(e)],
 ];
@@ -5788,16 +5848,21 @@ async function relireReglageVS(cle, ligneConnue) {
   if (v.valeur) { try { j = JSON.parse(v.valeur); } catch (e) { /* illisible : repart de zéro */ } }
   return { ligne: v.ligne, j: estDicoJSON(j) ? j : {} };
 }
-const lireParamVS = j => { S.etudeCreneaux = j.creneaux || null; S.etudeSoir = j.etudeSoir || null; S.classesEncadrees = Array.isArray(j.classesEncadrees) ? j.classesEncadrees : null; };
+// (P64 : « concerne » = règles « qui est concerné » par autorisation ; seules les règles connues et différentes de celles de départ sont retenues)
+const lireParamVS = j => { S.etudeCreneaux = j.creneaux || null; S.etudeSoir = j.etudeSoir || null; S.classesEncadrees = Array.isArray(j.classesEncadrees) ? j.classesEncadrees : null;
+  S.reglesConcerne = reglesConcerneSures(j.concerne); };
 // maj() change en mémoire le seul réglage voulu (S.etudeCreneaux, S.etudeSoir ou S.classesEncadrees), une fois les autres remis à jour depuis Grist
 async function enregistrerParamVS(maj = () => {}) {
   try {
     const { ligne, j } = await relireReglageVS('vie_scolaire', S.vsParamLigne);
     lireParamVS(j); maj();
-    const valeur = JSON.stringify({ ...j, creneaux: S.etudeCreneaux, etudeSoir: S.etudeSoir, ...(Array.isArray(S.classesEncadrees) ? { classesEncadrees: S.classesEncadrees } : {}) });
+    const reste = { ...j }; delete reste.concerne;   // « concerne » n'est écrit que s'il diffère des règles de départ
+    const valeur = JSON.stringify({ ...reste, creneaux: S.etudeCreneaux, etudeSoir: S.etudeSoir, ...(Array.isArray(S.classesEncadrees) ? { classesEncadrees: S.classesEncadrees } : {}),
+      ...(Object.keys(S.reglesConcerne || {}).length ? { concerne: S.reglesConcerne } : {}) });
     await paramEcrire('vie_scolaire', valeur, ligne);
     S.vsParamLigne = (await paramLire('vie_scolaire')).ligne;
-  } catch (e) { erreur('Enregistrement des créneaux impossible : ' + e.message); }
+  } catch (e) { erreur('Enregistrement des créneaux impossible : ' + e.message); return false; }
+  return true;
 }
 async function chargerPlans() {
   S.plans = {}; S.plansLigne = null; S.plansIcones = {}; S.iconesLigne = null;
@@ -6090,22 +6155,22 @@ function vueCahiers() {
       <tbody>${L.map(e => { const ch = vsco(e).Chambre || '', sep = tri === 'chambre' && prec !== null && cleChambre(ch) !== prec; prec = cleChambre(ch);
         return `<tr class="${sep ? 'nouvelle-chambre' : ''}"><td class="t"><input type="text" data-chambre="${idSur(e.id)}" value="${esc(ch)}" style="width:80px" aria-label="Chambre"></td>
           <td class="s">${lienE(e)}</td><td class="s">${esc(courtClasse(e[COL.classe] || ''))}</td><td class="s">${age(e[COL.naissance]) ?? ''}</td>
-          ${celluleAut(e[AUTORISATIONS[5][1]], e, AUTORISATIONS[5][1])}${celluleAut(e[AUTORISATIONS[4][1]], e, AUTORISATIONS[4][1])}${celluleAut(e[AUTORISATIONS[2][1]], e, AUTORISATIONS[2][1])}<td class="s">${esc(telResp1(e))}</td>
+          ${celluleAut(e[colAut('departMercredi')], e, colAut('departMercredi'))}${celluleAut(e[colAut('sortieMercredi')], e, colAut('sortieMercredi'))}${celluleAut(e[colAut('sortieSansCours')], e, colAut('sortieSansCours'))}<td class="s">${esc(telResp1(e))}</td>
           <td class="t"><input type="text" data-remarque="${idSur(e.id)}" value="${esc(vsco(e).Remarque || '')}" style="width:100%;min-width:160px" aria-label="Remarque"></td></tr>`; }).join('') || '<tr><td colspan="9" class="vide">Aucun élève.</td></tr>'}</tbody></table></div>`;
-    const partMercredi = e => bool(e[AUTORISATIONS[5][1]]) === true;   // ne dort pas à l'internat le mercredi
+    const partMercredi = e => bool(e[colAut('departMercredi')]) === true;   // ne dort pas à l'internat le mercredi
     pdf = { sousTitre: 'Appel du soir, semaine du ____ / ____ / ________', annotations: ['Lundi', 'Mardi', 'Mercredi', 'Jeudi'],
       sections: [{ entetes: ['Chambre', 'Élève', 'Classe', 'Part mer., retour jeu.', 'Sortie mer. AM', 'Tél. responsable 1', 'Lundi', 'Mardi', 'Mercredi', 'Jeudi'],
-        lignes: L.map(e => [vsco(e).Chambre || '', nomComplet(e), courtClasse(e[COL.classe] || ''), repAut(e[AUTORISATIONS[5][1]], e, AUTORISATIONS[5][1]) || '-', repAut(e[AUTORISATIONS[4][1]], e, AUTORISATIONS[4][1]) || '-', telResp1(e), '', '', '', '']),
+        lignes: L.map(e => [vsco(e).Chambre || '', nomComplet(e), courtClasse(e[COL.classe] || ''), repAut(e[colAut('departMercredi')], e, colAut('departMercredi')) || '-', repAut(e[colAut('sortieMercredi')], e, colAut('sortieMercredi')) || '-', telResp1(e), '', '', '', '']),
         largeurs: { 0: 18, 1: 52, 2: 22, 3: 22, 4: 20, 5: 30, 6: 26, 7: 26, 8: 26, 9: 26 },
         separer: tri === 'chambre' ? i => cleChambre(vsco(L[i]).Chambre) : tri === 'classe' ? sepClasse(L) : null, fort: tri === 'chambre',
         griser: (i, c) => c === 8 && partMercredi(L[i]) }],
       csv: { entetes: ['Chambre', 'Élève', 'Classe', 'Âge', 'Part mer., retour jeu.', 'Sortie mer. AM', 'Sortie sans cours', 'Tél. responsable 1', 'Remarque'],
-        lignes: L.map(e => [vsco(e).Chambre || '', nomComplet(e), courtClasse(e[COL.classe] || ''), age(e[COL.naissance]) ?? '', repAut(e[AUTORISATIONS[5][1]], e, AUTORISATIONS[5][1]) || '-', repAut(e[AUTORISATIONS[4][1]], e, AUTORISATIONS[4][1]) || '-', repAut(e[AUTORISATIONS[2][1]], e, AUTORISATIONS[2][1]) || '-', telResp1(e), vsco(e).Remarque || '']) } };
+        lignes: L.map(e => [vsco(e).Chambre || '', nomComplet(e), courtClasse(e[COL.classe] || ''), age(e[COL.naissance]) ?? '', repAut(e[colAut('departMercredi')], e, colAut('departMercredi')) || '-', repAut(e[colAut('sortieMercredi')], e, colAut('sortieMercredi')) || '-', repAut(e[colAut('sortieSansCours')], e, colAut('sortieSansCours')) || '-', telResp1(e), vsco(e).Remarque || '']) } };
   } else if (k === 'etude-soir') {
     const GR = groupesEtudeSoir(); if ((S.esOnglet || 0) >= GR.length) S.esOnglet = 0;
     const g = GR[S.esOnglet || 0], G = L.filter(e => g[1].includes(e[COL.classe]));
     const toutesClasses = [...new Set([...EFFECTIFS.map(c => c[0]), ...S.eleves.map(e => e[COL.classe]).filter(Boolean)])].sort(triClasses);
-    const partMercredi = e => bool(e[AUTORISATIONS[5][1]]) === true;
+    const partMercredi = e => bool(e[colAut('departMercredi')]) === true;
     const compteG = gr => ins.filter(filtre).filter(e => gr[1].includes(e[COL.classe])).length;
     corps = `<div class="statuts" role="tablist">${GR.map((gr, i) => `<button role="tab" data-esonglet="${i}" aria-selected="${(S.esOnglet || 0) === i}">Étude ${i + 1} : ${esc(gr[0])}<span class="nb">${compteG(gr)}</span></button>`).join('')}</div>
       <div class="classes-etude"><span class="note" style="margin:0">Classes de la salle ${(S.esOnglet || 0) + 1} :</span>
@@ -6119,15 +6184,15 @@ function vueCahiers() {
       <p class="note">Internes uniquement. Les cases du mercredi sont grisées sur le PDF pour les élèves qui rentrent chez eux le mercredi soir.</p>
       <div class="conteneur-table plein"><table class="travail cahier"><thead><tr><th>Élève</th><th>Classe</th><th>Chambre</th><th>Part mercredi, retour jeudi</th><th>Tél. responsable 1</th></tr></thead>
       <tbody>${G.map(e => `<tr><td class="s">${lienE(e)}</td><td class="s">${esc(courtClasse(e[COL.classe] || ''))}</td><td class="s">${esc(vsco(e).Chambre || '')}</td>
-        ${celluleAut(e[AUTORISATIONS[5][1]], e, AUTORISATIONS[5][1])}<td class="s">${esc(telResp1(e))}</td></tr>`).join('') || '<tr><td colspan="5" class="vide">Aucun interne.</td></tr>'}</tbody></table></div>`;
+        ${celluleAut(e[colAut('departMercredi')], e, colAut('departMercredi'))}<td class="s">${esc(telResp1(e))}</td></tr>`).join('') || '<tr><td colspan="5" class="vide">Aucun interne.</td></tr>'}</tbody></table></div>`;
     const section = (gr, liste, nouvellePage) => ({ titre: `Étude ${GR.indexOf(gr) + 1} : ${gr[0]} (${liste.length} internes)`, nouvellePage,
       entetes: ['Élève', 'Classe', 'Chambre', 'Part mer., retour jeu.', 'Lundi', 'Mardi', 'Mercredi', 'Jeudi'],
-      lignes: liste.map(e => [nomComplet(e), courtClasse(e[COL.classe] || ''), vsco(e).Chambre || '', repAut(e[AUTORISATIONS[5][1]], e, AUTORISATIONS[5][1]) || '-', '', '', '', '']),
+      lignes: liste.map(e => [nomComplet(e), courtClasse(e[COL.classe] || ''), vsco(e).Chambre || '', repAut(e[colAut('departMercredi')], e, colAut('departMercredi')) || '-', '', '', '', '']),
       largeurs: { 0: 60, 1: 24, 2: 20, 3: 24, 4: 32, 5: 32, 6: 32, 7: 32 }, separer: sepClasse(liste), griser: (i, c) => c === 6 && liste[i] && partMercredi(liste[i]) });
     pdf = { sousTitre: 'Appel de l’étude du soir, semaine du ____ / ____ / ________', sections: [section(g, G, false)],
       tous: GR.map((gr, i) => section(gr, L.filter(e => gr[1].includes(e[COL.classe])), i > 0)),
       csv: { entetes: ['Élève', 'Classe', 'Chambre', 'Part mer., retour jeu.', 'Tél. responsable 1'],
-        lignes: G.map(e => [nomComplet(e), courtClasse(e[COL.classe] || ''), vsco(e).Chambre || '', repAut(e[AUTORISATIONS[5][1]], e, AUTORISATIONS[5][1]) || '-', telResp1(e)]) } };
+        lignes: G.map(e => [nomComplet(e), courtClasse(e[COL.classe] || ''), vsco(e).Chambre || '', repAut(e[colAut('departMercredi')], e, colAut('departMercredi')) || '-', telResp1(e)]) } };
   } else if (k === 'mercredi') {
     corps = `<div class="conteneur-table plein"><table class="travail cahier"><thead><tr><th>Élève</th><th>Classe</th><th>Régime</th></tr></thead>
       <tbody>${L.map(e => `<tr><td class="s">${lienE(e)}</td><td class="s">${esc(courtClasse(e[COL.classe] || ''))}</td><td class="s">${esc(e[COL.regime] || '')}</td></tr>`).join('') || '<tr><td colspan="3" class="vide">Aucun élève.</td></tr>'}</tbody></table></div>`;
@@ -6140,31 +6205,32 @@ function vueCahiers() {
     const troisieme = L.filter(estEncadre).sort((a, b) => String(a[COL.nom]).localeCompare(String(b[COL.nom]), 'fr'));
     const nonSortie = L.filter(sortieInterdite).sort((a, b) => triClasses(a[COL.classe], b[COL.classe]) || String(a[COL.nom]).localeCompare(String(b[COL.nom]), 'fr'));
     const cr = creneauxEtude();
-    const tete = avecClasse => `<tr><th>Élève</th>${avecClasse ? '<th>Classe</th>' : ''}<th>Régime</th><th>Présent dès 8h (10h lundi)</th><th>Présent jusqu’à 17h (16h vendredi)</th><th>Sortie sans cours</th><th>Tél. responsable 1</th></tr>`;
-    const ligne = (e, avecClasse) => `<tr><td class="s">${lienE(e)}</td>${avecClasse ? `<td class="s">${esc(courtClasse(e[COL.classe] || ''))}</td>` : ''}<td class="s">${esc(e[COL.regime] || '')}</td>${[0, 1, 2].map(i => celluleAut(e[AUTORISATIONS[i][1]], e, AUTORISATIONS[i][1])).join('')}<td class="s">${esc(telResp1(e))}</td></tr>`;
+    const AUTS_ETUDE = ['presentMatin', 'presentSoir', 'sortieSansCours'].map(colAut);
+    const tete = avecClasse => `<tr><th>Élève</th>${avecClasse ? '<th>Classe</th>' : ''}<th>Régime</th><th>${esc(entetePresence('presentMatin', 'long'))}</th><th>${esc(entetePresence('presentSoir', 'long'))}</th><th>Sortie sans cours</th><th>Tél. responsable 1</th></tr>`;
+    const ligne = (e, avecClasse) => `<tr><td class="s">${lienE(e)}</td>${avecClasse ? `<td class="s">${esc(courtClasse(e[COL.classe] || ''))}</td>` : ''}<td class="s">${esc(e[COL.regime] || '')}</td>${AUTS_ETUDE.map(c => celluleAut(e[c], e, c)).join('')}<td class="s">${esc(telResp1(e))}</td></tr>`;
     corps = `<fieldset><legend>Feuille d’appel</legend><div class="grille">
         <label class="champ"><div class="lbl">Date (laisser vide pour la remplir à la main)</div><input type="date" id="etude-date" value="${esc(S.etudeDate || '')}"></label>
         <label class="champ" style="grid-column:span 2"><div class="lbl">Créneaux d’appel (séparés par des virgules)</div><input type="text" id="etude-creneaux" value="${esc(cr.join(', '))}" style="width:100%"></label></div>
         <p class="note">Le PDF comporte une colonne de pointage par créneau.</p>
         <details class="pp-form"${classesEncadrees().length ? '' : ' open'}><summary>Classes encadrées toute la journée : ${esc(classesEncadrees().map(courtClasse).join(', ') || 'aucune')}</summary>
-          <p class="note">Ces classes ont les autorisations « présent dès 8h » et « présent jusqu’à 17h » et figurent en tête du cahier d’étude.</p>
+          <p class="note">Ces classes ont les autorisations « ${esc(minuscule(courtPresence('presentMatin')))} » et « ${esc(minuscule(courtPresence('presentSoir')))} » et figurent en tête du cahier d’étude.</p>
           <div class="grille">${ORDRE_CLASSES.map(c => `<label class="note" style="margin:0;display:flex;gap:6px;align-items:center"><input type="checkbox" data-encadree="${esc(c)}" ${classesEncadrees().includes(c) ? 'checked' : ''} ${peutModifier('Vie_scolaire') ? '' : 'disabled'}> ${esc(courtClasse(c))}</label>`).join('')}</div></details></fieldset>
       <h2 class="section">Classes encadrées : autorisations de présence (${troisieme.length})</h2>
       <div class="conteneur-table"><table class="travail cahier"><thead>${tete(false)}</thead><tbody>${troisieme.map(e => ligne(e, false)).join('') || '<tr><td colspan="6" class="vide">Aucun élève.</td></tr>'}</tbody></table></div>
       <h2 class="section">Élèves non autorisés à sortir de l’établissement (${nonSortie.length})</h2>
       <p class="note">Élèves dont l’autorisation « sortie quand il n’a pas cours » est à Non : même liste que dans le récapitulatif des autorisations (les élèves des classes encadrées concernés y figurent aussi).</p>
       <div class="conteneur-table"><table class="travail cahier"><thead>${tete(true)}</thead><tbody>${nonSortie.map(e => ligne(e, true)).join('') || '<tr><td colspan="7" class="vide">Aucun élève.</td></tr>'}</tbody></table></div>`;
-    const auts = e => [0, 1, 2].map(i => repAut(e[AUTORISATIONS[i][1]], e, AUTORISATIONS[i][1]) || '-');
+    const auts = e => AUTS_ETUDE.map(c => repAut(e[c], e, c) || '-');
     const larg = n => Object.fromEntries(cr.map((c, i) => [n + i, Math.max(11, Math.min(18, 150 / cr.length))]));
     const dateEtude = () => S.etudeDate ? new Date(S.etudeDate + 'T12:00:00').toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) : '____ / ____ / ________';
     pdf = { sousTitre: () => `Date : ${dateEtude()}`,
       sections: [
-        { titre: `Classes encadrées : ${classesEncadrees().map(courtClasse).join(', ') || 'aucune'} (${troisieme.length})`, entetes: ['Élève', 'Régime', 'Présent 8h', 'Présent 17h', 'Sortie sans cours', ...cr],
+        { titre: `Classes encadrées : ${classesEncadrees().map(courtClasse).join(', ') || 'aucune'} (${troisieme.length})`, entetes: ['Élève', 'Régime', entetePresence('presentMatin', 'court'), entetePresence('presentSoir', 'court'), 'Sortie sans cours', ...cr],
           lignes: troisieme.map(e => [nomComplet(e), e[COL.regime] || '', ...auts(e), ...cr.map(() => '')]), largeurs: { 0: 48, 1: 26, 2: 15, 3: 15, 4: 15, ...larg(5) } },
-        { titre: `Élèves non autorisés à sortir de l’établissement (${nonSortie.length})`, entetes: ['Élève', 'Classe', 'Régime', 'Présent 8h', 'Présent 17h', 'Sortie sans cours', ...cr],
+        { titre: `Élèves non autorisés à sortir de l’établissement (${nonSortie.length})`, entetes: ['Élève', 'Classe', 'Régime', entetePresence('presentMatin', 'court'), entetePresence('presentSoir', 'court'), 'Sortie sans cours', ...cr],
           lignes: nonSortie.map(e => [nomComplet(e), courtClasse(e[COL.classe] || ''), e[COL.regime] || '', ...auts(e), ...cr.map(() => '')]), largeurs: { 0: 44, 1: 18, 2: 24, 3: 14, 4: 14, 5: 14, ...larg(6) },
           separer: sepClasse(nonSortie) }],
-      csv: { entetes: ['Liste', 'Élève', 'Classe', 'Régime', 'Présent dès 8h', 'Présent jusqu’à 17h', 'Sortie sans cours', 'Tél. responsable 1'],
+      csv: { entetes: ['Liste', 'Élève', 'Classe', 'Régime', entetePresence('presentMatin'), entetePresence('presentSoir'), 'Sortie sans cours', 'Tél. responsable 1'],
         lignes: [...troisieme.map(e => ['Classe encadrée', e]), ...nonSortie.map(e => ['Non autorisé à sortir', e])].map(([l, e]) => [l, nomComplet(e), courtClasse(e[COL.classe] || ''), e[COL.regime] || '', ...auts(e), telResp1(e)]) } };
   }
   $('#vue').innerHTML = `<div class="page" style="max-width:1300px">
@@ -8184,13 +8250,13 @@ const PAGE_CHARGE = {
   pension: [chargerPension, chargerIntendance, chargerVerrous, chargerWeekends, chargerFregata, chargerAvoirs, chargerDossierScolaire],
   modeles: [chargerModeles, chargerDiscipline],
   publipostage: [chargerModeles, chargerDiscipline, chargerMessagerie, chargerDossierScolaire, chargerVieScolaire, chargerPension, chargerIntendance, chargerTableaux],
-  autorisations: [chargerVieScolaire],
+  autorisations: [chargerVieScolaire, chargerPlans],   // chargerPlans : classes encadrées et règles « qui est concerné » (réglages de la vie scolaire)
   cahiers: [chargerVieScolaire, chargerPlans, chargerWeekends, chargerPlansTemp, chargerPension],
   plans: [chargerPlans, chargerVieScolaire, chargerPlansTemp],
   options: [chargerVieScolaire],
   map: [chargerCandidatures],
   discipline: [chargerDiscipline],
-  elections: [chargerCandidatures],
+  elections: [chargerCandidatures, chargerModeles],   // chargerModeles : réglage des instances (P68, modèle « _elections »)
   infirmerie: [chargerCandidatures, chargerVieScolaire, chargerDossierScolaire],
   dossier: [chargerDossierScolaire, chargerIntendance, chargerCandidatures],
   examens: [chargerDossierScolaire, chargerCandidatures],
@@ -8493,8 +8559,12 @@ function brancherClasses() {
     const reprises = B.filter(c => c.reprise);
     const liste = B.filter(c => !reprises.some(r => r.reprise === c.nom)).map(({ nom, court, couleur, postbac, divisions, apprentissage, vacances, entreprise, examen }) => ({ nom, court, couleur, postbac, divisions: divisions || [],
       apprentissage: !!apprentissage, vacances: vacances !== false, entreprise: (entreprise || []).filter(p => p.du || p.au), examen: String(examen || '').trim() }));
+    // P69 : libellés courts changés (ancien → nouveau), relevés avant l'écriture ; un ancien libellé encore porté par une classe n'est pas déplacé
+    const courtAvant = c => { const src = B.find(x => x.nom === c.nom) || c, r = REF_CLASSES && REF_CLASSES.get(src.reprise || c.nom); return r && !r.nouvelle ? String(r.court || '') : ''; };
+    const renoms = liste.map(c => [courtAvant(c), c.court]).filter(([avant, apres]) => avant && avant !== apres && !liste.some(c => c.court === avant));
     try {
       await paramEcrire('classes', JSON.stringify(liste), S.classesLigne);
+      const noteOct = await renommerOctobre(renoms);
       // Classe renommée : ses réglages de pension (stage, photocopies, prolongation) et ses modules de facturation suivent son nouveau nom
       if (reprises.length && S.tarifs && peutModifier('Intendance')) {
         const T = JSON.parse(JSON.stringify(S.tarifs));
@@ -8505,10 +8575,30 @@ function brancherClasses() {
         S.brouillonTarifs = null; await chargerPension();
       }
       S.classesBrouillon = null; await chargerAnnee(); recalculer();
-      etat(`Référentiel des classes enregistré${reprises.length && !peutModifier('Intendance') ? ' (tarifs à reprendre par l’intendance)' : ''}`); re();
+      etat(`Référentiel des classes enregistré${reprises.length && !peutModifier('Intendance') ? ' (tarifs à reprendre par l’intendance)' : ''}${noteOct}`); re();
     } catch (err) { erreur('Enregistrement impossible : ' + err.message); }
   });
 }
+// P69 : une classe dont le libellé court change emporte ses effectifs d'octobre des années passées (rangés par libellé court). Rien n'est mélangé :
+// si l'ancien et le nouveau libellé ont chacun un effectif la même année, rien n'est déplacé. La clé « effectifs_octobre_classes » s'écrit avec le
+// droit Statistiques en modification : sans lui, ou en cas de doute, le message renvoie au bouton « Fusionner avec une classe actuelle » de l'onglet.
+// Rend la fin du message d'enregistrement ('' quand aucun effectif d'octobre n'est rangé sous un ancien libellé).
+async function renommerOctobre(renoms) {
+  if (!renoms.length) return '';
+  const manuel = ' (effectifs d’octobre à réunir : Statistiques › Effectifs d’octobre, « Fusionner avec une classe actuelle »)';
+  try {
+    const { ligne, valeur } = await paramLire('effectifs_octobre_classes'); if (!valeur) return '';
+    const O = nettoyerOctobre(JSON.parse(valeur)), plein = (a, c) => { const v = (O[a] || {})[c]; return v !== undefined && v !== null && v !== ''; };
+    const utiles = renoms.filter(([avant]) => anneesDe(O).some(a => plein(a, avant)));
+    if (!utiles.length) return '';
+    if (!peutModifier('Statistiques')) return manuel;
+    const faits = utiles.filter(([avant, apres]) => !fusionnerClassesOctobre(O, avant, apres).length);
+    if (faits.length) { await paramEcrire('effectifs_octobre_classes', JSON.stringify(O), ligne); S.brouillonOct = null; await chargerOctobreClasses(); }
+    return faits.length === utiles.length ? ' (effectifs d’octobre des années passées rangés sous le nouveau libellé)' : manuel;
+  } catch (e) { return manuel; }
+}
+// P72 : les périodes de pension ont un nom libre ; « Trimestre » reste dit pour T1, T2, T3…
+const motPeriode = t => (/^T\d+$/i.test(String((t || {}).nom || '')) ? 'Trimestre' : 'Période');
 const anneeScolaire = () => { const a = dmy(DATE_RENTREE).getUTCFullYear(); return `${a}-${a + 1}`; };
 
 async function ongletAnnee() {
@@ -8517,11 +8607,11 @@ async function ongletAnnee() {
   const rentree = dmy(DATE_RENTREE), finAn = new Date(Date.UTC(rentree.getUTCFullYear() + 1, 7, 31));
   const verifs = [];
   ((S.tarifs || {}).trimestres || []).forEach(t => { const d = dmy(t.debut), f = dmy(t.fin);
-    if (!d || !f || d < new Date(rentree - 864e5 * 31) || f > finAn) verifs.push(`Trimestre ${t.nom} (${t.debut} – ${t.fin}) hors de l’année ${anneeScolaire()} : à mettre à jour dans Tarifs.`); });
+    if (!d || !f || d < new Date(rentree - 864e5 * 31) || f > finAn) verifs.push(`${motPeriode(t)} ${t.nom} (${t.debut} – ${t.fin}) hors de l’année ${anneeScolaire()} : à mettre à jour dans Tarifs.`); });
   ((S.tarifs || {}).vacances || []).forEach(v => { const d = dmy(v.du), f = dmy(v.au);
     if (!d || !f || d < rentree || f > finAn) verifs.push(`Vacances ${v.nom || ''} (${v.du} – ${v.au}) hors de l’année ${anneeScolaire()} : à mettre à jour dans Tarifs, sinon les semaines dues des arrivées et démissions seront fausses.`); });
   ((S.tarifs || {}).trimestres || []).forEach(t => { const n = semainesCours(S.tarifs, t).length;
-    if (n && n !== Number(t.semaines)) verifs.push(`Trimestre ${t.nom} : le calendrier donne ${n} semaines de cours, ${t.semaines} sont facturées (Tarifs › Vacances scolaires).`); });
+    if (n && n !== Number(t.semaines)) verifs.push(`${motPeriode(t)} ${t.nom} : le calendrier donne ${n} semaines de cours, ${t.semaines} sont facturées (Tarifs › Vacances scolaires).`); });
   if (nouvellesClasses().length) verifs.push(`${nouvellesClasses().length} classe(s) nouvelle(s) dans la démarche (${nouvellesClasses().map(c => c.nom).join(', ')}) : vérifie-les dans l’onglet Classes.`);
   const sy = etatSynchro();
   if (sy && sy.filtres.date_fin && new Date(sy.filtres.date_fin) < rentree) verifs.push(`La synchronisation ne retient que les dossiers déposés jusqu’au ${new Date(sy.filtres.date_fin).toLocaleDateString('fr-FR')} : à élargir dans l’outil de synchronisation.`);
@@ -8610,7 +8700,8 @@ async function etapesDemarrage() {
   ];
 }
 // Réglages propres à chaque service : rien ne permet de constater qu'ils sont faits, ce ne sont donc pas des étapes à cocher (P21)
-const REGLAGES_SERVICES = [['discipline', 'Conseil de discipline'], ['plans', 'Plans d’internat'], ['modifs', 'Messagerie (page Modifications)']];
+// (P63 : la messagerie se règle dans la fenêtre « Signaler le changement » ; P74 : le chapitre d'aide de l'établissement, dans la page d'aide)
+const REGLAGES_SERVICES = [['discipline', 'Conseil de discipline'], ['plans', 'Plans d’internat'], ['modifs', 'Messagerie (page Modifications › « Signaler le changement »)'], ['aide', 'Aide « Notre établissement »']];
 // Formulaire de l'établissement, partagé par la liste de mise en place (Administration) et par l'écran des premiers pas (P21) :
 // mêmes champs, même lecture, même enregistrement. « titre » : avec le titre de l'accueil (liste de mise en place seulement).
 function formulaireEtabHTML({ titre = false } = {}) {
@@ -8649,7 +8740,7 @@ async function ongletDemarrage() {
       ${e.formulaire ? `<div class="pp-form">${formulaireEtabHTML({ titre: true })}
         <div class="actions" style="margin-top:8px"><button class="bouton" id="pp-etab">Enregistrer l’établissement</button></div></div>` : ''}</li>`).join('')}</ol>
     ${(() => { const L = REGLAGES_SERVICES.filter(([pg]) => peutVoir(pg));
-      return L.length ? `<p class="note" style="margin-top:12px">Ensuite, selon tes besoins, les réglages propres à chaque service (courriers du conseil de discipline, plans d’internat, messagerie pour les courriels) : ${L.map(([pg, l]) => `<a href="#" data-pp-page="${pg}">${esc(l)}</a>`).join(' · ')}.</p>` : ''; })()}
+      return L.length ? `<p class="note" style="margin-top:12px">Ensuite, selon tes besoins, les réglages propres à chaque service (courriers du conseil de discipline, plans d’internat, messagerie pour les courriels, consignes propres à l’établissement dans l’aide) : ${L.map(([pg, l]) => `<a href="#" data-pp-page="${pg}">${esc(l)}</a>`).join(' · ')}.</p>` : ''; })()}
     <div class="actions" style="margin-top:14px">${ETAB.termine ? '<span class="note" style="margin:0">Le rappel de mise en place est masqué sur l’accueil.</span>' : ''}
       ${!peutModifier('Administration') ? '' : ETAB.termine ? '<button class="bouton second" id="pp-rappel">Afficher de nouveau le rappel</button>'
       : '<button class="bouton second" id="pp-terminer">J’ai terminé : masquer le rappel sur l’accueil</button>'}</div>`;   // P2 : ces deux boutons enregistrent, ils ne s'affichent que pour qui peut modifier l'administration
@@ -8661,7 +8752,7 @@ async function enregistrerEtab(maj, msg) {
 function brancherDemarrage() {
   $('#vue').querySelectorAll('[data-pp-aller]').forEach(b => b.addEventListener('click', () => {
     const [page, onglet] = b.dataset.ppAller.split('|'); if (page === 'admin') { S.adminOnglet = onglet; S.classesBrouillon = null; vueAdmin(); } else aller(page); }));
-  $('#vue').querySelectorAll('[data-pp-page]').forEach(a => a.addEventListener('click', ev => { ev.preventDefault(); aller(a.dataset.ppPage); }));
+  $('#vue').querySelectorAll('[data-pp-page]').forEach(a => a.addEventListener('click', ev => { ev.preventDefault(); if (a.dataset.ppPage === 'aide') { S.aideService = 'etablissement'; S.aideRecherche = ''; } aller(a.dataset.ppPage); }));
   if ($('#pp-etab')) $('#pp-etab').addEventListener('click', () => { const maj = lireFormulaireEtab(); if (maj) enregistrerEtab(maj, 'Établissement enregistré'); });
   if ($('#pp-terminer')) $('#pp-terminer').addEventListener('click', () => enregistrerEtab({ termine: true }, 'Rappel masqué : la liste de mise en place reste dans Administration'));
   if ($('#pp-rappel')) $('#pp-rappel').addEventListener('click', () => enregistrerEtab({ termine: false }, 'Rappel affiché sur l’accueil'));
@@ -8903,7 +8994,8 @@ const OPS_LIGNES = new Set(['AddRecord', 'BulkAddRecord', 'UpdateRecord', 'BulkU
 // « Can't save value to formula column », sandbox/grist/useractions.py, _ensure_column_accepts_data). « Eleve » est mise en formule par colonneEleveCalculee.
 const FORMULES_CONNUES = () => ({ [T_USR]: DOMAINES.map(d => d[0]), ...Object.fromEntries([T_AJU, T_INT, T_VSC, T_WE, T_DCON, T_CAND, T_SANTE, T_INF, T_DSC].map(t => [t, ['Eleve']])) });
 const LIB_TABLE = { [T_HORS]: 'élève sans dossier', [T_COR]: 'fiche élève', [T_JOU]: 'journal', [T_TAB]: 'tableau de travail', [T_VAL]: 'tableau de travail', [T_AJU]: 'pension', [T_VER]: 'lot de facturation', [T_AVO]: 'avoir', [T_MOD]: 'modèle de document', [T_INT]: 'intendance',
-  [T_VSC]: 'vie scolaire', [T_WE]: 'week-ends BTS', [T_PTMP]: 'plan temporaire', [T_PVS]: 'réglages de la vie scolaire', [T_PGEN]: 'réglages généraux', [T_PSEC]: 'réglages du secrétariat',
+  [T_VSC]: 'vie scolaire', get [T_WE]() { return tagWE() === 'BTS' ? 'week-ends BTS' : 'week-ends'; },   // P60 : « BTS » seulement si le public des week-ends est celui des BTS
+  [T_PTMP]: 'plan temporaire', [T_PVS]: 'réglages de la vie scolaire', [T_PGEN]: 'réglages généraux', [T_PSEC]: 'réglages du secrétariat',
   [T_DMEM]: 'membre du conseil de discipline', [T_DCON]: 'conseil de discipline', [T_CAND]: 'candidature', [T_INF]: 'carnet de l’infirmerie', [T_SANTE]: 'fiche santé',
   [T_USR]: 'utilisateur', [T_DRT]: 'profil', [T_DEC]: 'décision FREGATA', Pension_parametres: 'tarifs', Fregata_import: 'export FREGATA', [T_DSC]: 'dossier scolaire', [T_NOTES]: 'note' };
 const domaineTable = t => [T_INF, T_SANTE].includes(t) ? 'Infirmerie' : t === T_INT ? 'Donnees_bancaires' : '';
@@ -10288,7 +10380,9 @@ async function vueModeles() {
   }
   const cle = S.modOuvert && CATALOGUE_PDF.some(c => c[0] === S.modOuvert) ? S.modOuvert : (S.modOuvert = 'statistiques');
   if (!S.modBrouillon || S.modBrouillon.cle !== cle) { S.modBrouillon = { cle, d: cloner(modeleBrut(cle)) }; S.modModifie = false; }
-  const [, service, nom, ou, type] = CATALOGUE_PDF.find(c => c[0] === cle), d = S.modBrouillon.d, D = DETAILS_PDF[cle] || {};
+  const [, service, nom, ou0, type] = CATALOGUE_PDF.find(c => c[0] === cle), d = S.modBrouillon.d, D = DETAILS_PDF[cle] || {};
+  // P60/P75 : « Week-ends BTS » seulement quand le public des week-ends est bien celui des BTS (tagWE, module 16)
+  const ou = cle === 'weekend' && tagWE() !== 'BTS' ? 'Cahiers › Présences du week-end' : ou0;
   const ex = S.modeles.get(cle), contenu = reglagesContenu(cle, d, peut);
   const bloc = (id, titre, sous, corps, ouvert = true) => `<details class="mod-bloc" data-bloc="${id}" ${(S.modBlocs || {})[id] === false ? '' : ouvert ? 'open' : ''}><summary><strong>${esc(titre)}</strong><span class="note">${esc(sous)}</span></summary><div class="mod-bloc-corps">${corps}</div></details>`;
   const avecMep = type === 'tableau';
@@ -10496,8 +10590,8 @@ const CHAMPS_COURRIER = [
   ['intendance', 'autres_frais', 'Autres frais et aides de l’année', x => sommePubli(x, l => l.modulesTotal), 'total des modules de facturation (les aides en négatif)'],
   ['intendance', 'remises', 'Remises de l’année', x => sommePubli(x, l => l.remise + l.bourse + l.maladie), 'stage, bourse, maladie'],
   ['intendance', 'mode_paiement', 'Mode de paiement', x => infosPaiement(x.e, new Map()).mode], ['intendance', 'tiers_payeur', 'Tiers payeur', x => tiersDe(x.e).nom],
-  ['viesco', 'chambre', 'Chambre', x => vsco(x.e).Chambre || '', 'chambre à l’internat'], ['viesco', 'sortie_sans_cours', 'Sortie sans cours', x => (concerne(x.e, AUTORISATIONS[2][1]) ? ouiNon(x.e[AUTORISATIONS[2][1]]).toLowerCase() : 'non concerné'), 'autorisée ou non'],
-  ['viesco', 'droit_image', 'Droit à l’image', x => ouiNon(x.e[AUTORISATIONS[9][1]]).toLowerCase()],
+  ['viesco', 'chambre', 'Chambre', x => vsco(x.e).Chambre || '', 'chambre à l’internat'], ['viesco', 'sortie_sans_cours', 'Sortie sans cours', x => (concerne(x.e, colAut('sortieSansCours')) ? ouiNon(x.e[colAut('sortieSansCours')]).toLowerCase() : 'non concerné'), 'autorisée ou non'],
+  ['viesco', 'droit_image', 'Droit à l’image', x => ouiNon(x.e[colAut('image')]).toLowerCase()],
   ['examens', 'pieces_manquantes', 'Pièces manquantes du dossier scolaire', x => { const R = refDossier(); return bilanEleve(x.e, R.pieces.filter(p => peutVoirServiceDsc(servicePiece(R, p)))).manque.map(p => p.nom).join(', '); }],
   ['examens', 'examen', 'Examen', x => examenDeClasse(x.e[COL.classe]), 'examen préparé par la classe'], ['examens', 'date_limite_examen', 'Date limite d’inscription à l’examen', x => dateLimiteExamen(x.e[COL.classe])],
   ['examens', 'pieces_examen_manquantes', 'Pièces manquantes pour l’examen', x => bilanExamen(x.e).manque.map(p => p.nom).join(', ')],
@@ -11914,7 +12008,8 @@ async function chargerNotes() {
 // Qui suis-je pour les notes : mes services (choisis, sinon ceux de mon profil), notes non lues qui me sont adressées
 const moiNotes = () => S.moi || '';
 const mesServicesNotes = () => { const a = (S.notesAbos || new Map()).get(moiNotes()); if (a && Array.isArray(a.services)) return a.services;
-  return SERVICES_DU_PROFIL[S.profil] || (S.proprio || !S.profilsActifs ? ['administration'] : []); };
+  // P67 : réglage « Service des notes » du profil, sinon service du profil de départ, sinon service déduit des droits (servicesNotesDuProfil, module 18)
+  const p = servicesNotesDuProfil(S.profil, S.droits); return p.length ? p : (S.proprio || !S.profilsActifs ? ['administration'] : []); };
 const pourMoi = n => n.service === 'tous' || mesServicesNotes().includes(n.service);
 const nonLue = n => !n.supprimeLe && n.email !== moiNotes() && pourMoi(n) && !n.lu.includes(moiNotes());
 const notesNonLues = () => (S.notes || []).filter(nonLue);
@@ -12849,11 +12944,9 @@ function majLibellesAutorisations() {
 const heureSeule = h => String(h || '').split(' (')[0];
 const COURTS_AUT_HORAIRES = { presentMatin: h => (h ? `Présent dès ${h}` : 'Présent le matin'), presentSoir: h => (h ? `Présent jusqu’à ${h}` : 'Présent le soir') };
 const CIBLES_AUT_HORAIRES = { presentMatin: h => (h ? `doivent être présents dès ${h}` : 'doivent être présents le matin'), presentSoir: h => (h ? `doivent rester jusqu’à ${h}` : 'doivent rester jusqu’au soir') };
-// Libellé court de départ : AUT_COURTS (module 16) est lu par rang tant que c'est une liste, par clé si c'est un objet
-const courtAutDepart = (cle, i) => (COURTS_AUT_HORAIRES[cle] ? COURTS_AUT_HORAIRES[cle](heureSeule(HORAIRES_AUT[cle])) : Array.isArray(AUT_COURTS) ? AUT_COURTS[i] : AUT_COURTS[cle]);
-// Rangement des autorisations de départ dans les onglets du récapitulatif, par clé (P56) : entrées et sorties, droit à l'image ; le reste va dans « Autres »
-const AUTS_ENTREES_SORTIES = new Set(['presentMatin', 'presentSoir', 'sortieSansCours', 'repasMercredi', 'sortieMercredi', 'departMercredi', 'majeurInterlocuteur']);
-const AUTS_DROIT_IMAGE = new Set(['photos', 'image', 'voix']);
+// Libellé court de départ : AUT_COURTS (module 16), par clé
+const courtAutDepart = cle => (COURTS_AUT_HORAIRES[cle] ? COURTS_AUT_HORAIRES[cle](heureSeule(HORAIRES_AUT[cle])) : AUT_COURTS[cle]);
+// (AUTS_ENTREES_SORTIES et AUTS_DROIT_IMAGE, rangement des autorisations de départ dans les onglets du récapitulatif : module 16)
 // Autorisations : celles du formulaire seulement, plus celles ajoutées ; les autorisations de départ gardent leur nom sauf si on les renomme
 let CIBLE_ORIGINE = null;
 function majAutorisationsForm() {
@@ -12861,7 +12954,7 @@ function majAutorisationsForm() {
   const posees = new Set((S.colonnesSource || []).filter(c => /^aut\d+$/.test(c.cle) && !/^absente/.test(c.etat) && c.etat !== 'manquante').map(c => c.interne));
   const tout = !(S.colonnesSource || []).length, noms = (S.formulaire || {}).noms || {};
   CIBLE_ORIGINE ||= { ...CIBLE_AUT };
-  const base = AUTORISATIONS.map(([l, c, cle], i) => { const nom = String(noms[cleFormAut(cle)] || '').trim(); return { c, long: nom || l, court: nom ? courtAut(nom) : courtAutDepart(cle, i), cle, renomme: !!nom }; }).filter(a => tout || posees.has(a.c));
+  const base = AUTORISATIONS.map(([l, c, cle]) => { const nom = String(noms[cleFormAut(cle)] || '').trim(); return { c, long: nom || l, court: nom ? courtAut(nom) : courtAutDepart(cle), cle, renomme: !!nom }; }).filter(a => tout || posees.has(a.c));
   base.forEach(a => { const o0 = CIBLE_ORIGINE[a.c], o = o0 && CIBLES_AUT_HORAIRES[a.cle] ? [o0[0], CIBLES_AUT_HORAIRES[a.cle](heureSeule(HORAIRES_AUT[a.cle]))] : o0;
     if (o) CIBLE_AUT[a.c] = a.renomme ? [o[0], o[0] === 'Oui' ? `ont répondu oui : ${minuscule(a.long)}` : `ont refusé : ${minuscule(a.long)}`] : o; });
   const ajoutees = ((S.formulaire || {}).autres || []).filter(a => !a.propose || ((S.formulaire || {}).liens || {})[`autre_${a.id}`]).map(a => ({ c: internAut(a.id), long: a.libelle || 'Autorisation', court: a.court || courtAut(a.libelle), categorie: a.categorie || 'sorties', ajoutee: true }));

@@ -19,13 +19,13 @@ const PAGE_CHARGE = {
   pension: [chargerPension, chargerIntendance, chargerVerrous, chargerWeekends, chargerFregata, chargerAvoirs, chargerDossierScolaire],
   modeles: [chargerModeles, chargerDiscipline],
   publipostage: [chargerModeles, chargerDiscipline, chargerMessagerie, chargerDossierScolaire, chargerVieScolaire, chargerPension, chargerIntendance, chargerTableaux],
-  autorisations: [chargerVieScolaire],
+  autorisations: [chargerVieScolaire, chargerPlans],   // chargerPlans : classes encadrées et règles « qui est concerné » (réglages de la vie scolaire)
   cahiers: [chargerVieScolaire, chargerPlans, chargerWeekends, chargerPlansTemp, chargerPension],
   plans: [chargerPlans, chargerVieScolaire, chargerPlansTemp],
   options: [chargerVieScolaire],
   map: [chargerCandidatures],
   discipline: [chargerDiscipline],
-  elections: [chargerCandidatures],
+  elections: [chargerCandidatures, chargerModeles],   // chargerModeles : réglage des instances (P68, modèle « _elections »)
   infirmerie: [chargerCandidatures, chargerVieScolaire, chargerDossierScolaire],
   dossier: [chargerDossierScolaire, chargerIntendance, chargerCandidatures],
   examens: [chargerDossierScolaire, chargerCandidatures],
@@ -328,8 +328,12 @@ function brancherClasses() {
     const reprises = B.filter(c => c.reprise);
     const liste = B.filter(c => !reprises.some(r => r.reprise === c.nom)).map(({ nom, court, couleur, postbac, divisions, apprentissage, vacances, entreprise, examen }) => ({ nom, court, couleur, postbac, divisions: divisions || [],
       apprentissage: !!apprentissage, vacances: vacances !== false, entreprise: (entreprise || []).filter(p => p.du || p.au), examen: String(examen || '').trim() }));
+    // P69 : libellés courts changés (ancien → nouveau), relevés avant l'écriture ; un ancien libellé encore porté par une classe n'est pas déplacé
+    const courtAvant = c => { const src = B.find(x => x.nom === c.nom) || c, r = REF_CLASSES && REF_CLASSES.get(src.reprise || c.nom); return r && !r.nouvelle ? String(r.court || '') : ''; };
+    const renoms = liste.map(c => [courtAvant(c), c.court]).filter(([avant, apres]) => avant && avant !== apres && !liste.some(c => c.court === avant));
     try {
       await paramEcrire('classes', JSON.stringify(liste), S.classesLigne);
+      const noteOct = await renommerOctobre(renoms);
       // Classe renommée : ses réglages de pension (stage, photocopies, prolongation) et ses modules de facturation suivent son nouveau nom
       if (reprises.length && S.tarifs && peutModifier('Intendance')) {
         const T = JSON.parse(JSON.stringify(S.tarifs));
@@ -340,10 +344,30 @@ function brancherClasses() {
         S.brouillonTarifs = null; await chargerPension();
       }
       S.classesBrouillon = null; await chargerAnnee(); recalculer();
-      etat(`Référentiel des classes enregistré${reprises.length && !peutModifier('Intendance') ? ' (tarifs à reprendre par l’intendance)' : ''}`); re();
+      etat(`Référentiel des classes enregistré${reprises.length && !peutModifier('Intendance') ? ' (tarifs à reprendre par l’intendance)' : ''}${noteOct}`); re();
     } catch (err) { erreur('Enregistrement impossible : ' + err.message); }
   });
 }
+// P69 : une classe dont le libellé court change emporte ses effectifs d'octobre des années passées (rangés par libellé court). Rien n'est mélangé :
+// si l'ancien et le nouveau libellé ont chacun un effectif la même année, rien n'est déplacé. La clé « effectifs_octobre_classes » s'écrit avec le
+// droit Statistiques en modification : sans lui, ou en cas de doute, le message renvoie au bouton « Fusionner avec une classe actuelle » de l'onglet.
+// Rend la fin du message d'enregistrement ('' quand aucun effectif d'octobre n'est rangé sous un ancien libellé).
+async function renommerOctobre(renoms) {
+  if (!renoms.length) return '';
+  const manuel = ' (effectifs d’octobre à réunir : Statistiques › Effectifs d’octobre, « Fusionner avec une classe actuelle »)';
+  try {
+    const { ligne, valeur } = await paramLire('effectifs_octobre_classes'); if (!valeur) return '';
+    const O = nettoyerOctobre(JSON.parse(valeur)), plein = (a, c) => { const v = (O[a] || {})[c]; return v !== undefined && v !== null && v !== ''; };
+    const utiles = renoms.filter(([avant]) => anneesDe(O).some(a => plein(a, avant)));
+    if (!utiles.length) return '';
+    if (!peutModifier('Statistiques')) return manuel;
+    const faits = utiles.filter(([avant, apres]) => !fusionnerClassesOctobre(O, avant, apres).length);
+    if (faits.length) { await paramEcrire('effectifs_octobre_classes', JSON.stringify(O), ligne); S.brouillonOct = null; await chargerOctobreClasses(); }
+    return faits.length === utiles.length ? ' (effectifs d’octobre des années passées rangés sous le nouveau libellé)' : manuel;
+  } catch (e) { return manuel; }
+}
+// P72 : les périodes de pension ont un nom libre ; « Trimestre » reste dit pour T1, T2, T3…
+const motPeriode = t => (/^T\d+$/i.test(String((t || {}).nom || '')) ? 'Trimestre' : 'Période');
 const anneeScolaire = () => { const a = dmy(DATE_RENTREE).getUTCFullYear(); return `${a}-${a + 1}`; };
 
 async function ongletAnnee() {
@@ -352,11 +376,11 @@ async function ongletAnnee() {
   const rentree = dmy(DATE_RENTREE), finAn = new Date(Date.UTC(rentree.getUTCFullYear() + 1, 7, 31));
   const verifs = [];
   ((S.tarifs || {}).trimestres || []).forEach(t => { const d = dmy(t.debut), f = dmy(t.fin);
-    if (!d || !f || d < new Date(rentree - 864e5 * 31) || f > finAn) verifs.push(`Trimestre ${t.nom} (${t.debut} – ${t.fin}) hors de l’année ${anneeScolaire()} : à mettre à jour dans Tarifs.`); });
+    if (!d || !f || d < new Date(rentree - 864e5 * 31) || f > finAn) verifs.push(`${motPeriode(t)} ${t.nom} (${t.debut} – ${t.fin}) hors de l’année ${anneeScolaire()} : à mettre à jour dans Tarifs.`); });
   ((S.tarifs || {}).vacances || []).forEach(v => { const d = dmy(v.du), f = dmy(v.au);
     if (!d || !f || d < rentree || f > finAn) verifs.push(`Vacances ${v.nom || ''} (${v.du} – ${v.au}) hors de l’année ${anneeScolaire()} : à mettre à jour dans Tarifs, sinon les semaines dues des arrivées et démissions seront fausses.`); });
   ((S.tarifs || {}).trimestres || []).forEach(t => { const n = semainesCours(S.tarifs, t).length;
-    if (n && n !== Number(t.semaines)) verifs.push(`Trimestre ${t.nom} : le calendrier donne ${n} semaines de cours, ${t.semaines} sont facturées (Tarifs › Vacances scolaires).`); });
+    if (n && n !== Number(t.semaines)) verifs.push(`${motPeriode(t)} ${t.nom} : le calendrier donne ${n} semaines de cours, ${t.semaines} sont facturées (Tarifs › Vacances scolaires).`); });
   if (nouvellesClasses().length) verifs.push(`${nouvellesClasses().length} classe(s) nouvelle(s) dans la démarche (${nouvellesClasses().map(c => c.nom).join(', ')}) : vérifie-les dans l’onglet Classes.`);
   const sy = etatSynchro();
   if (sy && sy.filtres.date_fin && new Date(sy.filtres.date_fin) < rentree) verifs.push(`La synchronisation ne retient que les dossiers déposés jusqu’au ${new Date(sy.filtres.date_fin).toLocaleDateString('fr-FR')} : à élargir dans l’outil de synchronisation.`);
@@ -445,7 +469,8 @@ async function etapesDemarrage() {
   ];
 }
 // Réglages propres à chaque service : rien ne permet de constater qu'ils sont faits, ce ne sont donc pas des étapes à cocher (P21)
-const REGLAGES_SERVICES = [['discipline', 'Conseil de discipline'], ['plans', 'Plans d’internat'], ['modifs', 'Messagerie (page Modifications)']];
+// (P63 : la messagerie se règle dans la fenêtre « Signaler le changement » ; P74 : le chapitre d'aide de l'établissement, dans la page d'aide)
+const REGLAGES_SERVICES = [['discipline', 'Conseil de discipline'], ['plans', 'Plans d’internat'], ['modifs', 'Messagerie (page Modifications › « Signaler le changement »)'], ['aide', 'Aide « Notre établissement »']];
 // Formulaire de l'établissement, partagé par la liste de mise en place (Administration) et par l'écran des premiers pas (P21) :
 // mêmes champs, même lecture, même enregistrement. « titre » : avec le titre de l'accueil (liste de mise en place seulement).
 function formulaireEtabHTML({ titre = false } = {}) {
@@ -484,7 +509,7 @@ async function ongletDemarrage() {
       ${e.formulaire ? `<div class="pp-form">${formulaireEtabHTML({ titre: true })}
         <div class="actions" style="margin-top:8px"><button class="bouton" id="pp-etab">Enregistrer l’établissement</button></div></div>` : ''}</li>`).join('')}</ol>
     ${(() => { const L = REGLAGES_SERVICES.filter(([pg]) => peutVoir(pg));
-      return L.length ? `<p class="note" style="margin-top:12px">Ensuite, selon tes besoins, les réglages propres à chaque service (courriers du conseil de discipline, plans d’internat, messagerie pour les courriels) : ${L.map(([pg, l]) => `<a href="#" data-pp-page="${pg}">${esc(l)}</a>`).join(' · ')}.</p>` : ''; })()}
+      return L.length ? `<p class="note" style="margin-top:12px">Ensuite, selon tes besoins, les réglages propres à chaque service (courriers du conseil de discipline, plans d’internat, messagerie pour les courriels, consignes propres à l’établissement dans l’aide) : ${L.map(([pg, l]) => `<a href="#" data-pp-page="${pg}">${esc(l)}</a>`).join(' · ')}.</p>` : ''; })()}
     <div class="actions" style="margin-top:14px">${ETAB.termine ? '<span class="note" style="margin:0">Le rappel de mise en place est masqué sur l’accueil.</span>' : ''}
       ${!peutModifier('Administration') ? '' : ETAB.termine ? '<button class="bouton second" id="pp-rappel">Afficher de nouveau le rappel</button>'
       : '<button class="bouton second" id="pp-terminer">J’ai terminé : masquer le rappel sur l’accueil</button>'}</div>`;   // P2 : ces deux boutons enregistrent, ils ne s'affichent que pour qui peut modifier l'administration
@@ -496,7 +521,7 @@ async function enregistrerEtab(maj, msg) {
 function brancherDemarrage() {
   $('#vue').querySelectorAll('[data-pp-aller]').forEach(b => b.addEventListener('click', () => {
     const [page, onglet] = b.dataset.ppAller.split('|'); if (page === 'admin') { S.adminOnglet = onglet; S.classesBrouillon = null; vueAdmin(); } else aller(page); }));
-  $('#vue').querySelectorAll('[data-pp-page]').forEach(a => a.addEventListener('click', ev => { ev.preventDefault(); aller(a.dataset.ppPage); }));
+  $('#vue').querySelectorAll('[data-pp-page]').forEach(a => a.addEventListener('click', ev => { ev.preventDefault(); if (a.dataset.ppPage === 'aide') { S.aideService = 'etablissement'; S.aideRecherche = ''; } aller(a.dataset.ppPage); }));
   if ($('#pp-etab')) $('#pp-etab').addEventListener('click', () => { const maj = lireFormulaireEtab(); if (maj) enregistrerEtab(maj, 'Établissement enregistré'); });
   if ($('#pp-terminer')) $('#pp-terminer').addEventListener('click', () => enregistrerEtab({ termine: true }, 'Rappel masqué : la liste de mise en place reste dans Administration'));
   if ($('#pp-rappel')) $('#pp-rappel').addEventListener('click', () => enregistrerEtab({ termine: false }, 'Rappel affiché sur l’accueil'));
@@ -738,7 +763,8 @@ const OPS_LIGNES = new Set(['AddRecord', 'BulkAddRecord', 'UpdateRecord', 'BulkU
 // « Can't save value to formula column », sandbox/grist/useractions.py, _ensure_column_accepts_data). « Eleve » est mise en formule par colonneEleveCalculee.
 const FORMULES_CONNUES = () => ({ [T_USR]: DOMAINES.map(d => d[0]), ...Object.fromEntries([T_AJU, T_INT, T_VSC, T_WE, T_DCON, T_CAND, T_SANTE, T_INF, T_DSC].map(t => [t, ['Eleve']])) });
 const LIB_TABLE = { [T_HORS]: 'élève sans dossier', [T_COR]: 'fiche élève', [T_JOU]: 'journal', [T_TAB]: 'tableau de travail', [T_VAL]: 'tableau de travail', [T_AJU]: 'pension', [T_VER]: 'lot de facturation', [T_AVO]: 'avoir', [T_MOD]: 'modèle de document', [T_INT]: 'intendance',
-  [T_VSC]: 'vie scolaire', [T_WE]: 'week-ends BTS', [T_PTMP]: 'plan temporaire', [T_PVS]: 'réglages de la vie scolaire', [T_PGEN]: 'réglages généraux', [T_PSEC]: 'réglages du secrétariat',
+  [T_VSC]: 'vie scolaire', get [T_WE]() { return tagWE() === 'BTS' ? 'week-ends BTS' : 'week-ends'; },   // P60 : « BTS » seulement si le public des week-ends est celui des BTS
+  [T_PTMP]: 'plan temporaire', [T_PVS]: 'réglages de la vie scolaire', [T_PGEN]: 'réglages généraux', [T_PSEC]: 'réglages du secrétariat',
   [T_DMEM]: 'membre du conseil de discipline', [T_DCON]: 'conseil de discipline', [T_CAND]: 'candidature', [T_INF]: 'carnet de l’infirmerie', [T_SANTE]: 'fiche santé',
   [T_USR]: 'utilisateur', [T_DRT]: 'profil', [T_DEC]: 'décision FREGATA', Pension_parametres: 'tarifs', Fregata_import: 'export FREGATA', [T_DSC]: 'dossier scolaire', [T_NOTES]: 'note' };
 const domaineTable = t => [T_INF, T_SANTE].includes(t) ? 'Infirmerie' : t === T_INT ? 'Donnees_bancaires' : '';

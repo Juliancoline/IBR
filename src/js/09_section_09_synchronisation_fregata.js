@@ -32,6 +32,8 @@ const ENTETES_RESP_FREGATA = { lien: 'lien resp.', civilite: 'civilité', nom: '
 const enteteResp = (k, champ) => `Resp.Lég${k} : ${ENTETES_RESP_FREGATA[champ]}`;
 // Sans ces deux colonnes, aucun rapprochement n'est possible : le fichier est refusé. Les autres en-têtes absents sont nommés après l'import
 // (les informations correspondantes restent vides) ; « Règlement » des responsables n'est attendu que pour le premier (tiers payeur).
+// Valeur de la colonne « Règlement » qui désigne un prélèvement (« Banque-Euro ») ; toute autre valeur non vide : facturé (module 13, infosPaiement)
+const REGLEMENT_PRELEVE_FREGATA = /banque/i;
 const ENTETES_FREGATA_REQUIS = ['nom', 'naissance'];
 function entetesFregataManquants(entetes) {
   const la = new Set((Array.isArray(entetes) ? entetes : []).map(h => String(h).trim()));

@@ -48,7 +48,8 @@ async function chargerNotes() {
 // Qui suis-je pour les notes : mes services (choisis, sinon ceux de mon profil), notes non lues qui me sont adressées
 const moiNotes = () => S.moi || '';
 const mesServicesNotes = () => { const a = (S.notesAbos || new Map()).get(moiNotes()); if (a && Array.isArray(a.services)) return a.services;
-  return SERVICES_DU_PROFIL[S.profil] || (S.proprio || !S.profilsActifs ? ['administration'] : []); };
+  // P67 : réglage « Service des notes » du profil, sinon service du profil de départ, sinon service déduit des droits (servicesNotesDuProfil, module 18)
+  const p = servicesNotesDuProfil(S.profil, S.droits); return p.length ? p : (S.proprio || !S.profilsActifs ? ['administration'] : []); };
 const pourMoi = n => n.service === 'tous' || mesServicesNotes().includes(n.service);
 const nonLue = n => !n.supprimeLe && n.email !== moiNotes() && pourMoi(n) && !n.lu.includes(moiNotes());
 const notesNonLues = () => (S.notes || []).filter(nonLue);

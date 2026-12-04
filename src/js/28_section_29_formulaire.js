@@ -473,11 +473,9 @@ function majLibellesAutorisations() {
 const heureSeule = h => String(h || '').split(' (')[0];
 const COURTS_AUT_HORAIRES = { presentMatin: h => (h ? `Présent dès ${h}` : 'Présent le matin'), presentSoir: h => (h ? `Présent jusqu’à ${h}` : 'Présent le soir') };
 const CIBLES_AUT_HORAIRES = { presentMatin: h => (h ? `doivent être présents dès ${h}` : 'doivent être présents le matin'), presentSoir: h => (h ? `doivent rester jusqu’à ${h}` : 'doivent rester jusqu’au soir') };
-// Libellé court de départ : AUT_COURTS (module 16) est lu par rang tant que c'est une liste, par clé si c'est un objet
-const courtAutDepart = (cle, i) => (COURTS_AUT_HORAIRES[cle] ? COURTS_AUT_HORAIRES[cle](heureSeule(HORAIRES_AUT[cle])) : Array.isArray(AUT_COURTS) ? AUT_COURTS[i] : AUT_COURTS[cle]);
-// Rangement des autorisations de départ dans les onglets du récapitulatif, par clé (P56) : entrées et sorties, droit à l'image ; le reste va dans « Autres »
-const AUTS_ENTREES_SORTIES = new Set(['presentMatin', 'presentSoir', 'sortieSansCours', 'repasMercredi', 'sortieMercredi', 'departMercredi', 'majeurInterlocuteur']);
-const AUTS_DROIT_IMAGE = new Set(['photos', 'image', 'voix']);
+// Libellé court de départ : AUT_COURTS (module 16), par clé
+const courtAutDepart = cle => (COURTS_AUT_HORAIRES[cle] ? COURTS_AUT_HORAIRES[cle](heureSeule(HORAIRES_AUT[cle])) : AUT_COURTS[cle]);
+// (AUTS_ENTREES_SORTIES et AUTS_DROIT_IMAGE, rangement des autorisations de départ dans les onglets du récapitulatif : module 16)
 // Autorisations : celles du formulaire seulement, plus celles ajoutées ; les autorisations de départ gardent leur nom sauf si on les renomme
 let CIBLE_ORIGINE = null;
 function majAutorisationsForm() {
@@ -485,7 +483,7 @@ function majAutorisationsForm() {
   const posees = new Set((S.colonnesSource || []).filter(c => /^aut\d+$/.test(c.cle) && !/^absente/.test(c.etat) && c.etat !== 'manquante').map(c => c.interne));
   const tout = !(S.colonnesSource || []).length, noms = (S.formulaire || {}).noms || {};
   CIBLE_ORIGINE ||= { ...CIBLE_AUT };
-  const base = AUTORISATIONS.map(([l, c, cle], i) => { const nom = String(noms[cleFormAut(cle)] || '').trim(); return { c, long: nom || l, court: nom ? courtAut(nom) : courtAutDepart(cle, i), cle, renomme: !!nom }; }).filter(a => tout || posees.has(a.c));
+  const base = AUTORISATIONS.map(([l, c, cle]) => { const nom = String(noms[cleFormAut(cle)] || '').trim(); return { c, long: nom || l, court: nom ? courtAut(nom) : courtAutDepart(cle), cle, renomme: !!nom }; }).filter(a => tout || posees.has(a.c));
   base.forEach(a => { const o0 = CIBLE_ORIGINE[a.c], o = o0 && CIBLES_AUT_HORAIRES[a.cle] ? [o0[0], CIBLES_AUT_HORAIRES[a.cle](heureSeule(HORAIRES_AUT[a.cle]))] : o0;
     if (o) CIBLE_AUT[a.c] = a.renomme ? [o[0], o[0] === 'Oui' ? `ont répondu oui : ${minuscule(a.long)}` : `ont refusé : ${minuscule(a.long)}`] : o; });
   const ajoutees = ((S.formulaire || {}).autres || []).filter(a => !a.propose || ((S.formulaire || {}).liens || {})[`autre_${a.id}`]).map(a => ({ c: internAut(a.id), long: a.libelle || 'Autorisation', court: a.court || courtAut(a.libelle), categorie: a.categorie || 'sorties', ajoutee: true }));

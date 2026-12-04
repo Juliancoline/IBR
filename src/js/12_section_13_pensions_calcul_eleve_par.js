@@ -82,10 +82,11 @@ function infosPaiement(e, fParDossier) {
   const tiers = tiersDe(e);
   let modeF = '', alerte = '';
   if (f) {
-    const lui = /lui-m[eê]me/i.test(Fv(f, 'Resp.Lég1 : lien resp.'));
-    const reg = lui ? Fv(f, 'Règlement') : Fv(f, 'Resp.Lég1 : Règlement');
-    modeF = /banque/i.test(reg) ? 'Prélevé' : reg ? 'Facturé' : '';
-    const nomF = Fv(f, 'Resp.Lég1 : nom'), prenomF = Fv(f, 'Resp.Lég1 : prénom'), completF = `${capitaliser(prenomF)} ${nomF}`.trim();
+    // P70 : colonnes lues par la table des en-têtes de l'export (module 09), contrôlées à l'import
+    const lui = /lui-m[eê]me/i.test(Fv(f, enteteResp(1, 'lien')));
+    const reg = lui ? Fv(f, EF.reglement) : Fv(f, enteteResp(1, 'reglement'));
+    modeF = REGLEMENT_PRELEVE_FREGATA.test(reg) ? 'Prélevé' : reg ? 'Facturé' : '';
+    const nomF = Fv(f, enteteResp(1, 'nom')), prenomF = Fv(f, enteteResp(1, 'prenom')), completF = `${capitaliser(prenomF)} ${nomF}`.trim();
     const kF = [1, 2, 3].find(n => !vide(e[RESP(n).nom]) && egalInclus(e[RESP(n).nom], nomF) && (vide(e[RESP(n).prenom]) || !prenomF || lettres(e[RESP(n).prenom]) === lettres(prenomF)));
     const ignoree = I && lettres(I.Alerte_ignoree) === lettres(completF);
     if (!lui && nomF && String(kF || '') !== tiersNumero(e) && !ignoree)
