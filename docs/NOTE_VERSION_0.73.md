@@ -15,6 +15,17 @@ Dans cette note, les menus de Grist sont nommés comme dans Grist en français. 
 ---
 
 
+## Publication alpha 0.73.7 (correction : le widget restait sur « Chargement des données… »)
+
+Les versions 0.73.5 et 0.73.6 ne s’ouvraient pas dans le vrai Grist : elles restaient sur « Chargement des données… ». Cause : la barrière du navigateur (« Content-Security-Policy ») ajoutée en 0.73.5 interdisait la fonction `eval`, alors que la bibliothèque de liaison fournie par Grist (`grist-plugin-api.js`) en a besoin pour démarrer. Les essais ne l’avaient pas vu, parce que cette bibliothèque n’était pas téléchargeable pendant le travail et avait été remplacée par une imitation qui n’utilisait pas `eval`.
+
+Correction : la barrière autorise maintenant `eval` (`'unsafe-eval'`). Tout le reste est inchangé : aucun script venu d’un autre site, aucun script écrit dans la page, aucun envoi de données vers un autre site. Le widget lui-même n’utilise pas `eval`. L’imitation des essais passe désormais par `eval`, comme la vraie bibliothèque, pour que cette panne ne puisse plus passer inaperçue.
+
+**Rien à faire dans Grist.** Rechargez le document (Ctrl + F5, ou attendez une dizaine de minutes) : la barre doit afficher « alpha 0.73.7 ». Contrôle : console du navigateur (F12, onglet Console) sans ligne rouge qui parle de « Content Security Policy ».
+
+---
+
+
 ## Publication alpha 0.73.6 (propositions P1 à P51, fin de l’installation de secours)
 
 Cette publication ne touche pas à la protection des données. Elle rend le widget plus sûr à l’usage : une saisie mal tapée n’est plus enregistrée en silence, les libellés disent ce que font les boutons, et plusieurs manques sont comblés. Elle réalise les propositions P1 à P51 de `docs/PROPOSITIONS.md` (l’état de chacune y est noté). Elle retire aussi l’installation de secours : le widget ne s’installe plus que par son adresse.

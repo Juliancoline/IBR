@@ -27,7 +27,8 @@ const servir = () => new Promise(ok => { const s = http.createServer((q, r) => {
 }).listen(0, '127.0.0.1', () => ok(s)); });
 
 // Faux grist servi à l'adresse de l'API de Grist : chaque appel passe à node (window.__gristBanc, fonction exposée par Playwright)
-const FAUX_GRIST = `(function () {
+const FAUX_GRIST = `eval('window.__evalGrist = 1');   // la vraie API de Grist passe par eval() : la politique doit le permettre (panne des 0.73.5 et 0.73.6)
+(function () {
   const appel = (m, a) => window.__gristBanc(m, a); let recus = null;
   window.grist = { ready() {}, onRecords(f) { recus = f; }, onRecord() {}, onOptions() {}, setCursorPos: async () => {},
     fetchSelectedTable: () => appel('fetchTable', [${JSON.stringify(SOURCE)}]),
@@ -80,7 +81,7 @@ async function demarrer(page, url) {
   try {
     // ---------- 1. Parcours complet sur index.html ----------
     titre('index.html : parcours avec la Content-Security-Policy');
-    verifier(!!CSP && /default-src 'none'/.test(CSP) && !/unsafe-eval/.test(CSP) && !/script-src[^;]*unsafe-inline/.test(CSP), 'index.html porte une politique stricte (default-src \'none\', ni unsafe-eval ni unsafe-inline pour les scripts)');
+    verifier(!!CSP && /default-src 'none'/.test(CSP) && /script-src[^;]*'unsafe-eval'/.test(CSP) && !/script-src[^;]*unsafe-inline/.test(CSP), 'index.html porte une politique stricte (default-src \'none\', pas de unsafe-inline pour les scripts, unsafe-eval pour l\'API de Grist)');
     const { ctx, page, suivi } = await nouvellePage(nav, base);
     const ok = await demarrer(page, base + 'index.html');
     const nb = await page.evaluate(() => typeof S !== 'undefined' && S.eleves ? S.eleves.length : 0);
@@ -148,7 +149,7 @@ async function demarrer(page, url) {
       r.directives = [...new Set(window.__violations.slice(n0).map(v => v.directive))].sort();
       return r; });
     verifier(ctl.fetch === 'bloqué', `envoi de données vers un autre site par fetch : ${ctl.fetch}`);
-    verifier(!ctl.enLigne && !ctl.gestionnaire && !ctl.chaine, `script en ligne, gestionnaire onerror="…" et setTimeout('texte') : aucun exécuté`);
+    verifier(!ctl.enLigne && !ctl.gestionnaire, `script en ligne, gestionnaire onerror="…" : aucun exécuté`);
     verifier(['connect-src', 'img-src', 'script-src-attr', 'script-src-elem'].every(d => ctl.directives.includes(d)), `violations attendues signalées par le navigateur (${ctl.directives.join(', ')})`);
     // Playwright annonce aussi les requêtes que la politique bloque ; seules celles qui atteignent le réseau passent par la route qui refuse tout site extérieur
     verifier(!suivi.refusees.some(u => /exfiltration\.example/.test(u)), `aucune requête n’a atteint le réseau vers le site extérieur (bloquées avant : ${suivi.requetes.filter(u => /exfiltration/.test(u)).length})`);

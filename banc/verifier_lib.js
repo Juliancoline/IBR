@@ -27,11 +27,11 @@ for (const [, f, e] of js.matchAll(/^ {2}'([\w./-]+)': '(sha384-[A-Za-z0-9+/=]+)
   if (reel !== e) pb(`empreinte de ${f} dans dist/ périmée : relance node construire.js`); else console.log(`  ✓ empreinte de ${f} à jour dans dist/`);
 }
 if (/cdnjs\.cloudflare\.com|cdn\.jsdelivr\.net/.test(js + fs.readFileSync(path.join(racine, 'index.html'), 'utf8'))) pb('dist/ ou index.html cite encore cdnjs ou jsDelivr');
-// Content-Security-Policy (alpha 0.73.5) : présente en tête des deux pages complètes, avant tout script, sans 'unsafe-eval' ni 'unsafe-inline' pour les scripts
+// Content-Security-Policy (alpha 0.73.5) : présente en tête des deux pages complètes, avant tout script, sans 'unsafe-inline' pour les scripts, avec 'unsafe-eval' (exigé par la vraie API de Grist, alpha 0.73.7)
 for (const f of ['index.html', 'dist/index.html']) {
   const t = fs.readFileSync(path.join(racine, f), 'utf8'), m = /<meta http-equiv="Content-Security-Policy" content="([^"]+)">/.exec(t);
   if (!m) pb(`${f} sans Content-Security-Policy : relance node construire.js`);
-  else if (t.indexOf(m[0]) > t.indexOf('<script') || /unsafe-eval|script-src[^;]*unsafe-inline|default-src (?!'none')/.test(m[1])) pb(`${f} : Content-Security-Policy mal placée ou affaiblie`);
+  else if (t.indexOf(m[0]) > t.indexOf('<script') || /script-src[^;]*unsafe-inline|default-src (?!'none')/.test(m[1]) || !/script-src[^;]*'unsafe-eval'/.test(m[1])) pb(`${f} : Content-Security-Policy mal placée ou affaiblie`);
   else if (/script-src[^;]*\shttps?:\/\/[^\s/;]+\/?(?=[\s;]|$)/.test(m[1])) pb(`${f} : script-src autorise un site entier (adresse sans chemin) : n'autoriser que le fichier exact (…/grist-plugin-api.js)`);
   else console.log(`  ✓ ${f} : Content-Security-Policy en tête, scripts limités au site du widget et au fichier de l'API de Grist`);
 }
