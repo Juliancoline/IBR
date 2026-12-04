@@ -88,11 +88,14 @@ async function assurerTableParam(t) {
     try { await appliquerActions([d]); } catch (e) { /* ignoré */ }
   }
 }
+// P89 : quand la ligne du réglage est cherchée ici, la table qui vient d'être lue sert aussi d'état d'avant pour « ↶ Annuler » (opts.avant,
+// module 20) : elle n'est pas lue une seconde fois juste après. Une ligne fournie par l'appelant vient de la mémoire : l'état d'avant est alors relu.
 async function paramEcrire(cle, valeur, ligne) {
   const t = TABLE_PARAM[cle];
   await assurerTableParam(t);
-  if (!ligne) { try { ligne = enLignes(await grist.docApi.fetchTable(t)).find(r => r.Cle === cle) || null; } catch (e) { ligne = null; } }
-  await appliquerActions([ligne ? ['UpdateRecord', t, ligne.id, { Valeur: valeur }] : ['AddRecord', t, null, { Cle: cle, Valeur: valeur }]]);
+  let lue = null;
+  if (!ligne) { try { lue = await grist.docApi.fetchTable(t); ligne = enLignes(lue).find(r => r.Cle === cle) || null; } catch (e) { lue = null; ligne = null; } }
+  await appliquerActions([ligne ? ['UpdateRecord', t, ligne.id, { Valeur: valeur }] : ['AddRecord', t, null, { Cle: cle, Valeur: valeur }]], lue ? { avant: { [t]: lue } } : {});
 }
 
 // ----- Qui est connecté ? Grist remplit l'adresse de l'auteur d'une ligne de « Connexions » (formule user.Email) -----
@@ -307,9 +310,14 @@ const REGLES = [
 ];
 // Règles par défaut (« Toutes ») : une table sans règle propre est lisible et modifiable par tout Éditeur (et lisible par les Lecteurs).
 // On n'y ajoute aucun refus : Grist s'y reporte pour toute lettre qu'une règle de table ne tranche pas, ce qui fermerait aussi les tables voulues lisibles par tous.
-async function etatRegles() {
+// P79 : les deux tables où Grist range ses règles, lues en même temps (elles l'étaient l'une après l'autre). La promesse rendue peut servir à
+// etatRegles puis à verifierRegles pour un même affichage (paramètre « lu ») : les règles ne sont alors lues qu'une fois. Rien n'est gardé au-delà.
+function lireTablesRegles() {
+  return Promise.all([grist.docApi.fetchTable('_grist_ACLResources'), grist.docApi.fetchTable('_grist_ACLRules')]).then(([res, regles]) => ({ res: enLignes(res), regles: enLignes(regles) }));
+}
+async function etatRegles(lu) {
   try {
-    const res = enLignes(await grist.docApi.fetchTable('_grist_ACLResources')), regles = enLignes(await grist.docApi.fetchTable('_grist_ACLRules'));
+    const { res, regles } = await (lu && typeof lu.then === 'function' ? lu : lireTablesRegles());
     const avecAcces = new Set(regles.filter(r => /user\.Acces\./.test(r.aclFormula || '')).map(r => r.resource));
     const tables = new Set(res.filter(r => avecAcces.has(r.id)).map(r => r.tableId));
     const attribut = regles.some(r => /"name"\s*:\s*"Acces"/.test(r.userAttributes || ''));
@@ -354,7 +362,12 @@ async function vueAdmin() {
   const onglet = S.adminOnglet || (ETAB.termine ? (S.profilsActifs ? 'utilisateurs' : 'installation') : 'demarrage');
   const tables = await listerTables().catch(() => []);
   const installe = tables.includes(T_USR) && tables.includes(T_DRT) && tables.includes(T_CNX);
-  const etatR = await etatRegles();
+  // P79 : les règles de Grist ne sont lues que par les onglets qui s'en servent (Installation, Règles Grist), et une seule fois par affichage :
+  // l'onglet « Règles Grist » passe la même lecture à verifierRegles. Les autres onglets (un clic sur ↑ ou ↓ dans les classes…) ne les lisent plus ;
+  // la liste de mise en place les lit elle-même, une fois (etapesDemarrage).
+  const ongletRegles = !['demarrage', 'installation', 'utilisateurs', 'profils', 'annee', 'formulaire', 'classes', 'regimes', 'synchro', 'donnees'].includes(onglet);
+  const luRegles = onglet === 'installation' || ongletRegles ? lireTablesRegles() : null; if (luRegles) luRegles.catch(() => { /* refus de Grist : etatRegles et verifierRegles le rendent « non lisible » */ });
+  const etatR = luRegles ? await etatRegles(luRegles) : null;
   const profils = S.droitsProfils.map(p => p.Profil).filter(Boolean);
   const nbUtil = p => S.utilisateurs.filter(u => u.Profil === p).length;
   const sel = (v, opts, attr) => `<select ${attr}>${opts.map(o => `<option ${o === v ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>`;
@@ -414,7 +427,7 @@ async function vueAdmin() {
   else if (onglet === 'synchro') corps = await ongletSynchro();
   else if (onglet === 'donnees') corps = await ongletDonnees();
   else {
-    const verif = await verifierRegles(), etatBloc = (i, t) => verif.lisible ? (verif.blocs.find(x => x.bloc === i && x.table === t) || {}).etat : null;
+    const verif = await verifierRegles(luRegles), etatBloc = (i, t) => verif.lisible ? (verif.blocs.find(x => x.bloc === i && x.table === t) || {}).etat : null;
     const ok = t => etatR.tables.has(t);
     corps = `${alerteAbsents}<p class="intro">Ces règles sont à saisir <strong>une seule fois</strong> dans Grist (menu Permissions avancées). Ensuite, tout se règle depuis les onglets Utilisateurs et Profils.</p>
       ${etatR.lisible ? `<p class="${etatR.attribut ? 'note' : 'motifs-cas'}">${etatR.attribut ? '✓ La propriété d’utilisateur « Acces » est installée.' : '✗ La propriété d’utilisateur « Acces » n’est pas encore créée (étape 4).'}</p>` : '<p class="note">État des règles non vérifiable depuis le widget.</p>'}
@@ -529,19 +542,20 @@ async function vueAcces() {
     [T_DMEM, 'Discipline'], [T_DCON, 'Discipline'], [T_PSEC, 'Discipline'], [T_INF, 'Infirmerie'], [T_SANTE, 'Infirmerie'], [T_PGEN, ''], [T_MOD, ''], [T_DSC, ''], [T_USR, 'soi'], [T_DRT, 'Administration'], [T_CNX, 'soi'], [T_CORB, 'soi'], [T_JACC, 'soi'], [T_NOTES, '']];
   // Sous permissions avancées, Grist ne liste pas une table refusée : elle apparaît « masquée » (équivalent de « refusée »)
   const refus = r => r === 'refusée' || r === 'masquée';
-  const res = [];
-  for (const [t, d] of aTester) {
+  // P79 : les tables sont toutes demandées en même temps (elles l'étaient une à une), avec l'état des règles ; les résultats gardent l'ordre de la liste
+  const tester = async ([t, d]) => {
     // « Fregata_import » est créée vide par l'installation : absente, elle est masquée ou attend « Compléter l'installation », comme les autres
-    if (!tables.includes(t)) { const cachee = S.profilsActifs; res.push([t, d, cachee ? 'masquée' : 'absente', cachee ? 'non listée par Grist pour ce compte' : '']); continue; }
-    try { const x = await grist.docApi.fetchTable(t), n = (x.id || []).length; res.push([t, d, 'lisible', `${n} ligne(s)`, n]); }
-    catch (e) { res.push([t, d, 'refusée', String(e.message || e).slice(0, 80)]); }
-  }
+    if (!tables.includes(t)) { const cachee = S.profilsActifs; return [t, d, cachee ? 'masquée' : 'absente', cachee ? 'non listée par Grist pour ce compte' : '']; }
+    try { const x = await grist.docApi.fetchTable(t), n = (x.id || []).length; return [t, d, 'lisible', `${n} ligne(s)`, n]; }
+    catch (e) { return [t, d, 'refusée', String(e.message || e).slice(0, 80)]; }
+  };
+  const [res, etatR] = await Promise.all([Promise.all(aTester.map(tester)), etatRegles()]);
   const attendu = d => !d || d === 'soi' ? 'lisible' : d.split('|').some(x => niveau(x) !== 'Aucun') ? 'lisible' : 'refusée';
   const libDom = d => !d ? 'tous les profils' : d === 'soi' ? 'sa propre ligne' : d.split('|').map(x => DOMAINES.find(z => z[0] === x)[1]).join(' ou ');
   const moiLigne = S.utilisateurs.find(u => String(u.Email || '').toLowerCase() === (S.moi || '')) || (S.utilisateurs.length === 1 ? S.utilisateurs[0] : null);
   // Écart : lecture différente de l'attendu, ou (pour « sa propre ligne ») plusieurs lignes visibles sans droit d'administration
   // Le propriétaire du document lit tout, quel que soit son profil : ce n'est pas un écart
-  const proprio = (await etatRegles()).complet;
+  const proprio = etatR.complet;
   const ecarts = res.filter(([t, d, r, x, n]) => r !== 'absente' && !(proprio && r === 'lisible') && ((refus(r) ? 'refusée' : r) !== attendu(d) || (d === 'soi' && r === 'lisible' && n > 1 && niveau('Administration') === 'Aucun')));
   const explication = ([t, d, r]) => r === 'lisible' ? `${t} est lisible alors que le profil ne devrait pas la voir : ses règles ne sont pas encore posées (voir Administration, onglet Règles).`
     : r === 'masquée' ? `${t} est masquée alors que le profil devrait la lire : vérifie la ligne de cette table dans les permissions avancées (R ne doit être rouge que pour les profils sans droit). Si la table n’a jamais été créée, le propriétaire doit cliquer sur « Compléter l’installation ».`

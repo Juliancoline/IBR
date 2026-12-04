@@ -22,7 +22,7 @@ async function annulerCorrection(entree) {
       ['AddRecord', T_JOU, null, { Dossier: entree.Dossier, Eleve: entree.Eleve, Classe: entree.Classe, Champ: entree.Champ, Colonne: entree.Colonne,
         Ancienne_valeur: ADRESSE_COLS.has(c.Colonne) ? adr(c.Valeur).label : c.Valeur, Nouvelle_valeur: ADRESSE_COLS.has(c.Colonne) ? adr(c.Valeur_origine).label : c.Valeur_origine, Origine: 'Annulation : retour à la valeur ' + SERVICE_INSCRIPTION, Date_effet: '', Saisi_le: new Date().toISOString() }],
     ]);
-    await chargerSuivi(); recalculer(); vueModifs();
+    await chargerSuivi([T_COR, T_JOU]); recalculer(); vueModifs();   // P89 : seules les corrections et le journal ont changé
   } catch (e) { erreur('Annulation impossible : ' + e.message); }
 }
 
@@ -199,7 +199,7 @@ function vueModifs() {
       await assurerTablesSuivi();
       const ids = courantes.map(r => r.id), q2 = new Date().toISOString();
       await appliquerActions([['BulkUpdateRecord', T_JOU, ids, { Archive_le: ids.map(() => q2) }]]);
-      await chargerSuivi(); etat(`${ids.length} lignes archivées`); vueModifs();
+      await chargerSuivi([T_JOU]); etat(`${ids.length} lignes archivées`); vueModifs();   // P89 : seul le journal a changé
     } catch (err) { erreur('Archivage impossible : ' + err.message); }
   });
   // P31 : archiver ou désarchiver les seules lignes cochées (de l'onglet affiché)
@@ -209,18 +209,34 @@ function vueModifs() {
       await assurerTablesSuivi();
       const q2 = archiver ? new Date().toISOString() : '';
       await appliquerActions([['BulkUpdateRecord', T_JOU, ids, { Archive_le: ids.map(() => q2) }]], { libelle: `${ids.length} ligne${ids.length > 1 ? 's' : ''} du journal ${archiver ? 'archivée' : 'désarchivée'}${ids.length > 1 ? 's' : ''}` });
-      await chargerSuivi(); S.mSel = new Set(); S.confArchive = false;
+      await chargerSuivi([T_JOU]); S.mSel = new Set(); S.confArchive = false;
       etat(`${ids.length} ligne${ids.length > 1 ? 's' : ''} ${archiver ? 'archivée' : 'désarchivée'}${ids.length > 1 ? 's' : ''}${archiver ? ' (onglet « Archives », « Désarchiver » pour revenir en arrière)' : ' : de retour dans « Modifications en cours »'}`); vueModifs();
     } catch (err) { erreur(`${archiver ? 'Archivage' : 'Désarchivage'} impossible : ${err.message}`); }
   };
   if ($('#m-archiver-sel')) $('#m-archiver-sel').addEventListener('click', () => archiverSelection(true));
   if ($('#m-desarchiver-sel')) $('#m-desarchiver-sel').addEventListener('click', () => archiverSelection(false));
-  $('#m-recherche').addEventListener('input', ev => { S.qModif = ev.target.value; const pos = ev.target.selectionStart; vueModifs(); const i = $('#m-recherche'); i.focus(); i.setSelectionRange(pos, pos); });
+  // P76 : la page n'est redessinée qu'une fois la frappe posée (rechercheVive, module 02) ; rien si elle a été quittée entre-temps
+  rechercheVive('#m-recherche', v => { S.qModif = v; }, () => { if (S.page === 'modifs' && $('#m-recherche')) vueModifs(); });
   $('#m-csv').addEventListener('click', () => telechargerCSV('Journal_modifications', ['Date et heure', 'Par', 'Élève', 'Classe', 'Champ', 'Avant', 'Après', 'Effet le', 'Origine', 'Signalé le', 'Signalé à'],
     lignes.map(r => [dateHeure(r.Date_heure) || dateHeure(r.Saisi_le), r.Auteur, r.Eleve, r.Classe, r.Champ, r.Ancienne_valeur, r.Nouvelle_valeur, r.Date_effet || '', r.Origine, dateHeure(r.Signale_le), r.Signale_a || ''])));
   $('#vue').querySelectorAll('[data-annuler]').forEach(b => b.addEventListener('click', () => annulerCorrection(toutes.find(r => r.id === Number(b.dataset.annuler)))));
-  $('#vue').querySelectorAll('[data-sel]').forEach(cb => cb.addEventListener('change', () => { cb.checked ? S.mSel.add(Number(cb.dataset.sel)) : S.mSel.delete(Number(cb.dataset.sel)); vueModifs(); }));
-  $('#m-tout').addEventListener('change', ev => { lignes.forEach(r => ev.target.checked ? S.mSel.add(r.id) : S.mSel.delete(r.id)); vueModifs(); });
+  // P76 : cocher une ligne ne redessine plus le tableau : seuls le compteur des trois boutons de la sélection et la case « Tout sélectionner » changent.
+  // En consultation seule, ces boutons restent grisés (comme les laisse verrouillerLecture, module 21) ; le profil est appliqué ensuite
+  // (appliquerProfil), comme il l'était après chaque affichage complet.
+  // Si les données ont changé depuis cet affichage sans que la page ait été redessinée (dossiers reçus de Grist pendant une frappe), la page
+  // entière est refaite, comme avant : lignes du journal et nombre d'anomalies restantes à jour.
+  const sourcesModifs = () => [S.journal, S.corrections, S.eleves, S.decisions, S.fregata, S.hors], vuesModifs = sourcesModifs();
+  const majSelection = () => {
+    if (sourcesModifs().some((x, i) => x !== vuesModifs[i])) return vueModifs();
+    const n = S.mSel.size, d = DOMAINE_PAGE[S.page], lecture = !!d && niveau(d) === 'Lecture';
+    [['#m-signaler-sel', 'Signaler la sélection'], ['#m-archiver-sel', 'Archiver la sélection'], ['#m-desarchiver-sel', 'Désarchiver la sélection']].forEach(([id, texte]) => {
+      const b = $(id); if (!b) return; b.disabled = !n || lecture; b.textContent = `${texte}${n ? ` (${n})` : ''}`; });
+    $('#m-tout').checked = !!lignes.length && lignes.every(r => S.mSel.has(r.id));
+    appliquerProfil();
+  };
+  $('#vue').querySelectorAll('[data-sel]').forEach(cb => cb.addEventListener('change', () => { cb.checked ? S.mSel.add(Number(cb.dataset.sel)) : S.mSel.delete(Number(cb.dataset.sel)); majSelection(); }));
+  $('#m-tout').addEventListener('change', ev => { lignes.forEach(r => ev.target.checked ? S.mSel.add(r.id) : S.mSel.delete(r.id));
+    $('#vue').querySelectorAll('[data-sel]').forEach(cb => { cb.checked = S.mSel.has(Number(cb.dataset.sel)); }); majSelection(); });
   const ouvrirMail = ids => { S.mMail = ids; S.mBrouillon = null; vueModifs(); };
   $('#m-signaler-sel').addEventListener('click', () => ouvrirMail([...S.mSel]));
   $('#vue').querySelectorAll('[data-signaler]').forEach(b => b.addEventListener('click', () => ouvrirMail(groupeChangement(toutes.find(r => r.id === Number(b.dataset.signaler)), toutes))));
@@ -279,7 +295,7 @@ function vueModifs() {
         try { await enregistrerMessagerie({ ...m, url, mode, ...perso }); }
         catch (err) { avertissement = `Les lignes sont bien marquées comme signalées, mais ${garder ? `les destinataires et l’adresse ${W.du}` : 'le choix d’affichage'} n’ont pas pu être mémorisés (${err.message}) : il faudra les saisir à nouveau la prochaine fois.`; }
       }
-      try { await chargerSuivi(); } catch (err) { /* le marquage est fait : la liste se relira au prochain affichage */ }
+      try { await chargerSuivi([T_JOU]); } catch (err) { /* le marquage est fait : la liste se relira au prochain affichage */ }
       S.mSel = new Set(); S.mMail = null; S.mBrouillon = null;
       vueModifs();
       etat(`${ids.length} ligne${ids.length > 1 ? 's' : ''} signalée${ids.length > 1 ? 's' : ''}${avertissement ? ' · destinataires non mémorisés' : ''}`);

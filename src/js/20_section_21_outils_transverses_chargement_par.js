@@ -7,9 +7,13 @@
 // ----- 21.1 Chargement par chapitre -----
 // Au démarrage, seules les corrections sont lues (elles servent partout) ; chaque chapitre lit ses tables
 // quand on l'ouvre, et les chapitres ouverts au profil sont préchargés en arrière-plan une fois l'accueil affiché.
+// P78 : une page ne charge que ce qu'elle lit. « Autorisations » et « Options » ne lisent pas la table de la vie scolaire (chambres, remarques) ;
+// les candidatures des parents viennent des dossiers eux-mêmes : ni candidatures, ni carnet, ni fiches santé. Les candidatures et l'infirmerie
+// (carnet, fiches santé) ont chacune leur lecture (chargerCandidaturesSeules, chargerInfirmerie, module 19) : les maîtres au pair ne lisent que
+// les candidatures ; les pages qui lisaient les trois tables citent les deux lectures, pour que chaque table ne soit lue qu'une fois.
 const PAGE_CHARGE = {
-  eleves: [chargerVieScolaire, chargerCandidatures, chargerIntendance, chargerPlans, chargerDossierScolaire],
-  stats: [chargerHistorique, chargerOctobreClasses, chargerCandidatures],
+  eleves: [chargerVieScolaire, chargerCandidaturesSeules, chargerInfirmerie, chargerIntendance, chargerPlans, chargerDossierScolaire],
+  stats: [chargerHistorique, chargerOctobreClasses, chargerCandidaturesSeules, chargerInfirmerie],
   // chargerPlans, ici et pour le publipostage : règles « qui est concerné » (P64), lues avant d'afficher le champ « Sortie sans cours »
   tableaux: [chargerTableaux, chargerVieScolaire, chargerIntendance, chargerPlans],
   editeur: [chargerTableaux, chargerVieScolaire, chargerIntendance, chargerPlans],
@@ -20,23 +24,26 @@ const PAGE_CHARGE = {
   pension: [chargerPension, chargerIntendance, chargerVerrous, chargerWeekends, chargerFregata, chargerAvoirs, chargerDossierScolaire],
   modeles: [chargerModeles, chargerDiscipline],
   publipostage: [chargerModeles, chargerDiscipline, chargerMessagerie, chargerDossierScolaire, chargerVieScolaire, chargerPension, chargerIntendance, chargerTableaux, chargerPlans],
-  autorisations: [chargerVieScolaire, chargerPlans],   // chargerPlans : classes encadrées et règles « qui est concerné » (réglages de la vie scolaire)
+  autorisations: [chargerPlans],   // chargerPlans : classes encadrées et règles « qui est concerné » (réglages de la vie scolaire)
   cahiers: [chargerVieScolaire, chargerPlans, chargerWeekends, chargerPlansTemp, chargerPension],
   plans: [chargerPlans, chargerVieScolaire, chargerPlansTemp],
-  options: [chargerVieScolaire],
-  map: [chargerCandidatures],
+  options: [],
+  map: [chargerCandidaturesSeules],
   discipline: [chargerDiscipline],
-  elections: [chargerCandidatures, chargerModeles],   // chargerModeles : réglage des instances (P68, modèle « _elections »)
-  infirmerie: [chargerCandidatures, chargerVieScolaire, chargerDossierScolaire],
-  dossier: [chargerDossierScolaire, chargerIntendance, chargerCandidatures],
-  examens: [chargerDossierScolaire, chargerCandidatures],
+  elections: [chargerModeles],   // chargerModeles : réglage des instances (P68, modèle « _elections »)
+  infirmerie: [chargerCandidaturesSeules, chargerInfirmerie, chargerVieScolaire, chargerDossierScolaire],
+  dossier: [chargerDossierScolaire, chargerIntendance, chargerCandidaturesSeules, chargerInfirmerie],
+  examens: [chargerDossierScolaire, chargerCandidaturesSeules, chargerInfirmerie],
   recherche: [chargerIntendance, chargerFregata],
 };
 const _faits = new Set(), _enCours = new Map();
+// P78 : chargerCandidatures (module 19) lit à la suite les candidatures puis l'infirmerie : une fois faite, les deux lectures séparées le sont aussi
+const LECTURES_COMPOSEES = new Map([[chargerCandidatures, [chargerCandidaturesSeules, chargerInfirmerie]]]);
+const noterFait = f => { _faits.add(f); (LECTURES_COMPOSEES.get(f) || []).forEach(x => _faits.add(x)); };
 function chargerUneFois(f) {
   if (_faits.has(f)) return Promise.resolve();
   if (!_enCours.has(f)) {
-    const p = Promise.resolve().then(f).then(() => { _faits.add(f); }, e => { _faits.add(f); throw e; });
+    const p = Promise.resolve().then(f).then(() => { noterFait(f); }, e => { noterFait(f); throw e; });
     _enCours.set(f, p); p.catch(() => {}).then(() => _enCours.delete(f));
   }
   return _enCours.get(f);
@@ -64,9 +71,18 @@ const COL_DEFAUT = { ...COL };
 let ANNEE = { rentree: DATE_RENTREE, demarche: '', colonnes: {}, alerteJours: 7 };
 // La correspondance des colonnes (alpha 0.71) : module « Formulaire de la démarche » (infosFormulaire, resoudreFormulaire, appliquerFormulaire)
 // Une colonne dont le nom contient l'année (« 2026_2027 ») ou un suffixe ajouté par Démarche Numérique est retrouvée d'une année sur l'autre
+// P92 : chaque motif n'est préparé qu'une fois. Il ne dépend que du nom de colonne, et l'expression (sans marque g ni y) ne garde aucun état
+// d'un test à l'autre : la même peut resservir. La réserve est vidée si elle grossit trop (noms de colonnes de plusieurs formulaires).
+const _motifsColonne = new Map();
 function motifColonne(c) {
-  const s = c.replace(/_[0-9a-f]{6}$/, '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\d{4}_\d{4}/g, '\\d{4}_\\d{4}').replace(/(^|_)20\d\d(?=_|$)/g, '$120\\d\\d');
-  return new RegExp(`^${s}(_[0-9a-f]{6})?$`);
+  let m = _motifsColonne.get(c);
+  if (!m) {
+    const s = c.replace(/_[0-9a-f]{6}$/, '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\d{4}_\d{4}/g, '\\d{4}_\\d{4}').replace(/(^|_)20\d\d(?=_|$)/g, '$120\\d\\d');
+    m = new RegExp(`^${s}(_[0-9a-f]{6})?$`);
+    if (_motifsColonne.size >= 4000) _motifsColonne.clear();
+    _motifsColonne.set(c, m);
+  }
+  return m;
 }
 // Chaque information reliée à une autre question (ou calculée) est recopiée sous son nom interne : tout le reste du widget est inchangé
 const aliaser = l => { const A = S.liensActifs || [], V = S.liensVides || []; if (!A.length && !V.length) return l;
@@ -588,7 +604,20 @@ async function ongletSynchro() {
 // ----- 21.4 Recherche depuis l'accueil (élèves ; tiers payeurs et responsables pour l'intendance) -----
 const rechercheTiersPermise = () => niveau('Intendance') !== 'Aucun' && peutVoir('pension');
 function fregataParDossier() { const m = new Map(); (S.fregata || []).forEach(f => { const n = String(f.Dossier || f.dossier || ''); if (n) m.set(n, f); }); return m; }
+// P76 : la liste des tiers n'est refaite que si quelque chose a pu changer. Elle est gardée tant que rien n'a été lu ni écrit dans Grist et que rien
+// n'a été recalculé (versionDonnees, module 05 : lectures, enregistrements, « ↶ Annuler », dossiers reçus de Grist, réglages), et tant que les
+// élèves, l'export FREGATA, l'intendance, les droits et le profil sont les mêmes objets. chargerProfil l'oublie aussi (module 30) : rien ne survit
+// à un changement de profil. Sans versionDonnees, ou si Grist ne se laisse pas suivre, rien n'est gardé : la liste est refaite à chaque lettre.
+let _tiersMemo = null;
+const oublierTiers = () => { _tiersMemo = null; };
 function indexTiers() {
+  const v = typeof versionDonnees === 'function' ? versionDonnees() : NaN, M = _tiersMemo;
+  if (M && M.v === v && M.eleves === S.eleves && M.fregata === S.fregata && M.intendance === S.intendance && M.droits === S.droits && M.profil === S.profil) return M.liste;
+  const liste = calculerTiers();
+  _tiersMemo = { v, eleves: S.eleves, fregata: S.fregata, intendance: S.intendance, droits: S.droits, profil: S.profil, liste };
+  return liste;
+}
+function calculerTiers() {
   const fP = fregataParDossier(), tiers = new Map();
   S.eleves.forEach(e => {
     const payeur = tiersNumero(e);
@@ -689,14 +718,29 @@ const BOUTON_ECRITURE = /^\s*(✕|×|\+\s|Enregistrer|Ajouter|Supprimer|Retirer|
 // même si leur texte commence comme une écriture : la tuile d'un plan appelé « Nouveau plan » ouvre le plan, elle ne crée rien (P13).
 const BOUTONS_NAVIGATION = '[role=tab], [data-aller], [data-service], .lien-eleve, [data-fiche-vie], [data-fiche-opt], [data-fiche-el], .gommette, .trombone, [data-dsc-voir], [data-dsc-rub], [data-dsc-mode], .puce-rubrique, [data-plan], [data-plan-temp], [data-lecture]';
 const BOUTONS_ECRITURE = '[data-ecriture], [data-act], [data-tiers-set], [data-ignorer], [data-map-recruter], [data-map-sans-suite], [data-map-rouvrir], [data-annuler], [data-signaler], #f-mouvements, #dp-reinit, #p-unifier, [data-we-annuler]';
+const TITRE_LECTURE = 'Consultation seule : ton profil ne permet pas de modifier ces données';
+function verrouillerBouton(b) {
+  if (b.matches(BOUTONS_NAVIGATION) || b.matches(FILTRES_LECTURE)) return;
+  if (BOUTON_ECRITURE.test(b.textContent) || b.classList.contains('retirer') || b.matches(BOUTONS_ECRITURE)) { b.disabled = true; b.title = TITRE_LECTURE; }
+}
+function verrouillerChamp(x) {
+  if (x.type === 'file') { x.disabled = true; return; }
+  if (x.matches(FILTRES_LECTURE)) return;
+  x.disabled = true; x.title = TITRE_LECTURE;
+}
 function verrouillerLecture(v) {
-  const titre = 'Consultation seule : ton profil ne permet pas de modifier ces données';
-  v.querySelectorAll('button').forEach(b => {
-    if (b.matches(BOUTONS_NAVIGATION) || b.matches(FILTRES_LECTURE)) return;
-    if (BOUTON_ECRITURE.test(b.textContent) || b.classList.contains('retirer') || b.matches(BOUTONS_ECRITURE)) { b.disabled = true; b.title = titre; }
-  });
-  v.querySelectorAll('input, select, textarea').forEach(x => { if (x.type === 'file' || x.matches(FILTRES_LECTURE)) return; x.disabled = true; x.title = titre; });
-  v.querySelectorAll('input[type=file]').forEach(x => { x.disabled = true; });
+  v.querySelectorAll('button').forEach(verrouillerBouton);
+  v.querySelectorAll('input, select, textarea').forEach(verrouillerChamp);
+}
+// P94 : la même consultation seule pour ce qui vient de changer dans la page, sans reparcourir toute la page. « n » est un élément ajouté (lui-même
+// et tout ce qu'il contient), ou une commande dont le texte ou l'état vient de changer (un bouton devenu « Confirmer… », une commande que le code
+// vient de réactiver) : elle est contrôlée de nouveau, avec le bouton qui la contient s'il y en a un.
+const verrouillerCommande = n => { if (n.matches('button')) verrouillerBouton(n); else if (n.matches('input, select, textarea')) verrouillerChamp(n); };
+function verrouillerElement(n) {
+  if (!n || n.nodeType !== 1) return;
+  const b = n.closest('button'); if (b) verrouillerBouton(b);
+  if (n.matches('input, select, textarea')) verrouillerChamp(n);
+  verrouillerLecture(n);
 }
 
 // ----- 21.7 Tri des colonnes et filtres mémorisés -----
@@ -728,10 +772,12 @@ function trierTable(tab, col, sens) {
   [...enteteTri(tab).cells].forEach(th => { if (colonneEntete(tab, th) === col) th.setAttribute('aria-sort', sens > 0 ? 'ascending' : 'descending'); });
   if (tab.tHead.rows.length > 1) { let c = 0; [...tab.tHead.rows[0].cells].forEach(th => { if (c === col && th.rowSpan === tab.tHead.rows.length) th.setAttribute('aria-sort', sens > 0 ? 'ascending' : 'descending'); c += th.colSpan; }); }
 }
-function preparerTris(v) {
+// P94 : « seulement » (ensemble de tableaux) limite la préparation aux tableaux qui viennent d'être ajoutés ou modifiés ; le rang k de chaque
+// tableau dans la page, qui sert à retrouver son tri mémorisé, reste compté sur tous les tableaux de la page.
+function preparerTris(v, seulement = null) {
   const tables = [...v.querySelectorAll('table')];
   tables.forEach((tab, k) => {
-    if (tab.dataset.triPret || !tableTriable(tab)) return;
+    if ((seulement && !seulement.has(tab)) || tab.dataset.triPret || !tableTriable(tab)) return;
     tab.dataset.triPret = '1'; tab.classList.add('triable');
     const cle = `${S.page}:${k}`, t = (S.tris || {})[cle], nb = tab.tBodies[0].rows[0].cells.length;
     if (t && t.nb === nb) trierTable(tab, t.col, t.sens);
@@ -808,17 +854,29 @@ function inverser(actions, retours, avant) {
   });
   return inv.reverse();
 }
+// P89 : l'état d'avant (« ↶ Annuler », corbeille) est toujours celui de Grist, lu juste avant d'écrire : ce que le widget a en mémoire peut dater
+// (saisie d'une autre personne) et fausserait une annulation ou une restauration. Trois lectures inutiles sont en revanche évitées :
+// - une table n'est lue que si son état d'avant sert : lignes modifiées ou supprimées quand l'action est annulable, lignes supprimées quand elles
+//   vont à la corbeille (sans annulation, une simple modification ne fait plus rien lire) ;
+// - l'appelant qui vient lui-même de lire la table pour cet enregistrement (recherche de la ligne à modifier, contrôle d'un doublon…) la transmet
+//   dans opts.avant ({ table : résultat de grist.docApi.fetchTable }) : elle n'est pas lue une seconde fois. Jamais une copie gardée en mémoire ;
+// - chaque ligne est retrouvée par son numéro dans un index fait une fois par table (au lieu d'une recherche dans toute la table pour chaque ligne).
+// Grist ne permet pas au widget de ne lire que quelques lignes d'une table (fetchTable rend la table entière) : sans lecture transmise, elle est lue.
+const tableLue = T => !!T && typeof T === 'object' && Array.isArray(T.id);
 async function executerSuivi(actions, opts) {
   const suivies = actions.filter(a => OPS_LIGNES.has(a[0]) && !HORS_SUIVI.has(a[1]));
   if (!suivies.length || (opts.sansAnnulation && opts.sansCorbeille)) return grist.docApi.applyUserActions(actions);
+  const versCorbeille = a => /Remove/.test(a[0]) && !HORS_CORBEILLE.has(a[1]);
+  const corbeille = !opts.sansCorbeille && suivies.some(versCorbeille) && (await listerTables().catch(() => [])).includes(T_CORB);
   // État d'avant pour les lignes modifiées ou supprimées (une lecture par table concernée)
-  const aLire = [...new Set(suivies.filter(a => /Update|Remove/.test(a[0])).map(a => a[1]))], avantT = {};
-  await Promise.all(aLire.map(async t => { try { avantT[t] = await grist.docApi.fetchTable(t); } catch (e) { avantT[t] = null; } }));
-  const avant = (t, id) => { const T = avantT[t]; if (!T) return null; const i = T.id.indexOf(id); return i < 0 ? null : Object.fromEntries(Object.keys(T).map(k => [k, T[k][i]])); };
+  const aLire = [...new Set(suivies.filter(a => /Update|Remove/.test(a[0]) && (!opts.sansAnnulation || (corbeille && versCorbeille(a)))).map(a => a[1]))], avantT = {}, rangs = {};
+  await Promise.all(aLire.map(async t => { if (tableLue((opts.avant || {})[t])) { avantT[t] = opts.avant[t]; return; } try { avantT[t] = await grist.docApi.fetchTable(t); } catch (e) { avantT[t] = null; } }));
+  const avant = (t, id) => { const T = avantT[t]; if (!T) return null; const R = rangs[t] || (rangs[t] = new Map(T.id.map((x, i) => [x, i]).reverse())), i = R.get(id);
+    return i === undefined ? null : Object.fromEntries(Object.keys(T).map(k => [k, T[k][i]])); };
   const corb = [];
-  if (!opts.sansCorbeille && suivies.some(a => /Remove/.test(a[0]) && !HORS_CORBEILLE.has(a[1])) && (await listerTables().catch(() => [])).includes(T_CORB)) {
+  if (corbeille) {
     const lot = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
-    suivies.filter(a => /Remove/.test(a[0]) && !HORS_CORBEILLE.has(a[1])).forEach(a => (a[0] === 'RemoveRecord' ? [a[2]] : a[2]).forEach(id => {
+    suivies.filter(versCorbeille).forEach(a => (a[0] === 'RemoveRecord' ? [a[2]] : a[2]).forEach(id => {
       const l = avant(a[1], id); if (l) corb.push({ Table: a[1], Domaine: domaineTable(a[1]), Libelle: libelleLigne(a[1], l), Lot: lot, Donnees: JSON.stringify(l) }); }));
   }
   const toutes = corb.length ? [...actions, ['BulkAddRecord', T_CORB, corb.map(() => null), Object.fromEntries(['Table', 'Domaine', 'Libelle', 'Lot', 'Donnees'].map(k => [k, corb.map(c => c[k])]))]] : actions;
@@ -834,11 +892,13 @@ async function executerSuivi(actions, opts) {
 // Chargeur à relancer après une annulation ou une restauration, selon la table touchée
 const CHARGEUR_TABLE = () => ({ [T_HORS]: chargerSuivi, [T_COR]: chargerSuivi, [T_JOU]: chargerSuivi, [T_DEC]: chargerSuivi, [T_TAB]: chargerTableaux, [T_VAL]: chargerTableaux, [T_AJU]: chargerPension, Pension_parametres: chargerPension,
   [T_VER]: chargerVerrous, [T_AVO]: chargerAvoirs, [T_MOD]: chargerModeles, [T_INT]: chargerIntendance, [T_VSC]: chargerVieScolaire, [T_WE]: chargerWeekends, [T_PTMP]: chargerPlansTemp, [T_PVS]: chargerPlans, [T_PGEN]: chargerHistorique,
-  [T_PSEC]: chargerDiscipline, [T_DMEM]: chargerDiscipline, [T_DCON]: chargerDiscipline, [T_CAND]: chargerCandidatures, [T_INF]: chargerCandidatures, [T_SANTE]: chargerCandidatures,
+  [T_PSEC]: chargerDiscipline, [T_DMEM]: chargerDiscipline, [T_DCON]: chargerDiscipline, [T_CAND]: chargerCandidaturesSeules, [T_INF]: chargerInfirmerie, [T_SANTE]: chargerInfirmerie,
   [T_USR]: chargerProfil, [T_DRT]: chargerProfil, Fregata_import: chargerFregata, [T_NOTES]: chargerNotes, [T_DSC]: chargerDossierScolaire });
+// P89 : seules les tables touchées sont relues. Candidatures et infirmerie ont chacune leur chargeur (P78) ; pour le suivi, chargerSuivi reçoit la
+// liste des tables touchées parmi les quatre (décisions, corrections, journal, élèves hors démarche), au lieu de les relire toutes.
 async function rechargerTables(tables) {
-  const fs = [...new Set(tables.map(t => CHARGEUR_TABLE()[t]).filter(Boolean))];
-  await Promise.allSettled(fs.map(f => f()));
+  const C = CHARGEUR_TABLE(), fs = [...new Set(tables.map(t => C[t]).filter(Boolean))], suivi = [...new Set(tables.filter(t => C[t] === chargerSuivi))];
+  await Promise.allSettled(fs.map(f => (f === chargerSuivi ? f(suivi) : f())));
   if (tables.includes(T_PGEN)) await Promise.allSettled([chargerMessagerie(), chargerOctobreClasses(), chargerAnnee()]);
   recalculer();
 }
@@ -961,14 +1021,16 @@ const LIGNES_DEFAUT_GRIST = new Set(['user.Accessin[EDITOR,OWNER]|all', 'user.Ac
 // Contenu des règles : Grist ne l'envoie qu'au propriétaire (ou à tous si « voir les règles » est cochée) ; les autres comptes reçoivent ces deux tables
 // vides (GranularAccess.ts, CensorshipInfo.filter). Un document neuf a toujours sa ligne historique n°1 (sandbox/grist/useractions.py, InitNewDoc) :
 // le propriétaire d'un document encore sans règle est donc reconnu, et lit « aucune règle posée » au lieu de « vérification réservée au propriétaire ».
-async function lireRegles() {
+// P79 : les deux tables sont lues en même temps (lireTablesRegles, module 17) ; « lu » : la lecture déjà lancée pour le même affichage
+// (onglet « Règles Grist » de l'administration), qui n'est alors pas refaite.
+async function lireRegles(lu) {
   try {
-    const res = enLignes(await grist.docApi.fetchTable('_grist_ACLResources')), regles = enLignes(await grist.docApi.fetchTable('_grist_ACLRules'));
+    const { res, regles } = await (lu && typeof lu.then === 'function' ? lu : lireTablesRegles());
     return { lisible: regles.some(r => r.aclFormula || r.userAttributes || r.permissionsText || r.principals) || res.some(r => r.tableId || r.colIds), res, regles };
   } catch (e) { return { lisible: false, res: [], regles: [] }; }
 }
-async function verifierRegles() {
-  const { lisible, res, regles } = await lireRegles();
+async function verifierRegles(lu) {
+  const { lisible, res, regles } = await lireRegles(lu);
   if (!lisible) return { lisible: false };
   // colonnes protégées d'après la structure de la table source, et non d'après ce que reçoit le widget (module « Formulaire »)
   if (typeof chargerStructureSource === 'function') { await chargerStructureSource(); majProtectionsForm(Object.keys((S.source || [])[0] || {})); }
@@ -1156,9 +1218,9 @@ async function calculerPurges() {
   const tables = await listerTables().catch(() => []);
   const lire = async t => { if (!tables.includes(t)) return null; try { return enLignes(await grist.docApi.fetchTable(t)); } catch (e) { return null; } };
   const vieux = (l, champ, jours) => (l || []).filter(r => { const d = enDate(r[champ]); return d && (Date.now() - d) / 864e5 > jours; });
-  const consult = await lire(T_JACC), cnx = await lire(T_CNX), corb = await lire(T_CORB), jou = await lire(T_JOU);
-  const { vus, lue } = await dossiersVivants(tables);
-  const lus = {}; for (const t of TABLES_PAR_DOSSIER) lus[t] = await lire(t);
+  // P79 : toutes les lectures partent en même temps (elles se suivaient une à une) ; chacune garde son propre résultat, lisible ou non
+  const [consult, cnx, corb, jou, { vus, lue }, ...parDossier] = await Promise.all([lire(T_JACC), lire(T_CNX), lire(T_CORB), lire(T_JOU), dossiersVivants(tables), ...TABLES_PAR_DOSSIER.map(lire)]);
+  const lus = Object.fromEntries(TABLES_PAR_DOSSIER.map((t, i) => [t, parDossier[i]]));
   // nom affiché de chaque dossier parti : colonne Eleve, corrections du nom et du prénom, puis journal
   const noms = new Map(), np = new Map(), cNom = [COL.nom, COL_DEFAUT.nom], cPre = [COL.prenom, COL_DEFAUT.prenom];
   (lus[T_COR] || []).forEach(r => { const d = String(r.Dossier || ''), o = np.get(d) || {}; if (cNom.includes(r.Colonne) && r.Valeur) o.n = maj(r.Valeur); if (cPre.includes(r.Colonne) && r.Valeur) o.p = r.Valeur; np.set(d, o); });
@@ -1192,11 +1254,24 @@ function confirmationPurge(p) {
     <p class="note" style="margin:6px 0">Les lignes sont retirées des tables : ni corbeille du widget, ni « Annuler ». Grist en garde une trace dans l’historique du document et ses versions enregistrées, que le propriétaire peut encore consulter.</p>
     <div class="actions"><button class="bouton second petit" data-purge-renoncer>Ne pas purger</button></div></div>`;
 }
+// P79 : tableau du journal des consultations. Quand le filtre change, lui seul est refait, à partir des lignes lues à l'affichage de l'onglet
+// (brancherDonnees) : les quatorze tables de l'onglet ne sont plus relues pour cela.
+function journalConsultHTML(recents, fC) {
+  const vus = recents.filter(r => !fC || r.Donnees === fC);
+  return `<div class="conteneur-table plein" id="jc-liste"><table class="travail"><thead><tr><th>Date</th><th class="t">Par</th><th class="t">Élève</th><th>Données</th><th class="t">Contexte</th></tr></thead><tbody>${vus.slice(0, 200).map(r => `<tr><td class="s">${esc(dateHeure(r.Le))}</td><td class="s">${esc(r.Auteur || '')}</td><td class="s">${esc(r.Eleve || '')}</td><td class="s">${esc(r.Donnees || '')}</td><td class="s">${esc(r.Contexte || '')}</td></tr>`).join('') || '<tr><td colspan="5" class="vide">Aucune consultation notée.</td></tr>'}</tbody></table></div>
+      ${vus.length > 200 ? `<p class="note" id="jc-reste">200 dernières lignes affichées sur ${vus.length} ; le CSV contient tout.</p>` : ''}`;
+}
+// Lignes du journal lues pour l'affichage en cours de l'onglet : brancherDonnees les prend aussitôt (elles ne vivent ensuite que le temps de cet
+// affichage, avec le filtre qui s'en sert) ; rien n'est gardé ici d'un affichage à l'autre, ni après un changement de profil.
+let _journalConsult = null;
 async function ongletDonnees() {
-  S._purges = await calculerPurges(); const consult = S._purges._consult; delete S._purges._consult;
+  // P79 : la date de la dernière sauvegarde est lue en même temps que le reste
+  const [purges, sauvLue] = await Promise.all([calculerPurges(), paramLire('sauvegarde').catch(() => null)]);
+  S._purges = purges; const consult = S._purges._consult; delete S._purges._consult;
   const recents = (consult || []).sort((a, b) => (b.Le || 0) - (a.Le || 0));
-  const fC = S.consultFiltre || '', vus = recents.filter(r => !fC || r.Donnees === fC);
-  let sauv = null; try { sauv = JSON.parse((await paramLire('sauvegarde')).valeur || 'null'); } catch (e) { /* */ }
+  const fC = S.consultFiltre || '';
+  _journalConsult = consult === null ? null : recents;
+  let sauv = null; try { sauv = JSON.parse((sauvLue || {}).valeur || 'null'); } catch (e) { /* */ }
   return `<p class="intro">Sauvegarde des données du widget, traçabilité des consultations de données sensibles et durées de conservation (RGPD). Les durées proposées sont indicatives : à valider avec le délégué à la protection des données.</p>
     <h2 class="section">Sauvegarde</h2>
     <p class="note">${sauv && sauv.le ? `Dernière sauvegarde le ${esc(new Date(sauv.le).toLocaleString('fr-FR', { dateStyle: 'long', timeStyle: 'short' }))}${sauv.par ? ` par ${esc(sauv.par)}` : ''}.` : 'Aucune sauvegarde enregistrée.'} La sauvegarde contient toutes les tables du widget (pas les dossiers de ${SERVICE_INSCRIPTION}, que la synchronisation sait retrouver) ; seules les tables lisibles avec ton profil y figurent.</p>
@@ -1216,15 +1291,15 @@ async function ongletDonnees() {
       <p class="note">Chaque ouverture d’une fiche santé, d’une fiche avec antécédents médicaux, besoins particuliers ou situation familiale, du détail bancaire d’un tiers payeur, d’un export de l’infirmerie ou des réponses protégées dans Administration › Formulaire est notée une fois par session.</p>
       <div class="actions"><select id="jc-filtre"><option value="">Toutes les données</option>${['médicales', 'bancaires', 'besoins particuliers', 'familiales'].map(x => `<option ${fC === x ? 'selected' : ''}>${x}</option>`).join('')}</select>
         <button class="bouton second petit" id="jc-csv">CSV</button></div>
-      <div class="conteneur-table plein"><table class="travail"><thead><tr><th>Date</th><th class="t">Par</th><th class="t">Élève</th><th>Données</th><th class="t">Contexte</th></tr></thead><tbody>${vus.slice(0, 200).map(r => `<tr><td class="s">${esc(dateHeure(r.Le))}</td><td class="s">${esc(r.Auteur || '')}</td><td class="s">${esc(r.Eleve || '')}</td><td class="s">${esc(r.Donnees || '')}</td><td class="s">${esc(r.Contexte || '')}</td></tr>`).join('') || '<tr><td colspan="5" class="vide">Aucune consultation notée.</td></tr>'}</tbody></table></div>
-      ${vus.length > 200 ? `<p class="note">200 dernières lignes affichées sur ${vus.length} ; le CSV contient tout.</p>` : ''}`}`;
+      ${journalConsultHTML(recents, fC)}`}`;
 }
 function brancherDonnees() {
-  const v = $('#vue');
+  const v = $('#vue'), recents = _journalConsult; _journalConsult = null;
+  const fermerConfirmations = () => { v.querySelectorAll('.purge-conf').forEach(x => x.remove()); v.querySelectorAll('[data-purger][data-conf]').forEach(x => { delete x.dataset.conf; x.textContent = 'Purger'; }); };
   v.querySelectorAll('[data-purger]').forEach(b => b.addEventListener('click', async () => {
     const k = b.dataset.purger, p = (S._purges || {})[k]; if (!p || p.refus) return;
     // premier clic : ce qui va partir s'affiche sous la ligne (élèves concernés pour les « partis »), le bouton devient « Confirmer (n) »
-    if (!b.dataset.conf) { v.querySelectorAll('.purge-conf').forEach(x => x.remove()); v.querySelectorAll('[data-purger][data-conf]').forEach(x => { delete x.dataset.conf; x.textContent = 'Purger'; });
+    if (!b.dataset.conf) { fermerConfirmations();
       b.dataset.conf = '1'; b.textContent = `Confirmer (${p.ids.length})`; const tr = b.closest('tr');
       if (tr) { tr.insertAdjacentHTML('afterend', `<tr class="purge-conf"><td colspan="3">${confirmationPurge(p)}</td></tr>`);
         tr.nextElementSibling.querySelector('[data-purge-renoncer]').addEventListener('click', () => { tr.nextElementSibling.remove(); delete b.dataset.conf; b.textContent = 'Purger'; b.focus(); }); }
@@ -1244,7 +1319,15 @@ function brancherDonnees() {
       await appliquerActions([['BulkRemoveRecord', p.t, ids]], { sansCorbeille: true, sansAnnulation: true }); await rechargerTables([p.t]); etat(`${ids.length} ligne(s) purgée(s)`); vueAdmin();
     } catch (err) { b.disabled = false; erreur('Purge impossible : ' + err.message); }
   }));
-  if ($('#jc-filtre')) $('#jc-filtre').addEventListener('change', () => { S.consultFiltre = $('#jc-filtre').value; vueAdmin(); });
+  // P79 : changer le filtre du journal ne refait que son tableau (les tris de colonnes sont reposés par la surveillance de la page). Comme l'affichage
+  // complet d'avant, une confirmation de purge en attente est refermée et l'aperçu d'une restauration en cours est refait. Sans lignes en mémoire
+  // ou sans le tableau à l'écran : affichage complet, comme avant.
+  if ($('#jc-filtre')) $('#jc-filtre').addEventListener('change', () => { S.consultFiltre = $('#jc-filtre').value;
+    const liste = $('#jc-liste'); if (!recents || !liste || S.page !== 'admin') return vueAdmin();
+    fermerConfirmations(); const reste = $('#jc-reste'); if (reste) reste.remove();
+    liste.outerHTML = journalConsultHTML(recents, S.consultFiltre || '');
+    if (S._restauration) apercuRestauration();
+  });
   if ($('#jc-csv')) $('#jc-csv').addEventListener('click', async () => {
     const l = enLignes(await grist.docApi.fetchTable(T_JACC)).filter(r => !S.consultFiltre || r.Donnees === S.consultFiltre).sort((a, b) => (b.Le || 0) - (a.Le || 0));
     telechargerCSV('Journal des consultations', ['Date', 'Par', 'Dossier', 'Élève', 'Données', 'Contexte'], l.map(r => [dateHeure(r.Le), r.Auteur, r.Dossier, r.Eleve, r.Donnees, r.Contexte]));
@@ -1294,7 +1377,8 @@ async function apercuRestauration() {
   const j = S._restauration, z = $('#sv-apercu'); if (!j || !z) return;
   const tables = await listerTables().catch(() => []);
   const actuel = {}, perte = t => { const n = Number(actuel[t]), m = (j.tables[t].id || []).length; return Number.isFinite(n) && n - m >= 5 && m < 0.7 * n ? n - m : 0; };   // volume anormal signalé (lot 3)
-  for (const t of Object.keys(j.tables)) { if (!tables.includes(t)) { actuel[t] = null; continue; } try { actuel[t] = (await grist.docApi.fetchTable(t)).id.length; } catch (e) { actuel[t] = '?'; } }
+  // P79 : les tables sont comptées en même temps (elles étaient lues une à une)
+  await Promise.all(Object.keys(j.tables).map(async t => { if (!tables.includes(t)) { actuel[t] = null; return; } try { actuel[t] = (await grist.docApi.fetchTable(t)).id.length; } catch (e) { actuel[t] = '?'; } }));
   z.innerHTML = `<div class="import-zone" style="display:block;border-style:solid;margin-top:10px"><strong>Sauvegarde du ${esc(new Date(j.le).toLocaleString('fr-FR', { dateStyle: 'long', timeStyle: 'short' }))}</strong>${j.par ? ` par ${esc(j.par)}` : ''} · version ${esc(j.version || '?')} · année ${esc(j.annee || '?')}
     <p class="note">Coche les tables à remettre dans l’état de la sauvegarde. Leur contenu actuel sera <strong>remplacé</strong> ; une sauvegarde de l’état actuel est d’abord téléchargée automatiquement.</p>
     <table class="travail sans-tri"><thead><tr><th></th><th class="t">Table</th><th>Lignes sauvegardées</th><th>Lignes actuelles</th></tr></thead><tbody>${Object.keys(j.tables).map(t => `<tr>

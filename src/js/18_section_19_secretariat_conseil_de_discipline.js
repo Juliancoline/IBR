@@ -137,6 +137,23 @@ function texteRiche(doc, segs, x, y, w, { taille = 10.5, interligne = 1.38, poli
   });
   return y;
 }
+// P93 : plus grande taille de texte qui tient sur une page. « tailles » va de la plus grande à la plus petite ; la dernière sert sans essai
+// quand aucune autre ne tient (comme avant). La hauteur d'une lettre ne grandit jamais quand le texte rapetisse (mêmes mots, lignes plus
+// longues, interligne plus petit) : la taille trouvée est donc la même qu'en essayant toutes les tailles dans l'ordre. On essaie la taille
+// d'origine puis la suivante (les deux cas courants : autant d'essais qu'avant), puis le milieu de l'intervalle restant : 4 essais au plus
+// pour six tailles, au lieu de 5.
+function tailleQuiTient(tailles, tient) {
+  const n = tailles.length - 1, direct = Math.min(2, n);
+  for (let i = 0; i < direct; i++) if (tient(tailles[i])) return tailles[i];
+  let a = direct, b = n;   // la réponse est entre tailles[a] et tailles[b] ; tailles[n], la dernière, n'est jamais essayée
+  while (a < b) { const m = (a + b) >> 1; if (tient(tailles[m])) b = m; else a = m + 1; }
+  return tailles[a];
+}
+// P93 : un seul document d'essai pour toute une édition (logos lus une fois) ; chaque essai se fait sur une page neuve, la précédente est retirée
+function documentEssai() {
+  const doc = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4' }); let servi = false;
+  return () => { if (servi) { doc.addPage(); doc.deletePage(1); } servi = true; return doc; };
+}
 function lettreDiscipline(doc, c, d, t = 10.5) {
   const k = t / 10.5;   // facteur d'échelle des espacements (la lettre se resserre si le texte est long)
   const P = S.disc.param, e = S.eleves.find(x => String(x[COL.dossier]) === String(c.dossier));
@@ -188,9 +205,9 @@ async function pdfConvocations(c, liste, nom) {
     if (!c.date || !c.heure) return erreur('Indique la date et l’heure du conseil.');
     etat('Préparation des convocations…'); await chargerJsPDF(); await chargerUneFois(chargerModeles);
     const doc = new window.jspdf.jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+    const essai = documentEssai();
     liste.forEach((d, i) => {
-      let t = 10.5;
-      for (; t > 8; t -= 0.5) { const essai = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4' }); if (lettreDiscipline(essai, c, d, t) <= 266) break; }
+      const t = tailleQuiTient([10.5, 10, 9.5, 9, 8.5, 8], x => lettreDiscipline(essai(), c, d, x) <= 266);   // P93
       if (i) doc.addPage(); lettreDiscipline(doc, c, d, t);
     });
     doc.save(`${nom.replace(/[^\p{L}\d]+/gu, '_')}.pdf`); etat(`${liste.length} convocation${liste.length > 1 ? 's' : ''} éditée${liste.length > 1 ? 's' : ''}`);
@@ -284,9 +301,9 @@ async function pdfNotifications(c, liste, nom) {
     if (recoursIncomplet()) return erreur(MSG_RECOURS);
     etat('Préparation des notifications…'); await chargerJsPDF(); await chargerUneFois(chargerModeles);
     const doc = new window.jspdf.jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+    const essai = documentEssai();
     liste.forEach((d, i) => {
-      let t = 11;
-      for (; t > 8.5; t -= 0.5) { const essai = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4' }); if (lettreNotification(essai, c, d, t) <= 266) break; }
+      const t = tailleQuiTient([11, 10.5, 10, 9.5, 9, 8.5], x => lettreNotification(essai(), c, d, x) <= 266);   // P93
       if (i) doc.addPage(); lettreNotification(doc, c, d, t); doc.addPage(); versoRecours(doc);
     });
     doc.save(`${nom.replace(/[^\p{L}\d]+/gu, '_')}.pdf`); etat('Notification éditée (recto : décision, verso : voies de recours)');
@@ -384,8 +401,15 @@ function vueDiscipline() {
     $('#vue').querySelectorAll('[data-dc-ouvrir]').forEach(b => b.addEventListener('click', () => { const id = Number(b.dataset.dcOuvrir);
       S.dcModifie = false; S.dcConfEcrase = null; S.dcBrut = D.bruts.get(id) ?? null; S.discConseil = cloner(D.conseils.find(c => c.id === id)); vueDiscipline(); }));
   } else if (onglet === 'composition') {
-    $('#vue').querySelectorAll('[data-mem]').forEach(el => el.addEventListener('change', () => {
-      agir([['UpdateRecord', T_DMEM, Number(el.dataset.mem), { [el.dataset.champ]: el.value.trim() }]], 'Membre mis à jour');
+    // P86 : une case d'un membre n'écrit qu'une valeur dans sa ligne (table sans colonne calculée) : la copie en mémoire la reçoit, au lieu de
+    // relire trois tables après chaque case. Membre introuvable en mémoire ou écriture refusée : tout est relu, comme avant.
+    $('#vue').querySelectorAll('[data-mem]').forEach(el => el.addEventListener('change', async () => {
+      const id = Number(el.dataset.mem), champ = el.dataset.champ, valeur = el.value.trim(), m = S.disc.membres.find(x => x.id === id);
+      if (!m) return agir([['UpdateRecord', T_DMEM, id, { [champ]: valeur }]], 'Membre mis à jour');
+      try { await assurerTablesDiscipline(); await appliquerActions([['UpdateRecord', T_DMEM, id, { [champ]: valeur }]]); }
+      catch (err) { await chargerDiscipline(); return erreur('Action impossible (droits insuffisants ?) : ' + err.message); }
+      const m2 = S.disc.membres.find(x => x.id === id); if (m2) m2[champ] = valeur; else await chargerDiscipline();   // S.disc relu entre-temps : la ligne à jour est celle de la nouvelle copie
+      etat('Membre mis à jour'); vueDiscipline();
     }));
     // alpha 0.73 (lot 3) : retrait en deux clics ; le premier dit qui part et les conseils enregistrés qu'il préside (leurs courriers seraient
     // alors signés par le signataire des paramètres). Le retrait passe par la corbeille et « ↶ Annuler ».

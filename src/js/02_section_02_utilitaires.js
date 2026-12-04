@@ -109,9 +109,12 @@ function erreur(msg) {
 // P18 : le ✕ du bandeau d'erreur le ferme sans attendre un changement de page
 if ($('#erreur-fermer')) $('#erreur-fermer').addEventListener('click', () => erreur(''));
 // Recherche à la frappe (alpha 0.67) : la page n'est redessinée qu'une fois la frappe posée, le curseur reste en place
-function rechercheVive(sel, fixer, rendre, delai = 140) {
+// P76 : « surPlace » pour un champ que l'affichage ne refait pas (annuaire, filtre des lignes d'un tableau de travail) : même attente, mais le champ
+// restant en place il n'y a pas de curseur à remettre ; celui qui est déjà passé à un autre champ (touche Tab) n'est pas ramené dans la recherche.
+function rechercheVive(sel, fixer, rendre, delai = 140, surPlace = false) {
   const i = $(sel); if (!i) return; let m = null;
-  i.addEventListener('input', ev => { fixer(ev.target.value); clearTimeout(m); m = setTimeout(async () => { const avant = $(sel), p = avant ? avant.selectionStart : null; await rendre();
+  i.addEventListener('input', ev => { fixer(ev.target.value); clearTimeout(m); m = setTimeout(async () => { if (surPlace) return rendre();
+    const avant = $(sel), p = avant ? avant.selectionStart : null; await rendre();
     const j = $(sel); if (j && p !== null) { j.focus(); try { j.setSelectionRange(p, p); } catch (e) { /* type sans curseur */ } } }, delai); });
 }
 // P18 : le message d'état s'efface de lui-même après une durée confortable (8 secondes au moins, plus pour un message long, 30 au plus).

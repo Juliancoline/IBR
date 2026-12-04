@@ -6,14 +6,8 @@ document.getElementById('vue').addEventListener('click', actionAnomalie);
 // (onsubmit="…") et tout envoi de formulaire (form-action 'none') ; l'envoi est donc arrêté ici, pour toute la page.
 document.addEventListener('submit', ev => ev.preventDefault(), true);
 if (document.getElementById('annuler-derniere')) document.getElementById('annuler-derniere').addEventListener('click', annulerDerniere);
-// Toute partie de page redessinée sans passer par la navigation (sous-onglet, filtre…) reçoit aussi la consultation seule et le tri
-new MutationObserver(() => {
-  if (!S.pret) return;
-  const v = document.getElementById('vue'), d = DOMAINE_PAGE[S.page];
-  if (d && niveau(d) === 'Lecture' && S.page !== 'eleves') verrouillerLecture(v);
-  bandeauLecture(v);   // P13 : week-ends, plan de classe, plan temporaire se redessinent sans passer par appliquerProfil
-  preparerTris(v);
-}).observe(document.getElementById('vue'), { childList: true, subtree: true });
+// Toute partie de page redessinée sans passer par la navigation (sous-onglet, filtre…) reçoit aussi la consultation seule et le tri :
+// P94, la surveillance qui s'en chargeait ici est réunie avec celle du fil d'Ariane (surveillerVue, module 04) et ne traite que ce qui a changé.
 // Filet de sécurité : une action qui échoue sans message (promesse rejetée non rattrapée) est toujours signalée à l'écran
 window.addEventListener('unhandledrejection', ev => {
   const m = String((ev.reason && ev.reason.message) || ev.reason || '');
@@ -29,8 +23,13 @@ erreur = msg => erreurModule2(msg && RE_REFUS_STRUCTURE.test(msg) && !/propriét
 // Ce n'est voulu que pour un document vierge (aucune table du widget : premiers pas, installation) et pendant l'installation (Utilisateurs encore vide,
 // Droits_profils lisible). Ailleurs, aucun droit. De même, le profil du seul utilisateur déclaré ne revient qu'à un compte dont l'adresse n'a pas pu être
 // lue (rôle Lecteur) ; le propriétaire du document, qui lit les règles, garde l'accès complet pour se déclarer.
+// P76, P77, P79, P84, P87, P88 : rien de ce que le widget garde en mémoire pour aller plus vite ne survit à un changement de profil : la liste des
+// tiers de la recherche de l'accueil (coordonnées, IBAN), le rapprochement FREGATA, les chiffres des tuiles et les dernières modifications, les
+// effectifs par date, les lignes du journal des consultations et les courriels préparés. Tout est oublié avant la lecture du profil et encore
+// après (droits posés), et la version des données avance : ce qui serait gardé avec elle est refait.
+const oublierMemoires = () => { oublierTiers(); oublierAnomalies(); oublierChiffres(); oublierEffectifs(); _journalConsult = null; _mailsPP = null; donneesChangees(); };
 const chargerProfilModule18 = chargerProfil;
-chargerProfil = async function () {
+const chargerProfilControle = async function () {
   await chargerProfilModule18();
   if (S.installation) return;
   const fermer = profil => { S.droits = tous('Aucun'); S.profil = profil; S.profilsActifs = true; };
@@ -47,6 +46,7 @@ chargerProfil = async function () {
   if (await proprietaire()) { S.proprio = true; S.droits = { ...PROFILS_DEFAUT['Administrateur'] }; S.profil = 'propriétaire (à déclarer dans Utilisateurs)'; }
   else fermer('compte non déclaré');
 };
+chargerProfil = async function () { oublierMemoires(); try { return await chargerProfilControle(); } finally { oublierMemoires(); } };
 
 // Message affiché quand le widget ne reçoit pas les dossiers (table source non choisie, vide ou mauvaise)
 function aideSource(cause) {

@@ -48,13 +48,21 @@ const RUBRIQUES_EXAMEN = { _exa: { id: '_exa', nom: 'Examens', couleur: '#6B3D96
 const pieceDsc = pid => refDossier().pieces.find(x => x.id === pid) || PIECES_EXAMEN.find(x => x.id === pid) || null;
 
 // ----- Lecture et écriture -----
+let _dscEnLecture = 0;   // P86 : lectures de la table en cours
+// P89 : rend la table telle que Grist vient de la donner (ou null) : majDonneesExamen (section Examens), qui la relit juste avant d'écrire, la
+// transmet comme état d'avant (opts.avant, module 21) au lieu de la faire lire une seconde fois
 async function chargerDossierScolaire() {
+  let lue = null;
   S.dsc = new Map(); S.dscAnnexes = new Map(); S.dscRefLigne = null; S.dscRefSauve = null; S.exaRefLigne = null; S.exaRef = null;
+  S.dscDoublons = new Set();   // P86 : pièces qui ont plusieurs lignes (la dernière l'emporte) ; en retirer une demande une relecture
+  S.dscLuLe = Date.now();      // P86 : heure de cette lecture (voir FRAICHEUR_DSC)
+  _dscEnLecture++;             // P86 : une copie en cours de remplissage ne reçoit pas de mise à jour locale (majLocaleDsc)
   try {
-    const tables = await listerTables(); if (!tables.includes(T_DSC)) return;
+    const tables = await listerTables(); if (!tables.includes(T_DSC)) return null;
     // Chaque service peut créer des lignes à son propre service (règles Grist) : seules comptent la liste des pièces et les dates d'examen à Service
     // vide (réservées au dossier scolaire et à l'administration), et pour une pièce, la ligne rangée au service attendu ; une autre ligne ne remplace rien.
-    const L = enLignes(await grist.docApi.fetchTable(T_DSC));
+    lue = await grist.docApi.fetchTable(T_DSC);
+    const L = enLignes(lue);
     L.forEach(r => {
       if (r.Dossier === '_referentiel' && !r.Service) { S.dscRefLigne = r; try { S.dscRefSauve = nettoyerRefDossier(JSON.parse(r.Donnees || 'null')); } catch (e) { S.dscRefSauve = null; } }
       if (r.Dossier === '_examens' && !r.Service) { S.exaRefLigne = r; try { S.exaRef = JSON.parse(r.Donnees || 'null'); } catch (e) { S.exaRef = null; } }
@@ -65,9 +73,12 @@ async function chargerDossierScolaire() {
       const k = String(r.Dossier);
       if (String(r.Piece || '').startsWith('annexe:')) { if (!S.dscAnnexes.has(k)) S.dscAnnexes.set(k, []); S.dscAnnexes.get(k).push(r); return; }
       if (attendu[r.Piece] && r.Service !== attendu[r.Piece]) return;
+      if (S.dsc.has(`${k}|${r.Piece}`)) S.dscDoublons.add(`${k}|${r.Piece}`);
       S.dsc.set(`${k}|${r.Piece}`, r);
     });
-  } catch (e) { /* table non lisible avec ce profil : les raccourcis restent vides */ }
+  } catch (e) { lue = null; /* table non lisible avec ce profil : les raccourcis restent vides */ }
+  finally { _dscEnLecture--; }
+  return lue;
 }
 async function assurerTableDossier() {
   if (!(await structureModifiable())) return;
@@ -77,6 +88,79 @@ async function assurerTableDossier() {
     try { await appliquerActions([d]); } catch (e) { /* ignoré */ }
   }
   await colonneEleveCalculee(T_DSC);
+}
+// P86 : après l'écriture d'UNE ligne (pièce, annexe, données d'examen, dates limites), la copie en mémoire reçoit ce qui vient d'être envoyé et
+// le numéro de ligne rendu par Grist, au lieu de relire toute la table après chaque pièce (saisie en série). La table est relue comme avant :
+//  - à la première écriture de la session : elle donne le texte que Grist écrit dans Modifie_par pour la personne connectée (affiché dans la bulle
+//    et la fenêtre d'une pièce), contrôlé (il finit par son adresse, écriture datée de l'instant) ; non reconnu, la table est relue à chaque fois ;
+//  - quand le résultat ne se déduit pas de l'écriture : ligne introuvable en mémoire, pièce à plusieurs lignes retirée, liste des pièces, ligne qui
+//    change de place ou de service au point de ne plus être lue par ce profil, numéro de ligne non rendu ;
+//  - quand la dernière lecture de la table a plus de 30 secondes (FRAICHEUR_DSC) : la copie en mémoire sert à choisir entre créer et modifier
+//    la ligne d'une pièce ; elle ne doit donc jamais vieillir beaucoup plus qu'avant, quand chaque enregistrement la rafraîchissait. En saisie
+//    en série (une pièce toutes les quelques secondes), la table est ainsi relue une fois de temps en temps au lieu d'une fois par pièce ;
+//  - quand une lecture de la table est en cours au moment de l'écriture (elle pourrait rapporter l'état d'avant) ;
+//  - après une écriture refusée (ecrireDsc) : la copie en mémoire était peut-être périmée.
+// Les saisies d'une autre personne apparaissent donc au plus tard à l'enregistrement qui suit ces 30 secondes.
+const FRAICHEUR_DSC = 30000;
+// La date de modification écrite en mémoire est l'heure de Grist : l'écart entre son horloge et celle du poste est relevé en même temps que l'auteur.
+let _auteurDsc = null;   // { moi, colonnes, par, decalage } : appris à la première écriture ; jamais repris pour un autre compte
+const lignesDscEnMemoire = () => [...S.dsc.values(), ...[...S.dscAnnexes.values()].flat(), S.dscRefLigne, S.exaRefLigne].filter(Boolean);
+function apprendreAuteurDsc(id) {
+  const r = lignesDscEnMemoire().find(x => x.id === id); if (!r) return;
+  const moi = S.moiExact || null;
+  if (!('Modifie_par' in r) && !('Modifie_le' in r)) { _auteurDsc = { moi, colonnes: false }; return; }   // colonnes non lues : rien à afficher
+  if (moi && typeof r.Modifie_par === 'string' && r.Modifie_par.endsWith(`(${moi})`) && typeof r.Modifie_le === 'number' && Math.abs(Date.now() / 1000 - r.Modifie_le) < 300)
+    _auteurDsc = { moi, colonnes: true, par: r.Modifie_par, decalage: r.Modifie_le - Date.now() / 1000 };
+}
+function majLocaleDsc(action, retour) {
+  const [op, t] = action, A = _auteurDsc;
+  if (t !== T_DSC || !A || A.moi !== (S.moiExact || null)) return false;
+  if (_dscEnLecture || !(Date.now() - S.dscLuLe < FRAICHEUR_DSC)) return false;
+  const trace = A.colonnes ? { Modifie_le: Date.now() / 1000 + A.decalage, Modifie_par: A.par } : {};
+  const R = refDossier(), attendu = Object.fromEntries([...R.pieces.map(p => [p.id, servicePiece(R, p)]), ...Object.entries(SERVICE_EXAMEN)]);
+  const cleDe = r => `${r.Dossier}|${r.Piece}`, annexe = r => String(r.Piece || '').startsWith('annexe:'), reglage = r => r.Dossier === '_referentiel' || r.Dossier === '_examens';
+  // la ligne serait-elle rangée au même endroit par chargerDossierScolaire, et lue par ce profil ?
+  const lisible = r => peutVoirServiceDsc(r.Service) && (annexe(r) || !(attendu[r.Piece] && r.Service !== attendu[r.Piece]));
+  if (op === 'AddRecord') {
+    const id = retour, r = { id, ...action[3], ...trace };
+    if (!(Number(id) > 0)) return false;
+    if (r.Dossier === '_examens' && !r.Service && !S.exaRefLigne) { S.exaRefLigne = r; try { S.exaRef = JSON.parse(r.Donnees || 'null'); } catch (e) { S.exaRef = null; } return true; }
+    if (reglage(r) || !lisible(r)) return false;
+    const k = String(r.Dossier);
+    if (annexe(r)) { if (!S.dscAnnexes.has(k)) S.dscAnnexes.set(k, []); S.dscAnnexes.get(k).push(r); return true; }
+    if (S.dsc.has(cleDe(r))) S.dscDoublons.add(cleDe(r));
+    S.dsc.set(cleDe(r), r); return true;
+  }
+  const id = action[2];
+  if (op === 'UpdateRecord') {
+    const champs = action[3];
+    if ('Dossier' in champs || 'Piece' in champs) return false;
+    if (S.exaRefLigne && S.exaRefLigne.id === id) { if ('Service' in champs) return false;
+      Object.assign(S.exaRefLigne, champs, trace); if ('Donnees' in champs) { try { S.exaRef = JSON.parse(S.exaRefLigne.Donnees || 'null'); } catch (e) { S.exaRef = null; } } return true; }
+    const r = [...S.dsc.values(), ...[...S.dscAnnexes.values()].flat()].find(x => x.id === id);
+    if (!r || reglage(r) || !lisible({ ...r, ...champs })) return false;
+    Object.assign(r, champs, trace); return true;
+  }
+  if (op === 'RemoveRecord') {
+    const r = [...S.dsc.values()].find(x => x.id === id);
+    if (r) { if (S.dscDoublons.has(cleDe(r))) return false; S.dsc.delete(cleDe(r)); return true; }
+    for (const [k, L] of S.dscAnnexes) { const i = L.findIndex(x => x.id === id); if (i >= 0) { L.splice(i, 1); if (!L.length) S.dscAnnexes.delete(k); return true; } }
+  }
+  return false;
+}
+// Écrit UNE ligne du dossier scolaire puis met la copie en mémoire à jour (apresEcritureDsc). Écriture refusée : la table est relue, puis l'erreur
+// remonte à l'appelant comme avant.
+async function ecrireDsc(action, opts = {}) {
+  let reponse; try { reponse = await appliquerActions([action], opts); } catch (err) { await chargerDossierScolaire(); throw err; }
+  await apresEcritureDsc(action, reponse);
+}
+// Après appliquerActions([action]) réussi, avec sa réponse
+async function apresEcritureDsc(action, reponse) {
+  if (!action) return;
+  let fait = false; try { fait = majLocaleDsc(action, ((reponse && reponse.retValues) || [])[0]); } catch (e) { fait = false; }
+  if (fait) return;
+  await chargerDossierScolaire();
+  if (!_auteurDsc || _auteurDsc.moi !== (S.moiExact || null)) { _auteurDsc = null; const id = action[0] === 'AddRecord' ? ((reponse && reponse.retValues) || [])[0] : action[0] === 'UpdateRecord' ? action[2] : null; if (id) apprendreAuteurDsc(id); }
 }
 // La ligne « _referentiel » est lisible par tous et peut être réécrite dans Grist par tout service qui complète le dossier : la liste relue est
 // reconstruite champ par champ, dans la forme qu'enregistrerRefDossier écrit (couleur #hex, service de la liste, textes et listes de textes).
@@ -136,8 +220,9 @@ const etatEffectif = s => (s.statut === 'recu' && s.expire ? 'probleme' : s.stat
 const pieceRecue = s => etatEffectif(s) === 'recu';
 const pieceManquante = s => ['', 'manquant'].includes(etatEffectif(s));
 const pieceAVerifier = s => ['verifier', 'probleme'].includes(etatEffectif(s));
-function bilanEleve(e, pieces) {
-  const L = pieces.map(p => [p, etatPiece(e, p)]).filter(([, s]) => s.statut !== 'nc');
+// (P90 : etatDe permet à une page de fournir les états qu'elle a déjà calculés pour cet affichage ; sinon etatPiece)
+function bilanEleve(e, pieces, etatDe = etatPiece) {
+  const L = pieces.map(p => [p, etatDe(e, p)]).filter(([, s]) => s.statut !== 'nc');
   const ok = L.filter(([, s]) => pieceRecue(s)).length;
   return { total: L.length, ok, complet: L.length > 0 && ok === L.length, manque: L.filter(([, s]) => pieceManquante(s)).map(([p]) => p), verif: L.filter(([, s]) => pieceAVerifier(s)).map(([p]) => p) };
 }
@@ -146,9 +231,11 @@ async function enregistrerPiece(e, p, champs) {
   const R = refDossier(), d = String(e[COL.dossier]), ex = S.dsc.get(`${d}|${p.id}`);
   const val = { Statut: champs.statut || '', Lien: String(champs.lien || '').trim(), Validite: champs.validite || '', Note: String(champs.note || '').trim() };
   const rien = !val.Statut && !val.Lien && !val.Validite && !val.Note && !(ex && ex.Donnees);   // une ligne d'examen garde ses données (dispense, aménagements)
-  if (ex) await appliquerActions([rien ? ['RemoveRecord', T_DSC, ex.id] : ['UpdateRecord', T_DSC, ex.id, { ...val, Libelle: p.nom, Service: servicePiece(R, p) }]], { libelle: `pièce « ${p.nom} »` });
-  else if (!rien) await appliquerActions([['AddRecord', T_DSC, null, { Dossier: d, Piece: p.id, Libelle: p.nom, Service: servicePiece(R, p), ...val, Donnees: '' }]]);
-  await chargerDossierScolaire();
+  // P86 : plus de relecture de toute la table après chaque pièce (apresEcritureDsc met la copie en mémoire à jour)
+  const action = ex ? (rien ? ['RemoveRecord', T_DSC, ex.id] : ['UpdateRecord', T_DSC, ex.id, { ...val, Libelle: p.nom, Service: servicePiece(R, p) }])
+    : rien ? null : ['AddRecord', T_DSC, null, { Dossier: d, Piece: p.id, Libelle: p.nom, Service: servicePiece(R, p), ...val, Donnees: '' }];
+  if (!action) return;   // rien à écrire (pièce sans ligne, saisie vide) : la copie en mémoire n'a pas changé
+  await ecrireDsc(action, ex ? { libelle: `pièce « ${p.nom} »` } : {});
 }
 async function enregistrerRefDossier(R) {
   await assurerTableDossier();
@@ -357,7 +444,7 @@ function dessinerAnnexes(premiere = false) {
   t.querySelectorAll('[data-annexe-non]').forEach(b => b.addEventListener('click', () => { const id = S.dscAnn.confirmer; S.dscAnn.confirmer = null; dessinerAnnexes(); focusAnnexe(`[data-annexe-suppr="${id}"]`); }));
   t.querySelectorAll('[data-annexe-oui]').forEach(b => b.addEventListener('click', async () => {
     const r = L.find(x => x.id === Number(b.dataset.annexeOui)); b.disabled = true;
-    try { await appliquerActions([['RemoveRecord', T_DSC, r.id]], { libelle: 'pièce annexe' }); S.dscAnn.confirmer = null; await apresAnnexe(`Pièce annexe retirée : ${r.Libelle || 'Document'}`); }
+    try { await ecrireDsc(['RemoveRecord', T_DSC, r.id], { libelle: 'pièce annexe' }); S.dscAnn.confirmer = null; await apresAnnexe(`Pièce annexe retirée : ${r.Libelle || 'Document'}`, true); }
     catch (err) { b.disabled = false; erreur('Retrait impossible : ' + err.message); } }));
   if (!peut) { if (premiere) focusAnnexe('#ann-fermer'); return; }
   const lien = t.querySelector('#ann-lien'), tester = t.querySelector('#ann-tester'), er = t.querySelector('#ann-erreur');
@@ -392,16 +479,17 @@ async function enregistrerAnnexe(e, ed) {
   bouton.disabled = true;
   try {
     await assurerTableDossier();
-    if (ed) await appliquerActions([['UpdateRecord', T_DSC, ed.id, champs]], { libelle: 'pièce annexe' });
-    else await appliquerActions([['AddRecord', T_DSC, null, { Dossier: String(e[COL.dossier]), Piece: `annexe:${Date.now().toString(36)}`, Statut: 'recu', Validite: '', Donnees: '', ...champs }]]);
+    const action = ed ? ['UpdateRecord', T_DSC, ed.id, champs] : ['AddRecord', T_DSC, null, { Dossier: String(e[COL.dossier]), Piece: `annexe:${Date.now().toString(36)}`, Statut: 'recu', Validite: '', Donnees: '', ...champs }];
+    await ecrireDsc(action, ed ? { libelle: 'pièce annexe' } : {});
     S.dscAnn.edition = null;
-    await apresAnnexe(ed ? `Pièce annexe modifiée : ${nom}` : `Pièce annexe ajoutée : ${nom}`);
+    await apresAnnexe(ed ? `Pièce annexe modifiée : ${nom}` : `Pièce annexe ajoutée : ${nom}`, true);
     focusAnnexe('#ann-nom');
   } catch (err) { bouton.disabled = false; erreur((ed ? 'Modification' : 'Ajout') + ' impossible : ' + err.message); }
 }
-// Après chaque changement : relire la table, redessiner la page en gardant sa position, puis le panneau
-async function apresAnnexe(msg) {
-  await chargerDossierScolaire();
+// Après chaque changement : redessiner la page en gardant sa position, puis le panneau. La table n'est relue ici que si la copie en mémoire
+// n'a pas déjà été mise à jour par l'écriture (P86, ecrireDsc)
+async function apresAnnexe(msg, aJour = false) {
+  if (!aJour) await chargerDossierScolaire();
   const v = $('#vue'), y = v ? v.scrollTop : 0; rendre(); if (v) v.scrollTop = y;
   etat(msg); dessinerAnnexes();
 }
@@ -467,11 +555,16 @@ function vueDossier() {
   const ordrees = rubs.flatMap(r => affichees.filter(p => p.rubrique === r.id));
   const q = norm(S.dscQ || '').trim();
   const deClasse = ins.filter(e => !S.dscClasse || e[COL.classe] === S.dscClasse);
-  const bil = new Map(deClasse.map(e => [e.id, bilanEleve(e, ordrees)]));
+  // P90 : l'état de chaque pièce pour chaque élève est calculé une fois pour cet affichage ; le bilan de la classe, les compteurs des
+  // intercalaires, les en-têtes de colonnes et les cases le relisent (l'export CSV et le PDF, faits plus tard au clic, le recalculent)
+  const etatsVus = new Map();
+  const etatDe = (e, p) => { let m = etatsVus.get(e); if (!m) etatsVus.set(e, m = new Map()); let st = m.get(p); if (!st) m.set(p, st = etatPiece(e, p)); return st; };
+  const bil = new Map(deClasse.map(e => [e.id, bilanEleve(e, ordrees, etatDe)]));
   const L = deClasse.filter(e => (!q || norm(`${e[COL.nom]} ${e[COL.prenom]}`).includes(q)) && (!S.dscIncomplets || !bil.get(e.id).complet));
   S.dscOrdre = L.map(e => e.id);
   const edition = S.dscMode === 'completer' && peutCompleterDossier();
-  const nbComplet = l => l.filter(e => bilanEleve(e, pieces).complet).length;
+  const complets = new Map(), estComplet = e => { let c = complets.get(e); if (c === undefined) complets.set(e, c = bilanEleve(e, pieces, etatDe).complet); return c; };
+  const nbComplet = l => l.filter(estComplet).length;
   const intercalaires = `<div class="intercalaires" role="tablist" aria-label="Classes">${[['', 'Toutes les classes', '#000091', ins], ...classes.map(c => [c, courtClasse(c), couleurClasse(c), ins.filter(e => e[COL.classe] === c)])].map(([c, l, col, el]) =>
     `<button class="intercalaire" role="tab" style="--c:${esc(col)}" data-dsc-classe="${esc(c)}" aria-selected="${S.dscClasse === c}"><span>${esc(l)}</span><small>${nbComplet(el)}/${el.length}</small></button>`).join('')}</div>`;
   const recues = deClasse.reduce((s, e) => s + bil.get(e.id).ok, 0), attendues = deClasse.reduce((s, e) => s + bil.get(e.id).total, 0), pct = attendues ? Math.round(recues / attendues * 100) : 0;
@@ -481,7 +574,7 @@ function vueDossier() {
   const cols = `minmax(180px, 250px) ${ordrees.map(p => { const w = largeurPiece(p); return `minmax(${w}px, ${Math.max(70, w)}px)`; }).join(' ')} 100px`;
   const entete = `<div class="feuille-tete" style="--cols:${cols}">
       <div class="ft-coin">Élève</div>${rubs.map(r => `<div class="ft-rubrique" style="--c:${esc(r.couleur)};grid-column:span ${affichees.filter(p => p.rubrique === r.id).length}" title="${esc(libelleDe(SERVICES_DOSSIER, r.service))}">${esc(r.nom)}</div>`).join('')}<div class="ft-coin">Dossier</div>
-      ${ordrees.map(p => { const c = deClasse.filter(e => etatPiece(e, p).statut !== 'nc'), ok = c.filter(e => pieceRecue(etatPiece(e, p))).length;
+      ${ordrees.map(p => { const c = deClasse.filter(e => etatDe(e, p).statut !== 'nc'), ok = c.filter(e => pieceRecue(etatDe(e, p))).length;
         return `<div class="ft-piece" title="${esc(p.nom)}${(p.conditions || []).length ? ` (${esc(p.conditions.map(x => libelleDe(CONDITIONS_PIECE, x)).join(', '))})` : ''}"><span>${esc(p.court || p.nom)}</span><small>${ok}/${c.length}</small></div>`; }).join('')}</div>`;
   let precedente = null;
   const lignes = L.map(e => { const b = bil.get(e.id), annexes = (S.dscAnnexes.get(String(e[COL.dossier])) || []).filter(r => peutVoirServiceDsc(r.Service)).length;
@@ -490,7 +583,7 @@ function vueDossier() {
     return `${sep}<div class="fiche-ligne${S.dscFocus === e.id ? ' focus' : ''}${b.complet ? ' complet' : ''}" style="--cols:${cols}" data-dsc-ligne="${idSur(e.id)}">
       <div class="fl-nom"><button class="lien-eleve" data-fiche-dsc="${idSur(e.id)}"><strong>${esc(maj(e[COL.nom]))}</strong> ${esc(e[COL.prenom] || '')}</button>
         <span class="note">${esc([e[COL.regime] ? courtRegime(e[COL.regime]) : '', e[COL.inscription] === 'Inscription' ? 'nouveau' : '', e[P.statut] === DEMISSION ? 'démissionnaire' : ''].filter(Boolean).join(' · '))}</span></div>
-      ${ordrees.map(p => `<div class="fl-case">${gommette(e, p, etatPiece(e, p), { edition })}</div>`).join('')}
+      ${ordrees.map(p => `<div class="fl-case">${gommette(e, p, etatDe(e, p), { edition })}</div>`).join('')}
       <div class="fl-fin"><span class="anneau-dsc${b.complet ? ' complet' : ''}" style="--a:${angle}deg" title="${b.ok} pièce${b.ok > 1 ? 's' : ''} reçue${b.ok > 1 ? 's' : ''} sur ${b.total}">${b.complet ? '✓' : `${b.ok}/${b.total}`}</span>
         <button type="button" class="trombone${annexes ? ' plein' : ''}" data-dsc-annexes="${idSur(e.id)}" title="${annexes ? `Pièces annexes (${annexes})` : 'Ajouter une pièce annexe (document hors liste)'}" aria-label="Pièces annexes : ${annexes}"><span class="trombone-ico" aria-hidden="true"></span>${annexes || ''}</button></div></div>`; }).join('');
   $('#vue').innerHTML = `<div class="page page-dossier" style="max-width:none">${tete}${bandeaux}

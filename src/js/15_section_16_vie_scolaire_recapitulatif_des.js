@@ -86,24 +86,37 @@ function brancherReglagesConcerne() {
 const repAut = (v, e, c) => { if (e && c && !concerne(e, c)) return 'n/c'; const b = bool(v); return b === true ? 'Oui' : b === false ? 'Non' : ''; };
 const celluleAut = (v, e, c) => { const r = repAut(v, e, c); if (r === 'n/c') return '<td class="aut nc" title="Non concerné">n/c</td>'; return r === 'Oui' ? '<td class="aut oui">✓</td>' : r === 'Non' ? '<td class="aut non">✗</td>' : '<td class="aut nr">–</td>'; };
 
+let _vscoEnLecture = 0;   // P86 : lectures de la table en cours (une copie en cours de remplissage ne reçoit pas de mise à jour locale)
+// P89 : rend la table telle que Grist vient de la donner (ou null) : majVieScolaire, qui la relit juste avant d'écrire, la transmet comme état
+// d'avant (opts.avant, module 21) au lieu de la faire lire une seconde fois
 async function chargerVieScolaire() {
-  S.vsco = new Map();
+  S.vsco = new Map(); _vscoEnLecture++; let lue = null;
   try {
     const tables = await listerTables();
-    if (tables.includes(T_VSC)) enLignes(await grist.docApi.fetchTable(T_VSC)).forEach(r => S.vsco.set(String(r.Dossier), r));
-  } catch (e) { /* facultatif */ }
+    if (tables.includes(T_VSC)) { lue = await grist.docApi.fetchTable(T_VSC); enLignes(lue).forEach(r => S.vsco.set(String(r.Dossier), r)); }
+  } catch (e) { lue = null; /* facultatif */ }
+  finally { _vscoEnLecture--; }
+  return lue;
 }
 async function assurerTableVieScolaire() {
   if (!(await structureModifiable())) return;
   const tables = await listerTables();
   if (!tables.includes(T_VSC)) { await appliquerActions([['AddTable', T_VSC, [col('Dossier'), col('Chambre'), col('Remarque'), col('Eleve')]]]); await colonneEleveCalculee(T_VSC); }
 }
+// P86 : la table est relue juste avant d'écrire (la ligne de l'élève peut avoir été créée entre-temps par une autre personne), mais plus après :
+// la copie en mémoire reçoit les valeurs envoyées et le numéro de ligne rendu par Grist. La table est relue comme avant si Grist ne rend pas de
+// numéro de ligne, ou si une autre lecture a commencé pendant l'écriture. Une écriture refusée laisse la copie telle qu'elle vient d'être relue.
 async function majVieScolaire(e, champs) {
   try {
-    await assurerTableVieScolaire(); await chargerVieScolaire();
-    const d = String(e[COL.dossier]), ex = S.vsco.get(d);
-    await appliquerActions([ex ? ['UpdateRecord', T_VSC, ex.id, champs] : ['AddRecord', T_VSC, null, { Dossier: d, ...champs }]]);
-    await chargerVieScolaire(); etat(`Enregistré : ${e[COL.prenom] || ''} ${maj(e[COL.nom])}`);
+    await assurerTableVieScolaire(); const lue = await chargerVieScolaire();
+    const d = String(e[COL.dossier]), ex = S.vsco.get(d), vsco0 = S.vsco;
+    // P89 : la table lue à l'instant sert d'état d'avant pour « ↶ Annuler » (rien n'est attendu entre cette lecture et l'écriture)
+    const r = await appliquerActions([ex ? ['UpdateRecord', T_VSC, ex.id, champs] : ['AddRecord', T_VSC, null, { Dossier: d, ...champs }]], lue ? { avant: { [T_VSC]: lue } } : {});
+    const id = ex ? ex.id : ((r && r.retValues) || [])[0];
+    if (S.vsco !== vsco0 || _vscoEnLecture || !(Number(id) > 0)) await chargerVieScolaire();   // autre lecture commencée ou en cours, ou numéro de ligne inconnu
+    else if (ex) Object.assign(ex, champs);
+    else S.vsco.set(d, { id, Dossier: d, Chambre: '', Remarque: '', ...champs });
+    etat(`Enregistré : ${e[COL.prenom] || ''} ${maj(e[COL.nom])}`);
   } catch (err) { erreur('Enregistrement impossible (droits insuffisants ?) : ' + err.message); }
 }
 const vsco = e => S.vsco.get(String(e[COL.dossier])) || {};
@@ -220,9 +233,10 @@ const creneauxEtude = () => (S.etudeCreneaux && S.etudeCreneaux.length ? S.etude
 // Salles d'étude du soir : [libellé, classes], modifiables depuis le cahier
 const groupesEtudeSoir = () => (S.etudeSoir && S.etudeSoir.length ? S.etudeSoir : [ORDRE_CLASSES.slice()]).map(l => [l.map(courtClasse).join(', ') || 'aucune classe', l]);
 const CAHIERS = [
-  ['garcons', 'Cahier internat garçons', 'Internes garçons de l’internat lycée, avec leur chambre', e => elevesPublic('G').includes(e)],
-  ['filles', 'Cahier internat filles', 'Internes filles de l’internat lycée, avec leur chambre', e => elevesPublic('F').includes(e)],
-  ['bts', 'Cahier internat pôle BTS', 'Étudiants de BTS internes au pôle BTS, avec leur chambre', e => elevesPublic('bts').includes(e)],
+  // P83 : chaque élève est testé directement (dansPublic), au lieu de refaire la liste du public pour chaque élève testé
+  ['garcons', 'Cahier internat garçons', 'Internes garçons de l’internat lycée, avec leur chambre', e => dansPublic(e, 'G')],
+  ['filles', 'Cahier internat filles', 'Internes filles de l’internat lycée, avec leur chambre', e => dansPublic(e, 'F')],
+  ['bts', 'Cahier internat pôle BTS', 'Étudiants de BTS internes au pôle BTS, avec leur chambre', e => dansPublic(e, 'bts')],
   ['mercredi', 'Cahier du mercredi midi', 'Élèves qui prennent le repas du mercredi midi', e => concerne(e, colAut('repasMercredi')) && bool(e[colAut('repasMercredi')]) === true],
   ['etude-soir', 'Étude du soir', 'Internes en étude du soir, par groupe de classes', e => estCategorie(e, 'interne') && groupesEtudeSoir().some(g => g[1].includes(e[COL.classe]))],
   ['etude', 'Cahier d’étude', 'Élèves des classes encadrées (3ème) et élèves qui ne doivent pas sortir quand ils n’ont pas cours', e => estEncadre(e) || sortieInterdite(e)],
@@ -261,11 +275,9 @@ const estInterne = e => estInscrit(e) && estCategorie(e, 'interne', 'interne-ext
 const mineur = e => { const a = age(e[COL.naissance]); return a !== null && a < 18; };
 const chambreLycee = e => !!cleCh(e) && !cleCh(e).startsWith('bts-');
 // Élèves d'un public : lycée = internes hors BTS + BTS placés dans une chambre du lycée ; BTS = les autres BTS internes
-function elevesPublic(pub) {
-  if (pub === 'bts') return S.eleves.filter(e => estInterne(e) && estBTS(e) && !chambreLycee(e));
-  if (pub === 'tous') return S.eleves.filter(estInterne);
-  return S.eleves.filter(e => estInterne(e) && sexe(e) === pub && (!estBTS(e) || chambreLycee(e)));
-}
+const dansPublic = (e, pub) => (pub === 'bts' ? estInterne(e) && estBTS(e) && !chambreLycee(e) : pub === 'tous' ? estInterne(e)
+  : estInterne(e) && sexe(e) === pub && (!estBTS(e) || chambreLycee(e)));
+function elevesPublic(pub) { return S.eleves.filter(e => dansPublic(e, pub)); }
 const elevesPlan = cle => elevesPublic((S.plans[cle] || {}).public || ({ filles: 'F', garcons: 'G', bts: 'bts' })[cle] || 'tous');
 const btsMineurs = sx => S.eleves.filter(e => estInterne(e) && estBTS(e) && sexe(e) === sx && mineur(e));
 const CAHIER_PUBLIC = { F: 'filles', G: 'garcons', bts: 'bts' };
@@ -566,8 +578,9 @@ function vueCahiers() {
   }
   const [k, titre, desc, filtre] = C;
   const q = norm(S.cQ).trim();
-  let L = ins.filter(filtre).filter(e => (!S.cClasse || e[COL.classe] === S.cClasse) && (!q || norm(`${e[COL.nom]} ${e[COL.prenom]} ${vsco(e).Chambre || ''}`).includes(q)));
-  const classes = [...new Set(ins.filter(filtre).map(e => e[COL.classe]).filter(Boolean))].sort(triClasses);
+  const duCahier = ins.filter(filtre);   // P83 : les élèves du cahier, une fois par affichage
+  let L = duCahier.filter(e => (!S.cClasse || e[COL.classe] === S.cClasse) && (!q || norm(`${e[COL.nom]} ${e[COL.prenom]} ${vsco(e).Chambre || ''}`).includes(q)));
+  const classes = [...new Set(duCahier.map(e => e[COL.classe]).filter(Boolean))].sort(triClasses);
   const internat = k === 'garcons' || k === 'filles' || k === 'bts';
   const triDefaut = internat ? 'chambre' : 'classe', tri = S.cTri || triDefaut;
   const parNom = (a, b) => String(a[COL.nom]).localeCompare(String(b[COL.nom]), 'fr') || String(a[COL.prenom]).localeCompare(String(b[COL.prenom]), 'fr');
@@ -604,7 +617,7 @@ function vueCahiers() {
     const g = GR[S.esOnglet || 0], G = L.filter(e => g[1].includes(e[COL.classe]));
     const toutesClasses = [...new Set([...EFFECTIFS.map(c => c[0]), ...S.eleves.map(e => e[COL.classe]).filter(Boolean)])].sort(triClasses);
     const partMercredi = e => bool(e[colAut('departMercredi')]) === true;
-    const compteG = gr => ins.filter(filtre).filter(e => gr[1].includes(e[COL.classe])).length;
+    const compteG = gr => duCahier.filter(e => gr[1].includes(e[COL.classe])).length;
     corps = `<div class="statuts" role="tablist">${GR.map((gr, i) => `<button role="tab" data-esonglet="${i}" aria-selected="${(S.esOnglet || 0) === i}">Étude ${i + 1} : ${esc(gr[0])}<span class="nb">${compteG(gr)}</span></button>`).join('')}</div>
       <div class="classes-etude"><span class="note" style="margin:0">Classes de la salle ${(S.esOnglet || 0) + 1} :</span>
         ${g[1].map(c => `<span class="puce-classe" style="--c:${couleurClasse(c)}">${esc(courtClasse(c))}<button data-es-retirer="${esc(c)}" title="Retirer cette classe de la salle" aria-label="Retirer ${esc(courtClasse(c))}">✕</button></span>`).join('')}
@@ -716,21 +729,26 @@ function vueCahiers() {
 const T_WE = 'Weekends_BTS';
 const isoJ = d => d.toISOString().slice(0, 10);
 const jourFr = iso => new Date(iso + 'T12:00:00Z').toLocaleDateString('fr-FR', { weekday: 'short', day: '2-digit', month: '2-digit', timeZone: 'UTC' });
+let _weEnLecture = 0;   // P86 : lectures de la table en cours (voir majWeekend)
+// P89 : rend la table telle que Grist vient de la donner (ou null), pour majWeekend (état d'avant, comme chargerVieScolaire)
 async function chargerWeekends() {
-  S.we = new Map();
+  S.we = new Map(); _weEnLecture++; let lue = null;
   try {
     const tables = await listerTables();
-    if (!tables.includes(T_WE)) return;
+    if (!tables.includes(T_WE)) return null;
     // Plusieurs lignes pour un même élève (créées hors du widget) : elles se fusionnent, sur la plus ancienne, au lieu de se remplacer ;
     // une nuit déjà intégrée aux pensions ne redevient donc jamais « à facturer » parce qu'une ligne vide a été ajoutée.
-    enLignes(await grist.docApi.fetchTable(T_WE)).sort((a, b) => a.id - b.id).forEach(r => {
+    lue = await grist.docApi.fetchTable(T_WE);
+    enLignes(lue).sort((a, b) => a.id - b.id).forEach(r => {
       let n = [], i = []; try { n = JSON.parse(r.Nuits || '[]'); } catch (e) { /* ignoré */ } try { i = JSON.parse(r.Integre || '[]'); } catch (e) { /* ignoré */ }
       if (!Array.isArray(n)) n = []; if (!Array.isArray(i)) i = [];
       const d = String(r.Dossier), w = S.we.get(d);
-      if (w) { n.forEach(x => w.nuits.add(x)); i.forEach(x => w.integre.add(x)); w.annee = w.annee || r.Annee === 'Oui'; }
+      if (w) { n.forEach(x => w.nuits.add(x)); i.forEach(x => w.integre.add(x)); w.annee = w.annee || r.Annee === 'Oui'; w.fusion = true; }   // fusion : plusieurs lignes (P86, voir majWeekend)
       else S.we.set(d, { id: r.id, nuits: new Set(n), annee: r.Annee === 'Oui', integre: new Set(i) });
     });
-  } catch (e) { /* facultatif */ }
+  } catch (e) { lue = null; /* facultatif */ }
+  finally { _weEnLecture--; }
+  return lue;
 }
 async function assurerTableWeekends() {
   if (!(await structureModifiable())) return;
@@ -738,16 +756,23 @@ async function assurerTableWeekends() {
   if (!tables.includes(T_WE)) { await appliquerActions([['AddTable', T_WE, [col('Dossier'), col('Nuits'), col('Annee'), col('Integre'), col('Eleve')]]]); await colonneEleveCalculee(T_WE); }
 }
 const weDe = e => S.we.get(String(e[COL.dossier])) || { nuits: new Set(), annee: false, integre: new Set() };
+// P86 : la table est relue juste avant d'écrire (les nuits cochées entre-temps par une autre personne sont gardées), mais plus après : la copie en
+// mémoire reçoit ce qui vient d'être écrit et le numéro de ligne rendu par Grist. Relue comme avant si l'élève a plusieurs lignes (elles se
+// fusionnent à la lecture : ce qui est écrit sur l'une ne dit pas le résultat), si Grist ne rend pas de numéro de ligne, ou si une autre lecture
+// de la table a commencé pendant l'écriture. Une écriture refusée laisse la copie telle qu'elle vient d'être relue.
 async function majWeekend(e, fn) {
   try {
-    await assurerTableWeekends(); await chargerWeekends();
-    const d = String(e[COL.dossier]), w = weDe(e), c = { nuits: new Set(w.nuits), annee: w.annee, integre: new Set(w.integre) };
+    await assurerTableWeekends(); const lue = await chargerWeekends();
+    const d = String(e[COL.dossier]), w = weDe(e), c = { nuits: new Set(w.nuits), annee: w.annee, integre: new Set(w.integre) }, we0 = S.we;
     fn(c);
     // La colonne Integre n'est envoyée que si elle change (elle est réservée à l'intendance)
     const champs = { Nuits: JSON.stringify([...c.nuits].sort()), Annee: c.annee ? 'Oui' : '' }, integre = JSON.stringify([...c.integre].sort());
     if (integre !== JSON.stringify([...w.integre].sort())) champs.Integre = integre;
-    await appliquerActions([w.id ? ['UpdateRecord', T_WE, w.id, champs] : ['AddRecord', T_WE, null, { Dossier: d, ...champs }]]);
-    await chargerWeekends();
+    // P89 : la table lue à l'instant sert d'état d'avant pour « ↶ Annuler » (rien n'est attendu entre cette lecture et l'écriture)
+    const r = await appliquerActions([w.id ? ['UpdateRecord', T_WE, w.id, champs] : ['AddRecord', T_WE, null, { Dossier: d, ...champs }]], lue ? { avant: { [T_WE]: lue } } : {});
+    const id = w.id || ((r && r.retValues) || [])[0];
+    if (w.fusion || S.we !== we0 || _weEnLecture || !(Number(id) > 0)) await chargerWeekends();
+    else S.we.set(d, { id, nuits: c.nuits, annee: c.annee, integre: c.integre });
   } catch (err) { erreur('Enregistrement impossible (droits insuffisants ?) : ' + err.message); }
 }
 // Vendredis de l'année scolaire (un week-end = nuit du vendredi + nuit du samedi)
@@ -761,14 +786,27 @@ function vendredisAnnee() {
 const nuitsDuWE = v => reglagesWE().nuits.map(j => { const d = new Date(v + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + (j + 2) % 7); return isoJ(d); });
 // Nuits « à l'année » : toutes les nuits facturées (vendredis et samedis, sauf autre réglage), pendant les trimestres (pas pendant les vacances)
 function enTrimestre(iso) { const d = new Date(iso + 'T00:00:00Z'); return (S.tarifs || tarifsDefaut()).trimestres.some(t => d >= dmy(t.debut) && d < dmy(t.fin)); }
+// P83 : les nuits « à l'année » (toutes les nuits facturées de l'année scolaire, hors vacances) ne dépendent que des réglages : elles sont gardées
+// tant que la rentrée, la fin d'année, les nuits facturées et les dates des trimestres sont les mêmes (clé comparée à chaque appel), au lieu de
+// reconstruire la liste des vendredis pour chaque élève
+let _nuitsAnnee = { cle: null, nuits: [] };
+function nuitsAnneeWE() {
+  const T = S.tarifs || tarifsDefaut();
+  const cle = JSON.stringify([DATE_RENTREE, (S.tarifs || {}).dateProlongation ?? null, nuitsWESures((S.tarifs || {}).weekendNuits), T.trimestres.map(t => [t.debut, t.fin])]);
+  if (_nuitsAnnee.cle !== cle) _nuitsAnnee = { cle, nuits: vendredisAnnee().flatMap(v => nuitsDuWE(v)).filter(enTrimestre) };
+  return _nuitsAnnee.nuits;
+}
 function nuitsEleve(e) {
   const w = weDe(e), s = new Set(w.nuits);
-  if (w.annee) vendredisAnnee().forEach(v => nuitsDuWE(v).forEach(n => { if (enTrimestre(n)) s.add(n); }));   // toute l'année scolaire, hors vacances
+  if (w.annee) nuitsAnneeWE().forEach(n => s.add(n));   // toute l'année scolaire, hors vacances
   return [...s].sort();
 }
+// P83 : nuits d'un élève calculées une fois pour un affichage : total, passées non intégrées (n), à venir non intégrées (f)
+const bilanNuits = (e, auj = isoJ(new Date())) => { const w = weDe(e), toutes = nuitsEleve(e), reste = toutes.filter(n => !w.integre.has(n));
+  return { tot: toutes.length, n: reste.filter(n => n <= auj), f: reste.filter(n => n > auj) }; };
 // Nuits non intégrées : passées seulement (par défaut), ou aussi celles à venir (estimation, intégration anticipée)
 const nuitsNonIntegrees = (e, avecFutur = false) => { const w = weDe(e), auj = isoJ(new Date()); return nuitsEleve(e).filter(n => (avecFutur || n <= auj) && !w.integre.has(n)); };
-const nuitsAVenir = e => { const w = weDe(e), auj = isoJ(new Date()); return nuitsEleve(e).filter(n => n > auj && !w.integre.has(n)); };
+// (les nuits à venir non intégrées : champ f de bilanNuits, P83)
 const prixNuit = () => Number((S.tarifs || tarifsDefaut()).nuiteeWE) || 0;
 const etudiantsWE = () => trierEleves(S.eleves.filter(e => regimeWE(e) && concerneWE(e)));
 function trimestreDe(iso) { const d = new Date(iso + 'T00:00:00Z'), T = (S.tarifs || tarifsDefaut()).trimestres; const i = T.findIndex(t => d >= dmy(t.debut) && d <= dmy(t.fin)); return i >= 0 ? T[i].nom : (T.find(t => d < dmy(t.debut)) || T[T.length - 1]).nom; }
@@ -815,11 +853,13 @@ function vueWeekends() {
   if (!S.weSemaine || !V.includes(S.weSemaine)) S.weSemaine = [...V].reverse().find(v => v <= auj) || V[0];
   const iv = V.indexOf(S.weSemaine), ven = S.weSemaine, NU = nuitsDuWE(ven), noms = nomsNuitsWE(), prix = prixNuit();
   const Maj = t => t.charAt(0).toUpperCase() + t.slice(1), etu = motEleveWE(), duNoms = noms.map(n => `du ${n}`);
-  const L = etudiantsWE().filter(e => !S.weClasse || e[COL.classe] === S.weClasse);
+  // P83 : la liste des élèves concernés et les nuits de chacun sont calculées une fois pour cet affichage
+  const E = etudiantsWE(), NE = new Map(E.map(e => [e, bilanNuits(e, auj)]));
+  const L = E.filter(e => !S.weClasse || e[COL.classe] === S.weClasse);
   const futur = !!S.weFutur;
-  const aIntegrer = etudiantsWE().map(e => ({ e, n: nuitsNonIntegrees(e), f: nuitsAVenir(e) })).filter(x => x.n.length || x.f.length);
-  const estimAnnee = etudiantsWE().reduce((s, e) => s + nuitsEleve(e).length, 0) * prixNuit();
-  const classes = [...new Set(etudiantsWE().map(e => e[COL.classe]))].sort(triClasses);
+  const aIntegrer = E.map(e => ({ e, n: NE.get(e).n, f: NE.get(e).f })).filter(x => x.n.length || x.f.length);
+  const estimAnnee = E.reduce((s, e) => s + NE.get(e).tot, 0) * prixNuit();
+  const classes = [...new Set(E.map(e => e[COL.classe]))].sort(triClasses);
   const tri = S.tarifs.trimestres, trimDefaut = S.weTrim || trimestreDe(auj);
   const coche = (e, n) => { const w = weDe(e); return w.nuits.has(n) || (w.annee && enTrimestre(n)); };
   const vac = !enTrimestre(NU[0]);
@@ -856,13 +896,13 @@ function vueWeekends() {
     ${vac ? `<p class="motifs-cas">Ce week-end tombe pendant les vacances : les ${etu}s « à l’année » n’y sont pas comptés automatiquement.</p>` : ''}
     <div class="conteneur-table plein"><table class="travail cahier"><thead><tr><th>${Maj(etu)}</th><th>Classe</th><th>Chambre</th><th>Reste à l’année</th>
       ${NU.map((n, i) => `<th class="t">${Maj(noms[i])} ${esc(jourFr(n).slice(4))}</th>`).join('')}<th class="montant">Nuits de l’année</th><th class="montant">Non intégré (dont à venir)</th></tr></thead>
-    <tbody>${L.map(e => { const w = weDe(e), tot = nuitsEleve(e).length, ni = nuitsNonIntegrees(e, true).length;
+    <tbody>${L.map(e => { const w = weDe(e), b = NE.get(e), tot = b.tot, ni = b.n.length + b.f.length;
       const caseN = n => { const auto = w.annee && enTrimestre(n) && !w.nuits.has(n), integ = w.integre.has(n);
         return `<td class="t" style="text-align:center"><input type="checkbox" data-we-nuit="${idSur(e.id)}" data-nuit="${n}" ${coche(e, n) ? 'checked' : ''} ${auto || integ ? 'disabled' : ''} title="${integ ? 'Déjà intégré à la pension' : auto ? 'Compté automatiquement (reste à l’année)' : ''}">${integ ? ' <span class="note">intégré</span>' : ''}</td>`; };
       return `<tr><td class="s"><button class="lien-eleve" data-fiche-vie="${idSur(e.id)}"><strong>${esc(maj(e[COL.nom]))}</strong>&nbsp;${esc(e[COL.prenom] || '')}</button></td>
         <td class="s">${esc(courtClasse(e[COL.classe] || ''))}</td><td class="s">${esc(vsco(e).Chambre || '')}</td>
         <td class="t" style="text-align:center"><input type="checkbox" data-we-annee="${idSur(e.id)}" ${w.annee ? 'checked' : ''}></td>${NU.map(caseN).join('')}
-        <td class="montant">${tot}</td><td class="montant ${ni ? 'fort' : ''}">${ni ? eur(ni * prix) : '–'}${nuitsAVenir(e).length ? `<div class="note" style="margin:0">dont ${eur(nuitsAVenir(e).length * prix)} à venir</div>` : ''}</td></tr>`; }).join('') || `<tr><td colspan="${6 + NU.length}" class="vide">${tagWE() === 'BTS' ? 'Aucun étudiant de BTS interne.' : tagWE() ? 'Aucun étudiant post-bac interne.' : 'Aucun élève concerné (public réglé dans Tarifs).'}</td></tr>`}</tbody></table></div>
+        <td class="montant">${tot}</td><td class="montant ${ni ? 'fort' : ''}">${ni ? eur(ni * prix) : '–'}${b.f.length ? `<div class="note" style="margin:0">dont ${eur(b.f.length * prix)} à venir</div>` : ''}</td></tr>`; }).join('') || `<tr><td colspan="${6 + NU.length}" class="vide">${tagWE() === 'BTS' ? 'Aucun étudiant de BTS interne.' : tagWE() ? 'Aucun étudiant post-bac interne.' : 'Aucun élève concerné (public réglé dans Tarifs).'}</td></tr>`}</tbody></table></div>
     <div class="actions" style="margin-top:10px"><span style="flex:1"></span><button class="bouton second" id="we-pdf">PDF de la feuille du week-end</button></div>
   </div>`;
   const eleve = id => S.eleves.find(e => e.id === Number(id));

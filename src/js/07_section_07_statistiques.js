@@ -47,7 +47,7 @@ function listeStat(x) {
     <tbody>${trierEleves(x.l).map(e => `<tr><td class="s">${lien(e, maj(e[COL.nom]))}</td>
       <td class="s">${lien(e, e[COL.prenom] || '')}</td><td class="s">${esc(e[COL.classe] || '')}</td>
       <td class="s">${esc(e[COL.regime] || '')}</td><td class="s" style="white-space:normal">${esc(x.detail(e))}</td></tr>`).join('') || '<tr><td colspan="5" class="vide">Aucun élève.</td></tr>'}</tbody>`;
-  return `<section class="graphe" style="margin-bottom:18px"><div class="actions" style="margin-bottom:10px"><h2 style="margin:0">${esc(x.titre)} (${x.l.length})</h2>
+  return `<section class="graphe" id="stat-liste" style="margin-bottom:18px"><div class="actions" style="margin-bottom:10px"><h2 style="margin:0">${esc(x.titre)} (${x.l.length})</h2>
     ${tri}<span style="flex:1"></span><button class="bouton second" id="sl-csv">CSV</button><button class="bouton second" id="sl-pdf">PDF</button><button class="bouton second" id="sl-fermer">Fermer</button></div>
     ${parSaisie ? '<p class="note" style="margin-top:0">Un élève apparaît une fois par changement (démission, arrivée, classe, régime), du plus récemment saisi au plus ancien.</p>' : ''}
     <div class="conteneur-table" style="max-height:420px"><table class="travail">${corps}</table></div></section>`;
@@ -305,8 +305,9 @@ function vueOctobre() {
       const propre = Object.fromEntries(Object.entries(O).filter(([a]) => a !== courante && RE_ANNEE.test(a)).map(([a, c]) => [a, Object.fromEntries(Object.entries(c).filter(([, n]) => n !== null && n !== ''))]));
       ['_annees', '_classes', '_masquees', '_classesRetirees'].forEach(k => { if (O[k].length) propre[k] = O[k]; });
       await paramEcrire('effectifs_octobre_classes', JSON.stringify(propre), S.octLigne);
-      // l'historique complété (totaux mensuels repris du tableau) est enregistré en même temps
-      await paramEcrire('effectifs_historiques', JSON.stringify(Object.fromEntries(Object.entries(S.historique).filter(([a]) => a !== courante))), S.historiqueLigne);
+      // P81 : l'historique mensuel n'est plus réécrit ici. Cet onglet ne fait que le lire (totaux d'octobre, P32) : la seconde écriture le renvoyait
+      // tel quel, avec une lecture « avant » et une seconde entrée dans « ↶ Annuler ». Elle ne changeait la ligne que pour en ôter l'année en cours,
+      // que rien n'affiche (ni cet onglet ni « Effectif pluriannuel », qui l'ôte de lui-même à son propre enregistrement).
       await chargerHistorique(); await chargerOctobreClasses(); S.brouillonOct = null; S.octModifie = false; etat('Effectifs d’octobre enregistrés'); vueOctobre();
     } catch (err) { erreur('Enregistrement impossible (droits insuffisants ?) : ' + err.message); }
   });
@@ -492,6 +493,11 @@ function vueStats() {
   const dem = tous.filter(e => e[P.statut] === DEMISSION);
   const mois = s => { const d = dmy(s); return d ? d.toLocaleDateString('fr-FR', { month: 'long', year: 'numeric', timeZone: 'UTC' }) : 'Date inconnue'; };
   const cleMois = s => { const d = dmy(s); return d ? d.getTime() : 9e15; };
+  // P91 : clé de tri de chaque mois calculée avant le tri (celle du premier démissionnaire du mois, comme avant), au lieu d'une recherche à chaque comparaison
+  const cleDuMois = new Map(); dem.forEach(e => { const m = mois(e[P.sortie]); if (!cleDuMois.has(m)) cleDuMois.set(m, cleMois(e[P.sortie])); });
+  const rangMois = m => (cleDuMois.has(m) ? cleDuMois.get(m) : 9e15);
+  // P91 : l'adresse de chaque élève est analysée une seule fois pour les trois graphiques (région, département, commune)
+  const adresses = new Map(), adresseDe = e => { if (!adresses.has(e)) adresses.set(e, adresseEleve(e)); return adresses.get(e); };
   const LISTES = {
     eleves: { court: 'élèves', titre: 'Élèves inscrits', l: L, detail: () => '' },
     internes: { court: 'internes', titre: 'Internes', l: L.filter(e => estCategorie(e, 'interne')), detail: () => '' },
@@ -525,7 +531,7 @@ function vueStats() {
     ]],
     ['demissions', 'Démissions et cas particuliers', [
       S.statClasse ? '' : barres('Démissions par classe', compter(dem, e => e[COL.classe]).sort((a, b) => triClasses(a[0], b[0])), { max: 30, couleur: lib => couleurClasse(lib), note: dem.length ? `Taux de démission : ${Math.round(dem.length / Math.max(1, dem.length + L.length) * 1000) / 10} %` : 'Aucune démission enregistrée.' }),
-      barres('Démissions par mois', [...compter(dem, e => mois(e[P.sortie]))].sort((a, b) => cleMois(dem.find(e => mois(e[P.sortie]) === a[0])?.[P.sortie]) - cleMois(dem.find(e => mois(e[P.sortie]) === b[0])?.[P.sortie])), { couleur: '#b42318', max: 12, note: dem.length ? '' : 'Aucune démission enregistrée.' }),
+      barres('Démissions par mois', [...compter(dem, e => mois(e[P.sortie]))].sort((a, b) => rangMois(a[0]) - rangMois(b[0])), { couleur: '#b42318', max: 12, note: dem.length ? '' : 'Aucune démission enregistrée.' }),
       barres('Motifs de démission', compter(dem, e => e[P.motif] || 'Motif non précisé'), { couleur: '#b42318', max: 6, note: dem.length ? '' : 'Aucune démission enregistrée.' }),
       barres('Cas particuliers (pensions)', compter(tous.filter(e => cas(e).length), e => cas(e).map(c => c.replace(/\s*(:|le |\().*$/, '').trim())), { couleur: '#b7791f', note: 'Un élève peut cumuler plusieurs motifs.' }),
     ]],
@@ -533,9 +539,9 @@ function vueStats() {
       besoinsLus() ? barres('Besoins éducatifs particuliers', besoins, { total: n, couleur: '#b7791f', note: 'Un élève peut cumuler plusieurs dispositifs.' }) : '',
     ]],
     ['origine', 'Origine géographique', [
-      barres('Région de résidence', compter(L, e => adresseEleve(e).region), { total: n, couleur: '#1d6fa3' }),
-      barres('Département de résidence', compter(L, e => { const a = adresseEleve(e); return a.dep ? `${a.dep}${a.depCode ? ` (${a.depCode})` : ''}` : ''; }), { total: n, couleur: '#1d6fa3' }),
-      barres('Commune de résidence', compter(L, e => adresseEleve(e).commune), { total: n, couleur: '#5b8c2a', max: 10 }),
+      barres('Région de résidence', compter(L, e => adresseDe(e).region), { total: n, couleur: '#1d6fa3' }),
+      barres('Département de résidence', compter(L, e => { const a = adresseDe(e); return a.dep ? `${a.dep}${a.depCode ? ` (${a.depCode})` : ''}` : ''; }), { total: n, couleur: '#1d6fa3' }),
+      barres('Commune de résidence', compter(L, e => adresseDe(e).commune), { total: n, couleur: '#5b8c2a', max: 10 }),
       barres('Nationalité', compter(L, e => e[COL.nationalite]), { total: n, couleur: '#4a5568', max: 6 }),
     ]],
     ['scolarite', 'Scolarité', [
@@ -563,21 +569,40 @@ function vueStats() {
   brancherOngletsStats();
   $('#stat-pdf').addEventListener('click', () => pdfStatistiques(Object.values(LISTES).map(x => [x.l.length, x.court]), graphesPDF,
     `${S.statClasse ? `Classe : ${S.statClasse}` : 'Tout l’établissement'} · élèves inscrits au ${new Date().toLocaleDateString('fr-FR')}`));
-  $('#vue').querySelectorAll('[data-liste]').forEach(b => b.addEventListener('click', () => { S.statListe = S.statListe === b.dataset.liste ? null : b.dataset.liste; vueStats(); }));
-  $('#vue').querySelectorAll('[data-eleve]').forEach(b => b.addEventListener('click', () => ouvrirFiche(Number(b.dataset.eleve))));
-  if ($('#sl-fermer')) $('#sl-fermer').addEventListener('click', () => { S.statListe = null; vueStats(); });
-  $('#vue').querySelectorAll('[data-tri-cas]').forEach(b => b.addEventListener('click', () => { S.statTriCas = b.dataset.triCas; vueStats(); }));
+  // P91 : ouvrir une liste, la fermer ou changer son ordre ne refait ni les dix listes ni les graphiques. Seul ce qui se trouve entre les tuiles et
+  // les graphiques (la liste, #stat-liste) est redessiné, à partir des listes de cet affichage ; les tuiles gardent leur place, seule leur marque
+  // « ouverte » change. La page obtenue est la même, à la lettre, qu'après un affichage complet ; le profil est appliqué ensuite (appliquerProfil :
+  // consultation seule, tri des colonnes, lieu mémorisé), comme il l'était après chaque affichage complet.
+  // Si les données ont changé depuis cet affichage sans que la page ait été redessinée (dossiers reçus de Grist pendant qu'un champ a le curseur),
+  // les listes de cet affichage sont périmées : la page entière est refaite, comme avant.
+  const sourcesStats = () => [S.eleves, S.corrections, S.journal, S.cand, S.carnet, S.santeMaj, S.classes], vuesStats = sourcesStats();
+  const dessinerListe = () => {
+    if (sourcesStats().some((x, i) => x !== vuesStats[i])) return vueStats();
+    const tuiles = $('#vue .stats > .chiffres'), graphes = $('#vue .stats > .graphes'); if (!tuiles || !graphes) return;   // page quittée
+    while (tuiles.nextSibling && tuiles.nextSibling !== graphes) tuiles.nextSibling.remove();
+    tuiles.insertAdjacentHTML('afterend', `\n    ${S.statListe && LISTES[S.statListe] ? listeStat(LISTES[S.statListe]) : ''}\n    `);
+    tuiles.querySelectorAll('[data-liste]').forEach(b => b.setAttribute('aria-pressed', S.statListe === b.dataset.liste));
+    brancherListe(); appliquerProfil();
+  };
+  $('#vue').querySelectorAll('[data-liste]').forEach(b => b.addEventListener('click', () => { S.statListe = S.statListe === b.dataset.liste ? null : b.dataset.liste; dessinerListe(); }));
   const saisies = () => { const x = LISTES[S.statListe]; return x && x.evenements && S.statTriCas !== 'classe' ? x.evenements() : null; };
-  if ($('#sl-pdf')) $('#sl-pdf').addEventListener('click', () => { const x = LISTES[S.statListe], l = trierEleves(x.l), ev = saisies();
-    if (ev) return exporterPDF({ modele: 'stats-liste', nom: `${x.titre} par date de saisie`, titre: x.titre, sousTitre: `${ev.length} changements, du plus récent au plus ancien · ${S.statClasse ? `Classe : ${S.statClasse}` : 'Tout l’établissement'} · au ${new Date().toLocaleDateString('fr-FR')}`, paysage: false,
-      sections: [{ entetes: ['Saisi le', 'Nom', 'Prénom', 'Classe', 'Changement', 'Saisi par'], lignes: ev.map(v => [dateSaisie(v.le), maj(v.e[COL.nom]), v.e[COL.prenom] || '', courtClasse(v.e[COL.classe] || ''), v.texte, v.auteur]),
-        largeurs: { 0: 24, 1: 30, 2: 26, 3: 20, 5: 26 } }] });
-    exporterPDF({ modele: 'stats-liste', nom: x.titre, titre: x.titre, sousTitre: `${l.length} élèves · ${S.statClasse ? `Classe : ${S.statClasse}` : 'Tout l’établissement'} · au ${new Date().toLocaleDateString('fr-FR')}`, paysage: false,
-      sections: [{ entetes: ['Nom', 'Prénom', 'Classe', 'Régime', 'Détail'], lignes: l.map(e => [maj(e[COL.nom]), e[COL.prenom] || '', courtClasse(e[COL.classe] || ''), e[COL.regime] || '', x.detail(e)]),
-        largeurs: { 0: 40, 1: 34, 2: 24, 3: 32 }, separer: i => (l[i] || {})[COL.classe] || '' }] }); });
-  if ($('#sl-csv')) $('#sl-csv').addEventListener('click', () => { const x = LISTES[S.statListe], ev = saisies();
-    if (ev) return telechargerCSV(`${x.titre} par date de saisie`.replace(/[^\p{L}\d]+/gu, '_'), ['Saisi le', 'Nom', 'Prénom', 'Classe', 'Changement', 'Saisi par'], ev.map(v => [dateSaisie(v.le), maj(v.e[COL.nom]), v.e[COL.prenom], v.e[COL.classe], v.texte, v.auteur]));
-    telechargerCSV(x.titre.replace(/[^\p{L}\d]+/gu, '_'), ['Nom', 'Prénom', 'Classe', 'Régime', 'Détail'], trierEleves(x.l).map(e => [maj(e[COL.nom]), e[COL.prenom], e[COL.classe], e[COL.regime], x.detail(e)])); });
+  const brancherListe = () => {
+    const bloc = $('#stat-liste'); if (!bloc) return;
+    bloc.querySelectorAll('[data-eleve]').forEach(b => b.addEventListener('click', () => ouvrirFiche(Number(b.dataset.eleve))));
+    if ($('#sl-fermer')) $('#sl-fermer').addEventListener('click', () => { S.statListe = null; dessinerListe(); });
+    bloc.querySelectorAll('[data-tri-cas]').forEach(b => b.addEventListener('click', () => { S.statTriCas = b.dataset.triCas; dessinerListe(); }));
+    if ($('#sl-pdf')) $('#sl-pdf').addEventListener('click', () => { const x = LISTES[S.statListe], l = trierEleves(x.l), ev = saisies();
+      if (ev) return exporterPDF({ modele: 'stats-liste', nom: `${x.titre} par date de saisie`, titre: x.titre, sousTitre: `${ev.length} changements, du plus récent au plus ancien · ${S.statClasse ? `Classe : ${S.statClasse}` : 'Tout l’établissement'} · au ${new Date().toLocaleDateString('fr-FR')}`, paysage: false,
+        sections: [{ entetes: ['Saisi le', 'Nom', 'Prénom', 'Classe', 'Changement', 'Saisi par'], lignes: ev.map(v => [dateSaisie(v.le), maj(v.e[COL.nom]), v.e[COL.prenom] || '', courtClasse(v.e[COL.classe] || ''), v.texte, v.auteur]),
+          largeurs: { 0: 24, 1: 30, 2: 26, 3: 20, 5: 26 } }] });
+      exporterPDF({ modele: 'stats-liste', nom: x.titre, titre: x.titre, sousTitre: `${l.length} élèves · ${S.statClasse ? `Classe : ${S.statClasse}` : 'Tout l’établissement'} · au ${new Date().toLocaleDateString('fr-FR')}`, paysage: false,
+        sections: [{ entetes: ['Nom', 'Prénom', 'Classe', 'Régime', 'Détail'], lignes: l.map(e => [maj(e[COL.nom]), e[COL.prenom] || '', courtClasse(e[COL.classe] || ''), e[COL.regime] || '', x.detail(e)]),
+          largeurs: { 0: 40, 1: 34, 2: 24, 3: 32 }, separer: i => (l[i] || {})[COL.classe] || '' }] }); });
+    if ($('#sl-csv')) $('#sl-csv').addEventListener('click', () => { const x = LISTES[S.statListe], ev = saisies();
+      if (ev) return telechargerCSV(`${x.titre} par date de saisie`.replace(/[^\p{L}\d]+/gu, '_'), ['Saisi le', 'Nom', 'Prénom', 'Classe', 'Changement', 'Saisi par'], ev.map(v => [dateSaisie(v.le), maj(v.e[COL.nom]), v.e[COL.prenom], v.e[COL.classe], v.texte, v.auteur]));
+      telechargerCSV(x.titre.replace(/[^\p{L}\d]+/gu, '_'), ['Nom', 'Prénom', 'Classe', 'Régime', 'Détail'], trierEleves(x.l).map(e => [maj(e[COL.nom]), e[COL.prenom], e[COL.classe], e[COL.regime], x.detail(e)])); });
+  };
+  brancherListe();
   $('#vue').querySelectorAll('[data-action]').forEach(b => b.addEventListener('click', ev => {
     ev.preventDefault();
     S.q = ''; S.fClasse = b.dataset.action === 'classe' ? b.dataset.valeur : S.statClasse;

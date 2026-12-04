@@ -22,7 +22,8 @@ function vueEleves() {
   remplir($('#filtre-classe'), [...new Set(S.eleves.map(e => e[COL.classe]).filter(Boolean))].sort(triClasses), S.fClasse);
   remplir($('#filtre-regime'), [...new Set(S.eleves.map(e => e[COL.regime]).filter(Boolean))].sort(), S.fRegime);
   $('#vers-effectifs').addEventListener('click', () => { S.modeEleves = 'effectifs'; S.classeListe = null; vueEleves(); });
-  $('#recherche').addEventListener('input', ev => { S.q = ev.target.value; afficherListe(); });
+  // P76 : la liste n'est refaite qu'une fois la frappe posée (rechercheVive « sur place » : le champ n'est pas redessiné) ; rien si l'annuaire a été quitté entre-temps
+  rechercheVive('#recherche', v => { S.q = v; }, () => { if ($('#liste')) afficherListe(); }, 140, true);
   $('#filtre-classe').addEventListener('input', ev => { S.fClasse = ev.target.value; afficherListe(); });
   $('#filtre-regime').addEventListener('input', ev => { S.fRegime = ev.target.value; afficherListe(); });
   $('#filtre-statut').addEventListener('input', ev => { S.fStatutE = ev.target.value; afficherListe(); });
@@ -45,6 +46,7 @@ function afficherListe() {
   // Les démissionnaires et non venus sortent de leur classe dans la liste (ils restent consultables pour l'historique)
   visibles.forEach(e => (groupes[e[P.statut] === DEMISSION ? 'Démissionnaires' : e[P.statut] === NON_VENU ? 'Non venus' : (e[COL.classe] || 'Classe non renseignée')] ??= []).push(e));
   $('#compteur').textContent = `${visibles.length} élève${visibles.length > 1 ? 's' : ''} sur ${S.eleves.length}`;
+  $('#liste')._faiteAvec = [S.eleves, S.corrections];   // P76 : listes dont cette liste est tirée (voir surlignerSelection) ; la marque disparaît avec la liste
   $('#liste').innerHTML = Object.keys(groupes).sort(triClasses).map(classe =>
     `<div class="groupe"><span class="pastille" style="background:${couleurClasse(classe)}"></span>${esc(classe)} <span class="nb">${groupes[classe].length}</span></div>` +
     groupes[classe].map(e => `<button class="eleve ${e.id === S.selection ? 'actif' : ''}" data-id="${idSur(e.id)}" role="listitem">
@@ -53,11 +55,21 @@ function afficherListe() {
   ).join('') || '<div class="vide">Aucun élève ne correspond.</div>';
 }
 
+// P76 : choisir un élève ne refait plus la liste : seule la ligne surlignée change (la liste ne dépend de la sélection que par là).
+// Si les élèves ou les corrections ont changé depuis que la liste a été faite (dossiers reçus de Grist pendant une frappe : la page n'est alors
+// pas redessinée), elle est refaite en entier, comme avant.
+function surlignerSelection() {
+  const l = $('#liste'); if (!l) return;   // annuaire non affiché (effectifs, liste par classe)
+  const avec = l._faiteAvec; if (!avec || avec[0] !== S.eleves || avec[1] !== S.corrections) return afficherListe();
+  l.querySelectorAll('.eleve.actif').forEach(b => b.classList.remove('actif'));
+  const b = S.selection === null || S.selection === undefined ? null : [...l.querySelectorAll('.eleve')].find(x => Number(x.dataset.id) === S.selection);
+  if (b) b.classList.add('actif');
+}
 function choisir(id, depuisListe) {
   if (S.selection !== id) { S.edition = false; S.confSuppr = false; S.confRetrait = false; }
   S.selection = id;
   if (S.page !== 'eleves') return;
-  afficherListe(); afficherFiche();
+  surlignerSelection(); afficherFiche();
   if (depuisListe) { try { grist.setCursorPos({ rowId: id }); } catch (e) { /* pas de liaison */ } }
 }
 
@@ -197,7 +209,20 @@ const PANNEAUX = {
 
 // ----- Vue « Effectifs » (reprend le tableau d'effectif du lycée) -----
 // Effectif à une date : même calcul que le tableau (photoAu), pour que la tuile d'un mois et le tableau ouvert à cette date donnent le même total
-function effectifAu(D) { return photoAu(D).filter(x => x.present).length; }
+// P88 : les effectifs déjà comptés sont gardés, date par date, tant que rien de ce que lit photoAu n'a changé : la liste des élèves (recalculer
+// en pose une nouvelle à chaque correction, synchronisation ou annulation), celle des corrections (chargerSuivi en pose une nouvelle), la rentrée et
+// la correspondance des colonnes. Par sûreté ils portent aussi la version des données (module 05) : toute lecture ou écriture dans Grist les fait
+// recompter. Le mois en cours est compté « à ce jour » : sa date change chaque jour, donc son effectif aussi.
+// (L'index « dossier et colonne → correction » de la même proposition est dans correctionDe, module 13, que photoAu appelle.)
+let _effectifs = { cle: [], par: new Map() };
+const oublierEffectifs = () => { _effectifs = { cle: [], par: new Map() }; };
+function effectifAu(D) {
+  const cle = [versionDonnees(), S.eleves, S.eleves.length, S.corrections, (S.corrections || []).length, DATE_RENTREE, COL.dossier, COL.regime, COL.classe];
+  if (cle.some((x, i) => x !== _effectifs.cle[i])) _effectifs = { cle, par: new Map() };
+  const t = D.getTime();
+  if (!_effectifs.par.has(t)) _effectifs.par.set(t, photoAu(D).filter(x => x.present).length);
+  return _effectifs.par.get(t);
+}
 
 // État de chaque élève à une date donnée (classe et régime selon les dates d'effet, arrivée, sortie, non venus)
 function photoAu(D) {

@@ -25,12 +25,13 @@ function actionDonneesExamen(e, piece, data) {
   return json ? ['AddRecord', T_DSC, null, { Dossier: String(e[COL.dossier]), Piece: piece, Libelle: libelle, Service: service, Statut: '', Lien: '', Validite: '', Note: '', Donnees: json }] : null;
 }
 // alpha 0.73 (lot 3) : le dossier scolaire est relu juste avant d'écrire ; fn s'applique à la version de Grist, pas à la copie en mémoire
+// P86 : il n'est plus relu une seconde fois après l'écriture ; la copie qui vient d'être lue reçoit ce qui a été écrit (ecrireDsc, section Dossier scolaire)
 async function majDonneesExamen(e, piece, fn) {
-  await assurerTableDossier(); await chargerDossierScolaire();
+  await assurerTableDossier(); const lue = await chargerDossierScolaire();
   const data = cloner(donneesExamen(e, piece)); fn(data);
   const a = actionDonneesExamen(e, piece, data);
-  if (a) await appliquerActions([a], { libelle: LIBELLE_EXAMEN[piece].toLowerCase() });
-  await chargerDossierScolaire();
+  // P89 : la table lue à l'instant sert d'état d'avant pour « ↶ Annuler » et la corbeille (rien n'est attendu entre cette lecture et l'écriture)
+  if (a) await ecrireDsc(a, { libelle: LIBELLE_EXAMEN[piece].toLowerCase(), ...(lue ? { avant: { [T_DSC]: lue } } : {}) });
 }
 // Aménagements d'épreuve : une liste par élève
 const amenagementsDe = e => listeAm(donneesExamen(e, 'examen:amenagements').liste);
@@ -54,9 +55,9 @@ async function enregistrerDateLimite(c, fr) {
   await assurerTableDossier();
   const R = cloner(reglagesExamens()); R.classes = R.classes || {}; R.classes[c] = { ...(R.classes[c] || {}), dateLimite: fr }; if (!fr) delete R.classes[c].dateLimite;
   const json = JSON.stringify(R);
-  await appliquerActions([S.exaRefLigne ? ['UpdateRecord', T_DSC, S.exaRefLigne.id, { Donnees: json }]
-    : ['AddRecord', T_DSC, null, { Dossier: '_examens', Piece: '_examens', Libelle: 'Examens : dates limites d’inscription par classe', Service: '', Statut: '', Lien: '', Validite: '', Note: '', Donnees: json }]], { libelle: `date limite d’inscription (${courtClasse(c)})` });
-  await chargerDossierScolaire();
+  // P86 : la copie en mémoire est mise à jour par l'écriture (ecrireDsc), sans relire tout le dossier scolaire
+  await ecrireDsc(S.exaRefLigne ? ['UpdateRecord', T_DSC, S.exaRefLigne.id, { Donnees: json }]
+    : ['AddRecord', T_DSC, null, { Dossier: '_examens', Piece: '_examens', Libelle: 'Examens : dates limites d’inscription par classe', Service: '', Statut: '', Lien: '', Validite: '', Note: '', Donnees: json }], { libelle: `date limite d’inscription (${courtClasse(c)})` });
 }
 const joursAvant = s => { const d = dmy(s); return d ? Math.round((d - aujourdhuiUTC()) / 864e5) : null; };
 const badgeLimite = s => { const j = joursAvant(s); if (j === null) return '<span class="limite vide">date limite non fixée</span>';
@@ -318,7 +319,7 @@ const amenagementsSante = e => ((S.santeMaj && S.santeMaj.get(String(e[COL.dossi
 const champDateAm = (id, v) => (!v || isoDeFr(v) ? `<input type="date" id="${id}" value="${esc(isoDeFr(v || ''))}">` : `<input type="text" id="${id}" value="${esc(v)}" placeholder="jj/mm/aaaa">`);
 const dateChampAm = el => (el.type === 'date' ? frDeIso(el.value) : el.value.trim());
 async function transfererAmenagementsSante() {
-  await assurerTableDossier(); await chargerDossierScolaire(); await chargerCandidatures();
+  await assurerTableDossier(); await chargerDossierScolaire(); await chargerInfirmerie();   // P78 : les fiches santé suffisent, pas les candidatures
   const L = S.eleves.filter(e => amenagementsSante(e).length); if (!L.length) return 0;
   const contenu = a => JSON.stringify(Object.keys(a).filter(k => k !== 'id').sort().map(k => [k, a[k]]));
   const actions = []; let n = 0;
@@ -330,6 +331,6 @@ async function transfererAmenagementsSante() {
     if (id) actions.push(['UpdateRecord', T_SANTE, id, { Donnees: JSON.stringify(fiche) }]);
   }
   if (actions.length) await appliquerActions(actions, { libelle: 'transfert des aménagements d’épreuve' });
-  await chargerDossierScolaire(); await chargerCandidatures();
+  await chargerDossierScolaire(); await chargerInfirmerie();
   return n;
 }

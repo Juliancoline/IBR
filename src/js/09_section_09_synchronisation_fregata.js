@@ -100,7 +100,7 @@ async function importerFregata(fichier, forcer = false) {
     colonnes.Fichier = donnees.map(() => fichier.name);
     etat('Enregistrement dans Grist…');
     const tables = await listerTables();
-    const structure = [], actions = [];
+    const structure = [], actions = []; let lue = null;
     if (!tables.includes(T_FREG)) {
       structure.push(['AddTable', T_FREG, [...ids.map((id, j) => ({ ...col(id), label: garder[j][0].trim() })), col('Importe_le'), col('Fichier')]]);
     } else {
@@ -108,12 +108,16 @@ async function importerFregata(fichier, forcer = false) {
       if (!forcer && nAvant >= 20 && donnees.length < nAvant / 2) { S.fregAttente = { fichier, n: donnees.length, avant: nAvant }; etat(''); return vueFregata(); }
       ids.forEach((id, j) => { if (!(id in existant)) structure.push(['AddColumn', T_FREG, id, { type: 'Text', isFormula: false, label: garder[j][0].trim() }]); });
       if (nAvant) actions.push(['BulkRemoveRecord', T_FREG, existant.id]);
+      lue = existant;
     }
     actions.push(['BulkAddRecord', T_FREG, donnees.map(() => null), colonnes]);
     // colonnes nouvelles d'abord, à part : un lot qui contient une action de colonne part sans corbeille ni « ↶ Annuler » (module 02) ;
     // ainsi l'ancien import est toujours copié dans la corbeille et le remplacement reste annulable
     if (structure.length) await appliquerActions(structure);
-    await appliquerActions(actions, { libelle: `import FREGATA (${donnees.length} apprenants)` });
+    // P82, P89 : l'ancien import vient d'être lu ci-dessus (« existant ») : il sert d'état d'avant pour la corbeille et « ↶ Annuler » (opts.avant,
+    // module 21), au lieu d'être lu une seconde fois. Seulement quand rien n'a été écrit entre-temps : si des colonnes viennent d'être ajoutées,
+    // la table est relue comme avant.
+    await appliquerActions(actions, { libelle: `import FREGATA (${donnees.length} apprenants)`, ...(lue && !structure.length ? { avant: { [T_FREG]: lue } } : {}) });
     await chargerFregata(); S.fregManquants = { fichier: fichier.name, liste: manquants, importeLe };
     const mvt = S.eleves.length ? mouvementsEnAttente().length : 0;
     etat(`${donnees.length} apprenants importés${mvt ? ` · ${mvt} sortie(s) ou arrivée(s) à vérifier avant de les appliquer` : ''}`);
@@ -165,9 +169,20 @@ async function chargerFregata() {
     const tables = await listerTables();
     S.fregata = tables.includes(T_FREG) ? enLignes(await grist.docApi.fetchTable(T_FREG)) : [];
   } catch (e) { S.fregata = []; }
+  oublierAnomalies();
 }
 
 // ----- Tables de suivi : décisions, corrections, journal -----
+// P89 : colonnes de chaque table d'après la description que Grist tient de ses tables (_grist_Tables, _grist_Tables_column), comme chargerStructureSource
+// (module 29). Rend { table : ensemble de ses colonnes } ; une table est absente du résultat (à lire elle-même) quand la description n'est pas lisible,
+// ne la connaît pas, ne lui donne aucune colonne, ou quand Grist y a masqué des colonnes (colId et parentId effacés : on ne sait pas lesquelles).
+async function colonnesDecrites(tables) {
+  try {
+    const T = enLignes(await grist.docApi.fetchTable('_grist_Tables')), C = enLignes(await grist.docApi.fetchTable('_grist_Tables_column'));
+    if (C.some(c => !c.colId || !c.parentId)) return {};
+    return Object.fromEntries(tables.map(nom => { const t = T.find(x => x.tableId === nom), cols = t ? C.filter(c => c.parentId === t.id).map(c => String(c.colId)) : []; return [nom, cols.length ? new Set(cols) : null]; }));
+  } catch (e) { return {}; }
+}
 async function assurerTablesSuivi() {
   if (S.suiviOk) return;
   if (!(await structureModifiable())) { S.suiviOk = true; return; }
@@ -191,29 +206,42 @@ async function assurerTablesSuivi() {
     declencheurs.push(['ModifyColumn', T_JOU, 'Date_heure', { formula: 'NOW()', recalcWhen: 0 }], ['ModifyColumn', T_JOU, 'Auteur', { formula: FORMULE_AUTEUR, recalcWhen: 0 }]);
   }
   if (creer.length) await appliquerActions(creer);
-  // Colonne « Date_effet » ajoutée en v4 (dates des changements de classe ou de régime)
+  // Colonne « Date_effet » ajoutée en v4 (dates des changements de classe ou de régime) ; « Archive_le », « Signale_le », « Signale_a » ensuite, au journal.
+  // P89 : leur présence se lit dans la description des tables, sans télécharger les corrections ni tout le journal ; les colonnes manquantes
+  // sont ajoutées en un seul appel. Description illisible ou incomplète : lecture de la table, comme avant.
+  const decrites = await colonnesDecrites([T_COR, T_JOU]), ajouts = [];
   for (const t of [T_COR, T_JOU]) {
-    const cols = await grist.docApi.fetchTable(t);
-    if (!('Date_effet' in cols)) await appliquerActions([['AddColumn', t, 'Date_effet', { type: 'Text', isFormula: false }]]);
-    if (t === T_JOU) for (const c of ['Archive_le', 'Signale_le', 'Signale_a']) if (!(c in cols)) await appliquerActions([['AddColumn', t, c, { type: 'Text', isFormula: false }]]);
+    const cols = decrites[t] || new Set(Object.keys(await grist.docApi.fetchTable(t)));
+    (t === T_JOU ? ['Date_effet', 'Archive_le', 'Signale_le', 'Signale_a'] : ['Date_effet']).forEach(c => { if (!cols.has(c)) ajouts.push(['AddColumn', t, c, { type: 'Text', isFormula: false }]); });
   }
+  if (ajouts.length) await appliquerActions(ajouts);
   S.suiviOk = true;
   for (const d of declencheurs) { try { await appliquerActions([d]); } catch (e) { console.warn('Formule d’initialisation non appliquée', d, e); } }
 }
 
-async function chargerSuivi() {
+// P89 : après un enregistrement, seules les tables qu'il a touchées sont relues (« seulement » : liste parmi les quatre tables de suivi) ; sans liste
+// (démarrage, autres pages), les quatre le sont. « ↶ Annuler », la restauration et la purge passent la liste des tables touchées (rechargerTables,
+// module 21). Les lectures partent en même temps, dans le même ordre qu'avant.
+const TABLES_SUIVI = [T_DEC, T_COR, T_JOU, T_HORS];
+const tablesSuiviDe = actions => TABLES_SUIVI.filter(t => actions.some(a => a[1] === t));
+async function chargerSuivi(seulement) {
+  const voulue = t => !Array.isArray(seulement) || seulement.includes(t);
   try {
     const tables = await listerTables();
     // Lectures indépendantes : un profil peut voir les corrections sans avoir accès au journal ou aux décisions FREGATA
     const lire = async t => { if (!tables.includes(t)) return []; try { return enLignes(await grist.docApi.fetchTable(t)); } catch (e) { return []; } };
-    S.decisions = new Map((await lire(T_DEC)).map(r => [r.Cle, r]));
     // Les corrections (démissions, non venus, modifications de fiche…) doivent être lisibles par TOUS les profils
-    S.correctionsIllisibles = false;
-    if (tables.includes(T_COR)) { try { S.corrections = enLignes(await grist.docApi.fetchTable(T_COR)); } catch (e) { S.corrections = []; S.correctionsIllisibles = true; } }
-    else { S.corrections = []; S.correctionsIllisibles = S.profilsActifs && niveau('Eleves') !== 'Aucun'; }   // table masquée par les règles
-    S.journal = await lire(T_JOU);
-    S.hors = await lire(T_HORS);
+    const lireCorrections = async () => {
+      if (!tables.includes(T_COR)) return { lignes: [], illisibles: S.profilsActifs && niveau('Eleves') !== 'Aucun' };   // table masquée par les règles
+      try { return { lignes: enLignes(await grist.docApi.fetchTable(T_COR)), illisibles: false }; } catch (e) { return { lignes: [], illisibles: true }; }
+    };
+    const [dec, cor, jou, hors] = await Promise.all([voulue(T_DEC) ? lire(T_DEC) : null, voulue(T_COR) ? lireCorrections() : null, voulue(T_JOU) ? lire(T_JOU) : null, voulue(T_HORS) ? lire(T_HORS) : null]);
+    if (dec) S.decisions = new Map(dec.map(r => [r.Cle, r]));
+    if (cor) { S.corrections = cor.lignes; S.correctionsIllisibles = cor.illisibles; }
+    if (jou) S.journal = jou;
+    if (hors) S.hors = hors;
   } catch (e) { erreurSi('Eleves', 'Lecture du suivi impossible : ' + e.message); }
+  oublierAnomalies();
 }
 
 // Les corrections sont appliquées par-dessus les données de Démarche Numérique, sans jamais modifier les tables synchronisées
@@ -274,7 +302,8 @@ function appliquerCorrections(brut) {
 const lignesHors = () => (S.hors || []).filter(h => /^-\d+$/.test(String(h.Dossier || ''))).map(h => ({ id: Number(h.Dossier), [COL.dossier]: String(h.Dossier), _hors: h.Origine || 'FREGATA', _horsId: h.id }));
 const estHors = e => !!(e && (e._hors || Number(e[COL.dossier]) < 0));
 function brutComplet() { const b = aliaser(S.source || []); const vus = new Set(b.map(r => String(r[COL.dossier]))); return b.concat(lignesHors().filter(h => !vus.has(h[COL.dossier]))); }
-function recalculer() { S.brut = brutComplet(); S.eleves = appliquerCorrections(S.brut); appliquerClasses(); }
+// P77, P87 : chaque recalcul avance la version des données (module 05) et fait oublier le rapprochement FREGATA gardé en mémoire
+function recalculer() { suivreDonnees(); S.brut = brutComplet(); S.eleves = appliquerCorrections(S.brut); appliquerClasses(); donneesChangees(); oublierAnomalies(); }
 const valeurAffichee = (e, c) => DATE_COLS.has(c) ? date(e[c]) : BOOL_COLS.has(c) ? ouiNon(e[c]) : String(e[c] ?? '');
 
 // ----- Rapprochement Démarche Numérique ↔ FREGATA et détection des anomalies -----
@@ -316,7 +345,21 @@ function rapprocher() {
 const cleFreg = f => 'F:' + (Fv(f, EF.rnie) || Fv(f, EF.ina) || lettres(Fv(f, EF.nom)) + lettres(Fv(f, EF.prenom)) + Fv(f, EF.naissance));
 const cleAnomalie = (qui, champ, dm, fr) => [qui, champ, norm(dm).trim(), norm(fr).trim()].join('|');
 
+// P77 : le rapprochement (comparaison de tous les champs, responsables, noms proches) est gardé en mémoire et rendu tel quel tant que rien n'a
+// changé : ni l'export (chargerFregata), ni les décisions, corrections et élèves hors démarche (chargerSuivi), ni les élèves (recalculer), qui
+// l'oublient tous les trois. Par sûreté il porte aussi la version des données (toute lecture ou écriture dans Grist la change, module 05), les
+// listes lues, le référentiel des classes (codes de division) et la date de rentrée : au moindre écart, il est refait.
+// Ceux qui le reçoivent (page FREGATA, « Modifications », tuile de l'accueil) le lisent sans le modifier.
+let _anomalies = null;
+const oublierAnomalies = () => { _anomalies = null; };
 function calculerAnomalies() {
+  const cle = [versionDonnees(), S.fregata, S.fregata.length, S.eleves, S.eleves.length, S.decisions, S.decisions.size, S.classes, DATE_RENTREE];
+  if (_anomalies && _anomalies.cle.every((x, i) => x === cle[i])) return _anomalies.resultat;
+  const resultat = rapprocherEtComparer();
+  _anomalies = { cle, resultat };
+  return resultat;
+}
+function rapprocherEtComparer() {
   if (!S.fregata.length) return { liste: [], rapp: { paires: [], seulsF: [], seulsDM: [] } };
   const rapp = rapprocher(), liste = [];
   const ajouter = a => { a.cle = cleAnomalie(a.dossier || a.fcle, a.champId, a.dm, a.fr); a.decision = S.decisions.get(a.cle) || null; liste.push(a); };
@@ -410,11 +453,11 @@ async function decider(a, decision) {
     const ex = S.decisions.get(a.cle);
     const donnees = { Cle: a.cle, Dossier: a.dossier || a.fcle, Eleve: a.eleve, Champ: a.champ, Valeur_DM: String(a.dm ?? ''), Valeur_FREGATA: String(a.fr ?? ''), Decision: decision };
     await appliquerActions([ex ? ['UpdateRecord', T_DEC, ex.id, donnees] : ['AddRecord', T_DEC, null, donnees]]);
-    await chargerSuivi(); vueFregata();
+    await chargerSuivi([T_DEC]); vueFregata();   // P89 : seules les décisions ont changé (la date et l'auteur sont posés par Grist : la table est relue)
   } catch (e) { erreur('Enregistrement de la décision impossible : ' + e.message); }
 }
 async function annulerDecision(a) {
-  try { const ex = S.decisions.get(a.cle); if (ex) await appliquerActions([['RemoveRecord', T_DEC, ex.id]]); await chargerSuivi(); vueFregata(); }
+  try { const ex = S.decisions.get(a.cle); if (ex) await appliquerActions([['RemoveRecord', T_DEC, ex.id]]); await chargerSuivi([T_DEC]); vueFregata(); }
   catch (e) { erreur('Annulation impossible : ' + e.message); }
 }
 
@@ -441,7 +484,7 @@ async function executer(actions, message, opts) {
   if (!actions.length) { etat('Aucun changement'); return rendre(); }
   await assurerTablesSuivi();
   await appliquerActions(actions, opts);
-  await chargerSuivi(); recalculer();
+  await chargerSuivi(tablesSuiviDe(actions)); recalculer();   // P89 : seules les tables de suivi que ces actions ont touchées sont relues
   etat(message); rendre();
 }
 function lancer(actions, message) {

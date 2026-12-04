@@ -531,7 +531,38 @@ function poserFil() {
   p.style.setProperty('--espace', COULEURS_ESPACE[espaceDePage(S.page)] || COULEURS_ESPACE.accueil);   // couleur de l'espace pour les accents de la page (alpha 0.67)
   const b = p.firstElementChild.querySelector('[data-fil-espace]'); if (b) b.addEventListener('click', () => ouvrirEspace(b.dataset.filEspace));
 }
-if ($('#vue') && typeof MutationObserver === 'function') new MutationObserver(poserFil).observe($('#vue'), { childList: true });
+// P94 : une seule surveillance de la page (il y en avait deux : une ici pour le fil, une dans le module 30 pour la consultation seule et les tris).
+// Toute partie redessinée sans passer par la navigation (sous-onglet, filtre, résultats d'une recherche, bulle, ligne ajoutée) reçoit le fil
+// d'Ariane, le bandeau et la consultation seule, et ses tableaux deviennent triables. Seul ce qui vient d'être ajouté ou modifié est traité
+// (avant : tous les boutons et tous les tableaux de la page, à chaque modification). Le passage a toujours lieu dès la fin du code qui a modifié
+// la page, avant tout clic : il n'attend pas l'image suivante, ce qui laisserait un instant des boutons d'écriture actifs en consultation seule.
+// Une commande que le code réactive (« disabled » retiré) est contrôlée de nouveau aussitôt (avant : à la modification suivante de la page).
+// Après un affichage, appliquerProfil traite la page entière et vide lui-même la liste d'attente : la surveillance ne repasse pas derrière lui.
+function surveillerVue(lots) {
+  const v = $('#vue'); if (!v) return;
+  if (lots.some(m => m.type === 'childList' && m.target === v)) poserFil();
+  if (!S.pret) return;
+  const d = DOMAINE_PAGE[S.page], lecture = !!d && niveau(d) === 'Lecture' && S.page !== 'eleves';
+  bandeauLecture(v);   // P13 : week-ends, plan de classe, plan temporaire se redessinent sans passer par appliquerProfil
+  const faits = new Set(), tableaux = new Set();
+  const dejaFait = n => { for (let x = n; x && x !== v; x = x.parentElement) if (faits.has(x)) return true; return false; };   // dans un élément ajouté déjà traité
+  for (const m of lots) {
+    const cible = m.target; if (!v.contains(cible)) continue;   // retiré de la page depuis
+    if (m.type === 'attributes') { if (lecture && cible.disabled === false && !dejaFait(cible)) verrouillerCommande(cible); continue; }
+    const t = cible.closest('table'); if (t) tableaux.add(t);
+    if (lecture && !dejaFait(cible)) { const b = cible.closest('button'); if (b) verrouillerBouton(b); }   // texte d'un bouton changé (« Confirmer… »)
+    m.addedNodes.forEach(n => {
+      if (n.nodeType !== 1 || !v.contains(n) || dejaFait(n)) return;
+      faits.add(n);
+      if (n.matches('table')) tableaux.add(n);
+      n.querySelectorAll('table').forEach(x => tableaux.add(x));
+      if (lecture) verrouillerElement(n);
+    });
+  }
+  if (tableaux.size) preparerTris(v, tableaux);
+}
+const _surveillanceVue = $('#vue') && typeof MutationObserver === 'function' ? new MutationObserver(surveillerVue) : null;
+if (_surveillanceVue) _surveillanceVue.observe($('#vue'), { childList: true, subtree: true, attributes: true, attributeFilter: ['disabled'] });
 // Ouvre un espace : page unique (élèves, statistiques, tableaux, administration) ou accueil de l'espace avec ses tuiles
 function ouvrirEspace(id) {
   if (id === 'accueil') { S.service = null; return ouvrir('menu'); }
@@ -647,7 +678,7 @@ function aller(page) {
   rendre(); if (nouvelle) $('#vue').scrollTop = 0;
 }
 // Après chaque affichage : masque ce que le profil ne permet pas, et signale la consultation seule
-// Bandeau « Consultation seule » : posé en tête de la vue s'il n'y est pas. Appelé après chaque affichage, et par l'observateur du module 30
+// Bandeau « Consultation seule » : posé en tête de la vue s'il n'y est pas. Appelé après chaque affichage, et par la surveillance de la page (surveillerVue)
 // pour les pages qui se redessinent d'elles-mêmes (week-ends, plan de classe, plan temporaire : P13)
 function bandeauLecture(v) {
   const d = DOMAINE_PAGE[S.page];
@@ -666,10 +697,15 @@ function appliquerProfil() {
   v.querySelectorAll('[data-aller]').forEach(b => { if (!peutVoir(b.dataset.aller)) b.remove(); });
   v.querySelectorAll('.tuiles').forEach(t => { if (!t.children.length) { const h = t.previousElementSibling; if (h && h.classList.contains('menu-section')) h.remove(); t.remove(); } });
   const d = DOMAINE_PAGE[S.page];
+  poserFil();   // P94 : posé ici, avant la consultation seule (il l'était juste après par la surveillance de la page)
   bandeauLecture(v);
   if (d && niveau(d) === 'Lecture' && S.page !== 'eleves') verrouillerLecture(v);   // la fiche élève mêle plusieurs domaines : traitée ci-dessous
   noterModeEleves(); suivreLieu();
-  preparerTris(v); memoriserFiltres(); tracerAffichage(); majBoutonAnnuler(); proposerVisite(); bandeauPremiersPas();
+  preparerTris(v);
+  // P94 : la page entière vient d'être traitée (fil, bandeau, consultation seule, tris) : les modifications que la surveillance avait en attente
+  // n'ont pas à l'être une seconde fois. Ce qui est ajouté ensuite (ci-dessous, puis par la page elle-même) repasse par la surveillance.
+  if (_surveillanceVue) _surveillanceVue.takeRecords();
+  memoriserFiltres(); tracerAffichage(); majBoutonAnnuler(); proposerVisite(); bandeauPremiersPas();
   if (S.page === 'eleves' && !peutModifier('Eleves')) {
     ['#fi-modifier', '#fi-supprimer', '#fi-reintegrer', '#fi-retirer-hors'].forEach(id => { const b = v.querySelector(id); if (b) b.remove(); });
     if (!peutModifier('Vie_scolaire')) { v.querySelectorAll('[data-aut], [data-lv-fiche], [data-opt-fiche]').forEach(x => { x.disabled = true; }); const b = v.querySelector('#vie-enregistrer'); if (b) b.remove(); }
@@ -692,51 +728,93 @@ function rendre() {
 // =====================================================================
 // 5. Menu
 // =====================================================================
+// ----- P87 : version des données -----
+// Un numéro qui avance à chaque lecture (fetchTable) et à chaque écriture (applyUserActions) demandée à Grist : au départ de la demande, à son retour,
+// puis une fois encore quand le code qui l'attendait a rangé le résultat en mémoire. recalculer (module 09) l'avance aussi : dossiers reçus de Grist,
+// corrections, réglage de l'année ou du formulaire. Ce qui est gardé en mémoire avec ce numéro (chiffres coûteux des tuiles, rapprochement FREGATA)
+// est refait dès que le numéro a changé : rien ne survit à un chargement, un enregistrement, une annulation ni un changement de profil
+// (chargerProfil relit ses tables). Si les deux fonctions de Grist ne peuvent pas être suivies, le numéro change à chaque demande : rien n'est gardé.
+let _versionDonnees = 0, _lectureSuivie = null, _ecritureSuivie = null;
+const donneesChangees = () => { _versionDonnees++; };
+function suivreDonnees() {
+  try {
+    const api = grist.docApi;
+    if (api.fetchTable === _lectureSuivie && api.applyUserActions === _ecritureSuivie) return true;
+    const retour = () => { _versionDonnees++; setTimeout(donneesChangees, 0); };
+    // la promesse rendue se conclut comme celle de Grist (même résultat, même refus) : un refus que personne ne rattrape reste signalé (module 30)
+    const suivre = f => function (...args) { _versionDonnees++; return Promise.resolve(f.apply(this, args)).then(r => { retour(); return r; }, e => { retour(); throw e; }); };
+    _versionDonnees++;   // des demandes ont pu partir avant le suivi
+    if (api.fetchTable !== _lectureSuivie) api.fetchTable = _lectureSuivie = suivre(api.fetchTable);
+    if (api.applyUserActions !== _ecritureSuivie) api.applyUserActions = _ecritureSuivie = suivre(api.applyUserActions);
+    return api.fetchTable === _lectureSuivie && api.applyUserActions === _ecritureSuivie;
+  } catch (e) { return false; }
+}
+const versionDonnees = () => (suivreDonnees() ? _versionDonnees : ++_versionDonnees);
+if (typeof grist !== 'undefined' && grist.docApi) suivreDonnees();   // posé avant la première lecture (sinon par recalculer, à la réception des dossiers)
+
 // Anomalies FREGATA sans décision ; au passage, les sorties et arrivées pas encore reportées (rappel de la tuile, P43) : un seul rapprochement pour les deux
+// (P77 : calculerAnomalies garde son résultat tant que rien n'a changé ; il n'y a plus de compteur à remettre à zéro ici)
 function aTraiter() {
-  if (S._aTraiter === undefined) { const L = calculerAnomalies().liste.filter(a => !a.decision); S._aTraiter = L.length; S._mvtFregata = L.filter(a => a.special && (a.champId === 'sortie' || a.champId === 'arrivee')).length; }
+  const L = calculerAnomalies().liste.filter(a => !a.decision);
+  S._aTraiter = L.length; S._mvtFregata = L.filter(a => a.special && (a.champId === 'sortie' || a.champId === 'arrivee')).length;
   return S._aTraiter;
 }
+// Chaque tuile : [couleur, titre, description (texte, ou fonction quand elle suit un réglage), chiffre clé (calculé à la demande), onglet de l'infirmerie]
+// P72 : la tuile Pensions cite les périodes de l'établissement (« T1, T2, T3 » au départ) ; au-delà de quatre noms, « par période »
+// P87 : la liste est écrite une fois, hors de vueMenu
+const TUILES = {
+  eleves: [COULEURS_ESPACE.eleves, 'Élèves', 'Rechercher un élève et consulter sa fiche : identité, familles, scolarité, autorisations.', () => `${S.eleves.filter(estInscrit).length} inscrits, ${S.eleves.filter(e => cas(e).length).length} cas particuliers`],
+  stats: [COULEURS_ESPACE.stats, 'Statistiques', 'Effectifs par classe, régimes, origine géographique, établissements d’origine, besoins particuliers.', () => `${S.eleves.filter(e => estInscrit(e) && estCategorie(e, 'interne')).length} internes, ${S.eleves.filter(e => e[P.statut] === DEMISSION).length} démissions`],
+  tableaux: [COULEURS_ESPACE.tableaux, 'Tableaux de travail', 'Composer une liste d’élèves avec les informations utiles et ajouter ses propres colonnes à remplir.', () => S.tablesPretes ? (n => `${n} tableau${n > 1 ? 'x' : ''} disponible${n > 1 ? 's' : ''}`)(S.tableaux.filter(peutVoirTab).length) : 'Aucun tableau pour l’instant'],
+  tarifs: [COULEURS_ESPACE.intendance, 'Tarifs', 'Remises de stage, tarifs de pension et de demi-pension, bilan par classe.', () => regimesTarif().slice(0, 2).map(r => `${courtRegime(r)} ${eur((S.tarifs.regimes[r] || {}).annuel || 0)}`).join(', ') || 'Régimes à régler'],
+  pension: [COULEURS_ESPACE.intendance, 'Pensions', () => { const noms = (Array.isArray((S.tarifs || {}).trimestres) ? S.tarifs.trimestres : []).map(t => String((t || {}).nom || '').trim()).filter(Boolean);
+    return `Calcul ${noms.length && noms.length <= 4 ? noms.join(', ') : 'par période'} et estimation annuelle par élève, tiers payeur, familles prélevées ou facturées, boursiers.`; }, () => { const n = S.eleves.filter(e => e[P.statut] !== NON_VENU && changementsSansDate(e).length).length; return `${S.eleves.filter(e => cas(e).length).length} cas particuliers${n ? `, ${n} date${n > 1 ? 's' : ''} de changement manquante${n > 1 ? 's' : ''}` : ''}`; }],
+  autorisations: [COULEURS_ESPACE.viesco, 'Récapitulatif des autorisations', 'Autorisations d’entrée et de sortie, droit à l’image.', () => `${S.eleves.filter(e => estInscrit(e) && sortieInterdite(e)).length} élèves ne doivent pas sortir sans cours`],
+  cahiers: [COULEURS_ESPACE.viesco, 'Cahiers de vie scolaire', 'Internats, repas du mercredi midi, études, présences du week-end.', () => `${S.eleves.filter(estInterne).length} internes`],
+  plans: [COULEURS_ESPACE.viesco, 'Plans d’internat', 'Placer les élèves dans les chambres, créer ou modifier les plans, plans temporaires.', () => `${Object.keys(S.plans || {}).length} plans`],
+  map: [COULEURS_ESPACE.viesco, 'Candidatures maître au pair', 'Candidatures et lettres de motivation ; recruter ou classer sans suite.', () => `${S.eleves.filter(e => e[P.statut] !== NON_VENU && bool(e[COL_MAP.candidat]) === true && !(S.cand.get(`MAP|${e[COL.dossier]}|`) || {}).Statut).length} à traiter`],
+  options: [COULEURS_ESPACE.viesco, 'Options', 'Options et langues vivantes : cliquer sur une option pour voir les élèves.', () => `${S.eleves.filter(e => estInscrit(e) && OPTIONS.some(([k]) => String(e[COL.options] || '').includes(k))).length} élèves avec au moins une option`],
+  dossier: [COULEURS_ESPACE.secretariat, 'Dossier scolaire', 'Toutes les pièces numérisées du dossier d’inscription, élève par élève, avec le lien vers Fichiers.', () => { const R = refDossier(), P = R.pieces.filter(p => peutVoirServiceDsc(servicePiece(R, p))), L = S.eleves.filter(estInscrit), n = L.filter(e => bilanEleve(e, P).complet).length; return `${n} dossier${n > 1 ? 's' : ''} complet${n > 1 ? 's' : ''} sur ${L.length}`; }],
+  fregata: [COULEURS_ESPACE.secretariat, 'Synchronisation FREGATA', 'Importer l’export FREGATA, rapprocher les élèves et traiter les écarts avec ' + SERVICE_INSCRIPTION + '.', () => { if (!S.fregata.length) return 'Aucun export importé'; const n = aTraiter(), m = S._mvtFregata; return `${n} anomalie${n > 1 ? 's' : ''} à traiter${m ? `, dont ${m} sortie${m > 1 ? 's' : ''} ou arrivée${m > 1 ? 's' : ''} à reporter` : ''}`; }],
+  modifs: [COULEURS_ESPACE.secretariat, 'Modifications', 'Historique des corrections apportées aux données : date, auteur, ancienne et nouvelle valeur.', () => `${(S.journal || []).length} entrée${(S.journal || []).length > 1 ? 's' : ''} au journal`],
+  discipline: [COULEURS_ESPACE.secretariat, 'Conseil de discipline', 'Composition du conseil, séances, convocations, décisions et notifications.', () => { const n = (S.disc || { conseils: [] }).conseils.length; return `${n} conseil${n > 1 ? 's' : ''} enregistré${n > 1 ? 's' : ''}`; }],
+  publipostage: [COULEURS_ESPACE.secretariat, 'Publipostage', 'Certificats de scolarité, attestations, courriers aux familles : PDF en série et courriels.', () => `${courriersPublipostage().length} courriers prêts`],
+  modeles: [COULEURS_ESPACE.secretariat, 'Modèles de documents', 'Titres, textes et présentation de tous les PDF du widget, lettres comprises.', () => { const n = [...(S.modeles || new Map()).keys()].filter(k => !/^courrier:|^_/.test(k)).length; return n ? `${n} modèle${n > 1 ? 's' : ''} personnalisé${n > 1 ? 's' : ''}` : `${CATALOGUE_PDF.length} documents`; }],
+  elections: [COULEURS_ESPACE.secretariat, 'Candidatures des parents', 'Conseil d’administration, conseil intérieur, conseils de classe : candidats et coordonnées.', () => { const n = candidaturesParents().length; return `${n} candidature${n > 1 ? 's' : ''}`; }],
+  // Sous-espaces « examens » du secrétariat (alpha 0.68) : chacun ouvre la page des examens sur son onglet
+  'exa-inscriptions': [COULEURS_ESPACE.secretariat, 'Inscription aux examens', 'Classe par classe : pièces, langue vivante, options, dispense d’EPS, aménagements et fiche signée, avec la date limite.', () => { const CL = classesExamen(); if (!CL.length) return 'Aucune classe d’examen'; const B = CL.flatMap(c => candidatsExamen(c).map(e => bilanExamen(e))), n = B.filter(b => b.complet).length; return `${n} dossier${n > 1 ? 's' : ''} complet${n > 1 ? 's' : ''} sur ${B.length}`; }, 'inscriptions'],
+  'exa-amenagements': [COULEURS_ESPACE.secretariat, 'Aménagement d’épreuve', 'Tiers temps, secrétaire, ordinateur, salle à part… pour les examens : la demande, la décision et les mesures, élève par élève.', () => { const L = tousAmenagements(), n = L.filter(a => a.statut === 'accorde').length, att = L.filter(a => ['a_demander', 'demande'].includes(a.statut)).length; return L.length ? `${n} accordé${n > 1 ? 's' : ''}, ${att} en attente` : 'Aucun aménagement saisi'; }, 'amenagements'],
+  // Sous-espaces de l'infirmerie (alpha 0.66) : chacun ouvre la page de l'infirmerie sur son onglet
+  'inf-sante': [COULEURS_ESPACE.infirmerie, 'Santé des élèves', 'Antécédents, allergies, traitements et suivis particuliers ; un clic sur un élève ouvre sa fiche santé.', () => `${S.eleves.filter(e => estInscrit(e) && sante(e).allergies).length} élèves allergiques, ${S.eleves.filter(e => estInscrit(e) && sante(e).traitement).length} sous traitement`, 'antecedents'],
+  'inf-listes': [COULEURS_ESPACE.infirmerie, 'Listes par classe', 'Repères santé, documents du dossier scolaire et notes rapides, classe par classe.', () => { const PI = piecesService('infirmerie'); const n = S.eleves.filter(estInscrit).filter(e => PI.some(p => { const st = etatPiece(e, p); return st.statut !== 'nc' && !pieceRecue(st); })).length; return `${n} dossier${n > 1 ? 's' : ''} de santé incomplet${n > 1 ? 's' : ''}`; }, 'listes'],
+  'inf-stats': [COULEURS_ESPACE.infirmerie, 'Statistiques de santé', 'Antécédents, allergies, traitements, PAI, PPS et suivis, par classe et par régime.', () => (besoinsLus() ? `${S.eleves.filter(e => estInscrit(e) && sante(e).pai).length} PAI, ${S.eleves.filter(e => estInscrit(e) && sante(e).pps).length} PPS` : 'Par classe et par régime'), 'stats'],
+  'inf-carnet': [COULEURS_ESPACE.infirmerie, 'Carnet de bord', 'Passages à l’infirmerie, datés et rattachés à l’élève, et suivis particuliers.', () => `${(S.carnet || []).length} note${(S.carnet || []).length > 1 ? 's' : ''} au carnet`, 'carnet'],
+  infirmerie: [COULEURS_ESPACE.infirmerie, 'Infirmerie', 'Antécédents, allergies, traitements, fiches santé, statistiques et carnet de bord. Accès réservé.', () => `${S.eleves.filter(e => estInscrit(e) && sante(e).allergies).length} élèves allergiques`],
+  admin: [COULEURS_ESPACE.admin, 'Administration', 'Utilisateurs, profils et droits d’accès par profil.', () => `${S.utilisateurs.length} utilisateur${S.utilisateurs.length > 1 ? 's' : ''}, ${S.droitsProfils.length} profils`],
+};
+// P87 : les chiffres coûteux (bilan du dossier scolaire de chaque inscrit, bilan d'examen de chaque candidat, pièces d'infirmerie de chaque inscrit)
+// et les dernières modifications importantes sont gardés d'un affichage de l'accueil au suivant. Ils sont refaits dès que la version des données a
+// changé, au changement de jour (dates de validité des pièces), de compte, de profil ou de droits, et quand une des listes lues a été remplacée.
+// Les autres chiffres (simples comptages) sont refaits à chaque affichage ; celui de FREGATA passe par calculerAnomalies (P77).
+const CHIFFRES_GARDES = new Set(['dossier', 'exa-inscriptions', 'inf-listes']);
+let _chiffres = { cle: [], par: new Map() };
+function chiffresGardes() {
+  const cle = [versionDonnees(), new Date().toDateString(), S.moi, S.profil, S.proprio, S.profilsActifs, JSON.stringify(S.droits || null),
+    S.eleves, S.eleves.length, S.corrections, (S.corrections || []).length, S.journal, (S.journal || []).length, S.classes, S.dsc, (S.dsc || new Map()).size, S.dscAnnexes, S.dscRefSauve, S.exaRef];
+  if (cle.length !== _chiffres.cle.length || cle.some((x, i) => x !== _chiffres.cle[i])) _chiffres = { cle, par: new Map() };
+  return _chiffres.par;
+}
+// calcul : fonction sans effet de bord ; si elle échoue (donnée non lisible), rien n'est gardé
+function garder(nom, calcul) { const M = chiffresGardes(); if (!M.has(nom)) M.set(nom, calcul()); return M.get(nom); }
+const chiffreTuile = p => (CHIFFRES_GARDES.has(p) ? garder(p, TUILES[p][3]) : TUILES[p][3]());
 function vueMenu() {
-  S._aTraiter = undefined;
   const inscrits = S.eleves.filter(estInscrit);
   const sync = S.sync ? `, synchronisé avec ${SERVICE_INSCRIPTION} le ${new Date(S.sync).toLocaleString('fr-FR', { dateStyle: 'long', timeStyle: 'short' })}` : '';
-  // Chaque tuile : [couleur, titre, description, chiffre clé (calculé à la demande), onglet de l'infirmerie]
-  // P72 : la tuile Pensions cite les périodes de l'établissement (« T1, T2, T3 » au départ) ; au-delà de quatre noms, « par période »
-  const nomsPeriodes = (Array.isArray((S.tarifs || {}).trimestres) ? S.tarifs.trimestres : []).map(t => String((t || {}).nom || '').trim()).filter(Boolean);
-  const T = {
-    eleves: [COULEURS_ESPACE.eleves, 'Élèves', 'Rechercher un élève et consulter sa fiche : identité, familles, scolarité, autorisations.', () => `${inscrits.length} inscrits, ${S.eleves.filter(e => cas(e).length).length} cas particuliers`],
-    stats: [COULEURS_ESPACE.stats, 'Statistiques', 'Effectifs par classe, régimes, origine géographique, établissements d’origine, besoins particuliers.', () => `${inscrits.filter(e => estCategorie(e, 'interne')).length} internes, ${S.eleves.filter(e => e[P.statut] === DEMISSION).length} démissions`],
-    tableaux: [COULEURS_ESPACE.tableaux, 'Tableaux de travail', 'Composer une liste d’élèves avec les informations utiles et ajouter ses propres colonnes à remplir.', () => S.tablesPretes ? (n => `${n} tableau${n > 1 ? 'x' : ''} disponible${n > 1 ? 's' : ''}`)(S.tableaux.filter(peutVoirTab).length) : 'Aucun tableau pour l’instant'],
-    tarifs: [COULEURS_ESPACE.intendance, 'Tarifs', 'Remises de stage, tarifs de pension et de demi-pension, bilan par classe.', () => regimesTarif().slice(0, 2).map(r => `${courtRegime(r)} ${eur((S.tarifs.regimes[r] || {}).annuel || 0)}`).join(', ') || 'Régimes à régler'],
-    pension: [COULEURS_ESPACE.intendance, 'Pensions', `Calcul ${nomsPeriodes.length && nomsPeriodes.length <= 4 ? nomsPeriodes.join(', ') : 'par période'} et estimation annuelle par élève, tiers payeur, familles prélevées ou facturées, boursiers.`, () => { const n = S.eleves.filter(e => e[P.statut] !== NON_VENU && changementsSansDate(e).length).length; return `${S.eleves.filter(e => cas(e).length).length} cas particuliers${n ? `, ${n} date${n > 1 ? 's' : ''} de changement manquante${n > 1 ? 's' : ''}` : ''}`; }],
-    autorisations: [COULEURS_ESPACE.viesco, 'Récapitulatif des autorisations', 'Autorisations d’entrée et de sortie, droit à l’image.', () => `${S.eleves.filter(e => estInscrit(e) && sortieInterdite(e)).length} élèves ne doivent pas sortir sans cours`],
-    cahiers: [COULEURS_ESPACE.viesco, 'Cahiers de vie scolaire', 'Internats, repas du mercredi midi, études, présences du week-end.', () => `${S.eleves.filter(estInterne).length} internes`],
-    plans: [COULEURS_ESPACE.viesco, 'Plans d’internat', 'Placer les élèves dans les chambres, créer ou modifier les plans, plans temporaires.', () => `${Object.keys(S.plans || {}).length} plans`],
-    map: [COULEURS_ESPACE.viesco, 'Candidatures maître au pair', 'Candidatures et lettres de motivation ; recruter ou classer sans suite.', () => `${S.eleves.filter(e => e[P.statut] !== NON_VENU && bool(e[COL_MAP.candidat]) === true && !(S.cand.get(`MAP|${e[COL.dossier]}|`) || {}).Statut).length} à traiter`],
-    options: [COULEURS_ESPACE.viesco, 'Options', 'Options et langues vivantes : cliquer sur une option pour voir les élèves.', () => `${S.eleves.filter(e => estInscrit(e) && OPTIONS.some(([k]) => String(e[COL.options] || '').includes(k))).length} élèves avec au moins une option`],
-    dossier: [COULEURS_ESPACE.secretariat, 'Dossier scolaire', 'Toutes les pièces numérisées du dossier d’inscription, élève par élève, avec le lien vers Fichiers.', () => { const R = refDossier(), P = R.pieces.filter(p => peutVoirServiceDsc(servicePiece(R, p))), L = S.eleves.filter(estInscrit), n = L.filter(e => bilanEleve(e, P).complet).length; return `${n} dossier${n > 1 ? 's' : ''} complet${n > 1 ? 's' : ''} sur ${L.length}`; }],
-    fregata: [COULEURS_ESPACE.secretariat, 'Synchronisation FREGATA', 'Importer l’export FREGATA, rapprocher les élèves et traiter les écarts avec ' + SERVICE_INSCRIPTION + '.', () => S.fregata.length ? `${aTraiter()} anomalie${aTraiter() > 1 ? 's' : ''} à traiter${S._mvtFregata ? `, dont ${S._mvtFregata} sortie${S._mvtFregata > 1 ? 's' : ''} ou arrivée${S._mvtFregata > 1 ? 's' : ''} à reporter` : ''}` : 'Aucun export importé'],
-    modifs: [COULEURS_ESPACE.secretariat, 'Modifications', 'Historique des corrections apportées aux données : date, auteur, ancienne et nouvelle valeur.', () => `${(S.journal || []).length} entrée${(S.journal || []).length > 1 ? 's' : ''} au journal`],
-    discipline: [COULEURS_ESPACE.secretariat, 'Conseil de discipline', 'Composition du conseil, séances, convocations, décisions et notifications.', () => { const n = (S.disc || { conseils: [] }).conseils.length; return `${n} conseil${n > 1 ? 's' : ''} enregistré${n > 1 ? 's' : ''}`; }],
-    publipostage: [COULEURS_ESPACE.secretariat, 'Publipostage', 'Certificats de scolarité, attestations, courriers aux familles : PDF en série et courriels.', () => `${courriersPublipostage().length} courriers prêts`],
-    modeles: [COULEURS_ESPACE.secretariat, 'Modèles de documents', 'Titres, textes et présentation de tous les PDF du widget, lettres comprises.', () => { const n = [...(S.modeles || new Map()).keys()].filter(k => !/^courrier:|^_/.test(k)).length; return n ? `${n} modèle${n > 1 ? 's' : ''} personnalisé${n > 1 ? 's' : ''}` : `${CATALOGUE_PDF.length} documents`; }],
-    elections: [COULEURS_ESPACE.secretariat, 'Candidatures des parents', 'Conseil d’administration, conseil intérieur, conseils de classe : candidats et coordonnées.', () => { const n = candidaturesParents().length; return `${n} candidature${n > 1 ? 's' : ''}`; }],
-    // Sous-espaces « examens » du secrétariat (alpha 0.68) : chacun ouvre la page des examens sur son onglet
-    'exa-inscriptions': [COULEURS_ESPACE.secretariat, 'Inscription aux examens', 'Classe par classe : pièces, langue vivante, options, dispense d’EPS, aménagements et fiche signée, avec la date limite.', () => { const CL = classesExamen(); if (!CL.length) return 'Aucune classe d’examen'; const B = CL.flatMap(c => candidatsExamen(c).map(e => bilanExamen(e))), n = B.filter(b => b.complet).length; return `${n} dossier${n > 1 ? 's' : ''} complet${n > 1 ? 's' : ''} sur ${B.length}`; }, 'inscriptions'],
-    'exa-amenagements': [COULEURS_ESPACE.secretariat, 'Aménagement d’épreuve', 'Tiers temps, secrétaire, ordinateur, salle à part… pour les examens : la demande, la décision et les mesures, élève par élève.', () => { const L = tousAmenagements(), n = L.filter(a => a.statut === 'accorde').length, att = L.filter(a => ['a_demander', 'demande'].includes(a.statut)).length; return L.length ? `${n} accordé${n > 1 ? 's' : ''}, ${att} en attente` : 'Aucun aménagement saisi'; }, 'amenagements'],
-    // Sous-espaces de l'infirmerie (alpha 0.66) : chacun ouvre la page de l'infirmerie sur son onglet
-    'inf-sante': [COULEURS_ESPACE.infirmerie, 'Santé des élèves', 'Antécédents, allergies, traitements et suivis particuliers ; un clic sur un élève ouvre sa fiche santé.', () => `${S.eleves.filter(e => estInscrit(e) && sante(e).allergies).length} élèves allergiques, ${S.eleves.filter(e => estInscrit(e) && sante(e).traitement).length} sous traitement`, 'antecedents'],
-    'inf-listes': [COULEURS_ESPACE.infirmerie, 'Listes par classe', 'Repères santé, documents du dossier scolaire et notes rapides, classe par classe.', () => { const PI = piecesService('infirmerie'); const n = S.eleves.filter(estInscrit).filter(e => PI.some(p => { const st = etatPiece(e, p); return st.statut !== 'nc' && !pieceRecue(st); })).length; return `${n} dossier${n > 1 ? 's' : ''} de santé incomplet${n > 1 ? 's' : ''}`; }, 'listes'],
-    'inf-stats': [COULEURS_ESPACE.infirmerie, 'Statistiques de santé', 'Antécédents, allergies, traitements, PAI, PPS et suivis, par classe et par régime.', () => (besoinsLus() ? `${S.eleves.filter(e => estInscrit(e) && sante(e).pai).length} PAI, ${S.eleves.filter(e => estInscrit(e) && sante(e).pps).length} PPS` : 'Par classe et par régime'), 'stats'],
-    'inf-carnet': [COULEURS_ESPACE.infirmerie, 'Carnet de bord', 'Passages à l’infirmerie, datés et rattachés à l’élève, et suivis particuliers.', () => `${(S.carnet || []).length} note${(S.carnet || []).length > 1 ? 's' : ''} au carnet`, 'carnet'],
-    infirmerie: [COULEURS_ESPACE.infirmerie, 'Infirmerie', 'Antécédents, allergies, traitements, fiches santé, statistiques et carnet de bord. Accès réservé.', () => `${S.eleves.filter(e => estInscrit(e) && sante(e).allergies).length} élèves allergiques`],
-    admin: [COULEURS_ESPACE.admin, 'Administration', 'Utilisateurs, profils et droits d’accès par profil.', () => `${S.utilisateurs.length} utilisateur${S.utilisateurs.length > 1 ? 's' : ''}, ${S.droitsProfils.length} profils`],
-  };
+  const T = TUILES;
   const SERVICES = servicesVisibles(), ESPACES = espacesVisibles();
-  const chiffreDe = p => { try { return chapitrePret(pageTuile(p)) ? T[p][3]() : ''; } catch (e) { return ''; } };
+  const chiffreDe = p => { try { return chapitrePret(pageTuile(p)) ? chiffreTuile(p) : ''; } catch (e) { return ''; } };
   // Tuile d'un sous-espace : petit logo à la couleur de l'espace (alpha 0.66), titre, description, chiffre clé
-  const tuile = p => { const [c, titre, desc, , onglet] = T[p]; let chiffre = ''; try { chiffre = chapitrePret(pageTuile(p)) ? T[p][3]() : '…'; } catch (e) { /* donnée non lisible */ }
+  const tuile = p => { const [c, titre, d, , onglet] = T[p], desc = typeof d === 'function' ? d() : d; let chiffre = ''; try { chiffre = chapitrePret(pageTuile(p)) ? chiffreTuile(p) : '…'; } catch (e) { /* donnée non lisible */ }
     return `<button class="tuile" style="--c:${c}" data-aller="${pageTuile(p)}"${onglet ? ` data-${pageTuile(p) === 'examens' ? 'exa' : 'inf'}-onglet="${onglet}"` : ''}><strong>${monoIBR(20, c)}${esc(titre)}</strong><span>${esc(desc)}</span>${chiffre ? `<em>${esc(chiffre)}</em>` : ''}</button>`; };
   const service = SERVICES.find(s => s.id === S.service) || null; if (!service) S.service = null;
   const nvCl = typeof nouvellesClasses === 'function' ? nouvellesClasses() : [];
@@ -772,7 +850,7 @@ function vueMenu() {
     <p class="note connecte">${S.profilsActifs ? `Connecté${S.moi ? ` : ${esc(S.moi)}` : ''} · profil <strong>${esc(S.profil || '–')}</strong>` : 'Profils non activés : tout le monde voit tous les chapitres (voir Administration).'}</p>
     ${liens}</footer>`;
   // Les trois derniers changements importants saisis (démission, arrivée, classe, régime)
-  let derniers = ''; try { if (!service && peutVoir('eleves')) { const ev = evenementsImportants().filter(v => v.le).slice(0, 3);
+  let derniers = ''; try { if (!service && peutVoir('eleves')) { const ev = garder('_derniers', () => evenementsImportants().filter(v => v.le).slice(0, 3));
     if (ev.length) derniers = `<section class="dernieres" aria-label="Dernières modifications importantes"><div class="dernieres-tete">${monoIBR(22, COULEURS_ESPACE.eleves)}<h2>Dernières modifications</h2>
       ${peutVoir('stats') ? '<a href="#" id="voir-cas">Tous les cas particuliers</a>' : ''}</div>
       <ul>${ev.map(v => `<li><button class="lien-eleve" data-eleve-menu="${idSur(v.e.id)}"><strong>${esc(maj(v.e[COL.nom]))} ${esc(v.e[COL.prenom] || '')}</strong></button>
@@ -1013,13 +1091,21 @@ function vueAide() {
       : edition ? editionAideEtabHTML() : cle === 'etablissement' ? chapitreEtab()
       : `<h2 class="section texte-espace" style="--c:${c}">${esc(titre)}</h2>${questions.map(([a, b], i) => `<details ${i === 0 ? 'open' : ''}><summary>${esc(a)}</summary><p>${esc(b)}</p></details>`).join('')}`}</div>`;
   $('#vue').querySelectorAll('[data-faq]').forEach(b => b.addEventListener('click', () => { S.aideService = b.dataset.faq; S.aideRecherche = ''; S.aideBrouillon = null; vueAide(); }));
-  const r = $('#aide-recherche'); r.addEventListener('input', () => { S.aideRecherche = r.value; const pos = r.selectionStart; vueAide(); const n = $('#aide-recherche'); n.focus(); n.setSelectionRange(pos, pos); });
+  // P76 : la page n'est redessinée qu'une fois la frappe posée (rechercheVive garde le curseur) ; rien si l'aide a été quittée entre-temps
+  rechercheVive('#aide-recherche', v => { S.aideRecherche = v; }, () => { if ($('#aide-recherche')) vueAide(); });
   if (edition) brancherEditionAideEtab();
   else if ($('#aide-etab-modifier')) $('#aide-etab-modifier').addEventListener('click', () => { S.aideBrouillon = { contact: a.contact, lien: a.lien, questions: a.questions.map(x => [...x]) }; vueAide(); });
 }
 // =====================================================================
 // 6. Élèves (annuaire + fiche)
 // =====================================================================
+// P76 : même attente que rechercheVive (module 02), pour un champ que l'affichage ne refait pas (annuaire, filtre des lignes d'un tableau de travail) :
+// la liste n'est refaite qu'une fois la frappe posée. Le champ restant en place, il n'y a pas de curseur à remettre : celui qui est déjà passé
+// à un autre champ (touche Tab) n'est pas ramené dans la recherche.
+function rechercheSurPlace(sel, fixer, rendre, delai = 140) {
+  const i = $(sel); if (!i) return; let m = null;
+  i.addEventListener('input', ev => { fixer(ev.target.value); clearTimeout(m); m = setTimeout(rendre, delai); });
+}
 function vueEleves() {
   if (S.modeEleves === 'effectifs' || S.modeEleves === 'liste') return S.classeListe ? vueListeClasse() : vueEffectifs();
   $('#vue').innerHTML = `<div class="eleves">
@@ -1041,7 +1127,8 @@ function vueEleves() {
   remplir($('#filtre-classe'), [...new Set(S.eleves.map(e => e[COL.classe]).filter(Boolean))].sort(triClasses), S.fClasse);
   remplir($('#filtre-regime'), [...new Set(S.eleves.map(e => e[COL.regime]).filter(Boolean))].sort(), S.fRegime);
   $('#vers-effectifs').addEventListener('click', () => { S.modeEleves = 'effectifs'; S.classeListe = null; vueEleves(); });
-  $('#recherche').addEventListener('input', ev => { S.q = ev.target.value; afficherListe(); });
+  // P76 : la liste n'est refaite qu'une fois la frappe posée ; rien si l'annuaire a été quitté entre-temps
+  rechercheSurPlace('#recherche', v => { S.q = v; }, () => { if ($('#liste')) afficherListe(); });
   $('#filtre-classe').addEventListener('input', ev => { S.fClasse = ev.target.value; afficherListe(); });
   $('#filtre-regime').addEventListener('input', ev => { S.fRegime = ev.target.value; afficherListe(); });
   $('#filtre-statut').addEventListener('input', ev => { S.fStatutE = ev.target.value; afficherListe(); });
@@ -1072,11 +1159,18 @@ function afficherListe() {
   ).join('') || '<div class="vide">Aucun élève ne correspond.</div>';
 }
 
+// P76 : choisir un élève ne refait plus la liste : seule la ligne surlignée change (la liste ne dépend de la sélection que par là)
+function surlignerSelection() {
+  const l = $('#liste'); if (!l) return;   // annuaire non affiché (effectifs, liste par classe)
+  l.querySelectorAll('.eleve.actif').forEach(b => b.classList.remove('actif'));
+  const b = S.selection === null || S.selection === undefined ? null : [...l.querySelectorAll('.eleve')].find(x => Number(x.dataset.id) === S.selection);
+  if (b) b.classList.add('actif');
+}
 function choisir(id, depuisListe) {
   if (S.selection !== id) { S.edition = false; S.confSuppr = false; S.confRetrait = false; }
   S.selection = id;
   if (S.page !== 'eleves') return;
-  afficherListe(); afficherFiche();
+  surlignerSelection(); afficherFiche();
   if (depuisListe) { try { grist.setCursorPos({ rowId: id }); } catch (e) { /* pas de liaison */ } }
 }
 
@@ -1216,7 +1310,19 @@ const PANNEAUX = {
 
 // ----- Vue « Effectifs » (reprend le tableau d'effectif du lycée) -----
 // Effectif à une date : même calcul que le tableau (photoAu), pour que la tuile d'un mois et le tableau ouvert à cette date donnent le même total
-function effectifAu(D) { return photoAu(D).filter(x => x.present).length; }
+// P88 : les effectifs déjà comptés sont gardés, date par date, tant que rien de ce que lit photoAu n'a changé : la liste des élèves (recalculer
+// en pose une nouvelle à chaque correction, synchronisation ou annulation), celle des corrections (chargerSuivi en pose une nouvelle), la rentrée et
+// la correspondance des colonnes. Par sûreté ils portent aussi la version des données (module 05) : toute lecture ou écriture dans Grist les fait
+// recompter. Le mois en cours est compté « à ce jour » : sa date change chaque jour, donc son effectif aussi.
+// (L'index « dossier et colonne → correction » de la même proposition est dans correctionDe, module 13, que photoAu appelle.)
+let _effectifs = { cle: [], par: new Map() };
+function effectifAu(D) {
+  const cle = [versionDonnees(), S.eleves, S.eleves.length, S.corrections, (S.corrections || []).length, DATE_RENTREE, COL.dossier, COL.regime, COL.classe];
+  if (cle.some((x, i) => x !== _effectifs.cle[i])) _effectifs = { cle, par: new Map() };
+  const t = D.getTime();
+  if (!_effectifs.par.has(t)) _effectifs.par.set(t, photoAu(D).filter(x => x.present).length);
+  return _effectifs.par.get(t);
+}
 
 // État de chaque élève à une date donnée (classe et régime selon les dates d'effet, arrivée, sortie, non venus)
 function photoAu(D) {
@@ -1578,7 +1684,7 @@ function listeStat(x) {
     <tbody>${trierEleves(x.l).map(e => `<tr><td class="s">${lien(e, maj(e[COL.nom]))}</td>
       <td class="s">${lien(e, e[COL.prenom] || '')}</td><td class="s">${esc(e[COL.classe] || '')}</td>
       <td class="s">${esc(e[COL.regime] || '')}</td><td class="s" style="white-space:normal">${esc(x.detail(e))}</td></tr>`).join('') || '<tr><td colspan="5" class="vide">Aucun élève.</td></tr>'}</tbody>`;
-  return `<section class="graphe" style="margin-bottom:18px"><div class="actions" style="margin-bottom:10px"><h2 style="margin:0">${esc(x.titre)} (${x.l.length})</h2>
+  return `<section class="graphe" id="stat-liste" style="margin-bottom:18px"><div class="actions" style="margin-bottom:10px"><h2 style="margin:0">${esc(x.titre)} (${x.l.length})</h2>
     ${tri}<span style="flex:1"></span><button class="bouton second" id="sl-csv">CSV</button><button class="bouton second" id="sl-pdf">PDF</button><button class="bouton second" id="sl-fermer">Fermer</button></div>
     ${parSaisie ? '<p class="note" style="margin-top:0">Un élève apparaît une fois par changement (démission, arrivée, classe, régime), du plus récemment saisi au plus ancien.</p>' : ''}
     <div class="conteneur-table" style="max-height:420px"><table class="travail">${corps}</table></div></section>`;
@@ -1836,8 +1942,9 @@ function vueOctobre() {
       const propre = Object.fromEntries(Object.entries(O).filter(([a]) => a !== courante && RE_ANNEE.test(a)).map(([a, c]) => [a, Object.fromEntries(Object.entries(c).filter(([, n]) => n !== null && n !== ''))]));
       ['_annees', '_classes', '_masquees', '_classesRetirees'].forEach(k => { if (O[k].length) propre[k] = O[k]; });
       await paramEcrire('effectifs_octobre_classes', JSON.stringify(propre), S.octLigne);
-      // l'historique complété (totaux mensuels repris du tableau) est enregistré en même temps
-      await paramEcrire('effectifs_historiques', JSON.stringify(Object.fromEntries(Object.entries(S.historique).filter(([a]) => a !== courante))), S.historiqueLigne);
+      // P81 : l'historique mensuel n'est plus réécrit ici. Cet onglet ne fait que le lire (totaux d'octobre, P32) : la seconde écriture le renvoyait
+      // tel quel, avec une lecture « avant » et une seconde entrée dans « ↶ Annuler ». Elle ne changeait la ligne que pour en ôter l'année en cours,
+      // que rien n'affiche (ni cet onglet ni « Effectif pluriannuel », qui l'ôte de lui-même à son propre enregistrement).
       await chargerHistorique(); await chargerOctobreClasses(); S.brouillonOct = null; S.octModifie = false; etat('Effectifs d’octobre enregistrés'); vueOctobre();
     } catch (err) { erreur('Enregistrement impossible (droits insuffisants ?) : ' + err.message); }
   });
@@ -2023,6 +2130,11 @@ function vueStats() {
   const dem = tous.filter(e => e[P.statut] === DEMISSION);
   const mois = s => { const d = dmy(s); return d ? d.toLocaleDateString('fr-FR', { month: 'long', year: 'numeric', timeZone: 'UTC' }) : 'Date inconnue'; };
   const cleMois = s => { const d = dmy(s); return d ? d.getTime() : 9e15; };
+  // P91 : clé de tri de chaque mois calculée avant le tri (celle du premier démissionnaire du mois, comme avant), au lieu d'une recherche à chaque comparaison
+  const cleDuMois = new Map(); dem.forEach(e => { const m = mois(e[P.sortie]); if (!cleDuMois.has(m)) cleDuMois.set(m, cleMois(e[P.sortie])); });
+  const rangMois = m => (cleDuMois.has(m) ? cleDuMois.get(m) : 9e15);
+  // P91 : l'adresse de chaque élève est analysée une seule fois pour les trois graphiques (région, département, commune)
+  const adresses = new Map(), adresseDe = e => { if (!adresses.has(e)) adresses.set(e, adresseEleve(e)); return adresses.get(e); };
   const LISTES = {
     eleves: { court: 'élèves', titre: 'Élèves inscrits', l: L, detail: () => '' },
     internes: { court: 'internes', titre: 'Internes', l: L.filter(e => estCategorie(e, 'interne')), detail: () => '' },
@@ -2056,7 +2168,7 @@ function vueStats() {
     ]],
     ['demissions', 'Démissions et cas particuliers', [
       S.statClasse ? '' : barres('Démissions par classe', compter(dem, e => e[COL.classe]).sort((a, b) => triClasses(a[0], b[0])), { max: 30, couleur: lib => couleurClasse(lib), note: dem.length ? `Taux de démission : ${Math.round(dem.length / Math.max(1, dem.length + L.length) * 1000) / 10} %` : 'Aucune démission enregistrée.' }),
-      barres('Démissions par mois', [...compter(dem, e => mois(e[P.sortie]))].sort((a, b) => cleMois(dem.find(e => mois(e[P.sortie]) === a[0])?.[P.sortie]) - cleMois(dem.find(e => mois(e[P.sortie]) === b[0])?.[P.sortie])), { couleur: '#b42318', max: 12, note: dem.length ? '' : 'Aucune démission enregistrée.' }),
+      barres('Démissions par mois', [...compter(dem, e => mois(e[P.sortie]))].sort((a, b) => rangMois(a[0]) - rangMois(b[0])), { couleur: '#b42318', max: 12, note: dem.length ? '' : 'Aucune démission enregistrée.' }),
       barres('Motifs de démission', compter(dem, e => e[P.motif] || 'Motif non précisé'), { couleur: '#b42318', max: 6, note: dem.length ? '' : 'Aucune démission enregistrée.' }),
       barres('Cas particuliers (pensions)', compter(tous.filter(e => cas(e).length), e => cas(e).map(c => c.replace(/\s*(:|le |\().*$/, '').trim())), { couleur: '#b7791f', note: 'Un élève peut cumuler plusieurs motifs.' }),
     ]],
@@ -2064,9 +2176,9 @@ function vueStats() {
       besoinsLus() ? barres('Besoins éducatifs particuliers', besoins, { total: n, couleur: '#b7791f', note: 'Un élève peut cumuler plusieurs dispositifs.' }) : '',
     ]],
     ['origine', 'Origine géographique', [
-      barres('Région de résidence', compter(L, e => adresseEleve(e).region), { total: n, couleur: '#1d6fa3' }),
-      barres('Département de résidence', compter(L, e => { const a = adresseEleve(e); return a.dep ? `${a.dep}${a.depCode ? ` (${a.depCode})` : ''}` : ''; }), { total: n, couleur: '#1d6fa3' }),
-      barres('Commune de résidence', compter(L, e => adresseEleve(e).commune), { total: n, couleur: '#5b8c2a', max: 10 }),
+      barres('Région de résidence', compter(L, e => adresseDe(e).region), { total: n, couleur: '#1d6fa3' }),
+      barres('Département de résidence', compter(L, e => { const a = adresseDe(e); return a.dep ? `${a.dep}${a.depCode ? ` (${a.depCode})` : ''}` : ''; }), { total: n, couleur: '#1d6fa3' }),
+      barres('Commune de résidence', compter(L, e => adresseDe(e).commune), { total: n, couleur: '#5b8c2a', max: 10 }),
       barres('Nationalité', compter(L, e => e[COL.nationalite]), { total: n, couleur: '#4a5568', max: 6 }),
     ]],
     ['scolarite', 'Scolarité', [
@@ -2094,21 +2206,36 @@ function vueStats() {
   brancherOngletsStats();
   $('#stat-pdf').addEventListener('click', () => pdfStatistiques(Object.values(LISTES).map(x => [x.l.length, x.court]), graphesPDF,
     `${S.statClasse ? `Classe : ${S.statClasse}` : 'Tout l’établissement'} · élèves inscrits au ${new Date().toLocaleDateString('fr-FR')}`));
-  $('#vue').querySelectorAll('[data-liste]').forEach(b => b.addEventListener('click', () => { S.statListe = S.statListe === b.dataset.liste ? null : b.dataset.liste; vueStats(); }));
-  $('#vue').querySelectorAll('[data-eleve]').forEach(b => b.addEventListener('click', () => ouvrirFiche(Number(b.dataset.eleve))));
-  if ($('#sl-fermer')) $('#sl-fermer').addEventListener('click', () => { S.statListe = null; vueStats(); });
-  $('#vue').querySelectorAll('[data-tri-cas]').forEach(b => b.addEventListener('click', () => { S.statTriCas = b.dataset.triCas; vueStats(); }));
+  // P91 : ouvrir une liste, la fermer ou changer son ordre ne refait ni les dix listes ni les graphiques. Seul ce qui se trouve entre les tuiles et
+  // les graphiques (la liste, #stat-liste) est redessiné, à partir des listes de cet affichage ; les tuiles gardent leur place, seule leur marque
+  // « ouverte » change. La page obtenue est la même, à la lettre, qu'après un affichage complet ; le profil est appliqué ensuite (appliquerProfil :
+  // consultation seule, tri des colonnes, lieu mémorisé), comme il l'était après chaque affichage complet.
+  const dessinerListe = () => {
+    const tuiles = $('#vue .stats > .chiffres'), graphes = $('#vue .stats > .graphes'); if (!tuiles || !graphes) return;   // page quittée
+    while (tuiles.nextSibling && tuiles.nextSibling !== graphes) tuiles.nextSibling.remove();
+    tuiles.insertAdjacentHTML('afterend', `\n    ${S.statListe && LISTES[S.statListe] ? listeStat(LISTES[S.statListe]) : ''}\n    `);
+    tuiles.querySelectorAll('[data-liste]').forEach(b => b.setAttribute('aria-pressed', S.statListe === b.dataset.liste));
+    brancherListe(); appliquerProfil();
+  };
+  $('#vue').querySelectorAll('[data-liste]').forEach(b => b.addEventListener('click', () => { S.statListe = S.statListe === b.dataset.liste ? null : b.dataset.liste; dessinerListe(); }));
   const saisies = () => { const x = LISTES[S.statListe]; return x && x.evenements && S.statTriCas !== 'classe' ? x.evenements() : null; };
-  if ($('#sl-pdf')) $('#sl-pdf').addEventListener('click', () => { const x = LISTES[S.statListe], l = trierEleves(x.l), ev = saisies();
-    if (ev) return exporterPDF({ modele: 'stats-liste', nom: `${x.titre} par date de saisie`, titre: x.titre, sousTitre: `${ev.length} changements, du plus récent au plus ancien · ${S.statClasse ? `Classe : ${S.statClasse}` : 'Tout l’établissement'} · au ${new Date().toLocaleDateString('fr-FR')}`, paysage: false,
-      sections: [{ entetes: ['Saisi le', 'Nom', 'Prénom', 'Classe', 'Changement', 'Saisi par'], lignes: ev.map(v => [dateSaisie(v.le), maj(v.e[COL.nom]), v.e[COL.prenom] || '', courtClasse(v.e[COL.classe] || ''), v.texte, v.auteur]),
-        largeurs: { 0: 24, 1: 30, 2: 26, 3: 20, 5: 26 } }] });
-    exporterPDF({ modele: 'stats-liste', nom: x.titre, titre: x.titre, sousTitre: `${l.length} élèves · ${S.statClasse ? `Classe : ${S.statClasse}` : 'Tout l’établissement'} · au ${new Date().toLocaleDateString('fr-FR')}`, paysage: false,
-      sections: [{ entetes: ['Nom', 'Prénom', 'Classe', 'Régime', 'Détail'], lignes: l.map(e => [maj(e[COL.nom]), e[COL.prenom] || '', courtClasse(e[COL.classe] || ''), e[COL.regime] || '', x.detail(e)]),
-        largeurs: { 0: 40, 1: 34, 2: 24, 3: 32 }, separer: i => (l[i] || {})[COL.classe] || '' }] }); });
-  if ($('#sl-csv')) $('#sl-csv').addEventListener('click', () => { const x = LISTES[S.statListe], ev = saisies();
-    if (ev) return telechargerCSV(`${x.titre} par date de saisie`.replace(/[^\p{L}\d]+/gu, '_'), ['Saisi le', 'Nom', 'Prénom', 'Classe', 'Changement', 'Saisi par'], ev.map(v => [dateSaisie(v.le), maj(v.e[COL.nom]), v.e[COL.prenom], v.e[COL.classe], v.texte, v.auteur]));
-    telechargerCSV(x.titre.replace(/[^\p{L}\d]+/gu, '_'), ['Nom', 'Prénom', 'Classe', 'Régime', 'Détail'], trierEleves(x.l).map(e => [maj(e[COL.nom]), e[COL.prenom], e[COL.classe], e[COL.regime], x.detail(e)])); });
+  const brancherListe = () => {
+    const bloc = $('#stat-liste'); if (!bloc) return;
+    bloc.querySelectorAll('[data-eleve]').forEach(b => b.addEventListener('click', () => ouvrirFiche(Number(b.dataset.eleve))));
+    if ($('#sl-fermer')) $('#sl-fermer').addEventListener('click', () => { S.statListe = null; dessinerListe(); });
+    bloc.querySelectorAll('[data-tri-cas]').forEach(b => b.addEventListener('click', () => { S.statTriCas = b.dataset.triCas; dessinerListe(); }));
+    if ($('#sl-pdf')) $('#sl-pdf').addEventListener('click', () => { const x = LISTES[S.statListe], l = trierEleves(x.l), ev = saisies();
+      if (ev) return exporterPDF({ modele: 'stats-liste', nom: `${x.titre} par date de saisie`, titre: x.titre, sousTitre: `${ev.length} changements, du plus récent au plus ancien · ${S.statClasse ? `Classe : ${S.statClasse}` : 'Tout l’établissement'} · au ${new Date().toLocaleDateString('fr-FR')}`, paysage: false,
+        sections: [{ entetes: ['Saisi le', 'Nom', 'Prénom', 'Classe', 'Changement', 'Saisi par'], lignes: ev.map(v => [dateSaisie(v.le), maj(v.e[COL.nom]), v.e[COL.prenom] || '', courtClasse(v.e[COL.classe] || ''), v.texte, v.auteur]),
+          largeurs: { 0: 24, 1: 30, 2: 26, 3: 20, 5: 26 } }] });
+      exporterPDF({ modele: 'stats-liste', nom: x.titre, titre: x.titre, sousTitre: `${l.length} élèves · ${S.statClasse ? `Classe : ${S.statClasse}` : 'Tout l’établissement'} · au ${new Date().toLocaleDateString('fr-FR')}`, paysage: false,
+        sections: [{ entetes: ['Nom', 'Prénom', 'Classe', 'Régime', 'Détail'], lignes: l.map(e => [maj(e[COL.nom]), e[COL.prenom] || '', courtClasse(e[COL.classe] || ''), e[COL.regime] || '', x.detail(e)]),
+          largeurs: { 0: 40, 1: 34, 2: 24, 3: 32 }, separer: i => (l[i] || {})[COL.classe] || '' }] }); });
+    if ($('#sl-csv')) $('#sl-csv').addEventListener('click', () => { const x = LISTES[S.statListe], ev = saisies();
+      if (ev) return telechargerCSV(`${x.titre} par date de saisie`.replace(/[^\p{L}\d]+/gu, '_'), ['Saisi le', 'Nom', 'Prénom', 'Classe', 'Changement', 'Saisi par'], ev.map(v => [dateSaisie(v.le), maj(v.e[COL.nom]), v.e[COL.prenom], v.e[COL.classe], v.texte, v.auteur]));
+      telechargerCSV(x.titre.replace(/[^\p{L}\d]+/gu, '_'), ['Nom', 'Prénom', 'Classe', 'Régime', 'Détail'], trierEleves(x.l).map(e => [maj(e[COL.nom]), e[COL.prenom], e[COL.classe], e[COL.regime], x.detail(e)])); });
+  };
+  brancherListe();
   $('#vue').querySelectorAll('[data-action]').forEach(b => b.addEventListener('click', ev => {
     ev.preventDefault();
     S.q = ''; S.fClasse = b.dataset.action === 'classe' ? b.dataset.valeur : S.statClasse;
@@ -2277,19 +2404,28 @@ const couleurDossier = d => couleurSure(((S.dossiersTab || {}).couleurs || {})[d
 const dateCourte = v => { const d = enDate(v); return d ? d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' }) : ''; };
 
 // ----- Liste des tableaux, rangés par dossiers (alpha 0.63 : dossiers sous « Créer un tableau ici », couleurs, recherche, glisser-déposer) -----
+// P80 : les deux tables ne sont relues qu'à l'entrée dans la page (et à tout affichage demandé par le widget : synchronisation, « ↶ Annuler ») et après
+// un enregistrement (dossier créé, renommé, coloré ou supprimé, tableau rangé). La recherche, le tri, l'ouverture d'un dossier et la demande de
+// confirmation redessinent la page à partir de ce qui est en mémoire (redessinerTableaux), puis appliquent le profil comme le faisait chaque
+// affichage (consultation seule, visite proposée…). Un tableau créé ou partagé entre-temps par une autre personne apparaît en revenant sur la page.
 async function vueTableaux() {
   $('#vue').innerHTML = '<div class="vide">Chargement des tableaux…</div>';
   await chargerTableaux();
   if (S.page !== 'tableaux') return;
-  const ici = S.tabDossier && tousDossiers().includes(S.tabDossier) ? S.tabDossier : (S.tabDossier = '');
+  dessinerTableaux();
+}
+function redessinerTableaux() { if (S.page !== 'tableaux') return; dessinerTableaux(); appliquerProfil(); }
+function dessinerTableaux() {
+  const dossiers = tousDossiers();   // P80 : la liste des dossiers est calculée une fois par affichage (elle l'était pour chaque carte)
+  const ici = S.tabDossier && dossiers.includes(S.tabDossier) ? S.tabDossier : (S.tabDossier = '');
   const q = norm(S.tabQ || '').trim(), tri = S.tabTri || 'recent';
   const trier = l => [...l].sort((a, b) => tri === 'nom' ? a.nom.localeCompare(b.nom, 'fr') : String(b.modifie || '').localeCompare(String(a.modifie || '')));
-  const sous = tousDossiers().filter(d => parentDe(d) === ici), tabs = trier(q ? S.tableaux.filter(t => peutVoirTab(t) && norm(`${t.nom} ${t.dossier}`).includes(q)) : S.tableaux.filter(t => t.dossier === ici && peutVoirTab(t)));
+  const sous = dossiers.filter(d => parentDe(d) === ici), tabs = trier(q ? S.tableaux.filter(t => peutVoirTab(t) && norm(`${t.nom} ${t.dossier}`).includes(q)) : S.tableaux.filter(t => t.dossier === ici && peutVoirTab(t)));
   const chemin = ici ? ici.split('/') : [], peutRanger = peutModifier('Tableaux');
   const ariane = `<nav class="ariane-dossiers" aria-label="Dossier ouvert"><button class="lien-bouton" data-dossier="" data-depot="">Tous les tableaux</button>${chemin.map((n, i) => { const d = chemin.slice(0, i + 1).join('/');
     return ` › <button class="lien-bouton" data-dossier="${esc(d)}" data-depot="${esc(d)}"${couleurDossier(d) ? ` style="--c:${couleurDossier(d)}"` : ''}>${esc(n)}</button>`; }).join('')}</nav>`;
-  const nbSous = d => tousDossiers().filter(x => parentDe(x) === d).length;
-  const carteDossier = d => { const n = tableauxSous(d).length, ns = nbSous(d), pts = tableauxSous(d).slice(0, 8).map(t => `<i style="--c:${couleurSure(t.couleur, '#b8b0a0')}"></i>`).join('');
+  const nbSous = d => dossiers.filter(x => parentDe(x) === d).length;
+  const carteDossier = d => { const dedans = tableauxSous(d), n = dedans.length, ns = nbSous(d), pts = dedans.slice(0, 8).map(t => `<i style="--c:${couleurSure(t.couleur, '#b8b0a0')}"></i>`).join('');
     return `<button class="carte-dossier" data-dossier="${esc(d)}" data-depot="${esc(d)}" style="--c:${couleurDossier(d) || '#c8a45a'}"><span class="cd-icone" aria-hidden="true"></span>
       <strong>${esc(nomDe(d))}</strong><span class="cd-compte">${n || ns ? `${n ? `${n} tableau${n > 1 ? 'x' : ''}` : ''}${n && ns ? ', ' : ''}${ns ? `${ns} sous-dossier${ns > 1 ? 's' : ''}` : ''}` : 'vide'}</span>${pts ? `<span class="cd-points" aria-hidden="true">${pts}</span>` : ''}</button>`; };
   const carteTableau = t => `<button class="carte-tableau" data-id="${idSur(t.id)}" style="--c:${couleurSure(t.couleur, '#716043')}" ${peutModifierTab(t) ? 'draggable="true"' : ''}>
@@ -2323,9 +2459,9 @@ async function vueTableaux() {
       dossier: ici, proprietaire: { email: S.moi || '', profil: S.profil || '' }, partage: { mode: 'tous', lecture: [], modification: [] }, couleur: '' };
     aller('editeur');
   });
-  rechercheVive('#tab-q', x => { S.tabQ = x; }, () => vueTableaux());
-  $('#vue').querySelectorAll('[data-tab-tri]').forEach(b => b.addEventListener('click', () => { S.tabTri = b.dataset.tabTri; vueTableaux(); }));
-  $('#vue').querySelectorAll('[data-dossier]').forEach(b => b.addEventListener('click', () => { S.tabDossier = b.dataset.dossier; S.confDossier = null; vueTableaux(); }));
+  rechercheVive('#tab-q', x => { S.tabQ = x; }, () => redessinerTableaux());
+  $('#vue').querySelectorAll('[data-tab-tri]').forEach(b => b.addEventListener('click', () => { S.tabTri = b.dataset.tabTri; redessinerTableaux(); }));
+  $('#vue').querySelectorAll('[data-dossier]').forEach(b => b.addEventListener('click', () => { S.tabDossier = b.dataset.dossier; S.confDossier = null; redessinerTableaux(); }));
   if ($('#dossier-nom')) $('#dossier-nom').addEventListener('keydown', ev => { if (ev.key === 'Enter') $('#dossier-creer').click(); });
   if ($('#dossier-creer')) $('#dossier-creer').addEventListener('click', async () => {
     const n = $('#dossier-nom').value.trim().replace(/\//g, '-');
@@ -2343,7 +2479,7 @@ async function vueTableaux() {
   $('#vue').querySelectorAll('[data-dossier-couleur]').forEach(b => b.addEventListener('click', async () => {
     try { await ecrireDossiers(tousDossiers(), { ...S.dossiersTab.couleurs, [ici]: b.dataset.dossierCouleur }); etat('Couleur du dossier enregistrée'); vueTableaux(); } catch (e) { erreur('Enregistrement impossible : ' + e.message); } }));
   if ($('#dossier-supprimer')) $('#dossier-supprimer').addEventListener('click', async () => {
-    if (S.confDossier !== ici) { S.confDossier = ici; return vueTableaux(); }
+    if (S.confDossier !== ici) { S.confDossier = ici; return redessinerTableaux(); }
     try { await deplacerDossier(ici, parentDe(ici)); S.confDossier = null; S.tabDossier = parentDe(ici); etat('Dossier supprimé, contenu remonté'); vueTableaux(); } catch (e) { erreur('Suppression impossible : ' + e.message); }
   });
   $('#vue').querySelectorAll('.carte-tableau[data-id]').forEach(b => b.addEventListener('click', () => { S.tableauId = Number(b.dataset.id); S.qTab = ''; aller('tableau'); }));
@@ -2636,7 +2772,8 @@ async function vueTableau() {
     ${feuilles.length > 1 ? `<nav class="onglets-feuilles" aria-label="Classes">${[['', `Toutes (${feuilles.reduce((n, [, l]) => n + l.length, 0)})`], ...feuilles.map(([c, l]) => [c, `${courtClasse(c)} (${l.length})`])].map(([c, l]) =>
       `<button data-feuille="${esc(c)}" aria-pressed="${S.tabFeuille === c}">${esc(l)}</button>`).join('')}</nav>` : ''}</div>`;
   remplirCorps(t);
-  $('#tab-recherche').addEventListener('input', ev => { S.qTab = ev.target.value; remplirCorps(t); });
+  // P76 : les lignes ne sont refaites qu'une fois la frappe posée (rechercheSurPlace, module 06) ; rien si le tableau a été quitté entre-temps
+  rechercheSurPlace('#tab-recherche', v => { S.qTab = v; }, () => { if (S.page === 'tableau' && S.tableauId === t.id && $('#tab-corps')) remplirCorps(t); });
   if ($('#tab-modifier')) $('#tab-modifier').addEventListener('click', () => {
     S.brouillon = { id: t.id, nom: t.nom, classes: [...t.classes], regimes: [...t.regimes], cible: t.cible, eleves: [...(t.eleves || [])], sources: [...t.sources], colonnes: t.colonnes.map(c => ({ ...c })),
       dossier: t.dossier || '', proprietaire: t.proprietaire, partage: { mode: 'tous', lecture: [], modification: [], ...cloner(t.partage || {}) }, couleur: t.couleur || '',
@@ -2883,9 +3020,20 @@ async function chargerFregata() {
     const tables = await listerTables();
     S.fregata = tables.includes(T_FREG) ? enLignes(await grist.docApi.fetchTable(T_FREG)) : [];
   } catch (e) { S.fregata = []; }
+  oublierAnomalies();
 }
 
 // ----- Tables de suivi : décisions, corrections, journal -----
+// P89 : colonnes de chaque table d'après la description que Grist tient de ses tables (_grist_Tables, _grist_Tables_column), comme chargerStructureSource
+// (module 29). Rend { table : ensemble de ses colonnes } ; une table est absente du résultat (à lire elle-même) quand la description n'est pas lisible,
+// ne la connaît pas, ne lui donne aucune colonne, ou quand Grist y a masqué des colonnes (colId et parentId effacés : on ne sait pas lesquelles).
+async function colonnesDecrites(tables) {
+  try {
+    const T = enLignes(await grist.docApi.fetchTable('_grist_Tables')), C = enLignes(await grist.docApi.fetchTable('_grist_Tables_column'));
+    if (C.some(c => !c.colId || !c.parentId)) return {};
+    return Object.fromEntries(tables.map(nom => { const t = T.find(x => x.tableId === nom), cols = t ? C.filter(c => c.parentId === t.id).map(c => String(c.colId)) : []; return [nom, cols.length ? new Set(cols) : null]; }));
+  } catch (e) { return {}; }
+}
 async function assurerTablesSuivi() {
   if (S.suiviOk) return;
   if (!(await structureModifiable())) { S.suiviOk = true; return; }
@@ -2909,29 +3057,41 @@ async function assurerTablesSuivi() {
     declencheurs.push(['ModifyColumn', T_JOU, 'Date_heure', { formula: 'NOW()', recalcWhen: 0 }], ['ModifyColumn', T_JOU, 'Auteur', { formula: FORMULE_AUTEUR, recalcWhen: 0 }]);
   }
   if (creer.length) await appliquerActions(creer);
-  // Colonne « Date_effet » ajoutée en v4 (dates des changements de classe ou de régime)
+  // Colonne « Date_effet » ajoutée en v4 (dates des changements de classe ou de régime) ; « Archive_le », « Signale_le », « Signale_a » ensuite, au journal.
+  // P89 : leur présence se lit dans la description des tables, sans télécharger les corrections ni tout le journal ; les colonnes manquantes
+  // sont ajoutées en un seul appel. Description illisible ou incomplète : lecture de la table, comme avant.
+  const decrites = await colonnesDecrites([T_COR, T_JOU]), ajouts = [];
   for (const t of [T_COR, T_JOU]) {
-    const cols = await grist.docApi.fetchTable(t);
-    if (!('Date_effet' in cols)) await appliquerActions([['AddColumn', t, 'Date_effet', { type: 'Text', isFormula: false }]]);
-    if (t === T_JOU) for (const c of ['Archive_le', 'Signale_le', 'Signale_a']) if (!(c in cols)) await appliquerActions([['AddColumn', t, c, { type: 'Text', isFormula: false }]]);
+    const cols = decrites[t] || new Set(Object.keys(await grist.docApi.fetchTable(t)));
+    (t === T_JOU ? ['Date_effet', 'Archive_le', 'Signale_le', 'Signale_a'] : ['Date_effet']).forEach(c => { if (!cols.has(c)) ajouts.push(['AddColumn', t, c, { type: 'Text', isFormula: false }]); });
   }
+  if (ajouts.length) await appliquerActions(ajouts);
   S.suiviOk = true;
   for (const d of declencheurs) { try { await appliquerActions([d]); } catch (e) { console.warn('Formule d’initialisation non appliquée', d, e); } }
 }
 
-async function chargerSuivi() {
+// P89 : après un enregistrement, seules les tables qu'il a touchées sont relues (« seulement » : liste parmi les quatre tables de suivi) ; sans liste
+// (démarrage, « ↶ Annuler », restauration, autres pages), les quatre le sont. Les lectures partent en même temps, dans le même ordre qu'avant.
+const TABLES_SUIVI = [T_DEC, T_COR, T_JOU, T_HORS];
+const tablesSuiviDe = actions => TABLES_SUIVI.filter(t => actions.some(a => a[1] === t));
+async function chargerSuivi(seulement) {
+  const voulue = t => !Array.isArray(seulement) || seulement.includes(t);
   try {
     const tables = await listerTables();
     // Lectures indépendantes : un profil peut voir les corrections sans avoir accès au journal ou aux décisions FREGATA
     const lire = async t => { if (!tables.includes(t)) return []; try { return enLignes(await grist.docApi.fetchTable(t)); } catch (e) { return []; } };
-    S.decisions = new Map((await lire(T_DEC)).map(r => [r.Cle, r]));
     // Les corrections (démissions, non venus, modifications de fiche…) doivent être lisibles par TOUS les profils
-    S.correctionsIllisibles = false;
-    if (tables.includes(T_COR)) { try { S.corrections = enLignes(await grist.docApi.fetchTable(T_COR)); } catch (e) { S.corrections = []; S.correctionsIllisibles = true; } }
-    else { S.corrections = []; S.correctionsIllisibles = S.profilsActifs && niveau('Eleves') !== 'Aucun'; }   // table masquée par les règles
-    S.journal = await lire(T_JOU);
-    S.hors = await lire(T_HORS);
+    const lireCorrections = async () => {
+      if (!tables.includes(T_COR)) return { lignes: [], illisibles: S.profilsActifs && niveau('Eleves') !== 'Aucun' };   // table masquée par les règles
+      try { return { lignes: enLignes(await grist.docApi.fetchTable(T_COR)), illisibles: false }; } catch (e) { return { lignes: [], illisibles: true }; }
+    };
+    const [dec, cor, jou, hors] = await Promise.all([voulue(T_DEC) ? lire(T_DEC) : null, voulue(T_COR) ? lireCorrections() : null, voulue(T_JOU) ? lire(T_JOU) : null, voulue(T_HORS) ? lire(T_HORS) : null]);
+    if (dec) S.decisions = new Map(dec.map(r => [r.Cle, r]));
+    if (cor) { S.corrections = cor.lignes; S.correctionsIllisibles = cor.illisibles; }
+    if (jou) S.journal = jou;
+    if (hors) S.hors = hors;
   } catch (e) { erreurSi('Eleves', 'Lecture du suivi impossible : ' + e.message); }
+  oublierAnomalies();
 }
 
 // Les corrections sont appliquées par-dessus les données de Démarche Numérique, sans jamais modifier les tables synchronisées
@@ -2992,7 +3152,8 @@ function appliquerCorrections(brut) {
 const lignesHors = () => (S.hors || []).filter(h => /^-\d+$/.test(String(h.Dossier || ''))).map(h => ({ id: Number(h.Dossier), [COL.dossier]: String(h.Dossier), _hors: h.Origine || 'FREGATA', _horsId: h.id }));
 const estHors = e => !!(e && (e._hors || Number(e[COL.dossier]) < 0));
 function brutComplet() { const b = aliaser(S.source || []); const vus = new Set(b.map(r => String(r[COL.dossier]))); return b.concat(lignesHors().filter(h => !vus.has(h[COL.dossier]))); }
-function recalculer() { S.brut = brutComplet(); S.eleves = appliquerCorrections(S.brut); appliquerClasses(); }
+// P77, P87 : chaque recalcul avance la version des données (module 05) et fait oublier le rapprochement FREGATA gardé en mémoire
+function recalculer() { suivreDonnees(); S.brut = brutComplet(); S.eleves = appliquerCorrections(S.brut); appliquerClasses(); donneesChangees(); oublierAnomalies(); }
 const valeurAffichee = (e, c) => DATE_COLS.has(c) ? date(e[c]) : BOOL_COLS.has(c) ? ouiNon(e[c]) : String(e[c] ?? '');
 
 // ----- Rapprochement Démarche Numérique ↔ FREGATA et détection des anomalies -----
@@ -3034,7 +3195,21 @@ function rapprocher() {
 const cleFreg = f => 'F:' + (Fv(f, EF.rnie) || Fv(f, EF.ina) || lettres(Fv(f, EF.nom)) + lettres(Fv(f, EF.prenom)) + Fv(f, EF.naissance));
 const cleAnomalie = (qui, champ, dm, fr) => [qui, champ, norm(dm).trim(), norm(fr).trim()].join('|');
 
+// P77 : le rapprochement (comparaison de tous les champs, responsables, noms proches) est gardé en mémoire et rendu tel quel tant que rien n'a
+// changé : ni l'export (chargerFregata), ni les décisions, corrections et élèves hors démarche (chargerSuivi), ni les élèves (recalculer), qui
+// l'oublient tous les trois. Par sûreté il porte aussi la version des données (toute lecture ou écriture dans Grist la change, module 05), les
+// listes lues, le référentiel des classes (codes de division) et la date de rentrée : au moindre écart, il est refait.
+// Ceux qui le reçoivent (page FREGATA, « Modifications », tuile de l'accueil) le lisent sans le modifier.
+let _anomalies = null;
+const oublierAnomalies = () => { _anomalies = null; };
 function calculerAnomalies() {
+  const cle = [versionDonnees(), S.fregata, S.fregata.length, S.eleves, S.eleves.length, S.decisions, S.decisions.size, S.classes, DATE_RENTREE];
+  if (_anomalies && _anomalies.cle.every((x, i) => x === cle[i])) return _anomalies.resultat;
+  const resultat = rapprocherEtComparer();
+  _anomalies = { cle, resultat };
+  return resultat;
+}
+function rapprocherEtComparer() {
   if (!S.fregata.length) return { liste: [], rapp: { paires: [], seulsF: [], seulsDM: [] } };
   const rapp = rapprocher(), liste = [];
   const ajouter = a => { a.cle = cleAnomalie(a.dossier || a.fcle, a.champId, a.dm, a.fr); a.decision = S.decisions.get(a.cle) || null; liste.push(a); };
@@ -3128,11 +3303,11 @@ async function decider(a, decision) {
     const ex = S.decisions.get(a.cle);
     const donnees = { Cle: a.cle, Dossier: a.dossier || a.fcle, Eleve: a.eleve, Champ: a.champ, Valeur_DM: String(a.dm ?? ''), Valeur_FREGATA: String(a.fr ?? ''), Decision: decision };
     await appliquerActions([ex ? ['UpdateRecord', T_DEC, ex.id, donnees] : ['AddRecord', T_DEC, null, donnees]]);
-    await chargerSuivi(); vueFregata();
+    await chargerSuivi([T_DEC]); vueFregata();   // P89 : seules les décisions ont changé (la date et l'auteur sont posés par Grist : la table est relue)
   } catch (e) { erreur('Enregistrement de la décision impossible : ' + e.message); }
 }
 async function annulerDecision(a) {
-  try { const ex = S.decisions.get(a.cle); if (ex) await appliquerActions([['RemoveRecord', T_DEC, ex.id]]); await chargerSuivi(); vueFregata(); }
+  try { const ex = S.decisions.get(a.cle); if (ex) await appliquerActions([['RemoveRecord', T_DEC, ex.id]]); await chargerSuivi([T_DEC]); vueFregata(); }
   catch (e) { erreur('Annulation impossible : ' + e.message); }
 }
 
@@ -3159,7 +3334,7 @@ async function executer(actions, message, opts) {
   if (!actions.length) { etat('Aucun changement'); return rendre(); }
   await assurerTablesSuivi();
   await appliquerActions(actions, opts);
-  await chargerSuivi(); recalculer();
+  await chargerSuivi(tablesSuiviDe(actions)); recalculer();   // P89 : seules les tables de suivi que ces actions ont touchées sont relues
   etat(message); rendre();
 }
 function lancer(actions, message) {
@@ -3472,7 +3647,7 @@ async function annulerCorrection(entree) {
       ['AddRecord', T_JOU, null, { Dossier: entree.Dossier, Eleve: entree.Eleve, Classe: entree.Classe, Champ: entree.Champ, Colonne: entree.Colonne,
         Ancienne_valeur: ADRESSE_COLS.has(c.Colonne) ? adr(c.Valeur).label : c.Valeur, Nouvelle_valeur: ADRESSE_COLS.has(c.Colonne) ? adr(c.Valeur_origine).label : c.Valeur_origine, Origine: 'Annulation : retour à la valeur ' + SERVICE_INSCRIPTION, Date_effet: '', Saisi_le: new Date().toISOString() }],
     ]);
-    await chargerSuivi(); recalculer(); vueModifs();
+    await chargerSuivi([T_COR, T_JOU]); recalculer(); vueModifs();   // P89 : seules les corrections et le journal ont changé
   } catch (e) { erreur('Annulation impossible : ' + e.message); }
 }
 
@@ -3649,7 +3824,7 @@ function vueModifs() {
       await assurerTablesSuivi();
       const ids = courantes.map(r => r.id), q2 = new Date().toISOString();
       await appliquerActions([['BulkUpdateRecord', T_JOU, ids, { Archive_le: ids.map(() => q2) }]]);
-      await chargerSuivi(); etat(`${ids.length} lignes archivées`); vueModifs();
+      await chargerSuivi([T_JOU]); etat(`${ids.length} lignes archivées`); vueModifs();   // P89 : seul le journal a changé
     } catch (err) { erreur('Archivage impossible : ' + err.message); }
   });
   // P31 : archiver ou désarchiver les seules lignes cochées (de l'onglet affiché)
@@ -3659,18 +3834,30 @@ function vueModifs() {
       await assurerTablesSuivi();
       const q2 = archiver ? new Date().toISOString() : '';
       await appliquerActions([['BulkUpdateRecord', T_JOU, ids, { Archive_le: ids.map(() => q2) }]], { libelle: `${ids.length} ligne${ids.length > 1 ? 's' : ''} du journal ${archiver ? 'archivée' : 'désarchivée'}${ids.length > 1 ? 's' : ''}` });
-      await chargerSuivi(); S.mSel = new Set(); S.confArchive = false;
+      await chargerSuivi([T_JOU]); S.mSel = new Set(); S.confArchive = false;
       etat(`${ids.length} ligne${ids.length > 1 ? 's' : ''} ${archiver ? 'archivée' : 'désarchivée'}${ids.length > 1 ? 's' : ''}${archiver ? ' (onglet « Archives », « Désarchiver » pour revenir en arrière)' : ' : de retour dans « Modifications en cours »'}`); vueModifs();
     } catch (err) { erreur(`${archiver ? 'Archivage' : 'Désarchivage'} impossible : ${err.message}`); }
   };
   if ($('#m-archiver-sel')) $('#m-archiver-sel').addEventListener('click', () => archiverSelection(true));
   if ($('#m-desarchiver-sel')) $('#m-desarchiver-sel').addEventListener('click', () => archiverSelection(false));
-  $('#m-recherche').addEventListener('input', ev => { S.qModif = ev.target.value; const pos = ev.target.selectionStart; vueModifs(); const i = $('#m-recherche'); i.focus(); i.setSelectionRange(pos, pos); });
+  // P76 : la page n'est redessinée qu'une fois la frappe posée (rechercheVive, module 02) ; rien si elle a été quittée entre-temps
+  rechercheVive('#m-recherche', v => { S.qModif = v; }, () => { if (S.page === 'modifs' && $('#m-recherche')) vueModifs(); });
   $('#m-csv').addEventListener('click', () => telechargerCSV('Journal_modifications', ['Date et heure', 'Par', 'Élève', 'Classe', 'Champ', 'Avant', 'Après', 'Effet le', 'Origine', 'Signalé le', 'Signalé à'],
     lignes.map(r => [dateHeure(r.Date_heure) || dateHeure(r.Saisi_le), r.Auteur, r.Eleve, r.Classe, r.Champ, r.Ancienne_valeur, r.Nouvelle_valeur, r.Date_effet || '', r.Origine, dateHeure(r.Signale_le), r.Signale_a || ''])));
   $('#vue').querySelectorAll('[data-annuler]').forEach(b => b.addEventListener('click', () => annulerCorrection(toutes.find(r => r.id === Number(b.dataset.annuler)))));
-  $('#vue').querySelectorAll('[data-sel]').forEach(cb => cb.addEventListener('change', () => { cb.checked ? S.mSel.add(Number(cb.dataset.sel)) : S.mSel.delete(Number(cb.dataset.sel)); vueModifs(); }));
-  $('#m-tout').addEventListener('change', ev => { lignes.forEach(r => ev.target.checked ? S.mSel.add(r.id) : S.mSel.delete(r.id)); vueModifs(); });
+  // P76 : cocher une ligne ne redessine plus le tableau : seuls le compteur des trois boutons de la sélection et la case « Tout sélectionner » changent.
+  // En consultation seule, ces boutons restent grisés (comme les laisse verrouillerLecture, module 21) ; le profil est appliqué ensuite
+  // (appliquerProfil), comme il l'était après chaque affichage complet.
+  const majSelection = () => {
+    const n = S.mSel.size, d = DOMAINE_PAGE[S.page], lecture = !!d && niveau(d) === 'Lecture';
+    [['#m-signaler-sel', 'Signaler la sélection'], ['#m-archiver-sel', 'Archiver la sélection'], ['#m-desarchiver-sel', 'Désarchiver la sélection']].forEach(([id, texte]) => {
+      const b = $(id); if (!b) return; b.disabled = !n || lecture; b.textContent = `${texte}${n ? ` (${n})` : ''}`; });
+    $('#m-tout').checked = !!lignes.length && lignes.every(r => S.mSel.has(r.id));
+    appliquerProfil();
+  };
+  $('#vue').querySelectorAll('[data-sel]').forEach(cb => cb.addEventListener('change', () => { cb.checked ? S.mSel.add(Number(cb.dataset.sel)) : S.mSel.delete(Number(cb.dataset.sel)); majSelection(); }));
+  $('#m-tout').addEventListener('change', ev => { lignes.forEach(r => ev.target.checked ? S.mSel.add(r.id) : S.mSel.delete(r.id));
+    $('#vue').querySelectorAll('[data-sel]').forEach(cb => { cb.checked = S.mSel.has(Number(cb.dataset.sel)); }); majSelection(); });
   const ouvrirMail = ids => { S.mMail = ids; S.mBrouillon = null; vueModifs(); };
   $('#m-signaler-sel').addEventListener('click', () => ouvrirMail([...S.mSel]));
   $('#vue').querySelectorAll('[data-signaler]').forEach(b => b.addEventListener('click', () => ouvrirMail(groupeChangement(toutes.find(r => r.id === Number(b.dataset.signaler)), toutes))));
@@ -3729,7 +3916,7 @@ function vueModifs() {
         try { await enregistrerMessagerie({ ...m, url, mode, ...perso }); }
         catch (err) { avertissement = `Les lignes sont bien marquées comme signalées, mais ${garder ? `les destinataires et l’adresse ${W.du}` : 'le choix d’affichage'} n’ont pas pu être mémorisés (${err.message}) : il faudra les saisir à nouveau la prochaine fois.`; }
       }
-      try { await chargerSuivi(); } catch (err) { /* le marquage est fait : la liste se relira au prochain affichage */ }
+      try { await chargerSuivi([T_JOU]); } catch (err) { /* le marquage est fait : la liste se relira au prochain affichage */ }
       S.mSel = new Set(); S.mMail = null; S.mBrouillon = null;
       vueModifs();
       etat(`${ids.length} ligne${ids.length > 1 ? 's' : ''} signalée${ids.length > 1 ? 's' : ''}${avertissement ? ' · destinataires non mémorisés' : ''}`);
@@ -4194,7 +4381,21 @@ async function enregistrerTarifs() {
 // 13. Pensions : calcul élève par élève
 // =====================================================================
 const JOUR = 86400000;
-const correctionDe = (e, c) => (S.corrections || []).find(x => String(x.Dossier) === String(e[COL.dossier]) && x.Colonne === c);
+// P88 : index « dossier, puis colonne → correction », au lieu de parcourir toute la liste pour chaque élève. Il est refait dès que la liste des
+// corrections est remplacée (chaque lecture par chargerSuivi en crée une nouvelle) ou change de longueur. Comme la recherche d'origine :
+// la première correction lue l'emporte, le dossier se compare en texte et la colonne strictement. L'index est attaché à sa liste (WeakMap) :
+// il disparaît avec elle, rien n'est gardé d'une lecture à l'autre ni d'un profil à l'autre.
+const SANS_CORRECTION = [], _idxCorrections = new WeakMap();
+function indexCorrections() {
+  const L = S.corrections || SANS_CORRECTION; let I = _idxCorrections.get(L);
+  if (!I || I.n !== L.length) {
+    const par = new Map();
+    L.forEach(x => { const d = String(x.Dossier); let m = par.get(d); if (!m) par.set(d, m = new Map()); if (!m.has(x.Colonne)) m.set(x.Colonne, x); });
+    _idxCorrections.set(L, I = { n: L.length, par });
+  }
+  return I.par;
+}
+const correctionDe = (e, c) => { const m = indexCorrections().get(String(e[COL.dossier])); return m ? m.get(c) : undefined; };
 
 function calculPension(e, T = S.tarifs) {
   const tri = T.trimestres, alertes = [];
@@ -4342,9 +4543,20 @@ const ajTrimestre = o => (o && o.popinette !== undefined && o.popinette !== '' &
 const libelleLot = c => /^comp/.test(c) ? titreComp(c) : c === 'ad' ? 'Mode de paiement à définir' : (LOTS.find(l => l[0] === c) || [])[1] ?? c;
 const verrouDe = (periode, lot) => (S.verrous || []).find(v => v.Periode === periode && v.Lot === lot);
 // Montant figé d'un élève pour un trimestre (s'il appartient à un lot verrouillé)
+// P85 : table « trimestre, puis élève → ligne figée et son verrou », construite une fois par lecture des verrous (chargerVerrous remplace
+// S.verrous) au lieu de parcourir tous les lots pour chaque élève et chaque trimestre. Comme le parcours d'origine : le premier verrou du
+// trimestre qui contient l'élève l'emporte, et sa première ligne. La table est attachée à la liste des verrous (WeakMap) : elle disparaît avec elle.
+const SANS_VERROU = [], _idxFiges = new WeakMap();
 function fige(dossier, periode) {
-  for (const v of S.verrous || []) if (v.Periode === periode) { const l = v.lignes.find(x => String(x.dossier) === String(dossier)); if (l) return { l, v }; }
-  return null;
+  const V = S.verrous || SANS_VERROU; let I = _idxFiges.get(V);
+  if (!I || I.n !== V.length) {
+    const par = new Map();
+    V.forEach(v => { let m = par.get(v.Periode); if (!m) par.set(v.Periode, m = new Map());
+      (v.lignes || []).forEach(l => { const d = String(l.dossier); if (!m.has(d)) m.set(d, { l, v }); }); });
+    _idxFiges.set(V, I = { n: V.length, par });
+  }
+  const m = I.par.get(periode), r = m && m.get(String(dossier));
+  return r ? { l: r.l, v: r.v } : null;
 }
 // Lot « naturel » d'un élève (selon boursier et mode de paiement)
 const lotNaturel = x => (LOTS.slice(0, 4).find(l => l[2](x)) || [])[0] || null;
@@ -4403,14 +4615,17 @@ function statsPension(base) {
   ];
   // Lots : appartenance au trimestre (lot verrouillé, sinon lot actuel)
   const libLot = libelleLot;
-  const lotDeT = lotTrimestre;
+  // P85 : le lot de chaque élève à chaque trimestre est calculé une fois, puis relu pour chaque case du tableau
+  const lotsDe = new Map(base.map(x => [x, tri.map((t, k) => lotTrimestre(x, k))]));
+  const lotDeT = (x, k) => lotsDe.get(x)[k];
   const cles = [...new Set(tri.flatMap((t, k) => base.map(x => lotDeT(x, k))))].sort((a, b) => { const o = c => ['np', 'nf', 'bp', 'bf'].indexOf(c) >= 0 ? ['np', 'nf', 'bp', 'bf'].indexOf(c) : /^comp/.test(c) ? 5 : 9; return o(a) - o(b) || a.localeCompare(b); });
   const lots = cles.map(c => ({ c, lib: libLot(c), nb: tri.map((t, k) => base.filter(x => lotDeT(x, k) === c).length), m: tri.map((t, k) => s(base.filter(x => lotDeT(x, k) === c), x => x.totalT(k))),
     verrou: tri.map(t => !!verrouDe(t.nom, c)) }));
   const regimes = [...new Set(base.map(x => x.e[COL.regime] || 'Non renseigné'))].sort();
   const parRegime = regimes.map(r => { const l = base.filter(x => (x.e[COL.regime] || 'Non renseigné') === r); return { r, nb: l.length, horsB: tri.map((t, k) => s(l, x => x.totalT(k) + (val(x, k).bourse || 0))), net: tri.map((t, k) => s(l, x => x.totalT(k))) }; });
   const fige = tri.map((t, k) => s(base.filter(x => x.figes[k]), x => x.totalT(k))), prep = tri.map((t, k) => r2(M.total[k] - fige[k]));
-  const avT = tri.map(t => r2(avoirsEmis().filter(a => a.Periode === t.nom).reduce((a, b) => a + nombre(b.Montant), 0)));   // avoirs par trimestre
+  const emis = avoirsEmis();   // P85 : lus une fois pour tout le bilan
+  const avT = tri.map(t => r2(emis.filter(a => a.Periode === t.nom).reduce((a, b) => a + nombre(b.Montant), 0)));   // avoirs par trimestre
   const nbF = k => base.filter(x => x.figes[k]).length;
   const compte = f => base.filter(f).length;
   const cellE = (v, signe) => `<td class="montant">${v ? `${signe && signe !== '±' ? `${signe} ` : ''}${eur(v)}` : '–'}</td>`;
@@ -4455,7 +4670,7 @@ function statsPension(base) {
     <div class="conteneur-table"><table class="pension stats-p"><thead><tr>${entete}</tr></thead><tbody>
       <tr><td>Verrouillé (validé par l’agence comptable)</td>${tri.map((t, k) => `<td class="montant">${fige[k] ? `🔒 ${eur(fige[k])}<div class="note" style="margin:0">${nbF(k)} élèves</div>` : '–'}</td>`).join('')}${cellE(r2(fige.reduce((a, b) => a + b, 0)))}</tr>
       <tr><td>En préparation</td>${avecAn(prep).map(v => cellE(v)).join('')}</tr>
-      ${avoirsEmis().length ? `<tr><td>Avoirs émis sur les lots verrouillés (à déduire)</td>${avecAn(avT).map(v => `<td class="montant">${v ? `− ${eur(v)}` : '–'}</td>`).join('')}</tr>` : ''}
+      ${emis.length ? `<tr><td>Avoirs émis sur les lots verrouillés (à déduire)</td>${avecAn(avT).map(v => `<td class="montant">${v ? `− ${eur(v)}` : '–'}</td>`).join('')}</tr>` : ''}
     </tbody></table></div>
     <h2 class="section">Effectifs facturés</h2>
     <div class="chiffres">
@@ -4476,7 +4691,7 @@ function statsPension(base) {
           ['Nuitées de week-end non encore intégrées', E(weReste, '+')], ['Estimation annuelle nette', E(estimation)]] },
         { titre: 'Par lot de facturation', entetes: ent, droite: colsD, largeurs: { 0: 95 }, lignes: [...lots.map(l => [l.lib, ...l.m.map((v, k) => l.nb[k] ? `${l.verrou[k] ? '[V] ' : ''}${eur(v)} (${l.nb[k]})` : '-'), E(r2(l.m.reduce((a, b) => a + b, 0)))]), ['Total', ...avecAn(M.total).map(v => E(v))]] },
         { titre: 'Par régime (net)', entetes: ent, droite: colsD, largeurs: { 0: 95 }, lignes: parRegime.map(r => [`${r.r} (${r.nb})`, ...avecAn(r.net).map(v => E(v))]) },
-        { titre: 'Avancement', entetes: ent, droite: colsD, largeurs: { 0: 95 }, lignes: [['Verrouillé', ...avecAn(fige).map(v => E(v))], ['En préparation', ...avecAn(prep).map(v => E(v))], ...(avoirsEmis().length ? [['Avoirs émis (à déduire)', ...avecAn(avT).map(v => E(v, '−'))]] : [])] },
+        { titre: 'Avancement', entetes: ent, droite: colsD, largeurs: { 0: 95 }, lignes: [['Verrouillé', ...avecAn(fige).map(v => E(v))], ['En préparation', ...avecAn(prep).map(v => E(v))], ...(emis.length ? [['Avoirs émis (à déduire)', ...avecAn(avT).map(v => E(v, '−'))]] : [])] },
       ] });
   };
   return { html, pdf };
@@ -4636,7 +4851,9 @@ function vuePension() {
   const membres = base.filter(filtreLot);
   const verrou = !annuel && estLotFact(lot) && /\d$/.test(lot) || (!annuel && LOTS_FACTURATION.includes(lot)) ? verrouDe(periode, lot) : null;
   // Lot d'un élève à un trimestre : lot verrouillé s'il a été figé, sinon lot actuel
-  const lotAuT = lotTrimestre;
+  // P85 : calculé au plus une fois par élève et par trimestre pour cet affichage (liste des lots du filtre, puis filtre lui-même)
+  const lotsVus = new Map();
+  const lotAuT = (x, i) => { let l = lotsVus.get(x); if (!l) lotsVus.set(x, l = []); return l[i] ?? (l[i] = lotTrimestre(x, i)); };
   const libLotP = libelleLot;
   const [lotFT, lotFC] = String(S.pLotT || '').split('|'), iLotF = tri.findIndex(t => t.nom === lotFT);
   const optionsLotT = tri.flatMap((t, i) => [...new Set(base.map(x => lotAuT(x, i)))].sort((p, q) => { const o = c => { const j = ['np', 'nf', 'bp', 'bf'].indexOf(c); return j >= 0 ? j : /^comp/.test(c) ? 5 : 9; }; return o(p) - o(q) || p.localeCompare(q); }).map(c => [`${t.nom}|${c}`, `${t.nom} : ${libLotP(c)}${verrouDe(t.nom, c) ? ' 🔒' : c === 'compP' || c === 'compF' ? ' (en préparation)' : ''}`]));
@@ -4719,7 +4936,8 @@ function vuePension() {
     : `${nbExport} élève${plurielExp} affiché${plurielExp} (filtres compris)${annuel ? '' : ' ; pour un élève déjà facturé dans un lot verrouillé, les montants facturés'}`;
   const tableauVerrouille = v => {
     const lignes = lignesVerrou(v);
-    const nouveaux = /^comp/.test(v.Lot) ? [] : membres.filter(x => !v.lignes.some(z => String(z.dossier) === String(x.e[COL.dossier])));
+    const dansLot = new Set(v.lignes.map(z => String(z.dossier)));   // P85 : une seule passe sur les lignes du lot
+    const nouveaux = /^comp/.test(v.Lot) ? [] : membres.filter(x => !dansLot.has(String(x.e[COL.dossier])));
     const nomX = x => `${maj(x.e[COL.nom])} ${x.e[COL.prenom] || ''}`;
     const lotC = v.Lot === 'nf' || v.Lot === 'bf' ? 'compF' : 'compP';
     const attente = nouveaux.filter(x => !fige(String(x.e[COL.dossier]), periode)), factures = nouveaux.filter(x => fige(String(x.e[COL.dossier]), periode));
@@ -4820,8 +5038,9 @@ function vuePension() {
       <button class="bouton petit" id="m-fermer" aria-label="Fermer">Fermer ✕</button></div>
     <div class="modale-corps">${detailPension(ouvert)}</div></div></div>` : ''}`;
 
-  const garderFocus = (id, fn) => $(id).addEventListener('input', ev => { fn(ev.target); const p = ev.target.selectionStart; vuePension(); const i = $(id); if (i && i.setSelectionRange) { i.focus(); i.setSelectionRange(p, p); } });
-  garderFocus('#p-recherche', el => { S.qPension = el.value; });
+  // P85 : la recherche attend la fin de la frappe (outil commun, curseur gardé) au lieu de recalculer toutes les pensions à chaque lettre ;
+  // si la page a changé entre-temps (champ disparu), rien n'est redessiné
+  rechercheVive('#p-recherche', x => { S.qPension = x; }, () => { if ($('#p-recherche')) vuePension(); });
   $('#p-classe').addEventListener('input', ev => { S.pClasse = ev.target.value; vuePension(); });
   $('#p-regime').addEventListener('input', ev => { S.pRegime = ev.target.value; vuePension(); });
   $('#p-dem').addEventListener('input', ev => { S.pDem = ev.target.value; vuePension(); });
@@ -5672,24 +5891,33 @@ function brancherReglagesConcerne() {
 const repAut = (v, e, c) => { if (e && c && !concerne(e, c)) return 'n/c'; const b = bool(v); return b === true ? 'Oui' : b === false ? 'Non' : ''; };
 const celluleAut = (v, e, c) => { const r = repAut(v, e, c); if (r === 'n/c') return '<td class="aut nc" title="Non concerné">n/c</td>'; return r === 'Oui' ? '<td class="aut oui">✓</td>' : r === 'Non' ? '<td class="aut non">✗</td>' : '<td class="aut nr">–</td>'; };
 
+let _vscoEnLecture = 0;   // P86 : lectures de la table en cours (une copie en cours de remplissage ne reçoit pas de mise à jour locale)
 async function chargerVieScolaire() {
-  S.vsco = new Map();
+  S.vsco = new Map(); _vscoEnLecture++;
   try {
     const tables = await listerTables();
     if (tables.includes(T_VSC)) enLignes(await grist.docApi.fetchTable(T_VSC)).forEach(r => S.vsco.set(String(r.Dossier), r));
   } catch (e) { /* facultatif */ }
+  finally { _vscoEnLecture--; }
 }
 async function assurerTableVieScolaire() {
   if (!(await structureModifiable())) return;
   const tables = await listerTables();
   if (!tables.includes(T_VSC)) { await appliquerActions([['AddTable', T_VSC, [col('Dossier'), col('Chambre'), col('Remarque'), col('Eleve')]]]); await colonneEleveCalculee(T_VSC); }
 }
+// P86 : la table est relue juste avant d'écrire (la ligne de l'élève peut avoir été créée entre-temps par une autre personne), mais plus après :
+// la copie en mémoire reçoit les valeurs envoyées et le numéro de ligne rendu par Grist. La table est relue comme avant si Grist ne rend pas de
+// numéro de ligne, ou si une autre lecture a commencé pendant l'écriture. Une écriture refusée laisse la copie telle qu'elle vient d'être relue.
 async function majVieScolaire(e, champs) {
   try {
     await assurerTableVieScolaire(); await chargerVieScolaire();
-    const d = String(e[COL.dossier]), ex = S.vsco.get(d);
-    await appliquerActions([ex ? ['UpdateRecord', T_VSC, ex.id, champs] : ['AddRecord', T_VSC, null, { Dossier: d, ...champs }]]);
-    await chargerVieScolaire(); etat(`Enregistré : ${e[COL.prenom] || ''} ${maj(e[COL.nom])}`);
+    const d = String(e[COL.dossier]), ex = S.vsco.get(d), vsco0 = S.vsco;
+    const r = await appliquerActions([ex ? ['UpdateRecord', T_VSC, ex.id, champs] : ['AddRecord', T_VSC, null, { Dossier: d, ...champs }]]);
+    const id = ex ? ex.id : ((r && r.retValues) || [])[0];
+    if (S.vsco !== vsco0 || _vscoEnLecture || !(Number(id) > 0)) await chargerVieScolaire();   // autre lecture commencée ou en cours, ou numéro de ligne inconnu
+    else if (ex) Object.assign(ex, champs);
+    else S.vsco.set(d, { id, Dossier: d, Chambre: '', Remarque: '', ...champs });
+    etat(`Enregistré : ${e[COL.prenom] || ''} ${maj(e[COL.nom])}`);
   } catch (err) { erreur('Enregistrement impossible (droits insuffisants ?) : ' + err.message); }
 }
 const vsco = e => S.vsco.get(String(e[COL.dossier])) || {};
@@ -5806,9 +6034,10 @@ const creneauxEtude = () => (S.etudeCreneaux && S.etudeCreneaux.length ? S.etude
 // Salles d'étude du soir : [libellé, classes], modifiables depuis le cahier
 const groupesEtudeSoir = () => (S.etudeSoir && S.etudeSoir.length ? S.etudeSoir : [ORDRE_CLASSES.slice()]).map(l => [l.map(courtClasse).join(', ') || 'aucune classe', l]);
 const CAHIERS = [
-  ['garcons', 'Cahier internat garçons', 'Internes garçons de l’internat lycée, avec leur chambre', e => elevesPublic('G').includes(e)],
-  ['filles', 'Cahier internat filles', 'Internes filles de l’internat lycée, avec leur chambre', e => elevesPublic('F').includes(e)],
-  ['bts', 'Cahier internat pôle BTS', 'Étudiants de BTS internes au pôle BTS, avec leur chambre', e => elevesPublic('bts').includes(e)],
+  // P83 : chaque élève est testé directement (dansPublic), au lieu de refaire la liste du public pour chaque élève testé
+  ['garcons', 'Cahier internat garçons', 'Internes garçons de l’internat lycée, avec leur chambre', e => dansPublic(e, 'G')],
+  ['filles', 'Cahier internat filles', 'Internes filles de l’internat lycée, avec leur chambre', e => dansPublic(e, 'F')],
+  ['bts', 'Cahier internat pôle BTS', 'Étudiants de BTS internes au pôle BTS, avec leur chambre', e => dansPublic(e, 'bts')],
   ['mercredi', 'Cahier du mercredi midi', 'Élèves qui prennent le repas du mercredi midi', e => concerne(e, colAut('repasMercredi')) && bool(e[colAut('repasMercredi')]) === true],
   ['etude-soir', 'Étude du soir', 'Internes en étude du soir, par groupe de classes', e => estCategorie(e, 'interne') && groupesEtudeSoir().some(g => g[1].includes(e[COL.classe]))],
   ['etude', 'Cahier d’étude', 'Élèves des classes encadrées (3ème) et élèves qui ne doivent pas sortir quand ils n’ont pas cours', e => estEncadre(e) || sortieInterdite(e)],
@@ -5847,11 +6076,9 @@ const estInterne = e => estInscrit(e) && estCategorie(e, 'interne', 'interne-ext
 const mineur = e => { const a = age(e[COL.naissance]); return a !== null && a < 18; };
 const chambreLycee = e => !!cleCh(e) && !cleCh(e).startsWith('bts-');
 // Élèves d'un public : lycée = internes hors BTS + BTS placés dans une chambre du lycée ; BTS = les autres BTS internes
-function elevesPublic(pub) {
-  if (pub === 'bts') return S.eleves.filter(e => estInterne(e) && estBTS(e) && !chambreLycee(e));
-  if (pub === 'tous') return S.eleves.filter(estInterne);
-  return S.eleves.filter(e => estInterne(e) && sexe(e) === pub && (!estBTS(e) || chambreLycee(e)));
-}
+const dansPublic = (e, pub) => (pub === 'bts' ? estInterne(e) && estBTS(e) && !chambreLycee(e) : pub === 'tous' ? estInterne(e)
+  : estInterne(e) && sexe(e) === pub && (!estBTS(e) || chambreLycee(e)));
+function elevesPublic(pub) { return S.eleves.filter(e => dansPublic(e, pub)); }
 const elevesPlan = cle => elevesPublic((S.plans[cle] || {}).public || ({ filles: 'F', garcons: 'G', bts: 'bts' })[cle] || 'tous');
 const btsMineurs = sx => S.eleves.filter(e => estInterne(e) && estBTS(e) && sexe(e) === sx && mineur(e));
 const CAHIER_PUBLIC = { F: 'filles', G: 'garcons', bts: 'bts' };
@@ -6152,8 +6379,9 @@ function vueCahiers() {
   }
   const [k, titre, desc, filtre] = C;
   const q = norm(S.cQ).trim();
-  let L = ins.filter(filtre).filter(e => (!S.cClasse || e[COL.classe] === S.cClasse) && (!q || norm(`${e[COL.nom]} ${e[COL.prenom]} ${vsco(e).Chambre || ''}`).includes(q)));
-  const classes = [...new Set(ins.filter(filtre).map(e => e[COL.classe]).filter(Boolean))].sort(triClasses);
+  const duCahier = ins.filter(filtre);   // P83 : les élèves du cahier, une fois par affichage
+  let L = duCahier.filter(e => (!S.cClasse || e[COL.classe] === S.cClasse) && (!q || norm(`${e[COL.nom]} ${e[COL.prenom]} ${vsco(e).Chambre || ''}`).includes(q)));
+  const classes = [...new Set(duCahier.map(e => e[COL.classe]).filter(Boolean))].sort(triClasses);
   const internat = k === 'garcons' || k === 'filles' || k === 'bts';
   const triDefaut = internat ? 'chambre' : 'classe', tri = S.cTri || triDefaut;
   const parNom = (a, b) => String(a[COL.nom]).localeCompare(String(b[COL.nom]), 'fr') || String(a[COL.prenom]).localeCompare(String(b[COL.prenom]), 'fr');
@@ -6190,7 +6418,7 @@ function vueCahiers() {
     const g = GR[S.esOnglet || 0], G = L.filter(e => g[1].includes(e[COL.classe]));
     const toutesClasses = [...new Set([...EFFECTIFS.map(c => c[0]), ...S.eleves.map(e => e[COL.classe]).filter(Boolean)])].sort(triClasses);
     const partMercredi = e => bool(e[colAut('departMercredi')]) === true;
-    const compteG = gr => ins.filter(filtre).filter(e => gr[1].includes(e[COL.classe])).length;
+    const compteG = gr => duCahier.filter(e => gr[1].includes(e[COL.classe])).length;
     corps = `<div class="statuts" role="tablist">${GR.map((gr, i) => `<button role="tab" data-esonglet="${i}" aria-selected="${(S.esOnglet || 0) === i}">Étude ${i + 1} : ${esc(gr[0])}<span class="nb">${compteG(gr)}</span></button>`).join('')}</div>
       <div class="classes-etude"><span class="note" style="margin:0">Classes de la salle ${(S.esOnglet || 0) + 1} :</span>
         ${g[1].map(c => `<span class="puce-classe" style="--c:${couleurClasse(c)}">${esc(courtClasse(c))}<button data-es-retirer="${esc(c)}" title="Retirer cette classe de la salle" aria-label="Retirer ${esc(courtClasse(c))}">✕</button></span>`).join('')}
@@ -6302,8 +6530,9 @@ function vueCahiers() {
 const T_WE = 'Weekends_BTS';
 const isoJ = d => d.toISOString().slice(0, 10);
 const jourFr = iso => new Date(iso + 'T12:00:00Z').toLocaleDateString('fr-FR', { weekday: 'short', day: '2-digit', month: '2-digit', timeZone: 'UTC' });
+let _weEnLecture = 0;   // P86 : lectures de la table en cours (voir majWeekend)
 async function chargerWeekends() {
-  S.we = new Map();
+  S.we = new Map(); _weEnLecture++;
   try {
     const tables = await listerTables();
     if (!tables.includes(T_WE)) return;
@@ -6313,10 +6542,11 @@ async function chargerWeekends() {
       let n = [], i = []; try { n = JSON.parse(r.Nuits || '[]'); } catch (e) { /* ignoré */ } try { i = JSON.parse(r.Integre || '[]'); } catch (e) { /* ignoré */ }
       if (!Array.isArray(n)) n = []; if (!Array.isArray(i)) i = [];
       const d = String(r.Dossier), w = S.we.get(d);
-      if (w) { n.forEach(x => w.nuits.add(x)); i.forEach(x => w.integre.add(x)); w.annee = w.annee || r.Annee === 'Oui'; }
+      if (w) { n.forEach(x => w.nuits.add(x)); i.forEach(x => w.integre.add(x)); w.annee = w.annee || r.Annee === 'Oui'; w.fusion = true; }   // fusion : plusieurs lignes (P86, voir majWeekend)
       else S.we.set(d, { id: r.id, nuits: new Set(n), annee: r.Annee === 'Oui', integre: new Set(i) });
     });
   } catch (e) { /* facultatif */ }
+  finally { _weEnLecture--; }
 }
 async function assurerTableWeekends() {
   if (!(await structureModifiable())) return;
@@ -6324,16 +6554,22 @@ async function assurerTableWeekends() {
   if (!tables.includes(T_WE)) { await appliquerActions([['AddTable', T_WE, [col('Dossier'), col('Nuits'), col('Annee'), col('Integre'), col('Eleve')]]]); await colonneEleveCalculee(T_WE); }
 }
 const weDe = e => S.we.get(String(e[COL.dossier])) || { nuits: new Set(), annee: false, integre: new Set() };
+// P86 : la table est relue juste avant d'écrire (les nuits cochées entre-temps par une autre personne sont gardées), mais plus après : la copie en
+// mémoire reçoit ce qui vient d'être écrit et le numéro de ligne rendu par Grist. Relue comme avant si l'élève a plusieurs lignes (elles se
+// fusionnent à la lecture : ce qui est écrit sur l'une ne dit pas le résultat), si Grist ne rend pas de numéro de ligne, ou si une autre lecture
+// de la table a commencé pendant l'écriture. Une écriture refusée laisse la copie telle qu'elle vient d'être relue.
 async function majWeekend(e, fn) {
   try {
     await assurerTableWeekends(); await chargerWeekends();
-    const d = String(e[COL.dossier]), w = weDe(e), c = { nuits: new Set(w.nuits), annee: w.annee, integre: new Set(w.integre) };
+    const d = String(e[COL.dossier]), w = weDe(e), c = { nuits: new Set(w.nuits), annee: w.annee, integre: new Set(w.integre) }, we0 = S.we;
     fn(c);
     // La colonne Integre n'est envoyée que si elle change (elle est réservée à l'intendance)
     const champs = { Nuits: JSON.stringify([...c.nuits].sort()), Annee: c.annee ? 'Oui' : '' }, integre = JSON.stringify([...c.integre].sort());
     if (integre !== JSON.stringify([...w.integre].sort())) champs.Integre = integre;
-    await appliquerActions([w.id ? ['UpdateRecord', T_WE, w.id, champs] : ['AddRecord', T_WE, null, { Dossier: d, ...champs }]]);
-    await chargerWeekends();
+    const r = await appliquerActions([w.id ? ['UpdateRecord', T_WE, w.id, champs] : ['AddRecord', T_WE, null, { Dossier: d, ...champs }]]);
+    const id = w.id || ((r && r.retValues) || [])[0];
+    if (w.fusion || S.we !== we0 || _weEnLecture || !(Number(id) > 0)) await chargerWeekends();
+    else S.we.set(d, { id, nuits: c.nuits, annee: c.annee, integre: c.integre });
   } catch (err) { erreur('Enregistrement impossible (droits insuffisants ?) : ' + err.message); }
 }
 // Vendredis de l'année scolaire (un week-end = nuit du vendredi + nuit du samedi)
@@ -6347,14 +6583,27 @@ function vendredisAnnee() {
 const nuitsDuWE = v => reglagesWE().nuits.map(j => { const d = new Date(v + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + (j + 2) % 7); return isoJ(d); });
 // Nuits « à l'année » : toutes les nuits facturées (vendredis et samedis, sauf autre réglage), pendant les trimestres (pas pendant les vacances)
 function enTrimestre(iso) { const d = new Date(iso + 'T00:00:00Z'); return (S.tarifs || tarifsDefaut()).trimestres.some(t => d >= dmy(t.debut) && d < dmy(t.fin)); }
+// P83 : les nuits « à l'année » (toutes les nuits facturées de l'année scolaire, hors vacances) ne dépendent que des réglages : elles sont gardées
+// tant que la rentrée, la fin d'année, les nuits facturées et les dates des trimestres sont les mêmes (clé comparée à chaque appel), au lieu de
+// reconstruire la liste des vendredis pour chaque élève
+let _nuitsAnnee = { cle: null, nuits: [] };
+function nuitsAnneeWE() {
+  const T = S.tarifs || tarifsDefaut();
+  const cle = JSON.stringify([DATE_RENTREE, (S.tarifs || {}).dateProlongation ?? null, nuitsWESures((S.tarifs || {}).weekendNuits), T.trimestres.map(t => [t.debut, t.fin])]);
+  if (_nuitsAnnee.cle !== cle) _nuitsAnnee = { cle, nuits: vendredisAnnee().flatMap(v => nuitsDuWE(v)).filter(enTrimestre) };
+  return _nuitsAnnee.nuits;
+}
 function nuitsEleve(e) {
   const w = weDe(e), s = new Set(w.nuits);
-  if (w.annee) vendredisAnnee().forEach(v => nuitsDuWE(v).forEach(n => { if (enTrimestre(n)) s.add(n); }));   // toute l'année scolaire, hors vacances
+  if (w.annee) nuitsAnneeWE().forEach(n => s.add(n));   // toute l'année scolaire, hors vacances
   return [...s].sort();
 }
+// P83 : nuits d'un élève calculées une fois pour un affichage : total, passées non intégrées (n), à venir non intégrées (f)
+const bilanNuits = (e, auj = isoJ(new Date())) => { const w = weDe(e), toutes = nuitsEleve(e), reste = toutes.filter(n => !w.integre.has(n));
+  return { tot: toutes.length, n: reste.filter(n => n <= auj), f: reste.filter(n => n > auj) }; };
 // Nuits non intégrées : passées seulement (par défaut), ou aussi celles à venir (estimation, intégration anticipée)
 const nuitsNonIntegrees = (e, avecFutur = false) => { const w = weDe(e), auj = isoJ(new Date()); return nuitsEleve(e).filter(n => (avecFutur || n <= auj) && !w.integre.has(n)); };
-const nuitsAVenir = e => { const w = weDe(e), auj = isoJ(new Date()); return nuitsEleve(e).filter(n => n > auj && !w.integre.has(n)); };
+// (les nuits à venir non intégrées : champ f de bilanNuits, P83)
 const prixNuit = () => Number((S.tarifs || tarifsDefaut()).nuiteeWE) || 0;
 const etudiantsWE = () => trierEleves(S.eleves.filter(e => regimeWE(e) && concerneWE(e)));
 function trimestreDe(iso) { const d = new Date(iso + 'T00:00:00Z'), T = (S.tarifs || tarifsDefaut()).trimestres; const i = T.findIndex(t => d >= dmy(t.debut) && d <= dmy(t.fin)); return i >= 0 ? T[i].nom : (T.find(t => d < dmy(t.debut)) || T[T.length - 1]).nom; }
@@ -6401,11 +6650,13 @@ function vueWeekends() {
   if (!S.weSemaine || !V.includes(S.weSemaine)) S.weSemaine = [...V].reverse().find(v => v <= auj) || V[0];
   const iv = V.indexOf(S.weSemaine), ven = S.weSemaine, NU = nuitsDuWE(ven), noms = nomsNuitsWE(), prix = prixNuit();
   const Maj = t => t.charAt(0).toUpperCase() + t.slice(1), etu = motEleveWE(), duNoms = noms.map(n => `du ${n}`);
-  const L = etudiantsWE().filter(e => !S.weClasse || e[COL.classe] === S.weClasse);
+  // P83 : la liste des élèves concernés et les nuits de chacun sont calculées une fois pour cet affichage
+  const E = etudiantsWE(), NE = new Map(E.map(e => [e, bilanNuits(e, auj)]));
+  const L = E.filter(e => !S.weClasse || e[COL.classe] === S.weClasse);
   const futur = !!S.weFutur;
-  const aIntegrer = etudiantsWE().map(e => ({ e, n: nuitsNonIntegrees(e), f: nuitsAVenir(e) })).filter(x => x.n.length || x.f.length);
-  const estimAnnee = etudiantsWE().reduce((s, e) => s + nuitsEleve(e).length, 0) * prixNuit();
-  const classes = [...new Set(etudiantsWE().map(e => e[COL.classe]))].sort(triClasses);
+  const aIntegrer = E.map(e => ({ e, n: NE.get(e).n, f: NE.get(e).f })).filter(x => x.n.length || x.f.length);
+  const estimAnnee = E.reduce((s, e) => s + NE.get(e).tot, 0) * prixNuit();
+  const classes = [...new Set(E.map(e => e[COL.classe]))].sort(triClasses);
   const tri = S.tarifs.trimestres, trimDefaut = S.weTrim || trimestreDe(auj);
   const coche = (e, n) => { const w = weDe(e); return w.nuits.has(n) || (w.annee && enTrimestre(n)); };
   const vac = !enTrimestre(NU[0]);
@@ -6442,13 +6693,13 @@ function vueWeekends() {
     ${vac ? `<p class="motifs-cas">Ce week-end tombe pendant les vacances : les ${etu}s « à l’année » n’y sont pas comptés automatiquement.</p>` : ''}
     <div class="conteneur-table plein"><table class="travail cahier"><thead><tr><th>${Maj(etu)}</th><th>Classe</th><th>Chambre</th><th>Reste à l’année</th>
       ${NU.map((n, i) => `<th class="t">${Maj(noms[i])} ${esc(jourFr(n).slice(4))}</th>`).join('')}<th class="montant">Nuits de l’année</th><th class="montant">Non intégré (dont à venir)</th></tr></thead>
-    <tbody>${L.map(e => { const w = weDe(e), tot = nuitsEleve(e).length, ni = nuitsNonIntegrees(e, true).length;
+    <tbody>${L.map(e => { const w = weDe(e), b = NE.get(e), tot = b.tot, ni = b.n.length + b.f.length;
       const caseN = n => { const auto = w.annee && enTrimestre(n) && !w.nuits.has(n), integ = w.integre.has(n);
         return `<td class="t" style="text-align:center"><input type="checkbox" data-we-nuit="${idSur(e.id)}" data-nuit="${n}" ${coche(e, n) ? 'checked' : ''} ${auto || integ ? 'disabled' : ''} title="${integ ? 'Déjà intégré à la pension' : auto ? 'Compté automatiquement (reste à l’année)' : ''}">${integ ? ' <span class="note">intégré</span>' : ''}</td>`; };
       return `<tr><td class="s"><button class="lien-eleve" data-fiche-vie="${idSur(e.id)}"><strong>${esc(maj(e[COL.nom]))}</strong>&nbsp;${esc(e[COL.prenom] || '')}</button></td>
         <td class="s">${esc(courtClasse(e[COL.classe] || ''))}</td><td class="s">${esc(vsco(e).Chambre || '')}</td>
         <td class="t" style="text-align:center"><input type="checkbox" data-we-annee="${idSur(e.id)}" ${w.annee ? 'checked' : ''}></td>${NU.map(caseN).join('')}
-        <td class="montant">${tot}</td><td class="montant ${ni ? 'fort' : ''}">${ni ? eur(ni * prix) : '–'}${nuitsAVenir(e).length ? `<div class="note" style="margin:0">dont ${eur(nuitsAVenir(e).length * prix)} à venir</div>` : ''}</td></tr>`; }).join('') || `<tr><td colspan="${6 + NU.length}" class="vide">${tagWE() === 'BTS' ? 'Aucun étudiant de BTS interne.' : tagWE() ? 'Aucun étudiant post-bac interne.' : 'Aucun élève concerné (public réglé dans Tarifs).'}</td></tr>`}</tbody></table></div>
+        <td class="montant">${tot}</td><td class="montant ${ni ? 'fort' : ''}">${ni ? eur(ni * prix) : '–'}${b.f.length ? `<div class="note" style="margin:0">dont ${eur(b.f.length * prix)} à venir</div>` : ''}</td></tr>`; }).join('') || `<tr><td colspan="${6 + NU.length}" class="vide">${tagWE() === 'BTS' ? 'Aucun étudiant de BTS interne.' : tagWE() ? 'Aucun étudiant post-bac interne.' : 'Aucun élève concerné (public réglé dans Tarifs).'}</td></tr>`}</tbody></table></div>
     <div class="actions" style="margin-top:10px"><span style="flex:1"></span><button class="bouton second" id="we-pdf">PDF de la feuille du week-end</button></div>
   </div>`;
   const eleve = id => S.eleves.find(e => e.id === Number(id));
@@ -6724,11 +6975,14 @@ async function assurerTableParam(t) {
     try { await appliquerActions([d]); } catch (e) { /* ignoré */ }
   }
 }
+// P89 : quand la ligne du réglage est cherchée ici, la table qui vient d'être lue sert aussi d'état d'avant pour « ↶ Annuler » (opts.avant,
+// module 20) : elle n'est pas lue une seconde fois juste après. Une ligne fournie par l'appelant vient de la mémoire : l'état d'avant est alors relu.
 async function paramEcrire(cle, valeur, ligne) {
   const t = TABLE_PARAM[cle];
   await assurerTableParam(t);
-  if (!ligne) { try { ligne = enLignes(await grist.docApi.fetchTable(t)).find(r => r.Cle === cle) || null; } catch (e) { ligne = null; } }
-  await appliquerActions([ligne ? ['UpdateRecord', t, ligne.id, { Valeur: valeur }] : ['AddRecord', t, null, { Cle: cle, Valeur: valeur }]]);
+  let lue = null;
+  if (!ligne) { try { lue = await grist.docApi.fetchTable(t); ligne = enLignes(lue).find(r => r.Cle === cle) || null; } catch (e) { lue = null; ligne = null; } }
+  await appliquerActions([ligne ? ['UpdateRecord', t, ligne.id, { Valeur: valeur }] : ['AddRecord', t, null, { Cle: cle, Valeur: valeur }]], lue ? { avant: { [t]: lue } } : {});
 }
 
 // ----- Qui est connecté ? Grist remplit l'adresse de l'auteur d'une ligne de « Connexions » (formule user.Email) -----
@@ -6943,9 +7197,14 @@ const REGLES = [
 ];
 // Règles par défaut (« Toutes ») : une table sans règle propre est lisible et modifiable par tout Éditeur (et lisible par les Lecteurs).
 // On n'y ajoute aucun refus : Grist s'y reporte pour toute lettre qu'une règle de table ne tranche pas, ce qui fermerait aussi les tables voulues lisibles par tous.
-async function etatRegles() {
+// P79 : les deux tables où Grist range ses règles, lues en même temps (elles l'étaient l'une après l'autre). La promesse rendue peut servir à
+// etatRegles puis à verifierRegles pour un même affichage (paramètre « lu ») : les règles ne sont alors lues qu'une fois. Rien n'est gardé au-delà.
+function lireTablesRegles() {
+  return Promise.all([grist.docApi.fetchTable('_grist_ACLResources'), grist.docApi.fetchTable('_grist_ACLRules')]).then(([res, regles]) => ({ res: enLignes(res), regles: enLignes(regles) }));
+}
+async function etatRegles(lu) {
   try {
-    const res = enLignes(await grist.docApi.fetchTable('_grist_ACLResources')), regles = enLignes(await grist.docApi.fetchTable('_grist_ACLRules'));
+    const { res, regles } = await (lu && typeof lu.then === 'function' ? lu : lireTablesRegles());
     const avecAcces = new Set(regles.filter(r => /user\.Acces\./.test(r.aclFormula || '')).map(r => r.resource));
     const tables = new Set(res.filter(r => avecAcces.has(r.id)).map(r => r.tableId));
     const attribut = regles.some(r => /"name"\s*:\s*"Acces"/.test(r.userAttributes || ''));
@@ -6990,7 +7249,12 @@ async function vueAdmin() {
   const onglet = S.adminOnglet || (ETAB.termine ? (S.profilsActifs ? 'utilisateurs' : 'installation') : 'demarrage');
   const tables = await listerTables().catch(() => []);
   const installe = tables.includes(T_USR) && tables.includes(T_DRT) && tables.includes(T_CNX);
-  const etatR = await etatRegles();
+  // P79 : les règles de Grist ne sont lues que par les onglets qui s'en servent (Installation, Règles Grist), et une seule fois par affichage :
+  // l'onglet « Règles Grist » passe la même lecture à verifierRegles. Les autres onglets (un clic sur ↑ ou ↓ dans les classes…) ne les lisent plus ;
+  // la liste de mise en place les lit elle-même, une fois (etapesDemarrage).
+  const ongletRegles = !['demarrage', 'installation', 'utilisateurs', 'profils', 'annee', 'formulaire', 'classes', 'regimes', 'synchro', 'donnees'].includes(onglet);
+  const luRegles = onglet === 'installation' || ongletRegles ? lireTablesRegles() : null; if (luRegles) luRegles.catch(() => { /* refus de Grist : etatRegles et verifierRegles le rendent « non lisible » */ });
+  const etatR = luRegles ? await etatRegles(luRegles) : null;
   const profils = S.droitsProfils.map(p => p.Profil).filter(Boolean);
   const nbUtil = p => S.utilisateurs.filter(u => u.Profil === p).length;
   const sel = (v, opts, attr) => `<select ${attr}>${opts.map(o => `<option ${o === v ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>`;
@@ -7050,7 +7314,7 @@ async function vueAdmin() {
   else if (onglet === 'synchro') corps = await ongletSynchro();
   else if (onglet === 'donnees') corps = await ongletDonnees();
   else {
-    const verif = await verifierRegles(), etatBloc = (i, t) => verif.lisible ? (verif.blocs.find(x => x.bloc === i && x.table === t) || {}).etat : null;
+    const verif = await verifierRegles(luRegles), etatBloc = (i, t) => verif.lisible ? (verif.blocs.find(x => x.bloc === i && x.table === t) || {}).etat : null;
     const ok = t => etatR.tables.has(t);
     corps = `${alerteAbsents}<p class="intro">Ces règles sont à saisir <strong>une seule fois</strong> dans Grist (menu Permissions avancées). Ensuite, tout se règle depuis les onglets Utilisateurs et Profils.</p>
       ${etatR.lisible ? `<p class="${etatR.attribut ? 'note' : 'motifs-cas'}">${etatR.attribut ? '✓ La propriété d’utilisateur « Acces » est installée.' : '✗ La propriété d’utilisateur « Acces » n’est pas encore créée (étape 4).'}</p>` : '<p class="note">État des règles non vérifiable depuis le widget.</p>'}
@@ -7165,19 +7429,20 @@ async function vueAcces() {
     [T_DMEM, 'Discipline'], [T_DCON, 'Discipline'], [T_PSEC, 'Discipline'], [T_INF, 'Infirmerie'], [T_SANTE, 'Infirmerie'], [T_PGEN, ''], [T_MOD, ''], [T_DSC, ''], [T_USR, 'soi'], [T_DRT, 'Administration'], [T_CNX, 'soi'], [T_CORB, 'soi'], [T_JACC, 'soi'], [T_NOTES, '']];
   // Sous permissions avancées, Grist ne liste pas une table refusée : elle apparaît « masquée » (équivalent de « refusée »)
   const refus = r => r === 'refusée' || r === 'masquée';
-  const res = [];
-  for (const [t, d] of aTester) {
+  // P79 : les tables sont toutes demandées en même temps (elles l'étaient une à une), avec l'état des règles ; les résultats gardent l'ordre de la liste
+  const tester = async ([t, d]) => {
     // « Fregata_import » est créée vide par l'installation : absente, elle est masquée ou attend « Compléter l'installation », comme les autres
-    if (!tables.includes(t)) { const cachee = S.profilsActifs; res.push([t, d, cachee ? 'masquée' : 'absente', cachee ? 'non listée par Grist pour ce compte' : '']); continue; }
-    try { const x = await grist.docApi.fetchTable(t), n = (x.id || []).length; res.push([t, d, 'lisible', `${n} ligne(s)`, n]); }
-    catch (e) { res.push([t, d, 'refusée', String(e.message || e).slice(0, 80)]); }
-  }
+    if (!tables.includes(t)) { const cachee = S.profilsActifs; return [t, d, cachee ? 'masquée' : 'absente', cachee ? 'non listée par Grist pour ce compte' : '']; }
+    try { const x = await grist.docApi.fetchTable(t), n = (x.id || []).length; return [t, d, 'lisible', `${n} ligne(s)`, n]; }
+    catch (e) { return [t, d, 'refusée', String(e.message || e).slice(0, 80)]; }
+  };
+  const [res, etatR] = await Promise.all([Promise.all(aTester.map(tester)), etatRegles()]);
   const attendu = d => !d || d === 'soi' ? 'lisible' : d.split('|').some(x => niveau(x) !== 'Aucun') ? 'lisible' : 'refusée';
   const libDom = d => !d ? 'tous les profils' : d === 'soi' ? 'sa propre ligne' : d.split('|').map(x => DOMAINES.find(z => z[0] === x)[1]).join(' ou ');
   const moiLigne = S.utilisateurs.find(u => String(u.Email || '').toLowerCase() === (S.moi || '')) || (S.utilisateurs.length === 1 ? S.utilisateurs[0] : null);
   // Écart : lecture différente de l'attendu, ou (pour « sa propre ligne ») plusieurs lignes visibles sans droit d'administration
   // Le propriétaire du document lit tout, quel que soit son profil : ce n'est pas un écart
-  const proprio = (await etatRegles()).complet;
+  const proprio = etatR.complet;
   const ecarts = res.filter(([t, d, r, x, n]) => r !== 'absente' && !(proprio && r === 'lisible') && ((refus(r) ? 'refusée' : r) !== attendu(d) || (d === 'soi' && r === 'lisible' && n > 1 && niveau('Administration') === 'Aucun')));
   const explication = ([t, d, r]) => r === 'lisible' ? `${t} est lisible alors que le profil ne devrait pas la voir : ses règles ne sont pas encore posées (voir Administration, onglet Règles).`
     : r === 'masquée' ? `${t} est masquée alors que le profil devrait la lire : vérifie la ligne de cette table dans les permissions avancées (R ne doit être rouge que pour les profils sans droit). Si la table n’a jamais été créée, le propriétaire doit cliquer sur « Compléter l’installation ».`
@@ -7345,6 +7610,23 @@ function texteRiche(doc, segs, x, y, w, { taille = 10.5, interligne = 1.38, poli
   });
   return y;
 }
+// P93 : plus grande taille de texte qui tient sur une page. « tailles » va de la plus grande à la plus petite ; la dernière sert sans essai
+// quand aucune autre ne tient (comme avant). La hauteur d'une lettre ne grandit jamais quand le texte rapetisse (mêmes mots, lignes plus
+// longues, interligne plus petit) : la taille trouvée est donc la même qu'en essayant toutes les tailles dans l'ordre. On essaie la taille
+// d'origine puis la suivante (les deux cas courants : autant d'essais qu'avant), puis le milieu de l'intervalle restant : 4 essais au plus
+// pour six tailles, au lieu de 5.
+function tailleQuiTient(tailles, tient) {
+  const n = tailles.length - 1, direct = Math.min(2, n);
+  for (let i = 0; i < direct; i++) if (tient(tailles[i])) return tailles[i];
+  let a = direct, b = n;   // la réponse est entre tailles[a] et tailles[b] ; tailles[n], la dernière, n'est jamais essayée
+  while (a < b) { const m = (a + b) >> 1; if (tient(tailles[m])) b = m; else a = m + 1; }
+  return tailles[a];
+}
+// P93 : un seul document d'essai pour toute une édition (logos lus une fois) ; chaque essai se fait sur une page neuve, la précédente est retirée
+function documentEssai() {
+  const doc = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4' }); let servi = false;
+  return () => { if (servi) { doc.addPage(); doc.deletePage(1); } servi = true; return doc; };
+}
 function lettreDiscipline(doc, c, d, t = 10.5) {
   const k = t / 10.5;   // facteur d'échelle des espacements (la lettre se resserre si le texte est long)
   const P = S.disc.param, e = S.eleves.find(x => String(x[COL.dossier]) === String(c.dossier));
@@ -7396,9 +7678,9 @@ async function pdfConvocations(c, liste, nom) {
     if (!c.date || !c.heure) return erreur('Indique la date et l’heure du conseil.');
     etat('Préparation des convocations…'); await chargerJsPDF(); await chargerUneFois(chargerModeles);
     const doc = new window.jspdf.jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+    const essai = documentEssai();
     liste.forEach((d, i) => {
-      let t = 10.5;
-      for (; t > 8; t -= 0.5) { const essai = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4' }); if (lettreDiscipline(essai, c, d, t) <= 266) break; }
+      const t = tailleQuiTient([10.5, 10, 9.5, 9, 8.5, 8], x => lettreDiscipline(essai(), c, d, x) <= 266);   // P93
       if (i) doc.addPage(); lettreDiscipline(doc, c, d, t);
     });
     doc.save(`${nom.replace(/[^\p{L}\d]+/gu, '_')}.pdf`); etat(`${liste.length} convocation${liste.length > 1 ? 's' : ''} éditée${liste.length > 1 ? 's' : ''}`);
@@ -7492,9 +7774,9 @@ async function pdfNotifications(c, liste, nom) {
     if (recoursIncomplet()) return erreur(MSG_RECOURS);
     etat('Préparation des notifications…'); await chargerJsPDF(); await chargerUneFois(chargerModeles);
     const doc = new window.jspdf.jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+    const essai = documentEssai();
     liste.forEach((d, i) => {
-      let t = 11;
-      for (; t > 8.5; t -= 0.5) { const essai = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4' }); if (lettreNotification(essai, c, d, t) <= 266) break; }
+      const t = tailleQuiTient([11, 10.5, 10, 9.5, 9, 8.5], x => lettreNotification(essai(), c, d, x) <= 266);   // P93
       if (i) doc.addPage(); lettreNotification(doc, c, d, t); doc.addPage(); versoRecours(doc);
     });
     doc.save(`${nom.replace(/[^\p{L}\d]+/gu, '_')}.pdf`); etat('Notification éditée (recto : décision, verso : voies de recours)');
@@ -7592,8 +7874,15 @@ function vueDiscipline() {
     $('#vue').querySelectorAll('[data-dc-ouvrir]').forEach(b => b.addEventListener('click', () => { const id = Number(b.dataset.dcOuvrir);
       S.dcModifie = false; S.dcConfEcrase = null; S.dcBrut = D.bruts.get(id) ?? null; S.discConseil = cloner(D.conseils.find(c => c.id === id)); vueDiscipline(); }));
   } else if (onglet === 'composition') {
-    $('#vue').querySelectorAll('[data-mem]').forEach(el => el.addEventListener('change', () => {
-      agir([['UpdateRecord', T_DMEM, Number(el.dataset.mem), { [el.dataset.champ]: el.value.trim() }]], 'Membre mis à jour');
+    // P86 : une case d'un membre n'écrit qu'une valeur dans sa ligne (table sans colonne calculée) : la copie en mémoire la reçoit, au lieu de
+    // relire trois tables après chaque case. Membre introuvable en mémoire ou écriture refusée : tout est relu, comme avant.
+    $('#vue').querySelectorAll('[data-mem]').forEach(el => el.addEventListener('change', async () => {
+      const id = Number(el.dataset.mem), champ = el.dataset.champ, valeur = el.value.trim(), m = S.disc.membres.find(x => x.id === id);
+      if (!m) return agir([['UpdateRecord', T_DMEM, id, { [champ]: valeur }]], 'Membre mis à jour');
+      try { await assurerTablesDiscipline(); await appliquerActions([['UpdateRecord', T_DMEM, id, { [champ]: valeur }]]); }
+      catch (err) { await chargerDiscipline(); return erreur('Action impossible (droits insuffisants ?) : ' + err.message); }
+      const m2 = S.disc.membres.find(x => x.id === id); if (m2) m2[champ] = valeur; else await chargerDiscipline();   // S.disc relu entre-temps : la ligne à jour est celle de la nouvelle copie
+      etat('Membre mis à jour'); vueDiscipline();
     }));
     // alpha 0.73 (lot 3) : retrait en deux clics ; le premier dit qui part et les conseils enregistrés qu'il préside (leurs courriers seraient
     // alors signés par le signataire des paramètres). Le retrait passe par la corbeille et « ↶ Annuler ».
@@ -7803,12 +8092,17 @@ function instancesElections() {
 
 // Donnees d'une ligne d'Infirmerie_sante : JSON modifiable hors du widget, ramené à la forme attendue (sinon vide)
 const santeLue = r => { let d = {}; try { d = JSON.parse(r.Donnees || '{}'); } catch (e) { /* ignoré */ } if (!estDicoJSON(d)) d = {}; if ('reperes' in d) d.reperes = reperesSurs(d.reperes); return d; };
-async function chargerCandidatures() {
-  S.cand = new Map(); S.carnet = [];
+// P78 : les candidatures (table Candidatures) et l'infirmerie (carnet de bord, fiches santé) se lisent séparément. La page des maîtres au pair
+// n'a besoin que des premières (chargerCandidaturesSeules) ; chargerCandidatures lit toujours les trois tables, dans le même ordre qu'avant.
+async function chargerCandidaturesSeules() {
+  S.cand = new Map();
   try {
     const tables = await listerTables();
     if (tables.includes(T_CAND)) enLignes(await grist.docApi.fetchTable(T_CAND)).forEach(r => S.cand.set(`${r.Type}|${r.Dossier}|${r.Resp || ''}`, r));
   } catch (e) { /* non autorisé */ }
+}
+async function chargerInfirmerie() {
+  S.carnet = [];
   try {
     const tables = await listerTables();
     if (tables.includes(T_INF)) S.carnet = enLignes(await grist.docApi.fetchTable(T_INF)).sort((a, b) => (b.Le || 0) - (a.Le || 0) || b.id - a.id);
@@ -7819,6 +8113,7 @@ async function chargerCandidatures() {
     if (tables.includes(T_SANTE)) enLignes(await grist.docApi.fetchTable(T_SANTE)).forEach(r => { S.santeMaj.set(String(r.Dossier), santeLue(r)); S.santeLignes.set(String(r.Dossier), r.id); });
   } catch (e) { /* non autorisé */ }
 }
+async function chargerCandidatures() { S.carnet = []; await chargerCandidaturesSeules(); await chargerInfirmerie(); }
 async function assurerTablesCandInf() {
   if (!(await structureModifiable())) return;
   const tables = await listerTables();
@@ -7872,7 +8167,8 @@ function vueMap() {
   $('#vue').querySelectorAll('[data-mapf]').forEach(b => b.addEventListener('click', () => { S.mapFiltre = b.dataset.mapf; vueMap(); }));
   $('#map-effet').addEventListener('change', ev => { S.mapEffet = ev.target.value; });
   const eleve = id => S.eleves.find(x => x.id === Number(id));
-  const appliquer = async (actions, msg) => { try { await appliquerActions(actions); await Promise.all([chargerCandidatures(), chargerSuivi()]); recalculer(); etat(msg); vueMap(); } catch (err) { erreur('Action impossible (droits insuffisants ?) : ' + err.message); } };
+  // P78 : une décision n'écrit que dans Candidatures et le suivi : le carnet de l'infirmerie et les fiches santé ne sont pas relus
+  const appliquer = async (actions, msg) => { try { await appliquerActions(actions); await Promise.all([chargerCandidaturesSeules(), chargerSuivi()]); recalculer(); etat(msg); vueMap(); } catch (err) { erreur('Action impossible (droits insuffisants ?) : ' + err.message); } };
   $('#vue').querySelectorAll('[data-map-recruter]').forEach(b => b.addEventListener('click', async () => {
     const e = eleve(b.dataset.mapRecruter), eff = $('#map-effet').value ? new Date($('#map-effet').value + 'T12:00:00').toLocaleDateString('fr-FR') : '';
     try {
@@ -7978,6 +8274,7 @@ const sante = (e, mm) => { const m = e._sansMaj ? {} : (mm || santeMaj(e)), dsT 
   ...Object.fromEntries(['pai', 'pps', 'pap'].map(k => [k, !voitBesoins() ? null : k in m ? !!m[k] : !infoPresente(k) ? null : bool(e[COL[k]]) === true])), vaccins: vraiTexte(e[COL_SANTE.vaccins]) }; };
 // PAI, PPS, PAP : famille protégée « besoins » (alpha 0.73.3) ; null pour un profil qui ne la lit pas, affiché « non communiqué » et jamais « Non »
 const ouiNonDispositif = v => (v === null ? NON_COMMUNIQUE : v ? 'Oui' : 'Non');
+const santeDe = (e, mm) => sante(e, mm);   // même fonction : vueInfirmerie garde sous le nom « sante » ses fiches déjà calculées (P83)
 // alpha 0.73 (lot 3) : la ligne de l'élève est relue juste avant d'écrire et fn s'applique à cette version (fn ne touche que ce qui a changé :
 // fusion rubrique par rubrique, la saisie d'une autre personne sur une autre rubrique est gardée ; une ligne créée entre-temps est reprise au
 // lieu d'être doublée). verifier(donnéesRelues) peut arrêter l'écriture en renvoyant un message. Renvoie vrai si l'écriture a eu lieu.
@@ -7993,7 +8290,7 @@ async function majSante(e, fn, verifier) {
     const refus = verifier ? verifier(frais.data) : ''; if (refus) { erreur(refus); return false; }
     const data = cloner(frais.data); fn(data);
     await appliquerActions([frais.id ? ['UpdateRecord', T_SANTE, frais.id, { Donnees: JSON.stringify(data) }] : ['AddRecord', T_SANTE, null, { Dossier: d, Donnees: JSON.stringify(data) }]]);
-    await chargerCandidatures(); erreur(''); etat('Fiche santé mise à jour'); return true;
+    await chargerInfirmerie(); erreur(''); etat('Fiche santé mise à jour'); return true;   // P78 : seules les tables de l'infirmerie sont relues
   } catch (err) { erreur('Enregistrement impossible (droits insuffisants ?) : ' + err.message); return false; }
 }
 // Repères santé personnalisés (ex. asthme, épilepsie) : pastilles avec ajout et retrait
@@ -8012,8 +8309,21 @@ function brancherReperes(scope, apres) {
   $('#vue').querySelectorAll('[data-rep-suppr]').forEach(b => b.addEventListener('click', async () => {
     await majSante(eleve(b.dataset.repSuppr), d => { d.reperes = (d.reperes || []).filter(x => x !== b.dataset.rep); }); apres(); }));   // par son texte : le rang change si quelqu'un d'autre en a retiré un
 }
-const notesDe = e => S.carnet.filter(n => String(n.Dossier) === String(e[COL.dossier]));
-const suiviParticulier = e => notesDe(e).some(n => n.Particulier === 'Oui');
+// P83 : les notes du carnet sont rangées par élève une fois par lecture (chargerInfirmerie remplace S.carnet), au lieu de parcourir tout le
+// carnet pour chaque élève ; l'ordre du carnet (la plus récente d'abord) est gardé. Le rangement est attaché au carnet lu (WeakMap) : il
+// disparaît avec lui, aucune note n'est gardée après une relecture ou un changement de profil.
+const SANS_NOTE = [], _carnetPar = new WeakMap();
+function carnetParDossier() {
+  const C = S.carnet || SANS_NOTE; let I = _carnetPar.get(C);
+  if (!I || I.n !== C.length) {
+    const par = new Map();
+    C.forEach(n => { const d = String(n.Dossier); if (!par.has(d)) par.set(d, []); par.get(d).push(n); });
+    _carnetPar.set(C, I = { n: C.length, par });
+  }
+  return I.par;
+}
+const notesDe = e => [...(carnetParDossier().get(String(e[COL.dossier])) || [])];
+const suiviParticulier = e => (carnetParDossier().get(String(e[COL.dossier])) || []).some(n => n.Particulier === 'Oui');
 
 function vueInfirmerie() {
   if (S.infFiche) return ficheSante();
@@ -8022,6 +8332,8 @@ function vueInfirmerie() {
   const classes = [...new Set(ins.map(e => e[COL.classe]).filter(Boolean))].sort(triClasses), regimes = [...new Set(ins.map(e => e[COL.regime]).filter(Boolean))].sort();
   const base = ins.filter(e => (!S.infClasse || e[COL.classe] === S.infClasse) && (!S.infRegime || e[COL.regime] === S.infRegime));
   const aTransferer = S.eleves.filter(e => amenagementsSante(e).length);
+  // P83 : la fiche santé de chaque élève est calculée une fois pour cet affichage (compteurs des onglets, lignes, marques, PDF, statistiques)
+  const fiches = new Map(), sante = e => { let s = fiches.get(e); if (!s) fiches.set(e, s = santeDe(e)); return s; };
   const VUES = [['antecedents', 'Antécédents', e => sante(e).antecedents], ['allergies', 'Allergies', e => sante(e).allergies], ['traitement', 'Traitements', e => sante(e).traitement],
     ['particulier', 'Suivi particulier', e => suiviParticulier(e)], ['listes', 'Listes par classe', () => true],
     ['stats', 'Statistiques', () => true], ['carnet', 'Carnet de bord', () => true]];
@@ -8042,7 +8354,8 @@ function vueInfirmerie() {
         <td class="s" style="white-space:normal;max-width:520px">${esc(n ? n.Texte : '')}<div class="note" style="margin:0">${esc(n ? `${dateHeure(n.Le)} · ${n.Auteur || ''}` : '')}</div></td><td class="s">${marques(e)}</td></tr>`; }).join('') || '<tr><td colspan="4" class="vide">Aucun élève en suivi particulier.</td></tr>'}</tbody></table></div>`;
   } else if (onglet === 'listes') {
     // Documents de santé : pièces du dossier scolaire rangées à l'infirmerie (alpha 0.63), en raccourci
-    const peut = peutModifier('Infirmerie'), PI = piecesService('infirmerie'), manque = e => PI.filter(p => { const st = etatPiece(e, p); return st.statut !== 'nc' && !pieceRecue(st); });
+    const peut = peutModifier('Infirmerie'), PI = piecesService('infirmerie'), manques = new Map(),
+      manque = e => { let m = manques.get(e); if (!m) manques.set(e, m = PI.filter(p => { const st = etatPiece(e, p); return st.statut !== 'nc' && !pieceRecue(st); })); return m; };   // P83 : une fois par élève
     const groupes = classes.filter(c => !S.infClasse || c === S.infClasse).map(c => [c, base.filter(e => e[COL.classe] === c && (!S.infManquantes || manque(e).length))]).filter(g => g[1].length);
     const nbManq = base.filter(e => manque(e).length).length;
     const auto = e => { const s = sante(e); return [s.antecedents && 'ATCD', s.allergies && 'ALLERGIE', s.traitement && 'TRAITEMENT', s.pai && 'PAI', s.pps && 'PPS', suiviParticulier(e) && 'SUIVI'].filter(Boolean)
@@ -8097,7 +8410,7 @@ function vueInfirmerie() {
   brancherReperes(null, vueInfirmerie);
   const noteRapide = async id => { const e = S.eleves.find(x => x.id === Number(id)), t = $(`[data-note-rapide="${id}"]`).value.trim(); if (!t) return;
     try { await assurerTablesCandInf(); await appliquerActions([['AddRecord', T_INF, null, { Dossier: String(e[COL.dossier]), Texte: t, Particulier: $(`[data-note-part="${id}"]`).checked ? 'Oui' : '' }]]);
-      await chargerCandidatures(); etat(`Note ajoutée : ${e[COL.prenom] || ''} ${maj(e[COL.nom])}`); vueInfirmerie(); } catch (err) { erreur('Action impossible (droits insuffisants ?) : ' + err.message); } };
+      await chargerInfirmerie(); etat(`Note ajoutée : ${e[COL.prenom] || ''} ${maj(e[COL.nom])}`); vueInfirmerie(); } catch (err) { erreur('Action impossible (droits insuffisants ?) : ' + err.message); } };
   $('#vue').querySelectorAll('[data-note-ok]').forEach(b => b.addEventListener('click', () => noteRapide(b.dataset.noteOk)));
   $('#vue').querySelectorAll('[data-note-rapide]').forEach(i => i.addEventListener('keydown', ev => { if (ev.key === 'Enter') noteRapide(i.dataset.noteRapide); }));
   if (pdf) $('#inf-pdf').addEventListener('click', () => exporterPDF({ modele: pdf.modele || 'infirmerie-liste', nom: `Infirmerie ${VUES.find(v => v[0] === onglet)[1]}`, titre: `Infirmerie · ${VUES.find(v => v[0] === onglet)[1]}`,
@@ -8191,7 +8504,7 @@ function ficheSante() {
       <td style="white-space:nowrap">${peut ? `<button class="bouton second petit" data-fs-part="${n.id}">${n.Particulier === 'Oui' ? 'Retirer « particulier »' : 'Marquer « particulier »'}</button> <button class="retirer" data-fs-suppr="${n.id}" title="Supprimer">✕</button>` : ''}</td></tr>`).join('')}</tbody></table></div>` : '<p class="note">Aucune note pour cet élève.</p>'}
   </div>`;
   $('#fs-retour').addEventListener('click', () => { S.infFiche = null; S.santeEdition = false; vueInfirmerie(); });
-  const agir = async (actions, msg) => { try { await assurerTablesCandInf(); await appliquerActions(actions); await chargerCandidatures(); etat(msg); ficheSante(); } catch (err) { erreur('Action impossible (droits insuffisants ?) : ' + err.message); } };
+  const agir = async (actions, msg) => { try { await assurerTablesCandInf(); await appliquerActions(actions); await chargerInfirmerie(); etat(msg); ficheSante(); } catch (err) { erreur('Action impossible (droits insuffisants ?) : ' + err.message); } };
   if ($('#fs-modifier')) $('#fs-modifier').addEventListener('click', () => { S.santeEdition = true; ficheSante(); });
   if ($('#fs-annuler')) $('#fs-annuler').addEventListener('click', () => { S.santeEdition = false; ficheSante(); });
   // Formulaire : bascules Oui/Non des dispositifs, retour à la réponse du dossier, enregistrement
@@ -8233,10 +8546,26 @@ function ficheSante() {
 }
 
 // Chaque vue réapplique le filtrage du profil après affichage (y compris quand elle se redessine elle-même)
-const avecProfil = f => function (...a) { const r = f.apply(this, a); if (r && r.then) r.then(appliquerProfil); else appliquerProfil(); return r; };
+// P94 : une fois par affichage. Quand la vue est appelée par rendre() (module 04), c'est rendre() qui applique le profil juste après elle :
+// l'enveloppe ne le refait plus (avant : deux fois, trois pour la liste des tableaux, déclarée en double). Une vue qui se redessine elle-même
+// (clic, filtre, enregistrement) l'applique comme avant. Sécurité : l'enveloppe ne s'abstient jamais sans contrôle ; elle compte les applications
+// et, si rendre() n'a pas appliqué le profil après l'affichage, elle le fait elle-même (boutons d'écriture grisés en consultation seule).
+let _vueDeRendre = false, _profilsAppliques = 0;
+const appliquerProfilModule04 = appliquerProfil;
+appliquerProfil = function () { _profilsAppliques++; return appliquerProfilModule04(); };
+const rendreModule04 = rendre;
+rendre = function () { _vueDeRendre = true; try { return rendreModule04(); } finally { _vueDeRendre = false; } };
+const avecProfil = f => function (...a) {
+  const parRendre = _vueDeRendre; _vueDeRendre = false;   // seule la vue appelée directement par rendre() est concernée, pas celles qu'elle appelle
+  const r = f.apply(this, a);
+  if (!parRendre) { if (r && r.then) r.then(appliquerProfil); else appliquerProfil(); return r; }
+  const controler = () => { const n = _profilsAppliques; return Promise.resolve().then(() => { if (_profilsAppliques === n) appliquerProfil(); }); };
+  if (r && r.then) r.then(controler); else controler();
+  return r;
+};
 vueEleves = avecProfil(vueEleves); afficherFiche = avecProfil(afficherFiche); vueStats = avecProfil(vueStats); vueFregata = avecProfil(vueFregata);
 vueModifs = avecProfil(vueModifs); vueTarifs = avecProfil(vueTarifs); vuePension = avecProfil(vuePension); vueAutorisations = avecProfil(vueAutorisations);
-vueCahiers = avecProfil(vueCahiers); vuePlans = avecProfil(vuePlans); vueDiscipline = avecProfil(vueDiscipline); vueElections = avecProfil(vueElections); vueInfirmerie = avecProfil(vueInfirmerie); vueMap = avecProfil(vueMap); ficheSante = avecProfil(ficheSante); vueOptions = avecProfil(vueOptions); vueTableaux = avecProfil(vueTableaux);
+vueCahiers = avecProfil(vueCahiers); vuePlans = avecProfil(vuePlans); vueDiscipline = avecProfil(vueDiscipline); vueElections = avecProfil(vueElections); vueInfirmerie = avecProfil(vueInfirmerie); vueMap = avecProfil(vueMap); ficheSante = avecProfil(ficheSante); vueOptions = avecProfil(vueOptions);
 vueModeles = avecProfil(vueModeles); vuePublipostage = avecProfil(vuePublipostage); vueExamens = avecProfil(vueExamens);
 vueAdmin = avecProfil(vueAdmin); vueMenu = avecProfil(vueMenu); vueTableaux = avecProfil(vueTableaux); vueTableau = avecProfil(vueTableau); vueCorbeille = avecProfil(vueCorbeille);
 
@@ -8260,9 +8589,13 @@ function confirmerAuto(b) { if (b.dataset.conf) return true; b.dataset.conf = '1
 // ----- 21.1 Chargement par chapitre -----
 // Au démarrage, seules les corrections sont lues (elles servent partout) ; chaque chapitre lit ses tables
 // quand on l'ouvre, et les chapitres ouverts au profil sont préchargés en arrière-plan une fois l'accueil affiché.
+// P78 : une page ne charge que ce qu'elle lit. « Autorisations » et « Options » ne lisent pas la table de la vie scolaire (chambres, remarques) ;
+// les candidatures des parents viennent des dossiers eux-mêmes : ni candidatures, ni carnet, ni fiches santé. Les candidatures et l'infirmerie
+// (carnet, fiches santé) ont chacune leur lecture (chargerCandidaturesSeules, chargerInfirmerie, module 19) : les maîtres au pair ne lisent que
+// les candidatures ; les pages qui lisaient les trois tables citent les deux lectures, pour que chaque table ne soit lue qu'une fois.
 const PAGE_CHARGE = {
-  eleves: [chargerVieScolaire, chargerCandidatures, chargerIntendance, chargerPlans, chargerDossierScolaire],
-  stats: [chargerHistorique, chargerOctobreClasses, chargerCandidatures],
+  eleves: [chargerVieScolaire, chargerCandidaturesSeules, chargerInfirmerie, chargerIntendance, chargerPlans, chargerDossierScolaire],
+  stats: [chargerHistorique, chargerOctobreClasses, chargerCandidaturesSeules, chargerInfirmerie],
   // chargerPlans, ici et pour le publipostage : règles « qui est concerné » (P64), lues avant d'afficher le champ « Sortie sans cours »
   tableaux: [chargerTableaux, chargerVieScolaire, chargerIntendance, chargerPlans],
   editeur: [chargerTableaux, chargerVieScolaire, chargerIntendance, chargerPlans],
@@ -8273,23 +8606,26 @@ const PAGE_CHARGE = {
   pension: [chargerPension, chargerIntendance, chargerVerrous, chargerWeekends, chargerFregata, chargerAvoirs, chargerDossierScolaire],
   modeles: [chargerModeles, chargerDiscipline],
   publipostage: [chargerModeles, chargerDiscipline, chargerMessagerie, chargerDossierScolaire, chargerVieScolaire, chargerPension, chargerIntendance, chargerTableaux, chargerPlans],
-  autorisations: [chargerVieScolaire, chargerPlans],   // chargerPlans : classes encadrées et règles « qui est concerné » (réglages de la vie scolaire)
+  autorisations: [chargerPlans],   // chargerPlans : classes encadrées et règles « qui est concerné » (réglages de la vie scolaire)
   cahiers: [chargerVieScolaire, chargerPlans, chargerWeekends, chargerPlansTemp, chargerPension],
   plans: [chargerPlans, chargerVieScolaire, chargerPlansTemp],
-  options: [chargerVieScolaire],
-  map: [chargerCandidatures],
+  options: [],
+  map: [chargerCandidaturesSeules],
   discipline: [chargerDiscipline],
-  elections: [chargerCandidatures, chargerModeles],   // chargerModeles : réglage des instances (P68, modèle « _elections »)
-  infirmerie: [chargerCandidatures, chargerVieScolaire, chargerDossierScolaire],
-  dossier: [chargerDossierScolaire, chargerIntendance, chargerCandidatures],
-  examens: [chargerDossierScolaire, chargerCandidatures],
+  elections: [chargerModeles],   // chargerModeles : réglage des instances (P68, modèle « _elections »)
+  infirmerie: [chargerCandidaturesSeules, chargerInfirmerie, chargerVieScolaire, chargerDossierScolaire],
+  dossier: [chargerDossierScolaire, chargerIntendance, chargerCandidaturesSeules, chargerInfirmerie],
+  examens: [chargerDossierScolaire, chargerCandidaturesSeules, chargerInfirmerie],
   recherche: [chargerIntendance, chargerFregata],
 };
 const _faits = new Set(), _enCours = new Map();
+// P78 : chargerCandidatures (module 19) lit à la suite les candidatures puis l'infirmerie : une fois faite, les deux lectures séparées le sont aussi
+const LECTURES_COMPOSEES = new Map([[chargerCandidatures, [chargerCandidaturesSeules, chargerInfirmerie]]]);
+const noterFait = f => { _faits.add(f); (LECTURES_COMPOSEES.get(f) || []).forEach(x => _faits.add(x)); };
 function chargerUneFois(f) {
   if (_faits.has(f)) return Promise.resolve();
   if (!_enCours.has(f)) {
-    const p = Promise.resolve().then(f).then(() => { _faits.add(f); }, e => { _faits.add(f); throw e; });
+    const p = Promise.resolve().then(f).then(() => { noterFait(f); }, e => { noterFait(f); throw e; });
     _enCours.set(f, p); p.catch(() => {}).then(() => _enCours.delete(f));
   }
   return _enCours.get(f);
@@ -8317,9 +8653,18 @@ const COL_DEFAUT = { ...COL };
 let ANNEE = { rentree: DATE_RENTREE, demarche: '', colonnes: {}, alerteJours: 7 };
 // La correspondance des colonnes (alpha 0.71) : module « Formulaire de la démarche » (infosFormulaire, resoudreFormulaire, appliquerFormulaire)
 // Une colonne dont le nom contient l'année (« 2026_2027 ») ou un suffixe ajouté par Démarche Numérique est retrouvée d'une année sur l'autre
+// P92 : chaque motif n'est préparé qu'une fois. Il ne dépend que du nom de colonne, et l'expression (sans marque g ni y) ne garde aucun état
+// d'un test à l'autre : la même peut resservir. La réserve est vidée si elle grossit trop (noms de colonnes de plusieurs formulaires).
+const _motifsColonne = new Map();
 function motifColonne(c) {
-  const s = c.replace(/_[0-9a-f]{6}$/, '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\d{4}_\d{4}/g, '\\d{4}_\\d{4}').replace(/(^|_)20\d\d(?=_|$)/g, '$120\\d\\d');
-  return new RegExp(`^${s}(_[0-9a-f]{6})?$`);
+  let m = _motifsColonne.get(c);
+  if (!m) {
+    const s = c.replace(/_[0-9a-f]{6}$/, '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\d{4}_\d{4}/g, '\\d{4}_\\d{4}').replace(/(^|_)20\d\d(?=_|$)/g, '$120\\d\\d');
+    m = new RegExp(`^${s}(_[0-9a-f]{6})?$`);
+    if (_motifsColonne.size >= 4000) _motifsColonne.clear();
+    _motifsColonne.set(c, m);
+  }
+  return m;
 }
 // Chaque information reliée à une autre question (ou calculée) est recopiée sous son nom interne : tout le reste du widget est inchangé
 const aliaser = l => { const A = S.liensActifs || [], V = S.liensVides || []; if (!A.length && !V.length) return l;
@@ -8841,7 +9186,20 @@ async function ongletSynchro() {
 // ----- 21.4 Recherche depuis l'accueil (élèves ; tiers payeurs et responsables pour l'intendance) -----
 const rechercheTiersPermise = () => niveau('Intendance') !== 'Aucun' && peutVoir('pension');
 function fregataParDossier() { const m = new Map(); (S.fregata || []).forEach(f => { const n = String(f.Dossier || f.dossier || ''); if (n) m.set(n, f); }); return m; }
+// P76 : la liste des tiers n'est refaite que si quelque chose a pu changer. Elle est gardée tant que rien n'a été lu ni écrit dans Grist et que rien
+// n'a été recalculé (versionDonnees, module 05 : lectures, enregistrements, « ↶ Annuler », dossiers reçus de Grist, réglages), et tant que les
+// élèves, l'export FREGATA, l'intendance, les droits et le profil sont les mêmes objets. chargerProfil l'oublie aussi (module 30) : rien ne survit
+// à un changement de profil. Sans versionDonnees, ou si Grist ne se laisse pas suivre, rien n'est gardé : la liste est refaite à chaque lettre.
+let _tiersMemo = null;
+const oublierTiers = () => { _tiersMemo = null; };
 function indexTiers() {
+  const v = typeof versionDonnees === 'function' ? versionDonnees() : NaN, M = _tiersMemo;
+  if (M && M.v === v && M.eleves === S.eleves && M.fregata === S.fregata && M.intendance === S.intendance && M.droits === S.droits && M.profil === S.profil) return M.liste;
+  const liste = calculerTiers();
+  _tiersMemo = { v, eleves: S.eleves, fregata: S.fregata, intendance: S.intendance, droits: S.droits, profil: S.profil, liste };
+  return liste;
+}
+function calculerTiers() {
   const fP = fregataParDossier(), tiers = new Map();
   S.eleves.forEach(e => {
     const payeur = tiersNumero(e);
@@ -8942,14 +9300,29 @@ const BOUTON_ECRITURE = /^\s*(✕|×|\+\s|Enregistrer|Ajouter|Supprimer|Retirer|
 // même si leur texte commence comme une écriture : la tuile d'un plan appelé « Nouveau plan » ouvre le plan, elle ne crée rien (P13).
 const BOUTONS_NAVIGATION = '[role=tab], [data-aller], [data-service], .lien-eleve, [data-fiche-vie], [data-fiche-opt], [data-fiche-el], .gommette, .trombone, [data-dsc-voir], [data-dsc-rub], [data-dsc-mode], .puce-rubrique, [data-plan], [data-plan-temp], [data-lecture]';
 const BOUTONS_ECRITURE = '[data-ecriture], [data-act], [data-tiers-set], [data-ignorer], [data-map-recruter], [data-map-sans-suite], [data-map-rouvrir], [data-annuler], [data-signaler], #f-mouvements, #dp-reinit, #p-unifier, [data-we-annuler]';
+const TITRE_LECTURE = 'Consultation seule : ton profil ne permet pas de modifier ces données';
+function verrouillerBouton(b) {
+  if (b.matches(BOUTONS_NAVIGATION) || b.matches(FILTRES_LECTURE)) return;
+  if (BOUTON_ECRITURE.test(b.textContent) || b.classList.contains('retirer') || b.matches(BOUTONS_ECRITURE)) { b.disabled = true; b.title = TITRE_LECTURE; }
+}
+function verrouillerChamp(x) {
+  if (x.type === 'file') { x.disabled = true; return; }
+  if (x.matches(FILTRES_LECTURE)) return;
+  x.disabled = true; x.title = TITRE_LECTURE;
+}
 function verrouillerLecture(v) {
-  const titre = 'Consultation seule : ton profil ne permet pas de modifier ces données';
-  v.querySelectorAll('button').forEach(b => {
-    if (b.matches(BOUTONS_NAVIGATION) || b.matches(FILTRES_LECTURE)) return;
-    if (BOUTON_ECRITURE.test(b.textContent) || b.classList.contains('retirer') || b.matches(BOUTONS_ECRITURE)) { b.disabled = true; b.title = titre; }
-  });
-  v.querySelectorAll('input, select, textarea').forEach(x => { if (x.type === 'file' || x.matches(FILTRES_LECTURE)) return; x.disabled = true; x.title = titre; });
-  v.querySelectorAll('input[type=file]').forEach(x => { x.disabled = true; });
+  v.querySelectorAll('button').forEach(verrouillerBouton);
+  v.querySelectorAll('input, select, textarea').forEach(verrouillerChamp);
+}
+// P94 : la même consultation seule pour ce qui vient de changer dans la page, sans reparcourir toute la page. « n » est un élément ajouté (lui-même
+// et tout ce qu'il contient), ou une commande dont le texte ou l'état vient de changer (un bouton devenu « Confirmer… », une commande que le code
+// vient de réactiver) : elle est contrôlée de nouveau, avec le bouton qui la contient s'il y en a un.
+const verrouillerCommande = n => { if (n.matches('button')) verrouillerBouton(n); else if (n.matches('input, select, textarea')) verrouillerChamp(n); };
+function verrouillerElement(n) {
+  if (!n || n.nodeType !== 1) return;
+  const b = n.closest('button'); if (b) verrouillerBouton(b);
+  if (n.matches('input, select, textarea')) verrouillerChamp(n);
+  verrouillerLecture(n);
 }
 
 // ----- 21.7 Tri des colonnes et filtres mémorisés -----
@@ -8981,10 +9354,12 @@ function trierTable(tab, col, sens) {
   [...enteteTri(tab).cells].forEach(th => { if (colonneEntete(tab, th) === col) th.setAttribute('aria-sort', sens > 0 ? 'ascending' : 'descending'); });
   if (tab.tHead.rows.length > 1) { let c = 0; [...tab.tHead.rows[0].cells].forEach(th => { if (c === col && th.rowSpan === tab.tHead.rows.length) th.setAttribute('aria-sort', sens > 0 ? 'ascending' : 'descending'); c += th.colSpan; }); }
 }
-function preparerTris(v) {
+// P94 : « seulement » (ensemble de tableaux) limite la préparation aux tableaux qui viennent d'être ajoutés ou modifiés ; le rang k de chaque
+// tableau dans la page, qui sert à retrouver son tri mémorisé, reste compté sur tous les tableaux de la page.
+function preparerTris(v, seulement = null) {
   const tables = [...v.querySelectorAll('table')];
   tables.forEach((tab, k) => {
-    if (tab.dataset.triPret || !tableTriable(tab)) return;
+    if ((seulement && !seulement.has(tab)) || tab.dataset.triPret || !tableTriable(tab)) return;
     tab.dataset.triPret = '1'; tab.classList.add('triable');
     const cle = `${S.page}:${k}`, t = (S.tris || {})[cle], nb = tab.tBodies[0].rows[0].cells.length;
     if (t && t.nb === nb) trierTable(tab, t.col, t.sens);
@@ -9061,17 +9436,29 @@ function inverser(actions, retours, avant) {
   });
   return inv.reverse();
 }
+// P89 : l'état d'avant (« ↶ Annuler », corbeille) est toujours celui de Grist, lu juste avant d'écrire : ce que le widget a en mémoire peut dater
+// (saisie d'une autre personne) et fausserait une annulation ou une restauration. Trois lectures inutiles sont en revanche évitées :
+// - une table n'est lue que si son état d'avant sert : lignes modifiées ou supprimées quand l'action est annulable, lignes supprimées quand elles
+//   vont à la corbeille (sans annulation, une simple modification ne fait plus rien lire) ;
+// - l'appelant qui vient lui-même de lire la table pour cet enregistrement (recherche de la ligne à modifier, contrôle d'un doublon…) la transmet
+//   dans opts.avant ({ table : résultat de grist.docApi.fetchTable }) : elle n'est pas lue une seconde fois. Jamais une copie gardée en mémoire ;
+// - chaque ligne est retrouvée par son numéro dans un index fait une fois par table (au lieu d'une recherche dans toute la table pour chaque ligne).
+// Grist ne permet pas au widget de ne lire que quelques lignes d'une table (fetchTable rend la table entière) : sans lecture transmise, elle est lue.
+const tableLue = T => !!T && typeof T === 'object' && Array.isArray(T.id);
 async function executerSuivi(actions, opts) {
   const suivies = actions.filter(a => OPS_LIGNES.has(a[0]) && !HORS_SUIVI.has(a[1]));
   if (!suivies.length || (opts.sansAnnulation && opts.sansCorbeille)) return grist.docApi.applyUserActions(actions);
+  const versCorbeille = a => /Remove/.test(a[0]) && !HORS_CORBEILLE.has(a[1]);
+  const corbeille = !opts.sansCorbeille && suivies.some(versCorbeille) && (await listerTables().catch(() => [])).includes(T_CORB);
   // État d'avant pour les lignes modifiées ou supprimées (une lecture par table concernée)
-  const aLire = [...new Set(suivies.filter(a => /Update|Remove/.test(a[0])).map(a => a[1]))], avantT = {};
-  await Promise.all(aLire.map(async t => { try { avantT[t] = await grist.docApi.fetchTable(t); } catch (e) { avantT[t] = null; } }));
-  const avant = (t, id) => { const T = avantT[t]; if (!T) return null; const i = T.id.indexOf(id); return i < 0 ? null : Object.fromEntries(Object.keys(T).map(k => [k, T[k][i]])); };
+  const aLire = [...new Set(suivies.filter(a => /Update|Remove/.test(a[0]) && (!opts.sansAnnulation || (corbeille && versCorbeille(a)))).map(a => a[1]))], avantT = {}, rangs = {};
+  await Promise.all(aLire.map(async t => { if (tableLue((opts.avant || {})[t])) { avantT[t] = opts.avant[t]; return; } try { avantT[t] = await grist.docApi.fetchTable(t); } catch (e) { avantT[t] = null; } }));
+  const avant = (t, id) => { const T = avantT[t]; if (!T) return null; const R = rangs[t] || (rangs[t] = new Map(T.id.map((x, i) => [x, i]).reverse())), i = R.get(id);
+    return i === undefined ? null : Object.fromEntries(Object.keys(T).map(k => [k, T[k][i]])); };
   const corb = [];
-  if (!opts.sansCorbeille && suivies.some(a => /Remove/.test(a[0]) && !HORS_CORBEILLE.has(a[1])) && (await listerTables().catch(() => [])).includes(T_CORB)) {
+  if (corbeille) {
     const lot = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
-    suivies.filter(a => /Remove/.test(a[0]) && !HORS_CORBEILLE.has(a[1])).forEach(a => (a[0] === 'RemoveRecord' ? [a[2]] : a[2]).forEach(id => {
+    suivies.filter(versCorbeille).forEach(a => (a[0] === 'RemoveRecord' ? [a[2]] : a[2]).forEach(id => {
       const l = avant(a[1], id); if (l) corb.push({ Table: a[1], Domaine: domaineTable(a[1]), Libelle: libelleLigne(a[1], l), Lot: lot, Donnees: JSON.stringify(l) }); }));
   }
   const toutes = corb.length ? [...actions, ['BulkAddRecord', T_CORB, corb.map(() => null), Object.fromEntries(['Table', 'Domaine', 'Libelle', 'Lot', 'Donnees'].map(k => [k, corb.map(c => c[k])]))]] : actions;
@@ -9087,11 +9474,13 @@ async function executerSuivi(actions, opts) {
 // Chargeur à relancer après une annulation ou une restauration, selon la table touchée
 const CHARGEUR_TABLE = () => ({ [T_HORS]: chargerSuivi, [T_COR]: chargerSuivi, [T_JOU]: chargerSuivi, [T_DEC]: chargerSuivi, [T_TAB]: chargerTableaux, [T_VAL]: chargerTableaux, [T_AJU]: chargerPension, Pension_parametres: chargerPension,
   [T_VER]: chargerVerrous, [T_AVO]: chargerAvoirs, [T_MOD]: chargerModeles, [T_INT]: chargerIntendance, [T_VSC]: chargerVieScolaire, [T_WE]: chargerWeekends, [T_PTMP]: chargerPlansTemp, [T_PVS]: chargerPlans, [T_PGEN]: chargerHistorique,
-  [T_PSEC]: chargerDiscipline, [T_DMEM]: chargerDiscipline, [T_DCON]: chargerDiscipline, [T_CAND]: chargerCandidatures, [T_INF]: chargerCandidatures, [T_SANTE]: chargerCandidatures,
+  [T_PSEC]: chargerDiscipline, [T_DMEM]: chargerDiscipline, [T_DCON]: chargerDiscipline, [T_CAND]: chargerCandidaturesSeules, [T_INF]: chargerInfirmerie, [T_SANTE]: chargerInfirmerie,
   [T_USR]: chargerProfil, [T_DRT]: chargerProfil, Fregata_import: chargerFregata, [T_NOTES]: chargerNotes, [T_DSC]: chargerDossierScolaire });
+// P89 : seules les tables touchées sont relues. Candidatures et infirmerie ont chacune leur chargeur (P78) ; pour le suivi, chargerSuivi reçoit la
+// liste des tables touchées parmi les quatre (décisions, corrections, journal, élèves hors démarche), au lieu de les relire toutes.
 async function rechargerTables(tables) {
-  const fs = [...new Set(tables.map(t => CHARGEUR_TABLE()[t]).filter(Boolean))];
-  await Promise.allSettled(fs.map(f => f()));
+  const C = CHARGEUR_TABLE(), fs = [...new Set(tables.map(t => C[t]).filter(Boolean))], suivi = [...new Set(tables.filter(t => C[t] === chargerSuivi))];
+  await Promise.allSettled(fs.map(f => (f === chargerSuivi ? f(suivi) : f())));
   if (tables.includes(T_PGEN)) await Promise.allSettled([chargerMessagerie(), chargerOctobreClasses(), chargerAnnee()]);
   recalculer();
 }
@@ -9214,14 +9603,16 @@ const LIGNES_DEFAUT_GRIST = new Set(['user.Accessin[EDITOR,OWNER]|all', 'user.Ac
 // Contenu des règles : Grist ne l'envoie qu'au propriétaire (ou à tous si « voir les règles » est cochée) ; les autres comptes reçoivent ces deux tables
 // vides (GranularAccess.ts, CensorshipInfo.filter). Un document neuf a toujours sa ligne historique n°1 (sandbox/grist/useractions.py, InitNewDoc) :
 // le propriétaire d'un document encore sans règle est donc reconnu, et lit « aucune règle posée » au lieu de « vérification réservée au propriétaire ».
-async function lireRegles() {
+// P79 : les deux tables sont lues en même temps (lireTablesRegles, module 17) ; « lu » : la lecture déjà lancée pour le même affichage
+// (onglet « Règles Grist » de l'administration), qui n'est alors pas refaite.
+async function lireRegles(lu) {
   try {
-    const res = enLignes(await grist.docApi.fetchTable('_grist_ACLResources')), regles = enLignes(await grist.docApi.fetchTable('_grist_ACLRules'));
+    const { res, regles } = await (lu && typeof lu.then === 'function' ? lu : lireTablesRegles());
     return { lisible: regles.some(r => r.aclFormula || r.userAttributes || r.permissionsText || r.principals) || res.some(r => r.tableId || r.colIds), res, regles };
   } catch (e) { return { lisible: false, res: [], regles: [] }; }
 }
-async function verifierRegles() {
-  const { lisible, res, regles } = await lireRegles();
+async function verifierRegles(lu) {
+  const { lisible, res, regles } = await lireRegles(lu);
   if (!lisible) return { lisible: false };
   // colonnes protégées d'après la structure de la table source, et non d'après ce que reçoit le widget (module « Formulaire »)
   if (typeof chargerStructureSource === 'function') { await chargerStructureSource(); majProtectionsForm(Object.keys((S.source || [])[0] || {})); }
@@ -9409,9 +9800,9 @@ async function calculerPurges() {
   const tables = await listerTables().catch(() => []);
   const lire = async t => { if (!tables.includes(t)) return null; try { return enLignes(await grist.docApi.fetchTable(t)); } catch (e) { return null; } };
   const vieux = (l, champ, jours) => (l || []).filter(r => { const d = enDate(r[champ]); return d && (Date.now() - d) / 864e5 > jours; });
-  const consult = await lire(T_JACC), cnx = await lire(T_CNX), corb = await lire(T_CORB), jou = await lire(T_JOU);
-  const { vus, lue } = await dossiersVivants(tables);
-  const lus = {}; for (const t of TABLES_PAR_DOSSIER) lus[t] = await lire(t);
+  // P79 : toutes les lectures partent en même temps (elles se suivaient une à une) ; chacune garde son propre résultat, lisible ou non
+  const [consult, cnx, corb, jou, { vus, lue }, ...parDossier] = await Promise.all([lire(T_JACC), lire(T_CNX), lire(T_CORB), lire(T_JOU), dossiersVivants(tables), ...TABLES_PAR_DOSSIER.map(lire)]);
+  const lus = Object.fromEntries(TABLES_PAR_DOSSIER.map((t, i) => [t, parDossier[i]]));
   // nom affiché de chaque dossier parti : colonne Eleve, corrections du nom et du prénom, puis journal
   const noms = new Map(), np = new Map(), cNom = [COL.nom, COL_DEFAUT.nom], cPre = [COL.prenom, COL_DEFAUT.prenom];
   (lus[T_COR] || []).forEach(r => { const d = String(r.Dossier || ''), o = np.get(d) || {}; if (cNom.includes(r.Colonne) && r.Valeur) o.n = maj(r.Valeur); if (cPre.includes(r.Colonne) && r.Valeur) o.p = r.Valeur; np.set(d, o); });
@@ -9445,11 +9836,24 @@ function confirmationPurge(p) {
     <p class="note" style="margin:6px 0">Les lignes sont retirées des tables : ni corbeille du widget, ni « Annuler ». Grist en garde une trace dans l’historique du document et ses versions enregistrées, que le propriétaire peut encore consulter.</p>
     <div class="actions"><button class="bouton second petit" data-purge-renoncer>Ne pas purger</button></div></div>`;
 }
+// P79 : tableau du journal des consultations. Quand le filtre change, lui seul est refait, à partir des lignes lues à l'affichage de l'onglet
+// (brancherDonnees) : les quatorze tables de l'onglet ne sont plus relues pour cela.
+function journalConsultHTML(recents, fC) {
+  const vus = recents.filter(r => !fC || r.Donnees === fC);
+  return `<div class="conteneur-table plein" id="jc-liste"><table class="travail"><thead><tr><th>Date</th><th class="t">Par</th><th class="t">Élève</th><th>Données</th><th class="t">Contexte</th></tr></thead><tbody>${vus.slice(0, 200).map(r => `<tr><td class="s">${esc(dateHeure(r.Le))}</td><td class="s">${esc(r.Auteur || '')}</td><td class="s">${esc(r.Eleve || '')}</td><td class="s">${esc(r.Donnees || '')}</td><td class="s">${esc(r.Contexte || '')}</td></tr>`).join('') || '<tr><td colspan="5" class="vide">Aucune consultation notée.</td></tr>'}</tbody></table></div>
+      ${vus.length > 200 ? `<p class="note" id="jc-reste">200 dernières lignes affichées sur ${vus.length} ; le CSV contient tout.</p>` : ''}`;
+}
+// Lignes du journal lues pour l'affichage en cours de l'onglet : brancherDonnees les prend aussitôt (elles ne vivent ensuite que le temps de cet
+// affichage, avec le filtre qui s'en sert) ; rien n'est gardé ici d'un affichage à l'autre, ni après un changement de profil.
+let _journalConsult = null;
 async function ongletDonnees() {
-  S._purges = await calculerPurges(); const consult = S._purges._consult; delete S._purges._consult;
+  // P79 : la date de la dernière sauvegarde est lue en même temps que le reste
+  const [purges, sauvLue] = await Promise.all([calculerPurges(), paramLire('sauvegarde').catch(() => null)]);
+  S._purges = purges; const consult = S._purges._consult; delete S._purges._consult;
   const recents = (consult || []).sort((a, b) => (b.Le || 0) - (a.Le || 0));
-  const fC = S.consultFiltre || '', vus = recents.filter(r => !fC || r.Donnees === fC);
-  let sauv = null; try { sauv = JSON.parse((await paramLire('sauvegarde')).valeur || 'null'); } catch (e) { /* */ }
+  const fC = S.consultFiltre || '';
+  _journalConsult = consult === null ? null : recents;
+  let sauv = null; try { sauv = JSON.parse((sauvLue || {}).valeur || 'null'); } catch (e) { /* */ }
   return `<p class="intro">Sauvegarde des données du widget, traçabilité des consultations de données sensibles et durées de conservation (RGPD). Les durées proposées sont indicatives : à valider avec le délégué à la protection des données.</p>
     <h2 class="section">Sauvegarde</h2>
     <p class="note">${sauv && sauv.le ? `Dernière sauvegarde le ${esc(new Date(sauv.le).toLocaleString('fr-FR', { dateStyle: 'long', timeStyle: 'short' }))}${sauv.par ? ` par ${esc(sauv.par)}` : ''}.` : 'Aucune sauvegarde enregistrée.'} La sauvegarde contient toutes les tables du widget (pas les dossiers de ${SERVICE_INSCRIPTION}, que la synchronisation sait retrouver) ; seules les tables lisibles avec ton profil y figurent.</p>
@@ -9469,15 +9873,15 @@ async function ongletDonnees() {
       <p class="note">Chaque ouverture d’une fiche santé, d’une fiche avec antécédents médicaux, besoins particuliers ou situation familiale, du détail bancaire d’un tiers payeur, d’un export de l’infirmerie ou des réponses protégées dans Administration › Formulaire est notée une fois par session.</p>
       <div class="actions"><select id="jc-filtre"><option value="">Toutes les données</option>${['médicales', 'bancaires', 'besoins particuliers', 'familiales'].map(x => `<option ${fC === x ? 'selected' : ''}>${x}</option>`).join('')}</select>
         <button class="bouton second petit" id="jc-csv">CSV</button></div>
-      <div class="conteneur-table plein"><table class="travail"><thead><tr><th>Date</th><th class="t">Par</th><th class="t">Élève</th><th>Données</th><th class="t">Contexte</th></tr></thead><tbody>${vus.slice(0, 200).map(r => `<tr><td class="s">${esc(dateHeure(r.Le))}</td><td class="s">${esc(r.Auteur || '')}</td><td class="s">${esc(r.Eleve || '')}</td><td class="s">${esc(r.Donnees || '')}</td><td class="s">${esc(r.Contexte || '')}</td></tr>`).join('') || '<tr><td colspan="5" class="vide">Aucune consultation notée.</td></tr>'}</tbody></table></div>
-      ${vus.length > 200 ? `<p class="note">200 dernières lignes affichées sur ${vus.length} ; le CSV contient tout.</p>` : ''}`}`;
+      ${journalConsultHTML(recents, fC)}`}`;
 }
 function brancherDonnees() {
-  const v = $('#vue');
+  const v = $('#vue'), recents = _journalConsult; _journalConsult = null;
+  const fermerConfirmations = () => { v.querySelectorAll('.purge-conf').forEach(x => x.remove()); v.querySelectorAll('[data-purger][data-conf]').forEach(x => { delete x.dataset.conf; x.textContent = 'Purger'; }); };
   v.querySelectorAll('[data-purger]').forEach(b => b.addEventListener('click', async () => {
     const k = b.dataset.purger, p = (S._purges || {})[k]; if (!p || p.refus) return;
     // premier clic : ce qui va partir s'affiche sous la ligne (élèves concernés pour les « partis »), le bouton devient « Confirmer (n) »
-    if (!b.dataset.conf) { v.querySelectorAll('.purge-conf').forEach(x => x.remove()); v.querySelectorAll('[data-purger][data-conf]').forEach(x => { delete x.dataset.conf; x.textContent = 'Purger'; });
+    if (!b.dataset.conf) { fermerConfirmations();
       b.dataset.conf = '1'; b.textContent = `Confirmer (${p.ids.length})`; const tr = b.closest('tr');
       if (tr) { tr.insertAdjacentHTML('afterend', `<tr class="purge-conf"><td colspan="3">${confirmationPurge(p)}</td></tr>`);
         tr.nextElementSibling.querySelector('[data-purge-renoncer]').addEventListener('click', () => { tr.nextElementSibling.remove(); delete b.dataset.conf; b.textContent = 'Purger'; b.focus(); }); }
@@ -9497,7 +9901,15 @@ function brancherDonnees() {
       await appliquerActions([['BulkRemoveRecord', p.t, ids]], { sansCorbeille: true, sansAnnulation: true }); await rechargerTables([p.t]); etat(`${ids.length} ligne(s) purgée(s)`); vueAdmin();
     } catch (err) { b.disabled = false; erreur('Purge impossible : ' + err.message); }
   }));
-  if ($('#jc-filtre')) $('#jc-filtre').addEventListener('change', () => { S.consultFiltre = $('#jc-filtre').value; vueAdmin(); });
+  // P79 : changer le filtre du journal ne refait que son tableau (les tris de colonnes sont reposés par la surveillance de la page). Comme l'affichage
+  // complet d'avant, une confirmation de purge en attente est refermée et l'aperçu d'une restauration en cours est refait. Sans lignes en mémoire
+  // ou sans le tableau à l'écran : affichage complet, comme avant.
+  if ($('#jc-filtre')) $('#jc-filtre').addEventListener('change', () => { S.consultFiltre = $('#jc-filtre').value;
+    const liste = $('#jc-liste'); if (!recents || !liste || S.page !== 'admin') return vueAdmin();
+    fermerConfirmations(); const reste = $('#jc-reste'); if (reste) reste.remove();
+    liste.outerHTML = journalConsultHTML(recents, S.consultFiltre || '');
+    if (S._restauration) apercuRestauration();
+  });
   if ($('#jc-csv')) $('#jc-csv').addEventListener('click', async () => {
     const l = enLignes(await grist.docApi.fetchTable(T_JACC)).filter(r => !S.consultFiltre || r.Donnees === S.consultFiltre).sort((a, b) => (b.Le || 0) - (a.Le || 0));
     telechargerCSV('Journal des consultations', ['Date', 'Par', 'Dossier', 'Élève', 'Données', 'Contexte'], l.map(r => [dateHeure(r.Le), r.Auteur, r.Dossier, r.Eleve, r.Donnees, r.Contexte]));
@@ -9547,7 +9959,8 @@ async function apercuRestauration() {
   const j = S._restauration, z = $('#sv-apercu'); if (!j || !z) return;
   const tables = await listerTables().catch(() => []);
   const actuel = {}, perte = t => { const n = Number(actuel[t]), m = (j.tables[t].id || []).length; return Number.isFinite(n) && n - m >= 5 && m < 0.7 * n ? n - m : 0; };   // volume anormal signalé (lot 3)
-  for (const t of Object.keys(j.tables)) { if (!tables.includes(t)) { actuel[t] = null; continue; } try { actuel[t] = (await grist.docApi.fetchTable(t)).id.length; } catch (e) { actuel[t] = '?'; } }
+  // P79 : les tables sont comptées en même temps (elles étaient lues une à une)
+  await Promise.all(Object.keys(j.tables).map(async t => { if (!tables.includes(t)) { actuel[t] = null; return; } try { actuel[t] = (await grist.docApi.fetchTable(t)).id.length; } catch (e) { actuel[t] = '?'; } }));
   z.innerHTML = `<div class="import-zone" style="display:block;border-style:solid;margin-top:10px"><strong>Sauvegarde du ${esc(new Date(j.le).toLocaleString('fr-FR', { dateStyle: 'long', timeStyle: 'short' }))}</strong>${j.par ? ` par ${esc(j.par)}` : ''} · version ${esc(j.version || '?')} · année ${esc(j.annee || '?')}
     <p class="note">Coche les tables à remettre dans l’état de la sauvegarde. Leur contenu actuel sera <strong>remplacé</strong> ; une sauvegarde de l’état actuel est d’abord téléchargée automatiquement.</p>
     <table class="travail sans-tri"><thead><tr><th></th><th class="t">Table</th><th>Lignes sauvegardées</th><th>Lignes actuelles</th></tr></thead><tbody>${Object.keys(j.tables).map(t => `<tr>
@@ -10650,8 +11063,14 @@ function champsDynamiques() {
 }
 // Index des champs (noms en clair, sans accents ni majuscules ; clés techniques), refait quand les tableaux ou les modules changent
 const normJeton = s => norm(s).replace(/[’‘`]/g, '\'').replace(/\s+/g, ' ').trim();
-let _indexChamps = { sig: null };
+// P84 : l'empreinte qui dit si l'index est à jour (droits, tableaux, modules, formulaire) est longue à calculer. Elle n'est plus recalculée pour
+// chaque champ : pendant un même traitement synchrone (un texte à remplir, une vérification, les puces, toute une série de courriers), elle est
+// calculée une fois puis l'index est tenu (avecIndexTenu). Rien ne peut changer pendant ce traitement, qui ne rend pas la main ; à sa fin
+// (même sur une erreur), l'index n'est plus tenu et l'appel suivant recalcule l'empreinte.
+let _indexChamps = { sig: null }, _indexTenu = 0;
+const avecIndexTenu = f => { if (_indexTenu) return f(); indexChamps(); _indexTenu++; try { return f(); } finally { _indexTenu--; } };
 function indexChamps() {
+  if (_indexTenu) return _indexChamps;
   const sig = `${((S.tarifs && S.tarifs.modules) || []).map(m => `${m.id}:${m.nom}:${estAide(m)}`).join('|')}§${(S.tableaux || []).map(t => `${t.id}:${t.nom}:${(t.colonnes || []).map(c => `${c.id}=${c.nom}`).join(',')}`).join('|')}§${S.droits ? JSON.stringify(S.droits) : ''}§${libresForm().map(x => `${x.id}:${x.libelle}:${x.groupe}:${protLibre(x) || ''}`).join('|')}§${sigForm()}`;
   if (_indexChamps.sig === sig) return _indexChamps;
   const tous = [...CHAMPS_COURRIER, ...champsDynamiques()], parCle = new Map(tous.map(ch => [ch.k, ch])), parNom = new Map();
@@ -10666,12 +11085,12 @@ const domaineChamp = ch => (ch.prot && !voitProtege(ch.prot) ? DOMAINE_PROT[ch.p
 const champLisible = ch => { const g = groupeDe(ch); return (!ch.prot || voitProtege(ch.prot)) && (!g || !g[3] || niveau(g[3]) !== 'Aucun'); };
 const RE_JETON = /\{([^{}\n]{1,90})\}/g;
 const jetonsDuTexte = t => [...new Set([...String(t || '').matchAll(RE_JETON)].map(m => m[1]))];
-const champsDuTexte = t => [...new Map(jetonsDuTexte(t).map(champDeJeton).filter(Boolean).map(ch => [ch.k, ch])).values()];
+const champsDuTexte = t => avecIndexTenu(() => [...new Map(jetonsDuTexte(t).map(champDeJeton).filter(Boolean).map(ch => [ch.k, ch])).values()]);
 const textesCourrier = d => [...['corps', 'objet', 'titre', 'sujetMail'].map(k => d[k] || ''), corpsMailDe(d)].join('\n');
 // Remplace chaque {champ} par sa valeur ; un nom inconnu reste tel quel (signalé sous le texte)
-const remplirPubli = (t, V) => String(t ?? '').replace(RE_JETON, (m, j) => { const ch = champDeJeton(j); return ch && ch.k in V ? String(V[ch.k] ?? '') : j in V ? String(V[j] ?? '') : m; });
+const remplirPubli = (t, V) => avecIndexTenu(() => String(t ?? '').replace(RE_JETON, (m, j) => { const ch = champDeJeton(j); return ch && ch.k in V ? String(V[ch.k] ?? '') : j in V ? String(V[j] ?? '') : m; }));
 // Écrit les anciens noms techniques en clair : {eleve_prenom} → {Prénom de l’élève}
-const textesEnClair = t => String(t ?? '').replace(RE_JETON, (m, j) => { const ch = champDeJeton(j); return ch && normJeton(ch.l) !== normJeton(j) ? `{${ch.l}}` : m; });
+const textesEnClair = t => avecIndexTenu(() => String(t ?? '').replace(RE_JETON, (m, j) => { const ch = champDeJeton(j); return ch && normJeton(ch.l) !== normJeton(j) ? `{${ch.l}}` : m; }));
 const SIGNATAIRE_DEFAUT = { signataireFonction: 'Le Proviseur', signataireNom: '' };
 // P59 : le signataire saisi dans Modèles de documents › Réglages communs remplace ces valeurs de départ, et la fonction qui ouvre le certificat
 // et l'attestation d'origine (« Le chef d’établissement soussigné »). Un courrier enregistré avec son signataire ou son texte garde les siens.
@@ -10696,16 +11115,17 @@ function destinatairesPubli(e, mode) {
     L.push({ e, qui: e[r.lien] || `Responsable ${n}`, nom: `${civResp(e[r.civilite])} ${maj(e[r.nom])} ${e[r.prenom] || ''}`.trim(), civ: civResp(e[r.civilite]), email: String(e[r.email] || '').trim(), adresse: adresseResp(e, n) || adrEleve }); });
   return L;
 }
-function varsPubli(c, dst, champs = null) {
+function varsPubli(c, dst, champs = null) { return avecIndexTenu(() => {
   const e = dst.e, x = { e, dst, c, f: e[COL.civilite] === 'Mme', V0: varsModele() }, V = { ...x.V0 };
   (champs || champsDuTexte(textesCourrier(c.d))).forEach(ch => { try { V[ch.k] = champLisible(ch) ? String(ch.v(x) ?? '') : ''; } catch (err) { V[ch.k] = ''; } });
   // toujours fournis à la mise en page (lieu et date, signature)
   ['ville', 'date_longue', 'signataire_nom', 'signataire_fonction'].forEach(k => { if (!(k in V)) V[k] = String(champDeJeton(k).v(x) ?? ''); });
   return V;
-}
+}); }
 // Une page de courrier ; renvoie l'ordonnée de fin (pour réduire le texte s'il déborde)
-function pageCourrier(doc, c, dst, t = 11, M = { commun: communModeles() }) {
-  const d = c.d, V = varsPubli(c, dst), W = 210, mg = 18, larg = W - 2 * mg, droite = W - mg, k = t / 11;
+// (P93 : V = valeurs du destinataire, calculées une fois par docCourriers et reprises à chaque essai de taille ; sinon calculées ici)
+function pageCourrier(doc, c, dst, t = 11, M = { commun: communModeles() }, V = varsPubli(c, dst)) {
+  const d = c.d, W = 210, mg = 18, larg = W - 2 * mg, droite = W - mg, k = t / 11;
   let y = enteteCourrier(doc, M);
   doc.setFont('times', 'normal'); doc.setFontSize(11); doc.setTextColor(20);
   if (d.type === 'lettre') {
@@ -10756,11 +11176,15 @@ const destExemplePubli = () => { const e = { id: -9999, [COL.dossier]: '000', [C
   return { e, qui: 'Élève', nom: 'Mme EXEMPLE Camille', civ: 'Mme', email: '', adresse: '1 rue de l’Exemple\n00000 VILLE', exemple: true }; };
 const courrierPubli = () => { const c = courriersAvecBrouillon().find(x => x.cle === S.ppCourrier); return c && S.ppBrouillon && S.ppBrouillon.cle === c.cle ? { ...c, d: S.ppBrouillon.d, nom: S.ppBrouillon.d.nom || c.nom } : c; };
 // Un courrier tient sur une page : le texte se réduit s'il déborde
-function docCourriers(c, dests, M) {
-  const doc = new window.jspdf.jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
-  dests.forEach((dst, i) => { let t = 11; for (; t > 8.5; t -= 0.5) { const essai = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4' }); if (pageCourrier(essai, c, dst, t, M) <= 266) break; } if (i) doc.addPage(); pageCourrier(doc, c, dst, t, M); });
+// P93 : les valeurs d'un destinataire (dont sa pension) sont calculées une fois, les essais de taille se font dans un seul document d'essai
+// (documentEssai) et la taille se cherche en moins d'essais (tailleQuiTient) ; P84 : l'index des champs est tenu pour toute la série
+function docCourriers(c, dests, M) { return avecIndexTenu(() => {
+  const doc = new window.jspdf.jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' }), essai = documentEssai();
+  dests.forEach((dst, i) => { const V = varsPubli(c, dst);
+    const t = tailleQuiTient([11, 10.5, 10, 9.5, 9, 8.5], x => pageCourrier(essai(), c, dst, x, M, V) <= 266);
+    if (i) doc.addPage(); pageCourrier(doc, c, dst, t, M, V); });
   return doc;
-}
+}); }
 let _ppJeton = 0, _ppMinuterie = null;
 function planifierApercuPP(delai = 350) { clearTimeout(_ppMinuterie); _ppMinuterie = setTimeout(rendreApercuPP, delai); }
 async function rendreApercuPP() {
@@ -10789,7 +11213,8 @@ async function pdfPublipostage(c, dests) {
 // au survol, l'explication et la valeur pour le destinataire de l'aperçu -----
 const libelleDomaine = d => (DOMAINES.find(x => x[0] === d) || [d, d])[1];
 const destApercuPP = () => { const c = courrierPubli(); if (!c) return destExemplePubli(); const { dests } = selectionPubli(S.ppDest || c.d.destinataire || 'eleve'); return dests[Math.min(S.ppApercu || 0, Math.max(dests.length - 1, 0))] || destExemplePubli(); };
-function pucesChampsHTML() {
+function pucesChampsHTML() { return avecIndexTenu(pucesChampsTenues); }
+function pucesChampsTenues() {
   const q = normJeton(S.ppChampQ || ''), g = S.ppGroupe || 'eleve', c = courrierPubli(), dst = destApercuPP(), I = indexChamps();
   const L = I.tous.filter(ch => (q ? normJeton(`${ch.l} ${ch.aide} ${(groupeDe(ch) || [])[1] || ''}`).includes(q) : ch.g === g));
   let V = {}; try { V = c ? varsPubli(c, dst, L.filter(champLisible)) : {}; } catch (e) { /* exemple indisponible */ }
@@ -10814,7 +11239,8 @@ const distanceTexte = (a, b) => { const m = a.length, n = b.length, D = Array.fr
 const procheChamp = j => { const n = normJeton(j), I = indexChamps();
   const L = I.tous.flatMap(ch => [[ch, distanceTexte(n, normJeton(ch.l))], [ch, distanceTexte(n, ch.k)]]).sort((a, b) => a[1] - b[1]);
   return L[0] && L[0][1] <= Math.max(2, Math.floor(n.length / 3)) ? L[0][0] : null; };
-function verifChampsHTML(texte) {
+function verifChampsHTML(texte) { return avecIndexTenu(() => verifChampsTenue(texte)); }
+function verifChampsTenue(texte) {
   const items = [], anciens = [];
   jetonsDuTexte(texte).forEach(j => { const ch = champDeJeton(j);
     if (!ch) { const pr = procheChamp(j); items.push(`<li class="pp-inconnu">Champ inconnu : <code>{${esc(j)}}</code>, il resterait tel quel dans le courrier.${pr ? ` Vouliez-vous dire <code>{${esc(pr.l)}}</code> ? <button type="button" class="lien-bouton" data-pp-remplacer="${esc(j)}" data-pp-par="${esc(pr.l)}">Corriger</button>` : ' Choisis l’information dans la liste ci-dessous.'}</li>`); return; }
@@ -10983,12 +11409,19 @@ function brancherPublipostage(c, peut) {
 // pour « Signaler le changement ». TAILLE_LOT_MAILS reste la valeur de départ (40 adresses).
 const TAILLE_LOT_MAILS = 40;
 const lotMailsPubli = m => (typeof tailleLotMails === 'function' ? tailleLotMails(m) : TAILLE_LOT_MAILS);
-const champsPersonnels = t => jetonsDuTexte(t).filter(j => { const ch = champDeJeton(j); return ch && ch.g !== 'document'; });
+const champsPersonnels = t => avecIndexTenu(() => jetonsDuTexte(t).filter(j => { const ch = champDeJeton(j); return ch && ch.g !== 'document'; }));
 // Courriel d'un destinataire : son propre message, ou le texte de la lettre (sans la mise en forme) suivi de la signature des courriels
 const texteBrut = t => String(t || '').replace(/\*\*/g, '');
 const corpsMailDe = d => (d.mailLettre ? `${d.corps || ''}\n\n{Signature des courriels}` : d.corpsMail || '');
-function mailPubli(c, dst) { const V = varsPubli(c, dst); return { sujet: remplirPubli(c.d.sujetMail || c.d.objet || c.d.titre || c.nom, V), corps: texteBrut(remplirPubli(corpsMailDe(c.d), V)) }; }
-function modaleMailsPubli(c, dests) {
+function mailPubli(c, dst) { return avecIndexTenu(() => { const V = varsPubli(c, dst); return { sujet: remplirPubli(c.d.sujetMail || c.d.objet || c.d.titre || c.nom, V), corps: texteBrut(remplirPubli(corpsMailDe(c.d), V)) }; }); }
+// P84 : objet et texte de chaque destinataire, préparés une fois par affichage de la fenêtre (liste, puis liens). brancherMailsPubli reprend cette
+// liste seulement si elle correspond exactement à ses destinataires (même courrier, mêmes élèves, mêmes adresses, même ordre) ; sinon il la refait.
+let _mailsPP = null;
+const mailsPrepares = (c, dests) => { const P = _mailsPP;
+  if (P && P.c === c && P.dests.length === dests.length && dests.every((x, i) => x.e === P.dests[i].e && x.email === P.dests[i].email && x.nom === P.dests[i].nom)) return P.mails;
+  return (_mailsPP = { c, dests, mails: avecIndexTenu(() => dests.map(x => mailPubli(c, x))) }).mails; };
+function modaleMailsPubli(c, dests) { return avecIndexTenu(() => modaleMailsTenue(c, dests)); }
+function modaleMailsTenue(c, dests) {
   const m = S.messagerie || MESSAGERIE_DEFAUT, mode = S.ppMail.mode, perso = champsPersonnels(`${c.d.sujetMail || ''} ${corpsMailDe(c.d)}`);
   const W = formesWebmail(m), webmail = webmailActif(m), TL = lotMailsPubli(m), outilSel = webmail ? S.ppOutil || 'bnum' : 'mailto';
   const lots = []; const adr = [...new Set(dests.map(x => adresseMailSure(x.email).toLowerCase()).filter(Boolean))]; for (let i = 0; i < adr.length; i += TL) lots.push(adr.slice(i, i + TL));
@@ -11010,9 +11443,9 @@ function modaleMailsPubli(c, dests) {
         <label class="champ" style="display:block;margin-top:8px"><div class="lbl">À (ton adresse, pour recevoir une copie ; les familles sont en copie cachée)</div><input type="text" id="ppm-a" value="${esc(destinatairesDefaut(m).a)}" style="width:100%"></label>
         <div class="conteneur-table" style="margin-top:10px"><table class="travail sans-tri"><thead><tr><th>Lot</th><th>Destinataires</th><th></th></tr></thead><tbody>${lots.map((l, i) => `<tr><td class="s">n°${i + 1}</td><td class="s note" style="white-space:normal;margin:0">${l.length} adresses</td>
           <td style="white-space:nowrap"><a class="bouton petit" data-ppm-lot="${i}" target="_blank" rel="noopener noreferrer" href="#">Ouvrir le courriel</a> <button class="bouton second petit" data-ppm-copier-lot="${i}">Copier les adresses</button></td></tr>`).join('')}</tbody></table></div>`
-      : `<div class="conteneur-table" style="margin-top:10px;max-height:52vh"><table class="travail sans-tri"><thead><tr><th>Destinataire</th><th>Élève</th><th>Objet</th><th></th></tr></thead><tbody>${dests.map((x, i) => { const ml = mailPubli(c, x);
+      : `<div class="conteneur-table" style="margin-top:10px;max-height:52vh"><table class="travail sans-tri"><thead><tr><th>Destinataire</th><th>Élève</th><th>Objet</th><th></th></tr></thead><tbody>${(mails => dests.map((x, i) => { const ml = mails[i];
           return `<tr><td class="s">${esc(x.nom)}<div class="note" style="margin:0">${esc(x.email)}</div></td><td class="s">${esc(maj(x.e[COL.nom]))} ${esc(x.e[COL.prenom] || '')}</td><td class="s" style="white-space:normal">${esc(ml.sujet)}</td>
-            <td style="white-space:nowrap"><a class="bouton petit" data-ppm-ind="${i}" target="_blank" rel="noopener noreferrer" href="#">Ouvrir</a>${(S.ppOuverts || new Set()).has(i) ? ' <span class="statut-pastille corrige">ouvert</span>' : ''}</td></tr>`; }).join('')}</tbody></table></div>
+            <td style="white-space:nowrap"><a class="bouton petit" data-ppm-ind="${i}" target="_blank" rel="noopener noreferrer" href="#">Ouvrir</a>${(S.ppOuverts || new Set()).has(i) ? ' <span class="statut-pastille corrige">ouvert</span>' : ''}</td></tr>`; }).join(''))(mailsPrepares(c, dests))}</tbody></table></div>
         <p class="note">Chaque bouton ouvre un courriel prérempli pour une famille : relis-le, ajoute la pièce jointe si besoin (le PDF du courrier), puis envoie-le.</p>`}
     </div></div></div>`;
 }
@@ -11027,13 +11460,19 @@ function brancherMailsPubli(c, dests) {
   // P63 : l'adresse saisie ici vaut jusqu'à la fin de la session (elle ne se perd plus à la fenêtre suivante) ; avec le droit Journal en modification,
   // elle s'enregistre dans le réglage « Messagerie », pour tous et pour « Signaler le changement »
   const garder = $('#ppm-url-garder');
+  // P84 : les liens d'un courriel par destinataire reprennent les textes préparés (mailsPrepares) ; l'objet, le message et l'adresse « À » du mode
+  // groupé ne refont que les liens des lots (majLiensLots) ; l'outil ou l'adresse du webmail les refont tous (majLiens)
+  const liensInd = $('#vue').querySelectorAll('[data-ppm-ind]'), mails = liensInd.length ? mailsPrepares(c, dests) : [];
+  _mailsPP = null;   // les textes préparés ne servent qu'à cet affichage : rien n'est gardé au-delà (changement de profil, de sélection, de texte)
+  const majLiensLots = () => $('#vue').querySelectorAll('[data-ppm-lot]').forEach(a => { a.href = lien(($('#ppm-a') || {}).value || '', lots[Number(a.dataset.ppmLot)].join(','), $('#ppm-sujet').value, $('#ppm-corps').value); if (outil() === 'mailto') a.removeAttribute('target'); else a.target = '_blank'; });
   const majLiens = () => {
     if ($('#ppm-hote')) $('#ppm-hote').textContent = outil() === 'mailto' ? '' : hoteBnum($('#ppm-url').value);
     if (garder) garder.hidden = outil() === 'mailto' || !urlBnumValide($('#ppm-url').value) || urlBnumValide($('#ppm-url').value) === urlBnumValide(m.url);
-    $('#vue').querySelectorAll('[data-ppm-ind]').forEach(a => { const x = dests[Number(a.dataset.ppmInd)], ml = mailPubli(c, x); a.href = lien(x.email, '', ml.sujet, ml.corps); if (outil() === 'mailto') a.removeAttribute('target'); else a.target = '_blank'; });
-    $('#vue').querySelectorAll('[data-ppm-lot]').forEach(a => { a.href = lien(($('#ppm-a') || {}).value || '', lots[Number(a.dataset.ppmLot)].join(','), $('#ppm-sujet').value, $('#ppm-corps').value); if (outil() === 'mailto') a.removeAttribute('target'); else a.target = '_blank'; });
+    liensInd.forEach(a => { const i = Number(a.dataset.ppmInd), x = dests[i], ml = mails[i]; a.href = lien(x.email, '', ml.sujet, ml.corps); if (outil() === 'mailto') a.removeAttribute('target'); else a.target = '_blank'; });
+    majLiensLots();
   };
-  ['#ppm-outil', '#ppm-url', '#ppm-sujet', '#ppm-corps', '#ppm-a'].forEach(id => { if ($(id)) $(id).addEventListener('input', () => { if (id === '#ppm-outil') S.ppOutil = $(id).value; if (id === '#ppm-url') S.ppUrl = $(id).value; majLiens(); }); });
+  ['#ppm-outil', '#ppm-url', '#ppm-sujet', '#ppm-corps', '#ppm-a'].forEach(id => { if ($(id)) $(id).addEventListener('input', () => { if (id === '#ppm-outil') S.ppOutil = $(id).value; if (id === '#ppm-url') S.ppUrl = $(id).value;
+    if (id === '#ppm-sujet' || id === '#ppm-corps' || id === '#ppm-a') majLiensLots(); else majLiens(); }); });
   if (garder) garder.addEventListener('click', async () => { const u = urlBnumValide($('#ppm-url').value); if (!u || !peutModifier('Journal')) return;
     try { await enregistrerMessagerie({ ...m, url: u }); S.ppUrl = null; etat(`Adresse ${formesWebmail().du} enregistrée pour tous`); re(); } catch (err) { erreur('Enregistrement impossible (droits insuffisants ?) : ' + err.message); } });
   if ($('#ppm-outil')) $('#ppm-outil').addEventListener('change', () => { S.ppOutil = $('#ppm-outil').value; majLiens(); });
@@ -11093,8 +11532,12 @@ const RUBRIQUES_EXAMEN = { _exa: { id: '_exa', nom: 'Examens', couleur: '#6B3D96
 const pieceDsc = pid => refDossier().pieces.find(x => x.id === pid) || PIECES_EXAMEN.find(x => x.id === pid) || null;
 
 // ----- Lecture et écriture -----
+let _dscEnLecture = 0;   // P86 : lectures de la table en cours
 async function chargerDossierScolaire() {
   S.dsc = new Map(); S.dscAnnexes = new Map(); S.dscRefLigne = null; S.dscRefSauve = null; S.exaRefLigne = null; S.exaRef = null;
+  S.dscDoublons = new Set();   // P86 : pièces qui ont plusieurs lignes (la dernière l'emporte) ; en retirer une demande une relecture
+  S.dscLuLe = Date.now();      // P86 : heure de cette lecture (voir FRAICHEUR_DSC)
+  _dscEnLecture++;             // P86 : une copie en cours de remplissage ne reçoit pas de mise à jour locale (majLocaleDsc)
   try {
     const tables = await listerTables(); if (!tables.includes(T_DSC)) return;
     // Chaque service peut créer des lignes à son propre service (règles Grist) : seules comptent la liste des pièces et les dates d'examen à Service
@@ -11110,9 +11553,11 @@ async function chargerDossierScolaire() {
       const k = String(r.Dossier);
       if (String(r.Piece || '').startsWith('annexe:')) { if (!S.dscAnnexes.has(k)) S.dscAnnexes.set(k, []); S.dscAnnexes.get(k).push(r); return; }
       if (attendu[r.Piece] && r.Service !== attendu[r.Piece]) return;
+      if (S.dsc.has(`${k}|${r.Piece}`)) S.dscDoublons.add(`${k}|${r.Piece}`);
       S.dsc.set(`${k}|${r.Piece}`, r);
     });
   } catch (e) { /* table non lisible avec ce profil : les raccourcis restent vides */ }
+  finally { _dscEnLecture--; }
 }
 async function assurerTableDossier() {
   if (!(await structureModifiable())) return;
@@ -11122,6 +11567,79 @@ async function assurerTableDossier() {
     try { await appliquerActions([d]); } catch (e) { /* ignoré */ }
   }
   await colonneEleveCalculee(T_DSC);
+}
+// P86 : après l'écriture d'UNE ligne (pièce, annexe, données d'examen, dates limites), la copie en mémoire reçoit ce qui vient d'être envoyé et
+// le numéro de ligne rendu par Grist, au lieu de relire toute la table après chaque pièce (saisie en série). La table est relue comme avant :
+//  - à la première écriture de la session : elle donne le texte que Grist écrit dans Modifie_par pour la personne connectée (affiché dans la bulle
+//    et la fenêtre d'une pièce), contrôlé (il finit par son adresse, écriture datée de l'instant) ; non reconnu, la table est relue à chaque fois ;
+//  - quand le résultat ne se déduit pas de l'écriture : ligne introuvable en mémoire, pièce à plusieurs lignes retirée, liste des pièces, ligne qui
+//    change de place ou de service au point de ne plus être lue par ce profil, numéro de ligne non rendu ;
+//  - quand la dernière lecture de la table a plus de 30 secondes (FRAICHEUR_DSC) : la copie en mémoire sert à choisir entre créer et modifier
+//    la ligne d'une pièce ; elle ne doit donc jamais vieillir beaucoup plus qu'avant, quand chaque enregistrement la rafraîchissait. En saisie
+//    en série (une pièce toutes les quelques secondes), la table est ainsi relue une fois de temps en temps au lieu d'une fois par pièce ;
+//  - quand une lecture de la table est en cours au moment de l'écriture (elle pourrait rapporter l'état d'avant) ;
+//  - après une écriture refusée (ecrireDsc) : la copie en mémoire était peut-être périmée.
+// Les saisies d'une autre personne apparaissent donc au plus tard à l'enregistrement qui suit ces 30 secondes.
+const FRAICHEUR_DSC = 30000;
+// La date de modification écrite en mémoire est l'heure de Grist : l'écart entre son horloge et celle du poste est relevé en même temps que l'auteur.
+let _auteurDsc = null;   // { moi, colonnes, par, decalage } : appris à la première écriture ; jamais repris pour un autre compte
+const lignesDscEnMemoire = () => [...S.dsc.values(), ...[...S.dscAnnexes.values()].flat(), S.dscRefLigne, S.exaRefLigne].filter(Boolean);
+function apprendreAuteurDsc(id) {
+  const r = lignesDscEnMemoire().find(x => x.id === id); if (!r) return;
+  const moi = S.moiExact || null;
+  if (!('Modifie_par' in r) && !('Modifie_le' in r)) { _auteurDsc = { moi, colonnes: false }; return; }   // colonnes non lues : rien à afficher
+  if (moi && typeof r.Modifie_par === 'string' && r.Modifie_par.endsWith(`(${moi})`) && typeof r.Modifie_le === 'number' && Math.abs(Date.now() / 1000 - r.Modifie_le) < 300)
+    _auteurDsc = { moi, colonnes: true, par: r.Modifie_par, decalage: r.Modifie_le - Date.now() / 1000 };
+}
+function majLocaleDsc(action, retour) {
+  const [op, t] = action, A = _auteurDsc;
+  if (t !== T_DSC || !A || A.moi !== (S.moiExact || null)) return false;
+  if (_dscEnLecture || !(Date.now() - S.dscLuLe < FRAICHEUR_DSC)) return false;
+  const trace = A.colonnes ? { Modifie_le: Date.now() / 1000 + A.decalage, Modifie_par: A.par } : {};
+  const R = refDossier(), attendu = Object.fromEntries([...R.pieces.map(p => [p.id, servicePiece(R, p)]), ...Object.entries(SERVICE_EXAMEN)]);
+  const cleDe = r => `${r.Dossier}|${r.Piece}`, annexe = r => String(r.Piece || '').startsWith('annexe:'), reglage = r => r.Dossier === '_referentiel' || r.Dossier === '_examens';
+  // la ligne serait-elle rangée au même endroit par chargerDossierScolaire, et lue par ce profil ?
+  const lisible = r => peutVoirServiceDsc(r.Service) && (annexe(r) || !(attendu[r.Piece] && r.Service !== attendu[r.Piece]));
+  if (op === 'AddRecord') {
+    const id = retour, r = { id, ...action[3], ...trace };
+    if (!(Number(id) > 0)) return false;
+    if (r.Dossier === '_examens' && !r.Service && !S.exaRefLigne) { S.exaRefLigne = r; try { S.exaRef = JSON.parse(r.Donnees || 'null'); } catch (e) { S.exaRef = null; } return true; }
+    if (reglage(r) || !lisible(r)) return false;
+    const k = String(r.Dossier);
+    if (annexe(r)) { if (!S.dscAnnexes.has(k)) S.dscAnnexes.set(k, []); S.dscAnnexes.get(k).push(r); return true; }
+    if (S.dsc.has(cleDe(r))) S.dscDoublons.add(cleDe(r));
+    S.dsc.set(cleDe(r), r); return true;
+  }
+  const id = action[2];
+  if (op === 'UpdateRecord') {
+    const champs = action[3];
+    if ('Dossier' in champs || 'Piece' in champs) return false;
+    if (S.exaRefLigne && S.exaRefLigne.id === id) { if ('Service' in champs) return false;
+      Object.assign(S.exaRefLigne, champs, trace); if ('Donnees' in champs) { try { S.exaRef = JSON.parse(S.exaRefLigne.Donnees || 'null'); } catch (e) { S.exaRef = null; } } return true; }
+    const r = [...S.dsc.values(), ...[...S.dscAnnexes.values()].flat()].find(x => x.id === id);
+    if (!r || reglage(r) || !lisible({ ...r, ...champs })) return false;
+    Object.assign(r, champs, trace); return true;
+  }
+  if (op === 'RemoveRecord') {
+    const r = [...S.dsc.values()].find(x => x.id === id);
+    if (r) { if (S.dscDoublons.has(cleDe(r))) return false; S.dsc.delete(cleDe(r)); return true; }
+    for (const [k, L] of S.dscAnnexes) { const i = L.findIndex(x => x.id === id); if (i >= 0) { L.splice(i, 1); if (!L.length) S.dscAnnexes.delete(k); return true; } }
+  }
+  return false;
+}
+// Écrit UNE ligne du dossier scolaire puis met la copie en mémoire à jour (apresEcritureDsc). Écriture refusée : la table est relue, puis l'erreur
+// remonte à l'appelant comme avant.
+async function ecrireDsc(action, opts = {}) {
+  let reponse; try { reponse = await appliquerActions([action], opts); } catch (err) { await chargerDossierScolaire(); throw err; }
+  await apresEcritureDsc(action, reponse);
+}
+// Après appliquerActions([action]) réussi, avec sa réponse
+async function apresEcritureDsc(action, reponse) {
+  if (!action) return;
+  let fait = false; try { fait = majLocaleDsc(action, ((reponse && reponse.retValues) || [])[0]); } catch (e) { fait = false; }
+  if (fait) return;
+  await chargerDossierScolaire();
+  if (!_auteurDsc || _auteurDsc.moi !== (S.moiExact || null)) { _auteurDsc = null; const id = action[0] === 'AddRecord' ? ((reponse && reponse.retValues) || [])[0] : action[0] === 'UpdateRecord' ? action[2] : null; if (id) apprendreAuteurDsc(id); }
 }
 // La ligne « _referentiel » est lisible par tous et peut être réécrite dans Grist par tout service qui complète le dossier : la liste relue est
 // reconstruite champ par champ, dans la forme qu'enregistrerRefDossier écrit (couleur #hex, service de la liste, textes et listes de textes).
@@ -11181,8 +11699,9 @@ const etatEffectif = s => (s.statut === 'recu' && s.expire ? 'probleme' : s.stat
 const pieceRecue = s => etatEffectif(s) === 'recu';
 const pieceManquante = s => ['', 'manquant'].includes(etatEffectif(s));
 const pieceAVerifier = s => ['verifier', 'probleme'].includes(etatEffectif(s));
-function bilanEleve(e, pieces) {
-  const L = pieces.map(p => [p, etatPiece(e, p)]).filter(([, s]) => s.statut !== 'nc');
+// (P90 : etatDe permet à une page de fournir les états qu'elle a déjà calculés pour cet affichage ; sinon etatPiece)
+function bilanEleve(e, pieces, etatDe = etatPiece) {
+  const L = pieces.map(p => [p, etatDe(e, p)]).filter(([, s]) => s.statut !== 'nc');
   const ok = L.filter(([, s]) => pieceRecue(s)).length;
   return { total: L.length, ok, complet: L.length > 0 && ok === L.length, manque: L.filter(([, s]) => pieceManquante(s)).map(([p]) => p), verif: L.filter(([, s]) => pieceAVerifier(s)).map(([p]) => p) };
 }
@@ -11191,9 +11710,11 @@ async function enregistrerPiece(e, p, champs) {
   const R = refDossier(), d = String(e[COL.dossier]), ex = S.dsc.get(`${d}|${p.id}`);
   const val = { Statut: champs.statut || '', Lien: String(champs.lien || '').trim(), Validite: champs.validite || '', Note: String(champs.note || '').trim() };
   const rien = !val.Statut && !val.Lien && !val.Validite && !val.Note && !(ex && ex.Donnees);   // une ligne d'examen garde ses données (dispense, aménagements)
-  if (ex) await appliquerActions([rien ? ['RemoveRecord', T_DSC, ex.id] : ['UpdateRecord', T_DSC, ex.id, { ...val, Libelle: p.nom, Service: servicePiece(R, p) }]], { libelle: `pièce « ${p.nom} »` });
-  else if (!rien) await appliquerActions([['AddRecord', T_DSC, null, { Dossier: d, Piece: p.id, Libelle: p.nom, Service: servicePiece(R, p), ...val, Donnees: '' }]]);
-  await chargerDossierScolaire();
+  // P86 : plus de relecture de toute la table après chaque pièce (apresEcritureDsc met la copie en mémoire à jour)
+  const action = ex ? (rien ? ['RemoveRecord', T_DSC, ex.id] : ['UpdateRecord', T_DSC, ex.id, { ...val, Libelle: p.nom, Service: servicePiece(R, p) }])
+    : rien ? null : ['AddRecord', T_DSC, null, { Dossier: d, Piece: p.id, Libelle: p.nom, Service: servicePiece(R, p), ...val, Donnees: '' }];
+  if (!action) return;   // rien à écrire (pièce sans ligne, saisie vide) : la copie en mémoire n'a pas changé
+  await ecrireDsc(action, ex ? { libelle: `pièce « ${p.nom} »` } : {});
 }
 async function enregistrerRefDossier(R) {
   await assurerTableDossier();
@@ -11402,7 +11923,7 @@ function dessinerAnnexes(premiere = false) {
   t.querySelectorAll('[data-annexe-non]').forEach(b => b.addEventListener('click', () => { const id = S.dscAnn.confirmer; S.dscAnn.confirmer = null; dessinerAnnexes(); focusAnnexe(`[data-annexe-suppr="${id}"]`); }));
   t.querySelectorAll('[data-annexe-oui]').forEach(b => b.addEventListener('click', async () => {
     const r = L.find(x => x.id === Number(b.dataset.annexeOui)); b.disabled = true;
-    try { await appliquerActions([['RemoveRecord', T_DSC, r.id]], { libelle: 'pièce annexe' }); S.dscAnn.confirmer = null; await apresAnnexe(`Pièce annexe retirée : ${r.Libelle || 'Document'}`); }
+    try { await ecrireDsc(['RemoveRecord', T_DSC, r.id], { libelle: 'pièce annexe' }); S.dscAnn.confirmer = null; await apresAnnexe(`Pièce annexe retirée : ${r.Libelle || 'Document'}`, true); }
     catch (err) { b.disabled = false; erreur('Retrait impossible : ' + err.message); } }));
   if (!peut) { if (premiere) focusAnnexe('#ann-fermer'); return; }
   const lien = t.querySelector('#ann-lien'), tester = t.querySelector('#ann-tester'), er = t.querySelector('#ann-erreur');
@@ -11437,16 +11958,17 @@ async function enregistrerAnnexe(e, ed) {
   bouton.disabled = true;
   try {
     await assurerTableDossier();
-    if (ed) await appliquerActions([['UpdateRecord', T_DSC, ed.id, champs]], { libelle: 'pièce annexe' });
-    else await appliquerActions([['AddRecord', T_DSC, null, { Dossier: String(e[COL.dossier]), Piece: `annexe:${Date.now().toString(36)}`, Statut: 'recu', Validite: '', Donnees: '', ...champs }]]);
+    const action = ed ? ['UpdateRecord', T_DSC, ed.id, champs] : ['AddRecord', T_DSC, null, { Dossier: String(e[COL.dossier]), Piece: `annexe:${Date.now().toString(36)}`, Statut: 'recu', Validite: '', Donnees: '', ...champs }];
+    await ecrireDsc(action, ed ? { libelle: 'pièce annexe' } : {});
     S.dscAnn.edition = null;
-    await apresAnnexe(ed ? `Pièce annexe modifiée : ${nom}` : `Pièce annexe ajoutée : ${nom}`);
+    await apresAnnexe(ed ? `Pièce annexe modifiée : ${nom}` : `Pièce annexe ajoutée : ${nom}`, true);
     focusAnnexe('#ann-nom');
   } catch (err) { bouton.disabled = false; erreur((ed ? 'Modification' : 'Ajout') + ' impossible : ' + err.message); }
 }
-// Après chaque changement : relire la table, redessiner la page en gardant sa position, puis le panneau
-async function apresAnnexe(msg) {
-  await chargerDossierScolaire();
+// Après chaque changement : redessiner la page en gardant sa position, puis le panneau. La table n'est relue ici que si la copie en mémoire
+// n'a pas déjà été mise à jour par l'écriture (P86, ecrireDsc)
+async function apresAnnexe(msg, aJour = false) {
+  if (!aJour) await chargerDossierScolaire();
   const v = $('#vue'), y = v ? v.scrollTop : 0; rendre(); if (v) v.scrollTop = y;
   etat(msg); dessinerAnnexes();
 }
@@ -11512,11 +12034,16 @@ function vueDossier() {
   const ordrees = rubs.flatMap(r => affichees.filter(p => p.rubrique === r.id));
   const q = norm(S.dscQ || '').trim();
   const deClasse = ins.filter(e => !S.dscClasse || e[COL.classe] === S.dscClasse);
-  const bil = new Map(deClasse.map(e => [e.id, bilanEleve(e, ordrees)]));
+  // P90 : l'état de chaque pièce pour chaque élève est calculé une fois pour cet affichage ; le bilan de la classe, les compteurs des
+  // intercalaires, les en-têtes de colonnes et les cases le relisent (l'export CSV et le PDF, faits plus tard au clic, le recalculent)
+  const etatsVus = new Map();
+  const etatDe = (e, p) => { let m = etatsVus.get(e); if (!m) etatsVus.set(e, m = new Map()); let st = m.get(p); if (!st) m.set(p, st = etatPiece(e, p)); return st; };
+  const bil = new Map(deClasse.map(e => [e.id, bilanEleve(e, ordrees, etatDe)]));
   const L = deClasse.filter(e => (!q || norm(`${e[COL.nom]} ${e[COL.prenom]}`).includes(q)) && (!S.dscIncomplets || !bil.get(e.id).complet));
   S.dscOrdre = L.map(e => e.id);
   const edition = S.dscMode === 'completer' && peutCompleterDossier();
-  const nbComplet = l => l.filter(e => bilanEleve(e, pieces).complet).length;
+  const complets = new Map(), estComplet = e => { let c = complets.get(e); if (c === undefined) complets.set(e, c = bilanEleve(e, pieces, etatDe).complet); return c; };
+  const nbComplet = l => l.filter(estComplet).length;
   const intercalaires = `<div class="intercalaires" role="tablist" aria-label="Classes">${[['', 'Toutes les classes', '#000091', ins], ...classes.map(c => [c, courtClasse(c), couleurClasse(c), ins.filter(e => e[COL.classe] === c)])].map(([c, l, col, el]) =>
     `<button class="intercalaire" role="tab" style="--c:${esc(col)}" data-dsc-classe="${esc(c)}" aria-selected="${S.dscClasse === c}"><span>${esc(l)}</span><small>${nbComplet(el)}/${el.length}</small></button>`).join('')}</div>`;
   const recues = deClasse.reduce((s, e) => s + bil.get(e.id).ok, 0), attendues = deClasse.reduce((s, e) => s + bil.get(e.id).total, 0), pct = attendues ? Math.round(recues / attendues * 100) : 0;
@@ -11526,7 +12053,7 @@ function vueDossier() {
   const cols = `minmax(180px, 250px) ${ordrees.map(p => { const w = largeurPiece(p); return `minmax(${w}px, ${Math.max(70, w)}px)`; }).join(' ')} 100px`;
   const entete = `<div class="feuille-tete" style="--cols:${cols}">
       <div class="ft-coin">Élève</div>${rubs.map(r => `<div class="ft-rubrique" style="--c:${esc(r.couleur)};grid-column:span ${affichees.filter(p => p.rubrique === r.id).length}" title="${esc(libelleDe(SERVICES_DOSSIER, r.service))}">${esc(r.nom)}</div>`).join('')}<div class="ft-coin">Dossier</div>
-      ${ordrees.map(p => { const c = deClasse.filter(e => etatPiece(e, p).statut !== 'nc'), ok = c.filter(e => pieceRecue(etatPiece(e, p))).length;
+      ${ordrees.map(p => { const c = deClasse.filter(e => etatDe(e, p).statut !== 'nc'), ok = c.filter(e => pieceRecue(etatDe(e, p))).length;
         return `<div class="ft-piece" title="${esc(p.nom)}${(p.conditions || []).length ? ` (${esc(p.conditions.map(x => libelleDe(CONDITIONS_PIECE, x)).join(', '))})` : ''}"><span>${esc(p.court || p.nom)}</span><small>${ok}/${c.length}</small></div>`; }).join('')}</div>`;
   let precedente = null;
   const lignes = L.map(e => { const b = bil.get(e.id), annexes = (S.dscAnnexes.get(String(e[COL.dossier])) || []).filter(r => peutVoirServiceDsc(r.Service)).length;
@@ -11535,7 +12062,7 @@ function vueDossier() {
     return `${sep}<div class="fiche-ligne${S.dscFocus === e.id ? ' focus' : ''}${b.complet ? ' complet' : ''}" style="--cols:${cols}" data-dsc-ligne="${idSur(e.id)}">
       <div class="fl-nom"><button class="lien-eleve" data-fiche-dsc="${idSur(e.id)}"><strong>${esc(maj(e[COL.nom]))}</strong> ${esc(e[COL.prenom] || '')}</button>
         <span class="note">${esc([e[COL.regime] ? courtRegime(e[COL.regime]) : '', e[COL.inscription] === 'Inscription' ? 'nouveau' : '', e[P.statut] === DEMISSION ? 'démissionnaire' : ''].filter(Boolean).join(' · '))}</span></div>
-      ${ordrees.map(p => `<div class="fl-case">${gommette(e, p, etatPiece(e, p), { edition })}</div>`).join('')}
+      ${ordrees.map(p => `<div class="fl-case">${gommette(e, p, etatDe(e, p), { edition })}</div>`).join('')}
       <div class="fl-fin"><span class="anneau-dsc${b.complet ? ' complet' : ''}" style="--a:${angle}deg" title="${b.ok} pièce${b.ok > 1 ? 's' : ''} reçue${b.ok > 1 ? 's' : ''} sur ${b.total}">${b.complet ? '✓' : `${b.ok}/${b.total}`}</span>
         <button type="button" class="trombone${annexes ? ' plein' : ''}" data-dsc-annexes="${idSur(e.id)}" title="${annexes ? `Pièces annexes (${annexes})` : 'Ajouter une pièce annexe (document hors liste)'}" aria-label="Pièces annexes : ${annexes}"><span class="trombone-ico" aria-hidden="true"></span>${annexes || ''}</button></div></div>`; }).join('');
   $('#vue').innerHTML = `<div class="page page-dossier" style="max-width:none">${tete}${bandeaux}
@@ -11678,12 +12205,12 @@ function actionDonneesExamen(e, piece, data) {
   return json ? ['AddRecord', T_DSC, null, { Dossier: String(e[COL.dossier]), Piece: piece, Libelle: libelle, Service: service, Statut: '', Lien: '', Validite: '', Note: '', Donnees: json }] : null;
 }
 // alpha 0.73 (lot 3) : le dossier scolaire est relu juste avant d'écrire ; fn s'applique à la version de Grist, pas à la copie en mémoire
+// P86 : il n'est plus relu une seconde fois après l'écriture ; la copie qui vient d'être lue reçoit ce qui a été écrit (ecrireDsc, section Dossier scolaire)
 async function majDonneesExamen(e, piece, fn) {
   await assurerTableDossier(); await chargerDossierScolaire();
   const data = cloner(donneesExamen(e, piece)); fn(data);
   const a = actionDonneesExamen(e, piece, data);
-  if (a) await appliquerActions([a], { libelle: LIBELLE_EXAMEN[piece].toLowerCase() });
-  await chargerDossierScolaire();
+  if (a) await ecrireDsc(a, { libelle: LIBELLE_EXAMEN[piece].toLowerCase() });
 }
 // Aménagements d'épreuve : une liste par élève
 const amenagementsDe = e => listeAm(donneesExamen(e, 'examen:amenagements').liste);
@@ -11707,9 +12234,9 @@ async function enregistrerDateLimite(c, fr) {
   await assurerTableDossier();
   const R = cloner(reglagesExamens()); R.classes = R.classes || {}; R.classes[c] = { ...(R.classes[c] || {}), dateLimite: fr }; if (!fr) delete R.classes[c].dateLimite;
   const json = JSON.stringify(R);
-  await appliquerActions([S.exaRefLigne ? ['UpdateRecord', T_DSC, S.exaRefLigne.id, { Donnees: json }]
-    : ['AddRecord', T_DSC, null, { Dossier: '_examens', Piece: '_examens', Libelle: 'Examens : dates limites d’inscription par classe', Service: '', Statut: '', Lien: '', Validite: '', Note: '', Donnees: json }]], { libelle: `date limite d’inscription (${courtClasse(c)})` });
-  await chargerDossierScolaire();
+  // P86 : la copie en mémoire est mise à jour par l'écriture (ecrireDsc), sans relire tout le dossier scolaire
+  await ecrireDsc(S.exaRefLigne ? ['UpdateRecord', T_DSC, S.exaRefLigne.id, { Donnees: json }]
+    : ['AddRecord', T_DSC, null, { Dossier: '_examens', Piece: '_examens', Libelle: 'Examens : dates limites d’inscription par classe', Service: '', Statut: '', Lien: '', Validite: '', Note: '', Donnees: json }], { libelle: `date limite d’inscription (${courtClasse(c)})` });
 }
 const joursAvant = s => { const d = dmy(s); return d ? Math.round((d - aujourdhuiUTC()) / 864e5) : null; };
 const badgeLimite = s => { const j = joursAvant(s); if (j === null) return '<span class="limite vide">date limite non fixée</span>';
@@ -11971,7 +12498,7 @@ const amenagementsSante = e => ((S.santeMaj && S.santeMaj.get(String(e[COL.dossi
 const champDateAm = (id, v) => (!v || isoDeFr(v) ? `<input type="date" id="${id}" value="${esc(isoDeFr(v || ''))}">` : `<input type="text" id="${id}" value="${esc(v)}" placeholder="jj/mm/aaaa">`);
 const dateChampAm = el => (el.type === 'date' ? frDeIso(el.value) : el.value.trim());
 async function transfererAmenagementsSante() {
-  await assurerTableDossier(); await chargerDossierScolaire(); await chargerCandidatures();
+  await assurerTableDossier(); await chargerDossierScolaire(); await chargerInfirmerie();   // P78 : les fiches santé suffisent, pas les candidatures
   const L = S.eleves.filter(e => amenagementsSante(e).length); if (!L.length) return 0;
   const contenu = a => JSON.stringify(Object.keys(a).filter(k => k !== 'id').sort().map(k => [k, a[k]]));
   const actions = []; let n = 0;
@@ -11983,7 +12510,7 @@ async function transfererAmenagementsSante() {
     if (id) actions.push(['UpdateRecord', T_SANTE, id, { Donnees: JSON.stringify(fiche) }]);
   }
   if (actions.length) await appliquerActions(actions, { libelle: 'transfert des aménagements d’épreuve' });
-  await chargerDossierScolaire(); await chargerCandidatures();
+  await chargerDossierScolaire(); await chargerInfirmerie();
   return n;
 }
 // =====================================================================
@@ -12861,8 +13388,22 @@ const libelleCourtAut = l => { let t = String(l).replace(/^\s*(.{0,30}?,\s*)?(au
 const texteForm = v => (Array.isArray(v) ? (v[0] === 'L' ? v.slice(1) : v).join(', ') : v === true ? 'Oui' : v === false ? '' : v == null ? '' : String(v));
 const cleValeur = v => (v === true ? 'true' : v === false ? 'false' : v == null ? '' : Array.isArray(v) ? texteForm(v) : String(v).trim());
 const formeHabituelle = R => { const b = R.filter(x => INFOS_BASE.some(i => i.cle === x.cle)); return b.filter(x => x.etat === 'trouvée').length >= b.length / 2; };
+// P92 : pendant un affichage de l'écran Administration › Formulaire (formulaireHTML : synchrone, rien n'y modifie le réglage), la correspondance
+// d'un même réglage avec la même liste de colonnes n'est calculée qu'une fois (elle l'était pour le tableau, pour les familles protégées de chaque
+// question, pour la rubrique « Colonnes protégées » et pour le choix d'une question). Hors de cet affichage (_resolusAffichage nul), rien n'est
+// gardé : chaque appel calcule, comme avant. Le résultat partagé n'est que lu.
+let _resolusAffichage = null;
 function resoudreFormulaire(P = S.formulaire, dispo = Object.keys((S.source || [])[0] || {})) {
+  const M = _resolusAffichage && _resolusAffichage.P === P ? _resolusAffichage.par : null;
+  if (!M) return calculerCorrespondance(P, dispo);
+  const cle = dispo.join('\u0000'); let R = M.get(cle);
+  if (!R) M.set(cle, R = calculerCorrespondance(P, dispo));
+  return R;
+}
+function calculerCorrespondance(P, dispo) {
   const D = new Set(dispo), A = ANNEE.attendus || {}, C = ANNEE.colonnes || {}, p = P || {};
+  // P92 : le motif d'une colonne est préparé une fois par recherche (il l'était pour chaque colonne comparée), et la recherche n'est faite qu'une fois
+  const semblables = c => { const m = motifColonne(c); return dispo.filter(x => m.test(x)); };
   const nomCol = v => (typeof v === 'string' ? v : '');   // réglage « annee » relu de Parametres_generaux : un nom de colonne est un texte, sinon il est ignoré
   const R = infosFormulaire(p).map(info => {
     const L = (p.liens || {})[info.cle] || (nomCol(C[info.cle]) ? { mode: 'col', cols: [C[info.cle]] } : null);
@@ -12874,12 +13415,12 @@ function resoudreFormulaire(P = S.formulaire, dispo = Object.keys((S.source || [
       if (L.mode === 'deposant') return { ...base, lien: L, etat: L.propose ? 'proposée' : 'choisie', reel: null };
       // toutes ses questions retirées : à relier (essentielle) ou pas dans ce formulaire
       if (!(L.cols || []).length) return { ...base, lien: null, choix: L, etat: ESSENTIELLES.has(info.cle) ? 'manquante' : 'absente-choisie' };
-      const cols = (L.cols || []).map(c => (D.has(c) ? c : (dispo.filter(x => motifColonne(c).test(x)).length === 1 ? dispo.find(x => motifColonne(c).test(x)) : null)));
+      const cols = (L.cols || []).map(c => { if (D.has(c)) return c; const t = semblables(c); return t.length === 1 ? t[0] : null; });
       if (cols.length && cols.every(Boolean)) return { ...base, lien: { ...L, cols }, etat: L.propose ? 'proposée' : 'choisie', reel: cols[0] };
       return { ...base, lien: null, choix: L, etat: 'introuvable', perdues: (L.cols || []).filter((c, i) => !cols[i]) };
     }
     if (D.has(attendu)) return { ...base, lien: { mode: 'col', cols: [attendu] }, etat: 'trouvée', reel: attendu };
-    const c = dispo.filter(x => motifColonne(attendu).test(x));
+    const c = semblables(attendu);
     if (c.length === 1) return { ...base, lien: { mode: 'col', cols: [c[0]] }, etat: 'détectée', reel: c[0] };
     return { ...base, lien: null, etat: c.length > 1 ? 'ambiguë' : 'manquante', candidats: c };
   });
@@ -13069,7 +13610,12 @@ async function ongletFormulaire() {
 }
 const pbForm = x => ['proposée', 'introuvable', 'manquante', 'ambiguë'].includes(x.etat);
 const okForm = x => ['trouvée', 'détectée', 'choisie'].includes(x.etat);
+// P92 : la correspondance est calculée une fois pour tout l'affichage (voir resoudreFormulaire) ; ce qui est gardé est oublié dès la fin, même en cas d'erreur
 function formulaireHTML() {
+  const avant = _resolusAffichage; _resolusAffichage = { P: brouillonForm(), par: new Map() };
+  try { return formulaireCorpsHTML(); } finally { _resolusAffichage = avant; }
+}
+function formulaireCorpsHTML() {
   const P = brouillonForm(), cols = S.formCols || [], R = resoudreFormulaire(P, cols.map(c => c.id)), src = S.source || [];
   const i0 = Math.min(Math.max(0, S.formApercu || 0), Math.max(0, src.length - 1)), r0 = src[i0] || {};
   const filtre = S.formFiltre || 'tout', assistant = S.page === 'premiers';
@@ -13714,14 +14260,8 @@ document.getElementById('vue').addEventListener('click', actionAnomalie);
 // (onsubmit="…") et tout envoi de formulaire (form-action 'none') ; l'envoi est donc arrêté ici, pour toute la page.
 document.addEventListener('submit', ev => ev.preventDefault(), true);
 if (document.getElementById('annuler-derniere')) document.getElementById('annuler-derniere').addEventListener('click', annulerDerniere);
-// Toute partie de page redessinée sans passer par la navigation (sous-onglet, filtre…) reçoit aussi la consultation seule et le tri
-new MutationObserver(() => {
-  if (!S.pret) return;
-  const v = document.getElementById('vue'), d = DOMAINE_PAGE[S.page];
-  if (d && niveau(d) === 'Lecture' && S.page !== 'eleves') verrouillerLecture(v);
-  bandeauLecture(v);   // P13 : week-ends, plan de classe, plan temporaire se redessinent sans passer par appliquerProfil
-  preparerTris(v);
-}).observe(document.getElementById('vue'), { childList: true, subtree: true });
+// Toute partie de page redessinée sans passer par la navigation (sous-onglet, filtre…) reçoit aussi la consultation seule et le tri :
+// P94, la surveillance qui s'en chargeait ici est réunie avec celle du fil d'Ariane (surveillerVue, module 04) et ne traite que ce qui a changé.
 // Filet de sécurité : une action qui échoue sans message (promesse rejetée non rattrapée) est toujours signalée à l'écran
 window.addEventListener('unhandledrejection', ev => {
   const m = String((ev.reason && ev.reason.message) || ev.reason || '');
@@ -13739,6 +14279,7 @@ erreur = msg => erreurModule2(msg && RE_REFUS_STRUCTURE.test(msg) && !/propriét
 // lue (rôle Lecteur) ; le propriétaire du document, qui lit les règles, garde l'accès complet pour se déclarer.
 const chargerProfilModule18 = chargerProfil;
 chargerProfil = async function () {
+  oublierTiers();   // P76 : la liste des tiers de la recherche de l'accueil (coordonnées, IBAN) ne survit pas à un changement de profil
   await chargerProfilModule18();
   if (S.installation) return;
   const fermer = profil => { S.droits = tous('Aucun'); S.profil = profil; S.profilsActifs = true; };

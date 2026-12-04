@@ -116,7 +116,38 @@ function poserFil() {
   p.style.setProperty('--espace', COULEURS_ESPACE[espaceDePage(S.page)] || COULEURS_ESPACE.accueil);   // couleur de l'espace pour les accents de la page (alpha 0.67)
   const b = p.firstElementChild.querySelector('[data-fil-espace]'); if (b) b.addEventListener('click', () => ouvrirEspace(b.dataset.filEspace));
 }
-if ($('#vue') && typeof MutationObserver === 'function') new MutationObserver(poserFil).observe($('#vue'), { childList: true });
+// P94 : une seule surveillance de la page (il y en avait deux : une ici pour le fil, une dans le module 30 pour la consultation seule et les tris).
+// Toute partie redessinée sans passer par la navigation (sous-onglet, filtre, résultats d'une recherche, bulle, ligne ajoutée) reçoit le fil
+// d'Ariane, le bandeau et la consultation seule, et ses tableaux deviennent triables. Seul ce qui vient d'être ajouté ou modifié est traité
+// (avant : tous les boutons et tous les tableaux de la page, à chaque modification). Le passage a toujours lieu dès la fin du code qui a modifié
+// la page, avant tout clic : il n'attend pas l'image suivante, ce qui laisserait un instant des boutons d'écriture actifs en consultation seule.
+// Une commande que le code réactive (« disabled » retiré) est contrôlée de nouveau aussitôt (avant : à la modification suivante de la page).
+// Après un affichage, appliquerProfil traite la page entière et vide lui-même la liste d'attente : la surveillance ne repasse pas derrière lui.
+function surveillerVue(lots) {
+  const v = $('#vue'); if (!v) return;
+  if (lots.some(m => m.type === 'childList' && m.target === v)) poserFil();
+  if (!S.pret) return;
+  const d = DOMAINE_PAGE[S.page], lecture = !!d && niveau(d) === 'Lecture' && S.page !== 'eleves';
+  bandeauLecture(v);   // P13 : week-ends, plan de classe, plan temporaire se redessinent sans passer par appliquerProfil
+  const faits = new Set(), tableaux = new Set();
+  const dejaFait = n => { for (let x = n; x && x !== v; x = x.parentElement) if (faits.has(x)) return true; return false; };   // dans un élément ajouté déjà traité
+  for (const m of lots) {
+    const cible = m.target; if (!v.contains(cible)) continue;   // retiré de la page depuis
+    if (m.type === 'attributes') { if (lecture && cible.disabled === false && !dejaFait(cible)) verrouillerCommande(cible); continue; }
+    const t = cible.closest('table'); if (t) tableaux.add(t);
+    if (lecture && !dejaFait(cible)) { const b = cible.closest('button'); if (b) verrouillerBouton(b); }   // texte d'un bouton changé (« Confirmer… »)
+    m.addedNodes.forEach(n => {
+      if (n.nodeType !== 1 || !v.contains(n) || dejaFait(n)) return;
+      faits.add(n);
+      if (n.matches('table')) tableaux.add(n);
+      n.querySelectorAll('table').forEach(x => tableaux.add(x));
+      if (lecture) verrouillerElement(n);
+    });
+  }
+  if (tableaux.size) preparerTris(v, tableaux);
+}
+const _surveillanceVue = $('#vue') && typeof MutationObserver === 'function' ? new MutationObserver(surveillerVue) : null;
+if (_surveillanceVue) _surveillanceVue.observe($('#vue'), { childList: true, subtree: true, attributes: true, attributeFilter: ['disabled'] });
 // Ouvre un espace : page unique (élèves, statistiques, tableaux, administration) ou accueil de l'espace avec ses tuiles
 function ouvrirEspace(id) {
   if (id === 'accueil') { S.service = null; return ouvrir('menu'); }
@@ -232,7 +263,7 @@ function aller(page) {
   rendre(); if (nouvelle) $('#vue').scrollTop = 0;
 }
 // Après chaque affichage : masque ce que le profil ne permet pas, et signale la consultation seule
-// Bandeau « Consultation seule » : posé en tête de la vue s'il n'y est pas. Appelé après chaque affichage, et par l'observateur du module 30
+// Bandeau « Consultation seule » : posé en tête de la vue s'il n'y est pas. Appelé après chaque affichage, et par la surveillance de la page (surveillerVue)
 // pour les pages qui se redessinent d'elles-mêmes (week-ends, plan de classe, plan temporaire : P13)
 function bandeauLecture(v) {
   const d = DOMAINE_PAGE[S.page];
@@ -251,10 +282,15 @@ function appliquerProfil() {
   v.querySelectorAll('[data-aller]').forEach(b => { if (!peutVoir(b.dataset.aller)) b.remove(); });
   v.querySelectorAll('.tuiles').forEach(t => { if (!t.children.length) { const h = t.previousElementSibling; if (h && h.classList.contains('menu-section')) h.remove(); t.remove(); } });
   const d = DOMAINE_PAGE[S.page];
+  poserFil();   // P94 : posé ici, avant la consultation seule (il l'était juste après par la surveillance de la page)
   bandeauLecture(v);
   if (d && niveau(d) === 'Lecture' && S.page !== 'eleves') verrouillerLecture(v);   // la fiche élève mêle plusieurs domaines : traitée ci-dessous
   noterModeEleves(); suivreLieu();
-  preparerTris(v); memoriserFiltres(); tracerAffichage(); majBoutonAnnuler(); proposerVisite(); bandeauPremiersPas();
+  preparerTris(v);
+  // P94 : la page entière vient d'être traitée (fil, bandeau, consultation seule, tris) : les modifications que la surveillance avait en attente
+  // n'ont pas à l'être une seconde fois. Ce qui est ajouté ensuite (ci-dessous, puis par la page elle-même) repasse par la surveillance.
+  if (_surveillanceVue) _surveillanceVue.takeRecords();
+  memoriserFiltres(); tracerAffichage(); majBoutonAnnuler(); proposerVisite(); bandeauPremiersPas();
   if (S.page === 'eleves' && !peutModifier('Eleves')) {
     ['#fi-modifier', '#fi-supprimer', '#fi-reintegrer', '#fi-retirer-hors'].forEach(id => { const b = v.querySelector(id); if (b) b.remove(); });
     if (!peutModifier('Vie_scolaire')) { v.querySelectorAll('[data-aut], [data-lv-fiche], [data-opt-fiche]').forEach(x => { x.disabled = true; }); const b = v.querySelector('#vie-enregistrer'); if (b) b.remove(); }

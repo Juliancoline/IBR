@@ -1,51 +1,102 @@
 // =====================================================================
 // 5. Menu
 // =====================================================================
+// ----- P87 : version des données -----
+// Un numéro qui avance à chaque lecture (fetchTable) et à chaque écriture (applyUserActions) demandée à Grist : au départ de la demande, à son retour,
+// puis une fois encore quand le code qui l'attendait a rangé le résultat en mémoire. recalculer (module 09) l'avance aussi : dossiers reçus de Grist,
+// corrections, réglage de l'année ou du formulaire. Ce qui est gardé en mémoire avec ce numéro (chiffres coûteux des tuiles, rapprochement FREGATA)
+// est refait dès que le numéro a changé : rien ne survit à un chargement, un enregistrement, une annulation ni un changement de profil
+// (chargerProfil relit ses tables). Si les deux fonctions de Grist ne peuvent pas être suivies, le numéro change à chaque demande : rien n'est gardé.
+let _versionDonnees = 0, _lectureSuivie = null, _ecritureSuivie = null;
+const donneesChangees = () => { _versionDonnees++; };
+function suivreDonnees() {
+  try {
+    const api = grist.docApi;
+    if (api.fetchTable === _lectureSuivie && api.applyUserActions === _ecritureSuivie) return true;
+    const retour = () => { _versionDonnees++; setTimeout(donneesChangees, 0); };
+    // la promesse rendue se conclut comme celle de Grist (même résultat, même refus) : un refus que personne ne rattrape reste signalé (module 30)
+    const suivre = f => function (...args) { _versionDonnees++; return Promise.resolve(f.apply(this, args)).then(r => { retour(); return r; }, e => { retour(); throw e; }); };
+    _versionDonnees++;   // des demandes ont pu partir avant le suivi
+    if (api.fetchTable !== _lectureSuivie) api.fetchTable = _lectureSuivie = suivre(api.fetchTable);
+    if (api.applyUserActions !== _ecritureSuivie) api.applyUserActions = _ecritureSuivie = suivre(api.applyUserActions);
+    return api.fetchTable === _lectureSuivie && api.applyUserActions === _ecritureSuivie;
+  } catch (e) { return false; }
+}
+const versionDonnees = () => (suivreDonnees() ? _versionDonnees : ++_versionDonnees);
+if (typeof grist !== 'undefined' && grist.docApi) suivreDonnees();   // posé avant la première lecture (sinon par recalculer, à la réception des dossiers)
+
 // Anomalies FREGATA sans décision ; au passage, les sorties et arrivées pas encore reportées (rappel de la tuile, P43) : un seul rapprochement pour les deux
+// (P77 : calculerAnomalies garde son résultat tant que rien n'a changé ; il n'y a plus de compteur à remettre à zéro ici)
 function aTraiter() {
-  if (S._aTraiter === undefined) { const L = calculerAnomalies().liste.filter(a => !a.decision); S._aTraiter = L.length; S._mvtFregata = L.filter(a => a.special && (a.champId === 'sortie' || a.champId === 'arrivee')).length; }
+  const L = calculerAnomalies().liste.filter(a => !a.decision);
+  S._aTraiter = L.length; S._mvtFregata = L.filter(a => a.special && (a.champId === 'sortie' || a.champId === 'arrivee')).length;
   return S._aTraiter;
 }
-function vueMenu() {
-  S._aTraiter = undefined;
+// P83, P87 : fiches santé des inscrits pour les tuiles de l'infirmerie, calculées une fois par affichage de l'accueil (elles l'étaient jusqu'à quatre
+// fois par élève). La liste n'est tenue que pendant vueMenu, qui ne rend pas la main, et oubliée à sa sortie, même sur une erreur : rien n'est gardé
+// d'un affichage à l'autre, ni d'un profil à l'autre. Hors de vueMenu, chaque appel calcule.
+let _santesMenu = null;
+const santesInscrits = () => { if (_santesMenu && _santesMenu.liste) return _santesMenu.liste; const L = S.eleves.filter(estInscrit).map(e => sante(e)); if (_santesMenu) _santesMenu.liste = L; return L; };
+// Chaque tuile : [couleur, titre, description (texte, ou fonction quand elle suit un réglage), chiffre clé (calculé à la demande), onglet de l'infirmerie]
+// P72 : la tuile Pensions cite les périodes de l'établissement (« T1, T2, T3 » au départ) ; au-delà de quatre noms, « par période »
+// P87 : la liste est écrite une fois, hors de vueMenu
+const TUILES = {
+  eleves: [COULEURS_ESPACE.eleves, 'Élèves', 'Rechercher un élève et consulter sa fiche : identité, familles, scolarité, autorisations.', () => `${S.eleves.filter(estInscrit).length} inscrits, ${S.eleves.filter(e => cas(e).length).length} cas particuliers`],
+  stats: [COULEURS_ESPACE.stats, 'Statistiques', 'Effectifs par classe, régimes, origine géographique, établissements d’origine, besoins particuliers.', () => `${S.eleves.filter(e => estInscrit(e) && estCategorie(e, 'interne')).length} internes, ${S.eleves.filter(e => e[P.statut] === DEMISSION).length} démissions`],
+  tableaux: [COULEURS_ESPACE.tableaux, 'Tableaux de travail', 'Composer une liste d’élèves avec les informations utiles et ajouter ses propres colonnes à remplir.', () => S.tablesPretes ? (n => `${n} tableau${n > 1 ? 'x' : ''} disponible${n > 1 ? 's' : ''}`)(S.tableaux.filter(peutVoirTab).length) : 'Aucun tableau pour l’instant'],
+  tarifs: [COULEURS_ESPACE.intendance, 'Tarifs', 'Remises de stage, tarifs de pension et de demi-pension, bilan par classe.', () => regimesTarif().slice(0, 2).map(r => `${courtRegime(r)} ${eur((S.tarifs.regimes[r] || {}).annuel || 0)}`).join(', ') || 'Régimes à régler'],
+  pension: [COULEURS_ESPACE.intendance, 'Pensions', () => { const noms = (Array.isArray((S.tarifs || {}).trimestres) ? S.tarifs.trimestres : []).map(t => String((t || {}).nom || '').trim()).filter(Boolean);
+    return `Calcul ${noms.length && noms.length <= 4 ? noms.join(', ') : 'par période'} et estimation annuelle par élève, tiers payeur, familles prélevées ou facturées, boursiers.`; }, () => { const n = S.eleves.filter(e => e[P.statut] !== NON_VENU && changementsSansDate(e).length).length; return `${S.eleves.filter(e => cas(e).length).length} cas particuliers${n ? `, ${n} date${n > 1 ? 's' : ''} de changement manquante${n > 1 ? 's' : ''}` : ''}`; }],
+  autorisations: [COULEURS_ESPACE.viesco, 'Récapitulatif des autorisations', 'Autorisations d’entrée et de sortie, droit à l’image.', () => `${S.eleves.filter(e => estInscrit(e) && sortieInterdite(e)).length} élèves ne doivent pas sortir sans cours`],
+  cahiers: [COULEURS_ESPACE.viesco, 'Cahiers de vie scolaire', 'Internats, repas du mercredi midi, études, présences du week-end.', () => `${S.eleves.filter(estInterne).length} internes`],
+  plans: [COULEURS_ESPACE.viesco, 'Plans d’internat', 'Placer les élèves dans les chambres, créer ou modifier les plans, plans temporaires.', () => `${Object.keys(S.plans || {}).length} plans`],
+  map: [COULEURS_ESPACE.viesco, 'Candidatures maître au pair', 'Candidatures et lettres de motivation ; recruter ou classer sans suite.', () => `${S.eleves.filter(e => e[P.statut] !== NON_VENU && bool(e[COL_MAP.candidat]) === true && !(S.cand.get(`MAP|${e[COL.dossier]}|`) || {}).Statut).length} à traiter`],
+  options: [COULEURS_ESPACE.viesco, 'Options', 'Options et langues vivantes : cliquer sur une option pour voir les élèves.', () => `${S.eleves.filter(e => estInscrit(e) && OPTIONS.some(([k]) => String(e[COL.options] || '').includes(k))).length} élèves avec au moins une option`],
+  dossier: [COULEURS_ESPACE.secretariat, 'Dossier scolaire', 'Toutes les pièces numérisées du dossier d’inscription, élève par élève, avec le lien vers Fichiers.', () => { const R = refDossier(), P = R.pieces.filter(p => peutVoirServiceDsc(servicePiece(R, p))), L = S.eleves.filter(estInscrit), n = L.filter(e => bilanEleve(e, P).complet).length; return `${n} dossier${n > 1 ? 's' : ''} complet${n > 1 ? 's' : ''} sur ${L.length}`; }],
+  fregata: [COULEURS_ESPACE.secretariat, 'Synchronisation FREGATA', 'Importer l’export FREGATA, rapprocher les élèves et traiter les écarts avec ' + SERVICE_INSCRIPTION + '.', () => { if (!S.fregata.length) return 'Aucun export importé'; const n = aTraiter(), m = S._mvtFregata; return `${n} anomalie${n > 1 ? 's' : ''} à traiter${m ? `, dont ${m} sortie${m > 1 ? 's' : ''} ou arrivée${m > 1 ? 's' : ''} à reporter` : ''}`; }],
+  modifs: [COULEURS_ESPACE.secretariat, 'Modifications', 'Historique des corrections apportées aux données : date, auteur, ancienne et nouvelle valeur.', () => `${(S.journal || []).length} entrée${(S.journal || []).length > 1 ? 's' : ''} au journal`],
+  discipline: [COULEURS_ESPACE.secretariat, 'Conseil de discipline', 'Composition du conseil, séances, convocations, décisions et notifications.', () => { const n = (S.disc || { conseils: [] }).conseils.length; return `${n} conseil${n > 1 ? 's' : ''} enregistré${n > 1 ? 's' : ''}`; }],
+  publipostage: [COULEURS_ESPACE.secretariat, 'Publipostage', 'Certificats de scolarité, attestations, courriers aux familles : PDF en série et courriels.', () => `${courriersPublipostage().length} courriers prêts`],
+  modeles: [COULEURS_ESPACE.secretariat, 'Modèles de documents', 'Titres, textes et présentation de tous les PDF du widget, lettres comprises.', () => { const n = [...(S.modeles || new Map()).keys()].filter(k => !/^courrier:|^_/.test(k)).length; return n ? `${n} modèle${n > 1 ? 's' : ''} personnalisé${n > 1 ? 's' : ''}` : `${CATALOGUE_PDF.length} documents`; }],
+  elections: [COULEURS_ESPACE.secretariat, 'Candidatures des parents', 'Conseil d’administration, conseil intérieur, conseils de classe : candidats et coordonnées.', () => { const n = candidaturesParents().length; return `${n} candidature${n > 1 ? 's' : ''}`; }],
+  // Sous-espaces « examens » du secrétariat (alpha 0.68) : chacun ouvre la page des examens sur son onglet
+  'exa-inscriptions': [COULEURS_ESPACE.secretariat, 'Inscription aux examens', 'Classe par classe : pièces, langue vivante, options, dispense d’EPS, aménagements et fiche signée, avec la date limite.', () => { const CL = classesExamen(); if (!CL.length) return 'Aucune classe d’examen'; const B = CL.flatMap(c => candidatsExamen(c).map(e => bilanExamen(e))), n = B.filter(b => b.complet).length; return `${n} dossier${n > 1 ? 's' : ''} complet${n > 1 ? 's' : ''} sur ${B.length}`; }, 'inscriptions'],
+  'exa-amenagements': [COULEURS_ESPACE.secretariat, 'Aménagement d’épreuve', 'Tiers temps, secrétaire, ordinateur, salle à part… pour les examens : la demande, la décision et les mesures, élève par élève.', () => { const L = tousAmenagements(), n = L.filter(a => a.statut === 'accorde').length, att = L.filter(a => ['a_demander', 'demande'].includes(a.statut)).length; return L.length ? `${n} accordé${n > 1 ? 's' : ''}, ${att} en attente` : 'Aucun aménagement saisi'; }, 'amenagements'],
+  // Sous-espaces de l'infirmerie (alpha 0.66) : chacun ouvre la page de l'infirmerie sur son onglet
+  'inf-sante': [COULEURS_ESPACE.infirmerie, 'Santé des élèves', 'Antécédents, allergies, traitements et suivis particuliers ; un clic sur un élève ouvre sa fiche santé.', () => `${santesInscrits().filter(s => s.allergies).length} élèves allergiques, ${santesInscrits().filter(s => s.traitement).length} sous traitement`, 'antecedents'],
+  'inf-listes': [COULEURS_ESPACE.infirmerie, 'Listes par classe', 'Repères santé, documents du dossier scolaire et notes rapides, classe par classe.', () => { const PI = piecesService('infirmerie'); const n = S.eleves.filter(estInscrit).filter(e => PI.some(p => { const st = etatPiece(e, p); return st.statut !== 'nc' && !pieceRecue(st); })).length; return `${n} dossier${n > 1 ? 's' : ''} de santé incomplet${n > 1 ? 's' : ''}`; }, 'listes'],
+  'inf-stats': [COULEURS_ESPACE.infirmerie, 'Statistiques de santé', 'Antécédents, allergies, traitements, PAI, PPS et suivis, par classe et par régime.', () => (besoinsLus() ? `${santesInscrits().filter(s => s.pai).length} PAI, ${santesInscrits().filter(s => s.pps).length} PPS` : 'Par classe et par régime'), 'stats'],
+  'inf-carnet': [COULEURS_ESPACE.infirmerie, 'Carnet de bord', 'Passages à l’infirmerie, datés et rattachés à l’élève, et suivis particuliers.', () => `${(S.carnet || []).length} note${(S.carnet || []).length > 1 ? 's' : ''} au carnet`, 'carnet'],
+  infirmerie: [COULEURS_ESPACE.infirmerie, 'Infirmerie', 'Antécédents, allergies, traitements, fiches santé, statistiques et carnet de bord. Accès réservé.', () => `${santesInscrits().filter(s => s.allergies).length} élèves allergiques`],
+  admin: [COULEURS_ESPACE.admin, 'Administration', 'Utilisateurs, profils et droits d’accès par profil.', () => `${S.utilisateurs.length} utilisateur${S.utilisateurs.length > 1 ? 's' : ''}, ${S.droitsProfils.length} profils`],
+};
+// P87 : les chiffres coûteux (bilan du dossier scolaire de chaque inscrit, bilan d'examen de chaque candidat, pièces d'infirmerie de chaque inscrit)
+// et les dernières modifications importantes sont gardés d'un affichage de l'accueil au suivant. Ils sont refaits dès que la version des données a
+// changé, au changement de jour (dates de validité des pièces), de compte, de profil ou de droits, et quand une des listes lues a été remplacée.
+// Les autres chiffres (simples comptages) sont refaits à chaque affichage ; celui de FREGATA passe par calculerAnomalies (P77).
+const CHIFFRES_GARDES = new Set(['dossier', 'exa-inscriptions', 'inf-listes']);
+let _chiffres = { cle: [], par: new Map() };
+const oublierChiffres = () => { _chiffres = { cle: [], par: new Map() }; };   // changement de profil (chargerProfil, module 11) : rien n'est gardé
+function chiffresGardes() {
+  // (intendance et export FREGATA : pièces demandées aux boursiers ou aux familles prélevées ; fiches santé et tarifs : par sûreté)
+  const cle = [versionDonnees(), new Date().toDateString(), S.moi, S.profil, S.proprio, S.profilsActifs, JSON.stringify(S.droits || null),
+    S.eleves, S.eleves.length, S.corrections, (S.corrections || []).length, S.journal, (S.journal || []).length, S.classes, S.dsc, (S.dsc || new Map()).size, S.dscAnnexes, S.dscRefSauve, S.exaRef,
+    S.intendance, (S.intendance || new Map()).size, S.fregata, (S.fregata || []).length, S.santeMaj, S.tarifs];
+  if (cle.length !== _chiffres.cle.length || cle.some((x, i) => x !== _chiffres.cle[i])) _chiffres = { cle, par: new Map() };
+  return _chiffres.par;
+}
+// calcul : fonction sans effet de bord ; si elle échoue (donnée non lisible), rien n'est gardé
+function garder(nom, calcul) { const M = chiffresGardes(); if (!M.has(nom)) M.set(nom, calcul()); return M.get(nom); }
+const chiffreTuile = p => (CHIFFRES_GARDES.has(p) ? garder(p, TUILES[p][3]) : TUILES[p][3]());
+function vueMenu() { _santesMenu = {}; try { return dessinerMenu(); } finally { _santesMenu = null; } }
+function dessinerMenu() {
   const inscrits = S.eleves.filter(estInscrit);
   const sync = S.sync ? `, synchronisé avec ${SERVICE_INSCRIPTION} le ${new Date(S.sync).toLocaleString('fr-FR', { dateStyle: 'long', timeStyle: 'short' })}` : '';
-  // Chaque tuile : [couleur, titre, description, chiffre clé (calculé à la demande), onglet de l'infirmerie]
-  // P72 : la tuile Pensions cite les périodes de l'établissement (« T1, T2, T3 » au départ) ; au-delà de quatre noms, « par période »
-  const nomsPeriodes = (Array.isArray((S.tarifs || {}).trimestres) ? S.tarifs.trimestres : []).map(t => String((t || {}).nom || '').trim()).filter(Boolean);
-  const T = {
-    eleves: [COULEURS_ESPACE.eleves, 'Élèves', 'Rechercher un élève et consulter sa fiche : identité, familles, scolarité, autorisations.', () => `${inscrits.length} inscrits, ${S.eleves.filter(e => cas(e).length).length} cas particuliers`],
-    stats: [COULEURS_ESPACE.stats, 'Statistiques', 'Effectifs par classe, régimes, origine géographique, établissements d’origine, besoins particuliers.', () => `${inscrits.filter(e => estCategorie(e, 'interne')).length} internes, ${S.eleves.filter(e => e[P.statut] === DEMISSION).length} démissions`],
-    tableaux: [COULEURS_ESPACE.tableaux, 'Tableaux de travail', 'Composer une liste d’élèves avec les informations utiles et ajouter ses propres colonnes à remplir.', () => S.tablesPretes ? (n => `${n} tableau${n > 1 ? 'x' : ''} disponible${n > 1 ? 's' : ''}`)(S.tableaux.filter(peutVoirTab).length) : 'Aucun tableau pour l’instant'],
-    tarifs: [COULEURS_ESPACE.intendance, 'Tarifs', 'Remises de stage, tarifs de pension et de demi-pension, bilan par classe.', () => regimesTarif().slice(0, 2).map(r => `${courtRegime(r)} ${eur((S.tarifs.regimes[r] || {}).annuel || 0)}`).join(', ') || 'Régimes à régler'],
-    pension: [COULEURS_ESPACE.intendance, 'Pensions', `Calcul ${nomsPeriodes.length && nomsPeriodes.length <= 4 ? nomsPeriodes.join(', ') : 'par période'} et estimation annuelle par élève, tiers payeur, familles prélevées ou facturées, boursiers.`, () => { const n = S.eleves.filter(e => e[P.statut] !== NON_VENU && changementsSansDate(e).length).length; return `${S.eleves.filter(e => cas(e).length).length} cas particuliers${n ? `, ${n} date${n > 1 ? 's' : ''} de changement manquante${n > 1 ? 's' : ''}` : ''}`; }],
-    autorisations: [COULEURS_ESPACE.viesco, 'Récapitulatif des autorisations', 'Autorisations d’entrée et de sortie, droit à l’image.', () => `${S.eleves.filter(e => estInscrit(e) && sortieInterdite(e)).length} élèves ne doivent pas sortir sans cours`],
-    cahiers: [COULEURS_ESPACE.viesco, 'Cahiers de vie scolaire', 'Internats, repas du mercredi midi, études, présences du week-end.', () => `${S.eleves.filter(estInterne).length} internes`],
-    plans: [COULEURS_ESPACE.viesco, 'Plans d’internat', 'Placer les élèves dans les chambres, créer ou modifier les plans, plans temporaires.', () => `${Object.keys(S.plans || {}).length} plans`],
-    map: [COULEURS_ESPACE.viesco, 'Candidatures maître au pair', 'Candidatures et lettres de motivation ; recruter ou classer sans suite.', () => `${S.eleves.filter(e => e[P.statut] !== NON_VENU && bool(e[COL_MAP.candidat]) === true && !(S.cand.get(`MAP|${e[COL.dossier]}|`) || {}).Statut).length} à traiter`],
-    options: [COULEURS_ESPACE.viesco, 'Options', 'Options et langues vivantes : cliquer sur une option pour voir les élèves.', () => `${S.eleves.filter(e => estInscrit(e) && OPTIONS.some(([k]) => String(e[COL.options] || '').includes(k))).length} élèves avec au moins une option`],
-    dossier: [COULEURS_ESPACE.secretariat, 'Dossier scolaire', 'Toutes les pièces numérisées du dossier d’inscription, élève par élève, avec le lien vers Fichiers.', () => { const R = refDossier(), P = R.pieces.filter(p => peutVoirServiceDsc(servicePiece(R, p))), L = S.eleves.filter(estInscrit), n = L.filter(e => bilanEleve(e, P).complet).length; return `${n} dossier${n > 1 ? 's' : ''} complet${n > 1 ? 's' : ''} sur ${L.length}`; }],
-    fregata: [COULEURS_ESPACE.secretariat, 'Synchronisation FREGATA', 'Importer l’export FREGATA, rapprocher les élèves et traiter les écarts avec ' + SERVICE_INSCRIPTION + '.', () => S.fregata.length ? `${aTraiter()} anomalie${aTraiter() > 1 ? 's' : ''} à traiter${S._mvtFregata ? `, dont ${S._mvtFregata} sortie${S._mvtFregata > 1 ? 's' : ''} ou arrivée${S._mvtFregata > 1 ? 's' : ''} à reporter` : ''}` : 'Aucun export importé'],
-    modifs: [COULEURS_ESPACE.secretariat, 'Modifications', 'Historique des corrections apportées aux données : date, auteur, ancienne et nouvelle valeur.', () => `${(S.journal || []).length} entrée${(S.journal || []).length > 1 ? 's' : ''} au journal`],
-    discipline: [COULEURS_ESPACE.secretariat, 'Conseil de discipline', 'Composition du conseil, séances, convocations, décisions et notifications.', () => { const n = (S.disc || { conseils: [] }).conseils.length; return `${n} conseil${n > 1 ? 's' : ''} enregistré${n > 1 ? 's' : ''}`; }],
-    publipostage: [COULEURS_ESPACE.secretariat, 'Publipostage', 'Certificats de scolarité, attestations, courriers aux familles : PDF en série et courriels.', () => `${courriersPublipostage().length} courriers prêts`],
-    modeles: [COULEURS_ESPACE.secretariat, 'Modèles de documents', 'Titres, textes et présentation de tous les PDF du widget, lettres comprises.', () => { const n = [...(S.modeles || new Map()).keys()].filter(k => !/^courrier:|^_/.test(k)).length; return n ? `${n} modèle${n > 1 ? 's' : ''} personnalisé${n > 1 ? 's' : ''}` : `${CATALOGUE_PDF.length} documents`; }],
-    elections: [COULEURS_ESPACE.secretariat, 'Candidatures des parents', 'Conseil d’administration, conseil intérieur, conseils de classe : candidats et coordonnées.', () => { const n = candidaturesParents().length; return `${n} candidature${n > 1 ? 's' : ''}`; }],
-    // Sous-espaces « examens » du secrétariat (alpha 0.68) : chacun ouvre la page des examens sur son onglet
-    'exa-inscriptions': [COULEURS_ESPACE.secretariat, 'Inscription aux examens', 'Classe par classe : pièces, langue vivante, options, dispense d’EPS, aménagements et fiche signée, avec la date limite.', () => { const CL = classesExamen(); if (!CL.length) return 'Aucune classe d’examen'; const B = CL.flatMap(c => candidatsExamen(c).map(e => bilanExamen(e))), n = B.filter(b => b.complet).length; return `${n} dossier${n > 1 ? 's' : ''} complet${n > 1 ? 's' : ''} sur ${B.length}`; }, 'inscriptions'],
-    'exa-amenagements': [COULEURS_ESPACE.secretariat, 'Aménagement d’épreuve', 'Tiers temps, secrétaire, ordinateur, salle à part… pour les examens : la demande, la décision et les mesures, élève par élève.', () => { const L = tousAmenagements(), n = L.filter(a => a.statut === 'accorde').length, att = L.filter(a => ['a_demander', 'demande'].includes(a.statut)).length; return L.length ? `${n} accordé${n > 1 ? 's' : ''}, ${att} en attente` : 'Aucun aménagement saisi'; }, 'amenagements'],
-    // Sous-espaces de l'infirmerie (alpha 0.66) : chacun ouvre la page de l'infirmerie sur son onglet
-    'inf-sante': [COULEURS_ESPACE.infirmerie, 'Santé des élèves', 'Antécédents, allergies, traitements et suivis particuliers ; un clic sur un élève ouvre sa fiche santé.', () => `${S.eleves.filter(e => estInscrit(e) && sante(e).allergies).length} élèves allergiques, ${S.eleves.filter(e => estInscrit(e) && sante(e).traitement).length} sous traitement`, 'antecedents'],
-    'inf-listes': [COULEURS_ESPACE.infirmerie, 'Listes par classe', 'Repères santé, documents du dossier scolaire et notes rapides, classe par classe.', () => { const PI = piecesService('infirmerie'); const n = S.eleves.filter(estInscrit).filter(e => PI.some(p => { const st = etatPiece(e, p); return st.statut !== 'nc' && !pieceRecue(st); })).length; return `${n} dossier${n > 1 ? 's' : ''} de santé incomplet${n > 1 ? 's' : ''}`; }, 'listes'],
-    'inf-stats': [COULEURS_ESPACE.infirmerie, 'Statistiques de santé', 'Antécédents, allergies, traitements, PAI, PPS et suivis, par classe et par régime.', () => (besoinsLus() ? `${S.eleves.filter(e => estInscrit(e) && sante(e).pai).length} PAI, ${S.eleves.filter(e => estInscrit(e) && sante(e).pps).length} PPS` : 'Par classe et par régime'), 'stats'],
-    'inf-carnet': [COULEURS_ESPACE.infirmerie, 'Carnet de bord', 'Passages à l’infirmerie, datés et rattachés à l’élève, et suivis particuliers.', () => `${(S.carnet || []).length} note${(S.carnet || []).length > 1 ? 's' : ''} au carnet`, 'carnet'],
-    infirmerie: [COULEURS_ESPACE.infirmerie, 'Infirmerie', 'Antécédents, allergies, traitements, fiches santé, statistiques et carnet de bord. Accès réservé.', () => `${S.eleves.filter(e => estInscrit(e) && sante(e).allergies).length} élèves allergiques`],
-    admin: [COULEURS_ESPACE.admin, 'Administration', 'Utilisateurs, profils et droits d’accès par profil.', () => `${S.utilisateurs.length} utilisateur${S.utilisateurs.length > 1 ? 's' : ''}, ${S.droitsProfils.length} profils`],
-  };
+  const T = TUILES;
   const SERVICES = servicesVisibles(), ESPACES = espacesVisibles();
-  const chiffreDe = p => { try { return chapitrePret(pageTuile(p)) ? T[p][3]() : ''; } catch (e) { return ''; } };
+  const chiffreDe = p => { try { return chapitrePret(pageTuile(p)) ? chiffreTuile(p) : ''; } catch (e) { return ''; } };
   // Tuile d'un sous-espace : petit logo à la couleur de l'espace (alpha 0.66), titre, description, chiffre clé
-  const tuile = p => { const [c, titre, desc, , onglet] = T[p]; let chiffre = ''; try { chiffre = chapitrePret(pageTuile(p)) ? T[p][3]() : '…'; } catch (e) { /* donnée non lisible */ }
+  const tuile = p => { const [c, titre, d, , onglet] = T[p], desc = typeof d === 'function' ? d() : d; let chiffre = ''; try { chiffre = chapitrePret(pageTuile(p)) ? chiffreTuile(p) : '…'; } catch (e) { /* donnée non lisible */ }
     return `<button class="tuile" style="--c:${c}" data-aller="${pageTuile(p)}"${onglet ? ` data-${pageTuile(p) === 'examens' ? 'exa' : 'inf'}-onglet="${onglet}"` : ''}><strong>${monoIBR(20, c)}${esc(titre)}</strong><span>${esc(desc)}</span>${chiffre ? `<em>${esc(chiffre)}</em>` : ''}</button>`; };
   const service = SERVICES.find(s => s.id === S.service) || null; if (!service) S.service = null;
   const nvCl = typeof nouvellesClasses === 'function' ? nouvellesClasses() : [];
@@ -81,7 +132,7 @@ function vueMenu() {
     <p class="note connecte">${S.profilsActifs ? `Connecté${S.moi ? ` : ${esc(S.moi)}` : ''} · profil <strong>${esc(S.profil || '–')}</strong>` : 'Profils non activés : tout le monde voit tous les chapitres (voir Administration).'}</p>
     ${liens}</footer>`;
   // Les trois derniers changements importants saisis (démission, arrivée, classe, régime)
-  let derniers = ''; try { if (!service && peutVoir('eleves')) { const ev = evenementsImportants().filter(v => v.le).slice(0, 3);
+  let derniers = ''; try { if (!service && peutVoir('eleves')) { const ev = garder('_derniers', () => evenementsImportants().filter(v => v.le).slice(0, 3));
     if (ev.length) derniers = `<section class="dernieres" aria-label="Dernières modifications importantes"><div class="dernieres-tete">${monoIBR(22, COULEURS_ESPACE.eleves)}<h2>Dernières modifications</h2>
       ${peutVoir('stats') ? '<a href="#" id="voir-cas">Tous les cas particuliers</a>' : ''}</div>
       <ul>${ev.map(v => `<li><button class="lien-eleve" data-eleve-menu="${idSur(v.e.id)}"><strong>${esc(maj(v.e[COL.nom]))} ${esc(v.e[COL.prenom] || '')}</strong></button>
@@ -322,7 +373,8 @@ function vueAide() {
       : edition ? editionAideEtabHTML() : cle === 'etablissement' ? chapitreEtab()
       : `<h2 class="section texte-espace" style="--c:${c}">${esc(titre)}</h2>${questions.map(([a, b], i) => `<details ${i === 0 ? 'open' : ''}><summary>${esc(a)}</summary><p>${esc(b)}</p></details>`).join('')}`}</div>`;
   $('#vue').querySelectorAll('[data-faq]').forEach(b => b.addEventListener('click', () => { S.aideService = b.dataset.faq; S.aideRecherche = ''; S.aideBrouillon = null; vueAide(); }));
-  const r = $('#aide-recherche'); r.addEventListener('input', () => { S.aideRecherche = r.value; const pos = r.selectionStart; vueAide(); const n = $('#aide-recherche'); n.focus(); n.setSelectionRange(pos, pos); });
+  // P76 : la page n'est redessinée qu'une fois la frappe posée (rechercheVive garde le curseur) ; rien si l'aide a été quittée entre-temps
+  rechercheVive('#aide-recherche', v => { S.aideRecherche = v; }, () => { if ($('#aide-recherche')) vueAide(); });
   if (edition) brancherEditionAideEtab();
   else if ($('#aide-etab-modifier')) $('#aide-etab-modifier').addEventListener('click', () => { S.aideBrouillon = { contact: a.contact, lien: a.lien, questions: a.questions.map(x => [...x]) }; vueAide(); });
 }

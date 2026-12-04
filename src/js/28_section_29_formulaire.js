@@ -362,8 +362,22 @@ const libelleCourtAut = l => { let t = String(l).replace(/^\s*(.{0,30}?,\s*)?(au
 const texteForm = v => (Array.isArray(v) ? (v[0] === 'L' ? v.slice(1) : v).join(', ') : v === true ? 'Oui' : v === false ? '' : v == null ? '' : String(v));
 const cleValeur = v => (v === true ? 'true' : v === false ? 'false' : v == null ? '' : Array.isArray(v) ? texteForm(v) : String(v).trim());
 const formeHabituelle = R => { const b = R.filter(x => INFOS_BASE.some(i => i.cle === x.cle)); return b.filter(x => x.etat === 'trouvée').length >= b.length / 2; };
+// P92 : pendant un affichage de l'écran Administration › Formulaire (formulaireHTML : synchrone, rien n'y modifie le réglage), la correspondance
+// d'un même réglage avec la même liste de colonnes n'est calculée qu'une fois (elle l'était pour le tableau, pour les familles protégées de chaque
+// question, pour la rubrique « Colonnes protégées » et pour le choix d'une question). Hors de cet affichage (_resolusAffichage nul), rien n'est
+// gardé : chaque appel calcule, comme avant. Le résultat partagé n'est que lu.
+let _resolusAffichage = null;
 function resoudreFormulaire(P = S.formulaire, dispo = Object.keys((S.source || [])[0] || {})) {
+  const M = _resolusAffichage && _resolusAffichage.P === P ? _resolusAffichage.par : null;
+  if (!M) return calculerCorrespondance(P, dispo);
+  const cle = dispo.join('\u0000'); let R = M.get(cle);
+  if (!R) M.set(cle, R = calculerCorrespondance(P, dispo));
+  return R;
+}
+function calculerCorrespondance(P, dispo) {
   const D = new Set(dispo), A = ANNEE.attendus || {}, C = ANNEE.colonnes || {}, p = P || {};
+  // P92 : le motif d'une colonne est préparé une fois par recherche (il l'était pour chaque colonne comparée), et la recherche n'est faite qu'une fois
+  const semblables = c => { const m = motifColonne(c); return dispo.filter(x => m.test(x)); };
   const nomCol = v => (typeof v === 'string' ? v : '');   // réglage « annee » relu de Parametres_generaux : un nom de colonne est un texte, sinon il est ignoré
   const R = infosFormulaire(p).map(info => {
     const L = (p.liens || {})[info.cle] || (nomCol(C[info.cle]) ? { mode: 'col', cols: [C[info.cle]] } : null);
@@ -375,12 +389,12 @@ function resoudreFormulaire(P = S.formulaire, dispo = Object.keys((S.source || [
       if (L.mode === 'deposant') return { ...base, lien: L, etat: L.propose ? 'proposée' : 'choisie', reel: null };
       // toutes ses questions retirées : à relier (essentielle) ou pas dans ce formulaire
       if (!(L.cols || []).length) return { ...base, lien: null, choix: L, etat: ESSENTIELLES.has(info.cle) ? 'manquante' : 'absente-choisie' };
-      const cols = (L.cols || []).map(c => (D.has(c) ? c : (dispo.filter(x => motifColonne(c).test(x)).length === 1 ? dispo.find(x => motifColonne(c).test(x)) : null)));
+      const cols = (L.cols || []).map(c => { if (D.has(c)) return c; const t = semblables(c); return t.length === 1 ? t[0] : null; });
       if (cols.length && cols.every(Boolean)) return { ...base, lien: { ...L, cols }, etat: L.propose ? 'proposée' : 'choisie', reel: cols[0] };
       return { ...base, lien: null, choix: L, etat: 'introuvable', perdues: (L.cols || []).filter((c, i) => !cols[i]) };
     }
     if (D.has(attendu)) return { ...base, lien: { mode: 'col', cols: [attendu] }, etat: 'trouvée', reel: attendu };
-    const c = dispo.filter(x => motifColonne(attendu).test(x));
+    const c = semblables(attendu);
     if (c.length === 1) return { ...base, lien: { mode: 'col', cols: [c[0]] }, etat: 'détectée', reel: c[0] };
     return { ...base, lien: null, etat: c.length > 1 ? 'ambiguë' : 'manquante', candidats: c };
   });
@@ -570,7 +584,12 @@ async function ongletFormulaire() {
 }
 const pbForm = x => ['proposée', 'introuvable', 'manquante', 'ambiguë'].includes(x.etat);
 const okForm = x => ['trouvée', 'détectée', 'choisie'].includes(x.etat);
+// P92 : la correspondance est calculée une fois pour tout l'affichage (voir resoudreFormulaire) ; ce qui est gardé est oublié dès la fin, même en cas d'erreur
 function formulaireHTML() {
+  const avant = _resolusAffichage; _resolusAffichage = { P: brouillonForm(), par: new Map() };
+  try { return formulaireCorpsHTML(); } finally { _resolusAffichage = avant; }
+}
+function formulaireCorpsHTML() {
   const P = brouillonForm(), cols = S.formCols || [], R = resoudreFormulaire(P, cols.map(c => c.id)), src = S.source || [];
   const i0 = Math.min(Math.max(0, S.formApercu || 0), Math.max(0, src.length - 1)), r0 = src[i0] || {};
   const filtre = S.formFiltre || 'tout', assistant = S.page === 'premiers';

@@ -93,8 +93,14 @@ function champsDynamiques() {
 }
 // Index des champs (noms en clair, sans accents ni majuscules ; clés techniques), refait quand les tableaux ou les modules changent
 const normJeton = s => norm(s).replace(/[’‘`]/g, '\'').replace(/\s+/g, ' ').trim();
-let _indexChamps = { sig: null };
+// P84 : l'empreinte qui dit si l'index est à jour (droits, tableaux, modules, formulaire) est longue à calculer. Elle n'est plus recalculée pour
+// chaque champ : pendant un même traitement synchrone (un texte à remplir, une vérification, les puces, toute une série de courriers), elle est
+// calculée une fois puis l'index est tenu (avecIndexTenu). Rien ne peut changer pendant ce traitement, qui ne rend pas la main ; à sa fin
+// (même sur une erreur), l'index n'est plus tenu et l'appel suivant recalcule l'empreinte.
+let _indexChamps = { sig: null }, _indexTenu = 0;
+const avecIndexTenu = f => { if (_indexTenu) return f(); indexChamps(); _indexTenu++; try { return f(); } finally { _indexTenu--; } };
 function indexChamps() {
+  if (_indexTenu) return _indexChamps;
   const sig = `${((S.tarifs && S.tarifs.modules) || []).map(m => `${m.id}:${m.nom}:${estAide(m)}`).join('|')}§${(S.tableaux || []).map(t => `${t.id}:${t.nom}:${(t.colonnes || []).map(c => `${c.id}=${c.nom}`).join(',')}`).join('|')}§${S.droits ? JSON.stringify(S.droits) : ''}§${libresForm().map(x => `${x.id}:${x.libelle}:${x.groupe}:${protLibre(x) || ''}`).join('|')}§${sigForm()}`;
   if (_indexChamps.sig === sig) return _indexChamps;
   const tous = [...CHAMPS_COURRIER, ...champsDynamiques()], parCle = new Map(tous.map(ch => [ch.k, ch])), parNom = new Map();
@@ -109,12 +115,12 @@ const domaineChamp = ch => (ch.prot && !voitProtege(ch.prot) ? DOMAINE_PROT[ch.p
 const champLisible = ch => { const g = groupeDe(ch); return (!ch.prot || voitProtege(ch.prot)) && (!g || !g[3] || niveau(g[3]) !== 'Aucun'); };
 const RE_JETON = /\{([^{}\n]{1,90})\}/g;
 const jetonsDuTexte = t => [...new Set([...String(t || '').matchAll(RE_JETON)].map(m => m[1]))];
-const champsDuTexte = t => [...new Map(jetonsDuTexte(t).map(champDeJeton).filter(Boolean).map(ch => [ch.k, ch])).values()];
+const champsDuTexte = t => avecIndexTenu(() => [...new Map(jetonsDuTexte(t).map(champDeJeton).filter(Boolean).map(ch => [ch.k, ch])).values()]);
 const textesCourrier = d => [...['corps', 'objet', 'titre', 'sujetMail'].map(k => d[k] || ''), corpsMailDe(d)].join('\n');
 // Remplace chaque {champ} par sa valeur ; un nom inconnu reste tel quel (signalé sous le texte)
-const remplirPubli = (t, V) => String(t ?? '').replace(RE_JETON, (m, j) => { const ch = champDeJeton(j); return ch && ch.k in V ? String(V[ch.k] ?? '') : j in V ? String(V[j] ?? '') : m; });
+const remplirPubli = (t, V) => avecIndexTenu(() => String(t ?? '').replace(RE_JETON, (m, j) => { const ch = champDeJeton(j); return ch && ch.k in V ? String(V[ch.k] ?? '') : j in V ? String(V[j] ?? '') : m; }));
 // Écrit les anciens noms techniques en clair : {eleve_prenom} → {Prénom de l’élève}
-const textesEnClair = t => String(t ?? '').replace(RE_JETON, (m, j) => { const ch = champDeJeton(j); return ch && normJeton(ch.l) !== normJeton(j) ? `{${ch.l}}` : m; });
+const textesEnClair = t => avecIndexTenu(() => String(t ?? '').replace(RE_JETON, (m, j) => { const ch = champDeJeton(j); return ch && normJeton(ch.l) !== normJeton(j) ? `{${ch.l}}` : m; }));
 const SIGNATAIRE_DEFAUT = { signataireFonction: 'Le Proviseur', signataireNom: '' };
 // P59 : le signataire saisi dans Modèles de documents › Réglages communs remplace ces valeurs de départ, et la fonction qui ouvre le certificat
 // et l'attestation d'origine (« Le chef d’établissement soussigné »). Un courrier enregistré avec son signataire ou son texte garde les siens.
@@ -139,16 +145,17 @@ function destinatairesPubli(e, mode) {
     L.push({ e, qui: e[r.lien] || `Responsable ${n}`, nom: `${civResp(e[r.civilite])} ${maj(e[r.nom])} ${e[r.prenom] || ''}`.trim(), civ: civResp(e[r.civilite]), email: String(e[r.email] || '').trim(), adresse: adresseResp(e, n) || adrEleve }); });
   return L;
 }
-function varsPubli(c, dst, champs = null) {
+function varsPubli(c, dst, champs = null) { return avecIndexTenu(() => {
   const e = dst.e, x = { e, dst, c, f: e[COL.civilite] === 'Mme', V0: varsModele() }, V = { ...x.V0 };
   (champs || champsDuTexte(textesCourrier(c.d))).forEach(ch => { try { V[ch.k] = champLisible(ch) ? String(ch.v(x) ?? '') : ''; } catch (err) { V[ch.k] = ''; } });
   // toujours fournis à la mise en page (lieu et date, signature)
   ['ville', 'date_longue', 'signataire_nom', 'signataire_fonction'].forEach(k => { if (!(k in V)) V[k] = String(champDeJeton(k).v(x) ?? ''); });
   return V;
-}
+}); }
 // Une page de courrier ; renvoie l'ordonnée de fin (pour réduire le texte s'il déborde)
-function pageCourrier(doc, c, dst, t = 11, M = { commun: communModeles() }) {
-  const d = c.d, V = varsPubli(c, dst), W = 210, mg = 18, larg = W - 2 * mg, droite = W - mg, k = t / 11;
+// (P93 : V = valeurs du destinataire, calculées une fois par docCourriers et reprises à chaque essai de taille ; sinon calculées ici)
+function pageCourrier(doc, c, dst, t = 11, M = { commun: communModeles() }, V = varsPubli(c, dst)) {
+  const d = c.d, W = 210, mg = 18, larg = W - 2 * mg, droite = W - mg, k = t / 11;
   let y = enteteCourrier(doc, M);
   doc.setFont('times', 'normal'); doc.setFontSize(11); doc.setTextColor(20);
   if (d.type === 'lettre') {
@@ -199,11 +206,15 @@ const destExemplePubli = () => { const e = { id: -9999, [COL.dossier]: '000', [C
   return { e, qui: 'Élève', nom: 'Mme EXEMPLE Camille', civ: 'Mme', email: '', adresse: '1 rue de l’Exemple\n00000 VILLE', exemple: true }; };
 const courrierPubli = () => { const c = courriersAvecBrouillon().find(x => x.cle === S.ppCourrier); return c && S.ppBrouillon && S.ppBrouillon.cle === c.cle ? { ...c, d: S.ppBrouillon.d, nom: S.ppBrouillon.d.nom || c.nom } : c; };
 // Un courrier tient sur une page : le texte se réduit s'il déborde
-function docCourriers(c, dests, M) {
-  const doc = new window.jspdf.jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
-  dests.forEach((dst, i) => { let t = 11; for (; t > 8.5; t -= 0.5) { const essai = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4' }); if (pageCourrier(essai, c, dst, t, M) <= 266) break; } if (i) doc.addPage(); pageCourrier(doc, c, dst, t, M); });
+// P93 : les valeurs d'un destinataire (dont sa pension) sont calculées une fois, les essais de taille se font dans un seul document d'essai
+// (documentEssai) et la taille se cherche en moins d'essais (tailleQuiTient) ; P84 : l'index des champs est tenu pour toute la série
+function docCourriers(c, dests, M) { return avecIndexTenu(() => {
+  const doc = new window.jspdf.jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' }), essai = documentEssai();
+  dests.forEach((dst, i) => { const V = varsPubli(c, dst);
+    const t = tailleQuiTient([11, 10.5, 10, 9.5, 9, 8.5], x => pageCourrier(essai(), c, dst, x, M, V) <= 266);
+    if (i) doc.addPage(); pageCourrier(doc, c, dst, t, M, V); });
   return doc;
-}
+}); }
 let _ppJeton = 0, _ppMinuterie = null;
 function planifierApercuPP(delai = 350) { clearTimeout(_ppMinuterie); _ppMinuterie = setTimeout(rendreApercuPP, delai); }
 async function rendreApercuPP() {
@@ -232,7 +243,8 @@ async function pdfPublipostage(c, dests) {
 // au survol, l'explication et la valeur pour le destinataire de l'aperçu -----
 const libelleDomaine = d => (DOMAINES.find(x => x[0] === d) || [d, d])[1];
 const destApercuPP = () => { const c = courrierPubli(); if (!c) return destExemplePubli(); const { dests } = selectionPubli(S.ppDest || c.d.destinataire || 'eleve'); return dests[Math.min(S.ppApercu || 0, Math.max(dests.length - 1, 0))] || destExemplePubli(); };
-function pucesChampsHTML() {
+function pucesChampsHTML() { return avecIndexTenu(pucesChampsTenues); }
+function pucesChampsTenues() {
   const q = normJeton(S.ppChampQ || ''), g = S.ppGroupe || 'eleve', c = courrierPubli(), dst = destApercuPP(), I = indexChamps();
   const L = I.tous.filter(ch => (q ? normJeton(`${ch.l} ${ch.aide} ${(groupeDe(ch) || [])[1] || ''}`).includes(q) : ch.g === g));
   let V = {}; try { V = c ? varsPubli(c, dst, L.filter(champLisible)) : {}; } catch (e) { /* exemple indisponible */ }
@@ -257,7 +269,8 @@ const distanceTexte = (a, b) => { const m = a.length, n = b.length, D = Array.fr
 const procheChamp = j => { const n = normJeton(j), I = indexChamps();
   const L = I.tous.flatMap(ch => [[ch, distanceTexte(n, normJeton(ch.l))], [ch, distanceTexte(n, ch.k)]]).sort((a, b) => a[1] - b[1]);
   return L[0] && L[0][1] <= Math.max(2, Math.floor(n.length / 3)) ? L[0][0] : null; };
-function verifChampsHTML(texte) {
+function verifChampsHTML(texte) { return avecIndexTenu(() => verifChampsTenue(texte)); }
+function verifChampsTenue(texte) {
   const items = [], anciens = [];
   jetonsDuTexte(texte).forEach(j => { const ch = champDeJeton(j);
     if (!ch) { const pr = procheChamp(j); items.push(`<li class="pp-inconnu">Champ inconnu : <code>{${esc(j)}}</code>, il resterait tel quel dans le courrier.${pr ? ` Vouliez-vous dire <code>{${esc(pr.l)}}</code> ? <button type="button" class="lien-bouton" data-pp-remplacer="${esc(j)}" data-pp-par="${esc(pr.l)}">Corriger</button>` : ' Choisis l’information dans la liste ci-dessous.'}</li>`); return; }
@@ -426,12 +439,19 @@ function brancherPublipostage(c, peut) {
 // pour « Signaler le changement ». TAILLE_LOT_MAILS reste la valeur de départ (40 adresses).
 const TAILLE_LOT_MAILS = 40;
 const lotMailsPubli = m => (typeof tailleLotMails === 'function' ? tailleLotMails(m) : TAILLE_LOT_MAILS);
-const champsPersonnels = t => jetonsDuTexte(t).filter(j => { const ch = champDeJeton(j); return ch && ch.g !== 'document'; });
+const champsPersonnels = t => avecIndexTenu(() => jetonsDuTexte(t).filter(j => { const ch = champDeJeton(j); return ch && ch.g !== 'document'; }));
 // Courriel d'un destinataire : son propre message, ou le texte de la lettre (sans la mise en forme) suivi de la signature des courriels
 const texteBrut = t => String(t || '').replace(/\*\*/g, '');
 const corpsMailDe = d => (d.mailLettre ? `${d.corps || ''}\n\n{Signature des courriels}` : d.corpsMail || '');
-function mailPubli(c, dst) { const V = varsPubli(c, dst); return { sujet: remplirPubli(c.d.sujetMail || c.d.objet || c.d.titre || c.nom, V), corps: texteBrut(remplirPubli(corpsMailDe(c.d), V)) }; }
-function modaleMailsPubli(c, dests) {
+function mailPubli(c, dst) { return avecIndexTenu(() => { const V = varsPubli(c, dst); return { sujet: remplirPubli(c.d.sujetMail || c.d.objet || c.d.titre || c.nom, V), corps: texteBrut(remplirPubli(corpsMailDe(c.d), V)) }; }); }
+// P84 : objet et texte de chaque destinataire, préparés une fois par affichage de la fenêtre (liste, puis liens). brancherMailsPubli reprend cette
+// liste seulement si elle correspond exactement à ses destinataires (même courrier, mêmes élèves, mêmes adresses, même ordre) ; sinon il la refait.
+let _mailsPP = null;
+const mailsPrepares = (c, dests) => { const P = _mailsPP;
+  if (P && P.c === c && P.dests.length === dests.length && dests.every((x, i) => x.e === P.dests[i].e && x.email === P.dests[i].email && x.nom === P.dests[i].nom)) return P.mails;
+  return (_mailsPP = { c, dests, mails: avecIndexTenu(() => dests.map(x => mailPubli(c, x))) }).mails; };
+function modaleMailsPubli(c, dests) { return avecIndexTenu(() => modaleMailsTenue(c, dests)); }
+function modaleMailsTenue(c, dests) {
   const m = S.messagerie || MESSAGERIE_DEFAUT, mode = S.ppMail.mode, perso = champsPersonnels(`${c.d.sujetMail || ''} ${corpsMailDe(c.d)}`);
   const W = formesWebmail(m), webmail = webmailActif(m), TL = lotMailsPubli(m), outilSel = webmail ? S.ppOutil || 'bnum' : 'mailto';
   const lots = []; const adr = [...new Set(dests.map(x => adresseMailSure(x.email).toLowerCase()).filter(Boolean))]; for (let i = 0; i < adr.length; i += TL) lots.push(adr.slice(i, i + TL));
@@ -453,9 +473,9 @@ function modaleMailsPubli(c, dests) {
         <label class="champ" style="display:block;margin-top:8px"><div class="lbl">À (ton adresse, pour recevoir une copie ; les familles sont en copie cachée)</div><input type="text" id="ppm-a" value="${esc(destinatairesDefaut(m).a)}" style="width:100%"></label>
         <div class="conteneur-table" style="margin-top:10px"><table class="travail sans-tri"><thead><tr><th>Lot</th><th>Destinataires</th><th></th></tr></thead><tbody>${lots.map((l, i) => `<tr><td class="s">n°${i + 1}</td><td class="s note" style="white-space:normal;margin:0">${l.length} adresses</td>
           <td style="white-space:nowrap"><a class="bouton petit" data-ppm-lot="${i}" target="_blank" rel="noopener noreferrer" href="#">Ouvrir le courriel</a> <button class="bouton second petit" data-ppm-copier-lot="${i}">Copier les adresses</button></td></tr>`).join('')}</tbody></table></div>`
-      : `<div class="conteneur-table" style="margin-top:10px;max-height:52vh"><table class="travail sans-tri"><thead><tr><th>Destinataire</th><th>Élève</th><th>Objet</th><th></th></tr></thead><tbody>${dests.map((x, i) => { const ml = mailPubli(c, x);
+      : `<div class="conteneur-table" style="margin-top:10px;max-height:52vh"><table class="travail sans-tri"><thead><tr><th>Destinataire</th><th>Élève</th><th>Objet</th><th></th></tr></thead><tbody>${(mails => dests.map((x, i) => { const ml = mails[i];
           return `<tr><td class="s">${esc(x.nom)}<div class="note" style="margin:0">${esc(x.email)}</div></td><td class="s">${esc(maj(x.e[COL.nom]))} ${esc(x.e[COL.prenom] || '')}</td><td class="s" style="white-space:normal">${esc(ml.sujet)}</td>
-            <td style="white-space:nowrap"><a class="bouton petit" data-ppm-ind="${i}" target="_blank" rel="noopener noreferrer" href="#">Ouvrir</a>${(S.ppOuverts || new Set()).has(i) ? ' <span class="statut-pastille corrige">ouvert</span>' : ''}</td></tr>`; }).join('')}</tbody></table></div>
+            <td style="white-space:nowrap"><a class="bouton petit" data-ppm-ind="${i}" target="_blank" rel="noopener noreferrer" href="#">Ouvrir</a>${(S.ppOuverts || new Set()).has(i) ? ' <span class="statut-pastille corrige">ouvert</span>' : ''}</td></tr>`; }).join(''))(mailsPrepares(c, dests))}</tbody></table></div>
         <p class="note">Chaque bouton ouvre un courriel prérempli pour une famille : relis-le, ajoute la pièce jointe si besoin (le PDF du courrier), puis envoie-le.</p>`}
     </div></div></div>`;
 }
@@ -470,13 +490,21 @@ function brancherMailsPubli(c, dests) {
   // P63 : l'adresse saisie ici vaut jusqu'à la fin de la session (elle ne se perd plus à la fenêtre suivante) ; avec le droit Journal en modification,
   // elle s'enregistre dans le réglage « Messagerie », pour tous et pour « Signaler le changement »
   const garder = $('#ppm-url-garder');
+  // P84 : les liens d'un courriel par destinataire reprennent les textes préparés (mailsPrepares) ; l'objet, le message et l'adresse « À » du mode
+  // groupé ne refont que les liens des lots (majLiensLots) ; l'outil ou l'adresse du webmail les refont tous (majLiens)
+  const liensInd = $('#vue').querySelectorAll('[data-ppm-ind]'); let mails = liensInd.length ? mailsPrepares(c, dests) : [], vMails = versionDonnees();
+  _mailsPP = null;   // les textes préparés ne servent qu'à cet affichage : rien n'est gardé au-delà (changement de profil, de sélection, de texte)
+  // Si quelque chose a été lu, écrit ou reçu de Grist depuis (version des données, module 05), les textes sont refaits comme avant, à chaque fois
+  const majLiensLots = () => $('#vue').querySelectorAll('[data-ppm-lot]').forEach(a => { a.href = lien(($('#ppm-a') || {}).value || '', lots[Number(a.dataset.ppmLot)].join(','), $('#ppm-sujet').value, $('#ppm-corps').value); if (outil() === 'mailto') a.removeAttribute('target'); else a.target = '_blank'; });
   const majLiens = () => {
     if ($('#ppm-hote')) $('#ppm-hote').textContent = outil() === 'mailto' ? '' : hoteBnum($('#ppm-url').value);
     if (garder) garder.hidden = outil() === 'mailto' || !urlBnumValide($('#ppm-url').value) || urlBnumValide($('#ppm-url').value) === urlBnumValide(m.url);
-    $('#vue').querySelectorAll('[data-ppm-ind]').forEach(a => { const x = dests[Number(a.dataset.ppmInd)], ml = mailPubli(c, x); a.href = lien(x.email, '', ml.sujet, ml.corps); if (outil() === 'mailto') a.removeAttribute('target'); else a.target = '_blank'; });
-    $('#vue').querySelectorAll('[data-ppm-lot]').forEach(a => { a.href = lien(($('#ppm-a') || {}).value || '', lots[Number(a.dataset.ppmLot)].join(','), $('#ppm-sujet').value, $('#ppm-corps').value); if (outil() === 'mailto') a.removeAttribute('target'); else a.target = '_blank'; });
+    if (liensInd.length && versionDonnees() !== vMails) { mails = avecIndexTenu(() => dests.map(x => mailPubli(c, x))); vMails = versionDonnees(); }
+    liensInd.forEach(a => { const i = Number(a.dataset.ppmInd), x = dests[i], ml = mails[i]; a.href = lien(x.email, '', ml.sujet, ml.corps); if (outil() === 'mailto') a.removeAttribute('target'); else a.target = '_blank'; });
+    majLiensLots();
   };
-  ['#ppm-outil', '#ppm-url', '#ppm-sujet', '#ppm-corps', '#ppm-a'].forEach(id => { if ($(id)) $(id).addEventListener('input', () => { if (id === '#ppm-outil') S.ppOutil = $(id).value; if (id === '#ppm-url') S.ppUrl = $(id).value; majLiens(); }); });
+  ['#ppm-outil', '#ppm-url', '#ppm-sujet', '#ppm-corps', '#ppm-a'].forEach(id => { if ($(id)) $(id).addEventListener('input', () => { if (id === '#ppm-outil') S.ppOutil = $(id).value; if (id === '#ppm-url') S.ppUrl = $(id).value;
+    if (id === '#ppm-sujet' || id === '#ppm-corps' || id === '#ppm-a') majLiensLots(); else majLiens(); }); });
   if (garder) garder.addEventListener('click', async () => { const u = urlBnumValide($('#ppm-url').value); if (!u || !peutModifier('Journal')) return;
     try { await enregistrerMessagerie({ ...m, url: u }); S.ppUrl = null; etat(`Adresse ${formesWebmail().du} enregistrée pour tous`); re(); } catch (err) { erreur('Enregistrement impossible (droits insuffisants ?) : ' + err.message); } });
   if ($('#ppm-outil')) $('#ppm-outil').addEventListener('change', () => { S.ppOutil = $('#ppm-outil').value; majLiens(); });

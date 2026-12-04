@@ -33,12 +33,18 @@ function instancesElections() {
 
 // Donnees d'une ligne d'Infirmerie_sante : JSON modifiable hors du widget, ramené à la forme attendue (sinon vide)
 const santeLue = r => { let d = {}; try { d = JSON.parse(r.Donnees || '{}'); } catch (e) { /* ignoré */ } if (!estDicoJSON(d)) d = {}; if ('reperes' in d) d.reperes = reperesSurs(d.reperes); return d; };
-async function chargerCandidatures() {
-  S.cand = new Map(); S.carnet = [];
+// P78 : les candidatures (table Candidatures) et l'infirmerie (carnet de bord, fiches santé) se lisent séparément. La page des maîtres au pair
+// n'a besoin que des premières (chargerCandidaturesSeules) ; les pages Élèves, Statistiques, Infirmerie, Dossier scolaire et Examens citent les
+// deux lectures dans PAGE_CHARGE (module 21). chargerCandidatures lit toujours les trois tables, dans le même ordre qu'avant (appels directs).
+async function chargerCandidaturesSeules() {
+  S.cand = new Map();
   try {
     const tables = await listerTables();
     if (tables.includes(T_CAND)) enLignes(await grist.docApi.fetchTable(T_CAND)).forEach(r => S.cand.set(`${r.Type}|${r.Dossier}|${r.Resp || ''}`, r));
   } catch (e) { /* non autorisé */ }
+}
+async function chargerInfirmerie() {
+  S.carnet = [];
   try {
     const tables = await listerTables();
     if (tables.includes(T_INF)) S.carnet = enLignes(await grist.docApi.fetchTable(T_INF)).sort((a, b) => (b.Le || 0) - (a.Le || 0) || b.id - a.id);
@@ -49,6 +55,7 @@ async function chargerCandidatures() {
     if (tables.includes(T_SANTE)) enLignes(await grist.docApi.fetchTable(T_SANTE)).forEach(r => { S.santeMaj.set(String(r.Dossier), santeLue(r)); S.santeLignes.set(String(r.Dossier), r.id); });
   } catch (e) { /* non autorisé */ }
 }
+async function chargerCandidatures() { S.carnet = []; await chargerCandidaturesSeules(); await chargerInfirmerie(); }
 async function assurerTablesCandInf() {
   if (!(await structureModifiable())) return;
   const tables = await listerTables();
@@ -102,7 +109,8 @@ function vueMap() {
   $('#vue').querySelectorAll('[data-mapf]').forEach(b => b.addEventListener('click', () => { S.mapFiltre = b.dataset.mapf; vueMap(); }));
   $('#map-effet').addEventListener('change', ev => { S.mapEffet = ev.target.value; });
   const eleve = id => S.eleves.find(x => x.id === Number(id));
-  const appliquer = async (actions, msg) => { try { await appliquerActions(actions); await Promise.all([chargerCandidatures(), chargerSuivi()]); recalculer(); etat(msg); vueMap(); } catch (err) { erreur('Action impossible (droits insuffisants ?) : ' + err.message); } };
+  // P78 : une décision n'écrit que dans Candidatures et le suivi : le carnet de l'infirmerie et les fiches santé ne sont pas relus
+  const appliquer = async (actions, msg) => { try { await appliquerActions(actions); await Promise.all([chargerCandidaturesSeules(), chargerSuivi()]); recalculer(); etat(msg); vueMap(); } catch (err) { erreur('Action impossible (droits insuffisants ?) : ' + err.message); } };
   $('#vue').querySelectorAll('[data-map-recruter]').forEach(b => b.addEventListener('click', async () => {
     const e = eleve(b.dataset.mapRecruter), eff = $('#map-effet').value ? new Date($('#map-effet').value + 'T12:00:00').toLocaleDateString('fr-FR') : '';
     try {
@@ -208,13 +216,15 @@ const sante = (e, mm) => { const m = e._sansMaj ? {} : (mm || santeMaj(e)), dsT 
   ...Object.fromEntries(['pai', 'pps', 'pap'].map(k => [k, !voitBesoins() ? null : k in m ? !!m[k] : !infoPresente(k) ? null : bool(e[COL[k]]) === true])), vaccins: vraiTexte(e[COL_SANTE.vaccins]) }; };
 // PAI, PPS, PAP : famille protégée « besoins » (alpha 0.73.3) ; null pour un profil qui ne la lit pas, affiché « non communiqué » et jamais « Non »
 const ouiNonDispositif = v => (v === null ? NON_COMMUNIQUE : v ? 'Oui' : 'Non');
+const santeDe = (e, mm) => sante(e, mm);   // même fonction : vueInfirmerie garde sous le nom « sante » ses fiches déjà calculées (P83)
 // alpha 0.73 (lot 3) : la ligne de l'élève est relue juste avant d'écrire et fn s'applique à cette version (fn ne touche que ce qui a changé :
 // fusion rubrique par rubrique, la saisie d'une autre personne sur une autre rubrique est gardée ; une ligne créée entre-temps est reprise au
 // lieu d'être doublée). verifier(donnéesRelues) peut arrêter l'écriture en renvoyant un message. Renvoie vrai si l'écriture a eu lieu.
+// P89 : « table » est la table telle que Grist vient de la donner ; majSante la transmet comme état d'avant (opts.avant, module 21)
 async function relireSante(d) {
-  if (!(await listerTables()).includes(T_SANTE)) return { id: null, data: {} };
-  const L = enLignes(await grist.docApi.fetchTable(T_SANTE)).filter(r => String(r.Dossier) === d), r = L[L.length - 1];   // même choix que chargerCandidatures : la dernière lue
-  return r ? { id: r.id, data: santeLue(r) } : { id: null, data: {} };
+  if (!(await listerTables()).includes(T_SANTE)) return { id: null, data: {}, table: null };
+  const table = await grist.docApi.fetchTable(T_SANTE), L = enLignes(table).filter(r => String(r.Dossier) === d), r = L[L.length - 1];   // même choix que chargerInfirmerie : la dernière lue
+  return r ? { id: r.id, data: santeLue(r), table } : { id: null, data: {}, table };
 }
 async function majSante(e, fn, verifier) {
   try {
@@ -222,8 +232,9 @@ async function majSante(e, fn, verifier) {
     const d = String(e[COL.dossier]), frais = await relireSante(d);
     const refus = verifier ? verifier(frais.data) : ''; if (refus) { erreur(refus); return false; }
     const data = cloner(frais.data); fn(data);
-    await appliquerActions([frais.id ? ['UpdateRecord', T_SANTE, frais.id, { Donnees: JSON.stringify(data) }] : ['AddRecord', T_SANTE, null, { Dossier: d, Donnees: JSON.stringify(data) }]]);
-    await chargerCandidatures(); erreur(''); etat('Fiche santé mise à jour'); return true;
+    // P89 : la table lue à l'instant par relireSante sert d'état d'avant pour « ↶ Annuler » (rien n'est attendu entre cette lecture et l'écriture)
+    await appliquerActions([frais.id ? ['UpdateRecord', T_SANTE, frais.id, { Donnees: JSON.stringify(data) }] : ['AddRecord', T_SANTE, null, { Dossier: d, Donnees: JSON.stringify(data) }]], frais.table ? { avant: { [T_SANTE]: frais.table } } : {});
+    await chargerInfirmerie(); erreur(''); etat('Fiche santé mise à jour'); return true;   // P78 : seules les tables de l'infirmerie sont relues
   } catch (err) { erreur('Enregistrement impossible (droits insuffisants ?) : ' + err.message); return false; }
 }
 // Repères santé personnalisés (ex. asthme, épilepsie) : pastilles avec ajout et retrait
@@ -242,8 +253,21 @@ function brancherReperes(scope, apres) {
   $('#vue').querySelectorAll('[data-rep-suppr]').forEach(b => b.addEventListener('click', async () => {
     await majSante(eleve(b.dataset.repSuppr), d => { d.reperes = (d.reperes || []).filter(x => x !== b.dataset.rep); }); apres(); }));   // par son texte : le rang change si quelqu'un d'autre en a retiré un
 }
-const notesDe = e => S.carnet.filter(n => String(n.Dossier) === String(e[COL.dossier]));
-const suiviParticulier = e => notesDe(e).some(n => n.Particulier === 'Oui');
+// P83 : les notes du carnet sont rangées par élève une fois par lecture (chargerInfirmerie remplace S.carnet), au lieu de parcourir tout le
+// carnet pour chaque élève ; l'ordre du carnet (la plus récente d'abord) est gardé. Le rangement est attaché au carnet lu (WeakMap) : il
+// disparaît avec lui, aucune note n'est gardée après une relecture ou un changement de profil.
+const SANS_NOTE = [], _carnetPar = new WeakMap();
+function carnetParDossier() {
+  const C = S.carnet || SANS_NOTE; let I = _carnetPar.get(C);
+  if (!I || I.n !== C.length) {
+    const par = new Map();
+    C.forEach(n => { const d = String(n.Dossier); if (!par.has(d)) par.set(d, []); par.get(d).push(n); });
+    _carnetPar.set(C, I = { n: C.length, par });
+  }
+  return I.par;
+}
+const notesDe = e => [...(carnetParDossier().get(String(e[COL.dossier])) || [])];
+const suiviParticulier = e => (carnetParDossier().get(String(e[COL.dossier])) || []).some(n => n.Particulier === 'Oui');
 
 function vueInfirmerie() {
   if (S.infFiche) return ficheSante();
@@ -252,6 +276,8 @@ function vueInfirmerie() {
   const classes = [...new Set(ins.map(e => e[COL.classe]).filter(Boolean))].sort(triClasses), regimes = [...new Set(ins.map(e => e[COL.regime]).filter(Boolean))].sort();
   const base = ins.filter(e => (!S.infClasse || e[COL.classe] === S.infClasse) && (!S.infRegime || e[COL.regime] === S.infRegime));
   const aTransferer = S.eleves.filter(e => amenagementsSante(e).length);
+  // P83 : la fiche santé de chaque élève est calculée une fois pour cet affichage (compteurs des onglets, lignes, marques, PDF, statistiques)
+  const fiches = new Map(), sante = e => { let s = fiches.get(e); if (!s) fiches.set(e, s = santeDe(e)); return s; };
   const VUES = [['antecedents', 'Antécédents', e => sante(e).antecedents], ['allergies', 'Allergies', e => sante(e).allergies], ['traitement', 'Traitements', e => sante(e).traitement],
     ['particulier', 'Suivi particulier', e => suiviParticulier(e)], ['listes', 'Listes par classe', () => true],
     ['stats', 'Statistiques', () => true], ['carnet', 'Carnet de bord', () => true]];
@@ -272,7 +298,8 @@ function vueInfirmerie() {
         <td class="s" style="white-space:normal;max-width:520px">${esc(n ? n.Texte : '')}<div class="note" style="margin:0">${esc(n ? `${dateHeure(n.Le)} · ${n.Auteur || ''}` : '')}</div></td><td class="s">${marques(e)}</td></tr>`; }).join('') || '<tr><td colspan="4" class="vide">Aucun élève en suivi particulier.</td></tr>'}</tbody></table></div>`;
   } else if (onglet === 'listes') {
     // Documents de santé : pièces du dossier scolaire rangées à l'infirmerie (alpha 0.63), en raccourci
-    const peut = peutModifier('Infirmerie'), PI = piecesService('infirmerie'), manque = e => PI.filter(p => { const st = etatPiece(e, p); return st.statut !== 'nc' && !pieceRecue(st); });
+    const peut = peutModifier('Infirmerie'), PI = piecesService('infirmerie'), manques = new Map(),
+      manque = e => { let m = manques.get(e); if (!m) manques.set(e, m = PI.filter(p => { const st = etatPiece(e, p); return st.statut !== 'nc' && !pieceRecue(st); })); return m; };   // P83 : une fois par élève
     const groupes = classes.filter(c => !S.infClasse || c === S.infClasse).map(c => [c, base.filter(e => e[COL.classe] === c && (!S.infManquantes || manque(e).length))]).filter(g => g[1].length);
     const nbManq = base.filter(e => manque(e).length).length;
     const auto = e => { const s = sante(e); return [s.antecedents && 'ATCD', s.allergies && 'ALLERGIE', s.traitement && 'TRAITEMENT', s.pai && 'PAI', s.pps && 'PPS', suiviParticulier(e) && 'SUIVI'].filter(Boolean)
@@ -327,7 +354,7 @@ function vueInfirmerie() {
   brancherReperes(null, vueInfirmerie);
   const noteRapide = async id => { const e = S.eleves.find(x => x.id === Number(id)), t = $(`[data-note-rapide="${id}"]`).value.trim(); if (!t) return;
     try { await assurerTablesCandInf(); await appliquerActions([['AddRecord', T_INF, null, { Dossier: String(e[COL.dossier]), Texte: t, Particulier: $(`[data-note-part="${id}"]`).checked ? 'Oui' : '' }]]);
-      await chargerCandidatures(); etat(`Note ajoutée : ${e[COL.prenom] || ''} ${maj(e[COL.nom])}`); vueInfirmerie(); } catch (err) { erreur('Action impossible (droits insuffisants ?) : ' + err.message); } };
+      await chargerInfirmerie(); etat(`Note ajoutée : ${e[COL.prenom] || ''} ${maj(e[COL.nom])}`); vueInfirmerie(); } catch (err) { erreur('Action impossible (droits insuffisants ?) : ' + err.message); } };
   $('#vue').querySelectorAll('[data-note-ok]').forEach(b => b.addEventListener('click', () => noteRapide(b.dataset.noteOk)));
   $('#vue').querySelectorAll('[data-note-rapide]').forEach(i => i.addEventListener('keydown', ev => { if (ev.key === 'Enter') noteRapide(i.dataset.noteRapide); }));
   if (pdf) $('#inf-pdf').addEventListener('click', () => exporterPDF({ modele: pdf.modele || 'infirmerie-liste', nom: `Infirmerie ${VUES.find(v => v[0] === onglet)[1]}`, titre: `Infirmerie · ${VUES.find(v => v[0] === onglet)[1]}`,
@@ -421,7 +448,7 @@ function ficheSante() {
       <td style="white-space:nowrap">${peut ? `<button class="bouton second petit" data-fs-part="${n.id}">${n.Particulier === 'Oui' ? 'Retirer « particulier »' : 'Marquer « particulier »'}</button> <button class="retirer" data-fs-suppr="${n.id}" title="Supprimer">✕</button>` : ''}</td></tr>`).join('')}</tbody></table></div>` : '<p class="note">Aucune note pour cet élève.</p>'}
   </div>`;
   $('#fs-retour').addEventListener('click', () => { S.infFiche = null; S.santeEdition = false; vueInfirmerie(); });
-  const agir = async (actions, msg) => { try { await assurerTablesCandInf(); await appliquerActions(actions); await chargerCandidatures(); etat(msg); ficheSante(); } catch (err) { erreur('Action impossible (droits insuffisants ?) : ' + err.message); } };
+  const agir = async (actions, msg) => { try { await assurerTablesCandInf(); await appliquerActions(actions); await chargerInfirmerie(); etat(msg); ficheSante(); } catch (err) { erreur('Action impossible (droits insuffisants ?) : ' + err.message); } };
   if ($('#fs-modifier')) $('#fs-modifier').addEventListener('click', () => { S.santeEdition = true; ficheSante(); });
   if ($('#fs-annuler')) $('#fs-annuler').addEventListener('click', () => { S.santeEdition = false; ficheSante(); });
   // Formulaire : bascules Oui/Non des dispositifs, retour à la réponse du dossier, enregistrement
@@ -463,10 +490,26 @@ function ficheSante() {
 }
 
 // Chaque vue réapplique le filtrage du profil après affichage (y compris quand elle se redessine elle-même)
-const avecProfil = f => function (...a) { const r = f.apply(this, a); if (r && r.then) r.then(appliquerProfil); else appliquerProfil(); return r; };
+// P94 : une fois par affichage. Quand la vue est appelée par rendre() (module 04), c'est rendre() qui applique le profil juste après elle :
+// l'enveloppe ne le refait plus (avant : deux fois, trois pour la liste des tableaux, déclarée en double). Une vue qui se redessine elle-même
+// (clic, filtre, enregistrement) l'applique comme avant. Sécurité : l'enveloppe ne s'abstient jamais sans contrôle ; elle compte les applications
+// et, si rendre() n'a pas appliqué le profil après l'affichage, elle le fait elle-même (boutons d'écriture grisés en consultation seule).
+let _vueDeRendre = false, _profilsAppliques = 0;
+const appliquerProfilModule04 = appliquerProfil;
+appliquerProfil = function () { _profilsAppliques++; return appliquerProfilModule04(); };
+const rendreModule04 = rendre;
+rendre = function () { _vueDeRendre = true; try { return rendreModule04(); } finally { _vueDeRendre = false; } };
+const avecProfil = f => function (...a) {
+  const parRendre = _vueDeRendre; _vueDeRendre = false;   // seule la vue appelée directement par rendre() est concernée, pas celles qu'elle appelle
+  const r = f.apply(this, a);
+  if (!parRendre) { if (r && r.then) r.then(appliquerProfil); else appliquerProfil(); return r; }
+  const controler = () => { const n = _profilsAppliques; return Promise.resolve().then(() => { if (_profilsAppliques === n) appliquerProfil(); }); };
+  if (r && r.then) r.then(controler); else controler();
+  return r;
+};
 vueEleves = avecProfil(vueEleves); afficherFiche = avecProfil(afficherFiche); vueStats = avecProfil(vueStats); vueFregata = avecProfil(vueFregata);
 vueModifs = avecProfil(vueModifs); vueTarifs = avecProfil(vueTarifs); vuePension = avecProfil(vuePension); vueAutorisations = avecProfil(vueAutorisations);
-vueCahiers = avecProfil(vueCahiers); vuePlans = avecProfil(vuePlans); vueDiscipline = avecProfil(vueDiscipline); vueElections = avecProfil(vueElections); vueInfirmerie = avecProfil(vueInfirmerie); vueMap = avecProfil(vueMap); ficheSante = avecProfil(ficheSante); vueOptions = avecProfil(vueOptions); vueTableaux = avecProfil(vueTableaux);
+vueCahiers = avecProfil(vueCahiers); vuePlans = avecProfil(vuePlans); vueDiscipline = avecProfil(vueDiscipline); vueElections = avecProfil(vueElections); vueInfirmerie = avecProfil(vueInfirmerie); vueMap = avecProfil(vueMap); ficheSante = avecProfil(ficheSante); vueOptions = avecProfil(vueOptions);
 vueModeles = avecProfil(vueModeles); vuePublipostage = avecProfil(vuePublipostage); vueExamens = avecProfil(vueExamens);
 vueAdmin = avecProfil(vueAdmin); vueMenu = avecProfil(vueMenu); vueTableaux = avecProfil(vueTableaux); vueTableau = avecProfil(vueTableau); vueCorbeille = avecProfil(vueCorbeille);
 

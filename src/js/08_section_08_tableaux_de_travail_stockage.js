@@ -157,19 +157,28 @@ const couleurDossier = d => couleurSure(((S.dossiersTab || {}).couleurs || {})[d
 const dateCourte = v => { const d = enDate(v); return d ? d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' }) : ''; };
 
 // ----- Liste des tableaux, rangés par dossiers (alpha 0.63 : dossiers sous « Créer un tableau ici », couleurs, recherche, glisser-déposer) -----
+// P80 : les deux tables ne sont relues qu'à l'entrée dans la page (et à tout affichage demandé par le widget : synchronisation, « ↶ Annuler ») et après
+// un enregistrement (dossier créé, renommé, coloré ou supprimé, tableau rangé). La recherche, le tri, l'ouverture d'un dossier et la demande de
+// confirmation redessinent la page à partir de ce qui est en mémoire (redessinerTableaux), puis appliquent le profil comme le faisait chaque
+// affichage (consultation seule, visite proposée…). Un tableau créé ou partagé entre-temps par une autre personne apparaît en revenant sur la page.
 async function vueTableaux() {
   $('#vue').innerHTML = '<div class="vide">Chargement des tableaux…</div>';
   await chargerTableaux();
   if (S.page !== 'tableaux') return;
-  const ici = S.tabDossier && tousDossiers().includes(S.tabDossier) ? S.tabDossier : (S.tabDossier = '');
+  dessinerTableaux();
+}
+function redessinerTableaux() { if (S.page !== 'tableaux') return; dessinerTableaux(); appliquerProfil(); }
+function dessinerTableaux() {
+  const dossiers = tousDossiers();   // P80 : la liste des dossiers est calculée une fois par affichage (elle l'était pour chaque carte)
+  const ici = S.tabDossier && dossiers.includes(S.tabDossier) ? S.tabDossier : (S.tabDossier = '');
   const q = norm(S.tabQ || '').trim(), tri = S.tabTri || 'recent';
   const trier = l => [...l].sort((a, b) => tri === 'nom' ? a.nom.localeCompare(b.nom, 'fr') : String(b.modifie || '').localeCompare(String(a.modifie || '')));
-  const sous = tousDossiers().filter(d => parentDe(d) === ici), tabs = trier(q ? S.tableaux.filter(t => peutVoirTab(t) && norm(`${t.nom} ${t.dossier}`).includes(q)) : S.tableaux.filter(t => t.dossier === ici && peutVoirTab(t)));
+  const sous = dossiers.filter(d => parentDe(d) === ici), tabs = trier(q ? S.tableaux.filter(t => peutVoirTab(t) && norm(`${t.nom} ${t.dossier}`).includes(q)) : S.tableaux.filter(t => t.dossier === ici && peutVoirTab(t)));
   const chemin = ici ? ici.split('/') : [], peutRanger = peutModifier('Tableaux');
   const ariane = `<nav class="ariane-dossiers" aria-label="Dossier ouvert"><button class="lien-bouton" data-dossier="" data-depot="">Tous les tableaux</button>${chemin.map((n, i) => { const d = chemin.slice(0, i + 1).join('/');
     return ` › <button class="lien-bouton" data-dossier="${esc(d)}" data-depot="${esc(d)}"${couleurDossier(d) ? ` style="--c:${couleurDossier(d)}"` : ''}>${esc(n)}</button>`; }).join('')}</nav>`;
-  const nbSous = d => tousDossiers().filter(x => parentDe(x) === d).length;
-  const carteDossier = d => { const n = tableauxSous(d).length, ns = nbSous(d), pts = tableauxSous(d).slice(0, 8).map(t => `<i style="--c:${couleurSure(t.couleur, '#b8b0a0')}"></i>`).join('');
+  const nbSous = d => dossiers.filter(x => parentDe(x) === d).length;
+  const carteDossier = d => { const dedans = tableauxSous(d), n = dedans.length, ns = nbSous(d), pts = dedans.slice(0, 8).map(t => `<i style="--c:${couleurSure(t.couleur, '#b8b0a0')}"></i>`).join('');
     return `<button class="carte-dossier" data-dossier="${esc(d)}" data-depot="${esc(d)}" style="--c:${couleurDossier(d) || '#c8a45a'}"><span class="cd-icone" aria-hidden="true"></span>
       <strong>${esc(nomDe(d))}</strong><span class="cd-compte">${n || ns ? `${n ? `${n} tableau${n > 1 ? 'x' : ''}` : ''}${n && ns ? ', ' : ''}${ns ? `${ns} sous-dossier${ns > 1 ? 's' : ''}` : ''}` : 'vide'}</span>${pts ? `<span class="cd-points" aria-hidden="true">${pts}</span>` : ''}</button>`; };
   const carteTableau = t => `<button class="carte-tableau" data-id="${idSur(t.id)}" style="--c:${couleurSure(t.couleur, '#716043')}" ${peutModifierTab(t) ? 'draggable="true"' : ''}>
@@ -203,9 +212,9 @@ async function vueTableaux() {
       dossier: ici, proprietaire: { email: S.moi || '', profil: S.profil || '' }, partage: { mode: 'tous', lecture: [], modification: [] }, couleur: '' };
     aller('editeur');
   });
-  rechercheVive('#tab-q', x => { S.tabQ = x; }, () => vueTableaux());
-  $('#vue').querySelectorAll('[data-tab-tri]').forEach(b => b.addEventListener('click', () => { S.tabTri = b.dataset.tabTri; vueTableaux(); }));
-  $('#vue').querySelectorAll('[data-dossier]').forEach(b => b.addEventListener('click', () => { S.tabDossier = b.dataset.dossier; S.confDossier = null; vueTableaux(); }));
+  rechercheVive('#tab-q', x => { S.tabQ = x; }, () => redessinerTableaux());
+  $('#vue').querySelectorAll('[data-tab-tri]').forEach(b => b.addEventListener('click', () => { S.tabTri = b.dataset.tabTri; redessinerTableaux(); }));
+  $('#vue').querySelectorAll('[data-dossier]').forEach(b => b.addEventListener('click', () => { S.tabDossier = b.dataset.dossier; S.confDossier = null; redessinerTableaux(); }));
   if ($('#dossier-nom')) $('#dossier-nom').addEventListener('keydown', ev => { if (ev.key === 'Enter') $('#dossier-creer').click(); });
   if ($('#dossier-creer')) $('#dossier-creer').addEventListener('click', async () => {
     const n = $('#dossier-nom').value.trim().replace(/\//g, '-');
@@ -223,7 +232,7 @@ async function vueTableaux() {
   $('#vue').querySelectorAll('[data-dossier-couleur]').forEach(b => b.addEventListener('click', async () => {
     try { await ecrireDossiers(tousDossiers(), { ...S.dossiersTab.couleurs, [ici]: b.dataset.dossierCouleur }); etat('Couleur du dossier enregistrée'); vueTableaux(); } catch (e) { erreur('Enregistrement impossible : ' + e.message); } }));
   if ($('#dossier-supprimer')) $('#dossier-supprimer').addEventListener('click', async () => {
-    if (S.confDossier !== ici) { S.confDossier = ici; return vueTableaux(); }
+    if (S.confDossier !== ici) { S.confDossier = ici; return redessinerTableaux(); }
     try { await deplacerDossier(ici, parentDe(ici)); S.confDossier = null; S.tabDossier = parentDe(ici); etat('Dossier supprimé, contenu remonté'); vueTableaux(); } catch (e) { erreur('Suppression impossible : ' + e.message); }
   });
   $('#vue').querySelectorAll('.carte-tableau[data-id]').forEach(b => b.addEventListener('click', () => { S.tableauId = Number(b.dataset.id); S.qTab = ''; aller('tableau'); }));
@@ -516,7 +525,8 @@ async function vueTableau() {
     ${feuilles.length > 1 ? `<nav class="onglets-feuilles" aria-label="Classes">${[['', `Toutes (${feuilles.reduce((n, [, l]) => n + l.length, 0)})`], ...feuilles.map(([c, l]) => [c, `${courtClasse(c)} (${l.length})`])].map(([c, l]) =>
       `<button data-feuille="${esc(c)}" aria-pressed="${S.tabFeuille === c}">${esc(l)}</button>`).join('')}</nav>` : ''}</div>`;
   remplirCorps(t);
-  $('#tab-recherche').addEventListener('input', ev => { S.qTab = ev.target.value; remplirCorps(t); });
+  // P76 : les lignes ne sont refaites qu'une fois la frappe posée (rechercheVive « sur place », module 02) ; rien si le tableau a été quitté entre-temps
+  rechercheVive('#tab-recherche', v => { S.qTab = v; }, () => { if (S.page === 'tableau' && S.tableauId === t.id && $('#tab-corps')) remplirCorps(t); }, 140, true);
   if ($('#tab-modifier')) $('#tab-modifier').addEventListener('click', () => {
     S.brouillon = { id: t.id, nom: t.nom, classes: [...t.classes], regimes: [...t.regimes], cible: t.cible, eleves: [...(t.eleves || [])], sources: [...t.sources], colonnes: t.colonnes.map(c => ({ ...c })),
       dossier: t.dossier || '', proprietaire: t.proprietaire, partage: { mode: 'tous', lecture: [], modification: [], ...cloner(t.partage || {}) }, couleur: t.couleur || '',

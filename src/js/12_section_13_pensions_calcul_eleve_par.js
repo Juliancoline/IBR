@@ -2,7 +2,21 @@
 // 13. Pensions : calcul élève par élève
 // =====================================================================
 const JOUR = 86400000;
-const correctionDe = (e, c) => (S.corrections || []).find(x => String(x.Dossier) === String(e[COL.dossier]) && x.Colonne === c);
+// P88 : index « dossier, puis colonne → correction », au lieu de parcourir toute la liste pour chaque élève. Il est refait dès que la liste des
+// corrections est remplacée (chaque lecture par chargerSuivi en crée une nouvelle) ou change de longueur. Comme la recherche d'origine :
+// la première correction lue l'emporte, le dossier se compare en texte et la colonne strictement. L'index est attaché à sa liste (WeakMap) :
+// il disparaît avec elle, rien n'est gardé d'une lecture à l'autre ni d'un profil à l'autre.
+const SANS_CORRECTION = [], _idxCorrections = new WeakMap();
+function indexCorrections() {
+  const L = S.corrections || SANS_CORRECTION; let I = _idxCorrections.get(L);
+  if (!I || I.n !== L.length) {
+    const par = new Map();
+    L.forEach(x => { const d = String(x.Dossier); let m = par.get(d); if (!m) par.set(d, m = new Map()); if (!m.has(x.Colonne)) m.set(x.Colonne, x); });
+    _idxCorrections.set(L, I = { n: L.length, par });
+  }
+  return I.par;
+}
+const correctionDe = (e, c) => { const m = indexCorrections().get(String(e[COL.dossier])); return m ? m.get(c) : undefined; };
 
 function calculPension(e, T = S.tarifs) {
   const tri = T.trimestres, alertes = [];
@@ -150,9 +164,20 @@ const ajTrimestre = o => (o && o.popinette !== undefined && o.popinette !== '' &
 const libelleLot = c => /^comp/.test(c) ? titreComp(c) : c === 'ad' ? 'Mode de paiement à définir' : (LOTS.find(l => l[0] === c) || [])[1] ?? c;
 const verrouDe = (periode, lot) => (S.verrous || []).find(v => v.Periode === periode && v.Lot === lot);
 // Montant figé d'un élève pour un trimestre (s'il appartient à un lot verrouillé)
+// P85 : table « trimestre, puis élève → ligne figée et son verrou », construite une fois par lecture des verrous (chargerVerrous remplace
+// S.verrous) au lieu de parcourir tous les lots pour chaque élève et chaque trimestre. Comme le parcours d'origine : le premier verrou du
+// trimestre qui contient l'élève l'emporte, et sa première ligne. La table est attachée à la liste des verrous (WeakMap) : elle disparaît avec elle.
+const SANS_VERROU = [], _idxFiges = new WeakMap();
 function fige(dossier, periode) {
-  for (const v of S.verrous || []) if (v.Periode === periode) { const l = v.lignes.find(x => String(x.dossier) === String(dossier)); if (l) return { l, v }; }
-  return null;
+  const V = S.verrous || SANS_VERROU; let I = _idxFiges.get(V);
+  if (!I || I.n !== V.length) {
+    const par = new Map();
+    V.forEach(v => { let m = par.get(v.Periode); if (!m) par.set(v.Periode, m = new Map());
+      (v.lignes || []).forEach(l => { const d = String(l.dossier); if (!m.has(d)) m.set(d, { l, v }); }); });
+    _idxFiges.set(V, I = { n: V.length, par });
+  }
+  const m = I.par.get(periode), r = m && m.get(String(dossier));
+  return r ? { l: r.l, v: r.v } : null;
 }
 // Lot « naturel » d'un élève (selon boursier et mode de paiement)
 const lotNaturel = x => (LOTS.slice(0, 4).find(l => l[2](x)) || [])[0] || null;
@@ -211,14 +236,17 @@ function statsPension(base) {
   ];
   // Lots : appartenance au trimestre (lot verrouillé, sinon lot actuel)
   const libLot = libelleLot;
-  const lotDeT = lotTrimestre;
+  // P85 : le lot de chaque élève à chaque trimestre est calculé une fois, puis relu pour chaque case du tableau
+  const lotsDe = new Map(base.map(x => [x, tri.map((t, k) => lotTrimestre(x, k))]));
+  const lotDeT = (x, k) => lotsDe.get(x)[k];
   const cles = [...new Set(tri.flatMap((t, k) => base.map(x => lotDeT(x, k))))].sort((a, b) => { const o = c => ['np', 'nf', 'bp', 'bf'].indexOf(c) >= 0 ? ['np', 'nf', 'bp', 'bf'].indexOf(c) : /^comp/.test(c) ? 5 : 9; return o(a) - o(b) || a.localeCompare(b); });
   const lots = cles.map(c => ({ c, lib: libLot(c), nb: tri.map((t, k) => base.filter(x => lotDeT(x, k) === c).length), m: tri.map((t, k) => s(base.filter(x => lotDeT(x, k) === c), x => x.totalT(k))),
     verrou: tri.map(t => !!verrouDe(t.nom, c)) }));
   const regimes = [...new Set(base.map(x => x.e[COL.regime] || 'Non renseigné'))].sort();
   const parRegime = regimes.map(r => { const l = base.filter(x => (x.e[COL.regime] || 'Non renseigné') === r); return { r, nb: l.length, horsB: tri.map((t, k) => s(l, x => x.totalT(k) + (val(x, k).bourse || 0))), net: tri.map((t, k) => s(l, x => x.totalT(k))) }; });
   const fige = tri.map((t, k) => s(base.filter(x => x.figes[k]), x => x.totalT(k))), prep = tri.map((t, k) => r2(M.total[k] - fige[k]));
-  const avT = tri.map(t => r2(avoirsEmis().filter(a => a.Periode === t.nom).reduce((a, b) => a + nombre(b.Montant), 0)));   // avoirs par trimestre
+  const emis = avoirsEmis();   // P85 : lus une fois pour tout le bilan
+  const avT = tri.map(t => r2(emis.filter(a => a.Periode === t.nom).reduce((a, b) => a + nombre(b.Montant), 0)));   // avoirs par trimestre
   const nbF = k => base.filter(x => x.figes[k]).length;
   const compte = f => base.filter(f).length;
   const cellE = (v, signe) => `<td class="montant">${v ? `${signe && signe !== '±' ? `${signe} ` : ''}${eur(v)}` : '–'}</td>`;
@@ -263,7 +291,7 @@ function statsPension(base) {
     <div class="conteneur-table"><table class="pension stats-p"><thead><tr>${entete}</tr></thead><tbody>
       <tr><td>Verrouillé (validé par l’agence comptable)</td>${tri.map((t, k) => `<td class="montant">${fige[k] ? `🔒 ${eur(fige[k])}<div class="note" style="margin:0">${nbF(k)} élèves</div>` : '–'}</td>`).join('')}${cellE(r2(fige.reduce((a, b) => a + b, 0)))}</tr>
       <tr><td>En préparation</td>${avecAn(prep).map(v => cellE(v)).join('')}</tr>
-      ${avoirsEmis().length ? `<tr><td>Avoirs émis sur les lots verrouillés (à déduire)</td>${avecAn(avT).map(v => `<td class="montant">${v ? `− ${eur(v)}` : '–'}</td>`).join('')}</tr>` : ''}
+      ${emis.length ? `<tr><td>Avoirs émis sur les lots verrouillés (à déduire)</td>${avecAn(avT).map(v => `<td class="montant">${v ? `− ${eur(v)}` : '–'}</td>`).join('')}</tr>` : ''}
     </tbody></table></div>
     <h2 class="section">Effectifs facturés</h2>
     <div class="chiffres">
@@ -284,7 +312,7 @@ function statsPension(base) {
           ['Nuitées de week-end non encore intégrées', E(weReste, '+')], ['Estimation annuelle nette', E(estimation)]] },
         { titre: 'Par lot de facturation', entetes: ent, droite: colsD, largeurs: { 0: 95 }, lignes: [...lots.map(l => [l.lib, ...l.m.map((v, k) => l.nb[k] ? `${l.verrou[k] ? '[V] ' : ''}${eur(v)} (${l.nb[k]})` : '-'), E(r2(l.m.reduce((a, b) => a + b, 0)))]), ['Total', ...avecAn(M.total).map(v => E(v))]] },
         { titre: 'Par régime (net)', entetes: ent, droite: colsD, largeurs: { 0: 95 }, lignes: parRegime.map(r => [`${r.r} (${r.nb})`, ...avecAn(r.net).map(v => E(v))]) },
-        { titre: 'Avancement', entetes: ent, droite: colsD, largeurs: { 0: 95 }, lignes: [['Verrouillé', ...avecAn(fige).map(v => E(v))], ['En préparation', ...avecAn(prep).map(v => E(v))], ...(avoirsEmis().length ? [['Avoirs émis (à déduire)', ...avecAn(avT).map(v => E(v, '−'))]] : [])] },
+        { titre: 'Avancement', entetes: ent, droite: colsD, largeurs: { 0: 95 }, lignes: [['Verrouillé', ...avecAn(fige).map(v => E(v))], ['En préparation', ...avecAn(prep).map(v => E(v))], ...(emis.length ? [['Avoirs émis (à déduire)', ...avecAn(avT).map(v => E(v, '−'))]] : [])] },
       ] });
   };
   return { html, pdf };
@@ -392,22 +420,38 @@ function explorateurPension(base) {
   return { html, brancher };
 }
 
-function vuePension() {
-  const fParDossier = new Map();
-  if (S.fregata.length) rapprocher().paires.forEach(({ f, e }) => fParDossier.set(String(e[COL.dossier]), f));
+// P85 : ce dont dépend la liste des pensions calculées par vuePension (« base »). La version des données (module 05) change à toute lecture et à
+// toute écriture dans Grist, à tout recalcul des élèves, donc à tout chargement, enregistrement, « ↶ Annuler » ou envoi de Grist ; s'y ajoutent le
+// jour (nuits de week-end passées ou à venir), les listes lues (une relecture en pose de nouvelles), le profil et les droits.
+const clePension = () => [versionDonnees(), new Date().toDateString(), S.eleves, S.eleves.length, S.tarifs, S.ajust, (S.ajust || new Map()).size, S.verrous, (S.verrous || []).length,
+  S.avoirs, (S.avoirs || []).length, S.we, S.corrections, (S.corrections || []).length, S.fregata, S.fregata.length, S.intendance, S.decisions, S.classes, S.droits, S.profil, S.profilsActifs, S.proprio, S.moi];
+// « reprise » : seulement quand la page se redessine pour un filtre, la recherche, une période, un lot ou un onglet (voir « filtrer » plus bas)
+function vuePension(reprise) {
   const q = norm(S.qPension).trim(), tri = S.tarifs.trimestres;
   const periode = S.pPeriode && (S.pPeriode === 'annuel' || tri.some(t => t.nom === S.pPeriode)) ? S.pPeriode : tri[0].nom;
   const k = tri.findIndex(t => t.nom === periode), annuel = periode === 'annuel';
-  const base = trierEleves(S.eleves.filter(e => e[P.statut] !== NON_VENU)).map(e => {
-    const calc = calculPension(e), dossier = String(e[COL.dossier]);
-    const figes = tri.map(t => fige(dossier, t.nom));
-    const totalT = i => figes[i] ? figes[i].l.total : calc.lignes[i].total;
-    const weEstime = concerneWE(e) && S.we ? r2(nuitsNonIntegrees(e, true).length * prixNuit()) : 0;   // week-ends non intégrés (passés et prévus)
-    // Bourse annuelle : on déduit la part qui n'a pas encore été saisie trimestre par trimestre
-    const bA = boursier(e) ? bourseAnnuelle(e) : null, bT = r2(tri.reduce((s, t, i) => s + ((figes[i] ? figes[i].l.bourse : calc.lignes[i].bourse) || 0), 0));
-    const bourseReste = bA !== null ? Math.max(0, r2(bA - bT)) : 0;
-    return { e, calc, pay: infosPaiement(e, fParDossier), figes, totalT, weEstime, bA, bT, bourseReste, annuelAff: r2(tri.reduce((s, t, i) => s + totalT(i), 0) + weEstime - bourseReste) };
-  });
+  // P85 : les pensions de tous les élèves (et le rapprochement FREGATA qui donne les modes de paiement) ne sont pas recalculées quand la page se
+  // redessine seulement pour un filtre, la recherche, une période, un lot ou un onglet : ces gestes ne changent aucune donnée. La liste déjà
+  // calculée est passée par le geste lui-même (elle ne vit que le temps de l'affichage qui la porte, rien n'est gardé ailleurs) et n'est reprise
+  // que si rien n'a changé depuis son calcul (clePension, comparée élément par élément) ; sinon, et pour tout autre affichage (navigation,
+  // enregistrement, synchronisation, « ↶ Annuler », changement de profil), tout est recalculé.
+  const cleBase = clePension(), repris = !!reprise && Array.isArray(reprise.base) && Array.isArray(reprise.cle) && reprise.cle.length === cleBase.length && cleBase.every((x, i) => x === reprise.cle[i]);
+  const calculerBase = () => {
+    const fParDossier = new Map();
+    if (S.fregata.length) rapprocher().paires.forEach(({ f, e }) => fParDossier.set(String(e[COL.dossier]), f));
+    return trierEleves(S.eleves.filter(e => e[P.statut] !== NON_VENU)).map(e => {
+      const calc = calculPension(e), dossier = String(e[COL.dossier]);
+      const figes = tri.map(t => fige(dossier, t.nom));
+      const totalT = i => figes[i] ? figes[i].l.total : calc.lignes[i].total;
+      const weEstime = concerneWE(e) && S.we ? r2(nuitsNonIntegrees(e, true).length * prixNuit()) : 0;   // week-ends non intégrés (passés et prévus)
+      // Bourse annuelle : on déduit la part qui n'a pas encore été saisie trimestre par trimestre
+      const bA = boursier(e) ? bourseAnnuelle(e) : null, bT = r2(tri.reduce((s, t, i) => s + ((figes[i] ? figes[i].l.bourse : calc.lignes[i].bourse) || 0), 0));
+      const bourseReste = bA !== null ? Math.max(0, r2(bA - bT)) : 0;
+      return { e, calc, pay: infosPaiement(e, fParDossier), figes, totalT, weEstime, bA, bT, bourseReste, annuelAff: r2(tri.reduce((s, t, i) => s + totalT(i), 0) + weEstime - bourseReste) };
+    });
+  };
+  const base = repris ? reprise.base : calculerBase();
+  const filtrer = () => vuePension({ base, cle: cleBase });   // P85 : même page, autre filtre : la liste calculée est reprise si rien n'a changé
   const montant = x => annuel ? x.annuelAff : x.totalT(k);
   const somme = (l, f) => r2(l.reduce((s, x) => s + f(x), 0));
   // Avoirs : propositions en attente (démissions dans un lot verrouillé) signalées sur l'onglet
@@ -421,8 +465,8 @@ function vuePension() {
       ${ongletsP}
       <div class="bascule" style="margin-bottom:14px">${[['bilan', 'Bilan général'], ['explorer', 'Explorateur (tableau à la carte)']].map(([c, l]) => `<button data-ps="${c}" aria-pressed="${sous === c}">${l}</button>`).join('')}</div>
       ${st ? st.html : ex.html}</div>`;
-    $('#vue').querySelectorAll('[data-pvue]').forEach(b => b.addEventListener('click', () => { S.pVue = b.dataset.pvue; vuePension(); }));
-    $('#vue').querySelectorAll('[data-ps]').forEach(b => b.addEventListener('click', () => { S.psOnglet = b.dataset.ps; vuePension(); }));
+    $('#vue').querySelectorAll('[data-pvue]').forEach(b => b.addEventListener('click', () => { S.pVue = b.dataset.pvue; filtrer(); }));
+    $('#vue').querySelectorAll('[data-ps]').forEach(b => b.addEventListener('click', () => { S.psOnglet = b.dataset.ps; filtrer(); }));
     brancherOrientation();
     if (st) $('#ps-pdf').addEventListener('click', st.pdf); else ex.brancher();
     return;
@@ -444,7 +488,9 @@ function vuePension() {
   const membres = base.filter(filtreLot);
   const verrou = !annuel && estLotFact(lot) && /\d$/.test(lot) || (!annuel && LOTS_FACTURATION.includes(lot)) ? verrouDe(periode, lot) : null;
   // Lot d'un élève à un trimestre : lot verrouillé s'il a été figé, sinon lot actuel
-  const lotAuT = lotTrimestre;
+  // P85 : calculé au plus une fois par élève et par trimestre pour cet affichage (liste des lots du filtre, puis filtre lui-même)
+  const lotsVus = new Map();
+  const lotAuT = (x, i) => { let l = lotsVus.get(x); if (!l) lotsVus.set(x, l = []); return l[i] ?? (l[i] = lotTrimestre(x, i)); };
   const libLotP = libelleLot;
   const [lotFT, lotFC] = String(S.pLotT || '').split('|'), iLotF = tri.findIndex(t => t.nom === lotFT);
   const optionsLotT = tri.flatMap((t, i) => [...new Set(base.map(x => lotAuT(x, i)))].sort((p, q) => { const o = c => { const j = ['np', 'nf', 'bp', 'bf'].indexOf(c); return j >= 0 ? j : /^comp/.test(c) ? 5 : 9; }; return o(p) - o(q) || p.localeCompare(q); }).map(c => [`${t.nom}|${c}`, `${t.nom} : ${libLotP(c)}${verrouDe(t.nom, c) ? ' 🔒' : c === 'compP' || c === 'compF' ? ' (en préparation)' : ''}`]));
@@ -527,7 +573,8 @@ function vuePension() {
     : `${nbExport} élève${plurielExp} affiché${plurielExp} (filtres compris)${annuel ? '' : ' ; pour un élève déjà facturé dans un lot verrouillé, les montants facturés'}`;
   const tableauVerrouille = v => {
     const lignes = lignesVerrou(v);
-    const nouveaux = /^comp/.test(v.Lot) ? [] : membres.filter(x => !v.lignes.some(z => String(z.dossier) === String(x.e[COL.dossier])));
+    const dansLot = new Set(v.lignes.map(z => String(z.dossier)));   // P85 : une seule passe sur les lignes du lot
+    const nouveaux = /^comp/.test(v.Lot) ? [] : membres.filter(x => !dansLot.has(String(x.e[COL.dossier])));
     const nomX = x => `${maj(x.e[COL.nom])} ${x.e[COL.prenom] || ''}`;
     const lotC = v.Lot === 'nf' || v.Lot === 'bf' ? 'compF' : 'compP';
     const attente = nouveaux.filter(x => !fige(String(x.e[COL.dossier]), periode)), factures = nouveaux.filter(x => fige(String(x.e[COL.dossier]), periode));
@@ -628,22 +675,23 @@ function vuePension() {
       <button class="bouton petit" id="m-fermer" aria-label="Fermer">Fermer ✕</button></div>
     <div class="modale-corps">${detailPension(ouvert)}</div></div></div>` : ''}`;
 
-  const garderFocus = (id, fn) => $(id).addEventListener('input', ev => { fn(ev.target); const p = ev.target.selectionStart; vuePension(); const i = $(id); if (i && i.setSelectionRange) { i.focus(); i.setSelectionRange(p, p); } });
-  garderFocus('#p-recherche', el => { S.qPension = el.value; });
-  $('#p-classe').addEventListener('input', ev => { S.pClasse = ev.target.value; vuePension(); });
-  $('#p-regime').addEventListener('input', ev => { S.pRegime = ev.target.value; vuePension(); });
-  $('#p-dem').addEventListener('input', ev => { S.pDem = ev.target.value; vuePension(); });
+  // P85 : la recherche attend la fin de la frappe (outil commun, curseur gardé) au lieu de recalculer toutes les pensions à chaque lettre ;
+  // si la page a changé entre-temps (champ disparu), rien n'est redessiné
+  rechercheVive('#p-recherche', x => { S.qPension = x; }, () => { if ($('#p-recherche')) filtrer(); });
+  $('#p-classe').addEventListener('input', ev => { S.pClasse = ev.target.value; filtrer(); });
+  $('#p-regime').addEventListener('input', ev => { S.pRegime = ev.target.value; filtrer(); });
+  $('#p-dem').addEventListener('input', ev => { S.pDem = ev.target.value; filtrer(); });
   // Unifier : premier clic = récapitulatif dans la page (rien n'est écrit), puis confirmation
   if ($('#p-unifier')) $('#p-unifier').addEventListener('click', async () => { S.pUnifier = { plan: planUnification(), proprio: await structureModifiable() }; vuePension(); });
   if ($('#p-unifier-ok')) $('#p-unifier-ok').addEventListener('click', ev => { ev.currentTarget.disabled = true; unifierIntendance(); });
   if ($('#p-unifier-csv')) $('#p-unifier-csv').addEventListener('click', () => csvIntendanceObsolete());
   if ($('#p-unifier-non')) $('#p-unifier-non').addEventListener('click', () => { S.pUnifier = null; vuePension(); });
-  $('#vue').querySelectorAll('[data-pvue]').forEach(b => b.addEventListener('click', () => { S.pVue = b.dataset.pvue; S.pOuvert = null; vuePension(); }));
-  [['#p-modef', 'pModeF'], ['#p-boursf', 'pBoursF'], ['#p-lott', 'pLotT']].forEach(([id, k]) => { if ($(id)) $(id).addEventListener('change', ev => { S[k] = ev.target.value; vuePension(); }); });
-  if ($('#p-raz')) $('#p-raz').addEventListener('click', () => { Object.assign(S, { pModeF: '', pBoursF: '', pLotT: '', pClasse: '', pRegime: '', pDem: '', qPension: '' }); vuePension(); });
-  $('#vue').querySelectorAll('[data-periode]').forEach(b => b.addEventListener('click', () => { S.pPeriode = b.dataset.periode; S.pConfVerrou = S.pConfDever = false; vuePension(); }));
-  $('#vue').querySelectorAll('[data-cas]').forEach(b => b.addEventListener('click', () => { S.pCas = b.dataset.cas === '1'; vuePension(); }));
-  $('#vue').querySelectorAll('[data-lot]').forEach(b => b.addEventListener('click', () => { S.pLot = b.dataset.lot; S.pOuvert = null; S.pConfVerrou = S.pConfDever = false; vuePension(); }));
+  $('#vue').querySelectorAll('[data-pvue]').forEach(b => b.addEventListener('click', () => { S.pVue = b.dataset.pvue; S.pOuvert = null; filtrer(); }));
+  [['#p-modef', 'pModeF'], ['#p-boursf', 'pBoursF'], ['#p-lott', 'pLotT']].forEach(([id, k]) => { if ($(id)) $(id).addEventListener('change', ev => { S[k] = ev.target.value; filtrer(); }); });
+  if ($('#p-raz')) $('#p-raz').addEventListener('click', () => { Object.assign(S, { pModeF: '', pBoursF: '', pLotT: '', pClasse: '', pRegime: '', pDem: '', qPension: '' }); filtrer(); });
+  $('#vue').querySelectorAll('[data-periode]').forEach(b => b.addEventListener('click', () => { S.pPeriode = b.dataset.periode; S.pConfVerrou = S.pConfDever = false; filtrer(); }));
+  $('#vue').querySelectorAll('[data-cas]').forEach(b => b.addEventListener('click', () => { S.pCas = b.dataset.cas === '1'; filtrer(); }));
+  $('#vue').querySelectorAll('[data-lot]').forEach(b => b.addEventListener('click', () => { S.pLot = b.dataset.lot; S.pOuvert = null; S.pConfVerrou = S.pConfDever = false; filtrer(); }));
   $('#vue').querySelectorAll('[data-detail]').forEach(b => b.addEventListener('click', () => { S.pOuvert = Number(b.dataset.detail); S.pConfReinit = null; vuePension(); }));
   const eleveId = id => S.eleves.find(x => x.id === Number(id));
   $('#vue').querySelectorAll('[data-mode]').forEach(sel => sel.addEventListener('change', () => changerMode(eleveId(sel.dataset.mode), sel.value)));
