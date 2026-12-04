@@ -1,6 +1,6 @@
 # Guide du widget Gestion des élèves (Interface Beau Regard)
 
-Version décrite : alpha 0.73 (publications d’essai 0.73.1 à 0.73.3) · mise à jour du 3 décembre 2026 · à tenir à jour à chaque version
+Version décrite : alpha 0.73 (publications d’essai 0.73.1 à 0.73.8) · mise à jour du 4 décembre 2026 · à tenir à jour à chaque version
 
 ## Table des matières
 
@@ -170,6 +170,7 @@ Version décrite : alpha 0.73 (publications d’essai 0.73.1 à 0.73.3) · mise 
   - [L’aide](#laide)
   - [Les visites guidées](#les-visites-guidées)
   - [Ce qui a changé récemment (propositions P1 à P51)](#ce-qui-a-changé-récemment-propositions-p1-à-p51)
+  - [Ce qui a changé récemment (propositions P52 à P75)](#ce-qui-a-changé-récemment-propositions-p52-à-p75)
 - [21. Glossaire](#21-glossaire)
 - [22. Points à compléter par l’établissement ou l’auteur](#22-points-à-compléter-par-létablissement-ou-lauteur)
 
@@ -308,9 +309,9 @@ OTP range chaque démarche dans des tables dont le nom porte le numéro de la d�
 
 - **La date de la dernière synchronisation** s’affiche en bas de l’accueil.
 - **Une alerte** s’affiche sur l’accueil si la dernière synchronisation a échoué, ou si elle date de plus de sept jours. Ce délai se règle dans Administration › Année scolaire.
-- **Administration › Synchronisation** montre l’état de la dernière synchronisation, les dossiers retenus dont les réponses ne sont pas arrivées, et les dossiers modifiés depuis. Les dossiers dans un autre état sont comptés à part : l’écran indique qu’« ils seront synchronisés une fois acceptés ». Sans indication de la synchronisation, le widget ne retient que l’état « accepte ».
+- **Administration › Synchronisation** montre l’état de la dernière synchronisation, les dossiers retenus dont les réponses ne sont pas arrivées, et les dossiers modifiés depuis. Les dossiers dans un autre état sont comptés à part : l’écran indique qu’« ils seront synchronisés une fois acceptés ». Si la synchronisation ne dit pas quels états elle retient, le widget écrit « statuts inconnus » et compare tous les dossiers de la liste : certains peuvent être écartés exprès (en construction, refusés…).
 - **L’écran se met à jour** quand de nouveaux dossiers arrivent dans la table, sans bouton à cliquer.
-- **Le numéro de la démarche.** Tant que « Sync_metadata » n’a rien indiqué et qu’aucun numéro n’est saisi, le widget utilise le numéro de l’établissement pilote (143979). Le nom de table affiché à l’écran porte alors ce numéro : fiez-vous à celui de votre propre démarche.
+- **Le numéro de la démarche.** Le widget le lit dans le réglage d’Administration › Année scolaire, sinon dans « Sync_metadata », sinon dans le nom de la table source (« Demarche_<numéro>_champs »). Tant qu’il est inconnu, l’écran écrit « Demarche_<numéro>_champs » et le widget propose de le saisir : à l’étape « L’année scolaire » des premiers pas, ou dans Administration › Année scolaire. Depuis l’alpha 0.73.8, plus aucun numéro d’établissement n’est écrit dans le widget.
 
 ## Le widget n’écrit jamais dans ces tables
 
@@ -463,7 +464,7 @@ Rien n’est enregistré.
 **Bon à savoir**
 
 - Sans l’accès complet, Grist ne transmet aucune donnée au widget.
-- Si la synchronisation n’a encore rien indiqué au widget, le nom de table affiché porte le numéro de démarche de l’établissement pilote (143979). Fiez-vous au numéro de votre propre démarche.
+- Si le numéro de la démarche n’est pas encore connu, le nom de table affiché est « Demarche_<numéro>_champs » : lisez-y le numéro de votre propre démarche.
 
 ## Mettre à jour le widget
 
@@ -1042,7 +1043,7 @@ Le domaine « Élèves », en « Lecture » ou en « Modification ».
 **Pas à pas**
 
 1. Dans le tableau des effectifs, cliquez sur « Liste par classe ».
-2. Repérez la légende : nom en rose pour une fille, en bleu pour un garçon ; « INT » interne, « DP » demi-pensionnaire, « E » externe, « MAP » maître au pair.
+2. Repérez la légende : nom en rose pour une fille, en bleu pour un garçon ; puis les régimes, par exemple « INT » interne, « DP » demi-pensionnaire, « E » externe, « MAP » maître au pair. La légende et les couleurs suivent les régimes de l’établissement : chaque régime est coloré d’après sa catégorie (Administration › Régimes).
 3. Cliquez sur un nom pour ouvrir la fiche de l’élève.
 4. Cliquez sur « PDF (une page) » pour télécharger la liste.
 5. Cliquez sur « Tableau des effectifs » ou « Fiches élèves » pour changer de vue.
@@ -1147,7 +1148,7 @@ Chaque changement est rangé dans la table « Corrections_DM » et tracé dans l
 **Bon à savoir**
 
 - Une autorisation marquée « n/c » ne concerne pas cet élève (par exemple « non concerné : externe »).
-- La note « Deux options au maximum. » passe en rouge au-delà de deux options cochées. Elle avertit, elle ne bloque pas l’enregistrement.
+- La note « Deux options au maximum. » suit la limite réglée par l’administration (deux au départ). Au-delà, elle passe en rouge et l’enregistrement est refusé : décochez une option. Un élève qui avait déjà plus d’options que la limite les garde. L’administration règle la limite (0 = pas de limite) et la liste des langues proposées dans le bloc replié « Réglages (administration) : langues proposées, nombre d’options », sous les options ; enregistrez d’abord la vie scolaire de l’élève si une saisie est en attente.
 - Si votre profil voit les pièces de la vie scolaire, elles sont listées en bas de l’onglet, sous « Pièces du dossier scolaire ».
 - Tant que vous n’avez pas cliqué sur « Enregistrer la vie scolaire », rien n’est gardé : changer d’élève ou d’onglet fait perdre les choix en cours.
 
@@ -1294,6 +1295,7 @@ Rien n’est enregistré dans Grist. Les fichiers PDF et CSV sont téléchargés
 **Bon à savoir**
 
 - Les graphiques portent sur les élèves inscrits. Les démissions et les non venus sont comptés à part.
+- Les tranches d’âge sont calculées d’après les âges présents. Un lycée garde en général « 14 ans et moins » à « 21 ans et plus » ; un collège ou une formation d’adultes obtient d’autres bornes.
 - Avec une classe choisie, les graphiques « Effectif par classe » et « Démissions par classe » disparaissent.
 - « Origine sociale » et « Professions des responsables » n’apparaissent que si le formulaire de la démarche demande la profession des responsables, pour un profil qui a le domaine « Situation familiale et pièces », pour tout l’établissement (jamais pour une classe choisie) et à partir de 10 élèves. Une profession citée moins de 5 fois est comptée dans « Autres professions ».
 - La tuile « avec PAP, PAI ou PPS », sa liste et le graphique « Besoins éducatifs particuliers » ne s’affichent qu’avec le domaine « Besoins particuliers ».
@@ -1328,7 +1330,7 @@ Les effectifs saisis sont enregistrés dans la table « Parametres_generaux », 
 
 - Le message « Modifications non enregistrées » reste affiché tant que vous n’avez pas enregistré.
 - Seuls des chiffres sont acceptés dans les cases.
-- Les cinq années précédentes sont toujours proposées, même vides.
+- Seules les années qui ont des valeurs sont affichées. Pour saisir une année passée, écrivez-la dans la case « Année » (ou laissez la case vide : le widget prend l’année écrite en gris dans la case), puis « Ajouter une année ». ✕ retire une année ; si elle a des valeurs, un second clic confirme. Une année sans aucune valeur n’est pas gardée.
 - La ligne de l’année en cours porte la mention « automatique » : elle dépend des dates d’arrivée, de démission et des non venus saisis dans les fiches.
 - La valeur d’octobre saisie ici sert de total dans l’onglet « Effectifs d’octobre ».
 
@@ -1361,6 +1363,7 @@ Le détail par classe est enregistré dans la table « Parametres_generaux », s
 **Bon à savoir**
 
 - Les petits chiffres en couleur à côté d’une valeur donnent l’écart avec l’année précédente.
+- Classe renommée : si le libellé court d’une classe a changé, ses effectifs des années passées restent sous l’ancien nom, parmi les classes qui n’existent plus. « Fusionner avec une classe actuelle » les réunit avec la classe actuelle (second clic pour confirmer, puis enregistrez). La fusion est refusée si les deux ont un effectif la même année. Quand le libellé court est changé dans Administration › Classes, le widget fait ce rangement de lui-même si c’est possible.
 - Le total d’une année passée vient de l’onglet « Effectif pluriannuel » (mois d’octobre). S’il diffère de la somme des classes, le bas du tableau affiche « effectif total : … ».
 - Retirer une année ou une ancienne classe efface ses effectifs d’octobre. Tant que vous n’avez pas cliqué sur « Enregistrer », « Annuler » les fait revenir.
 - Les classes actuelles ne se retirent pas ici : elles viennent de la liste des classes réglée par l’administrateur.
@@ -1480,9 +1483,9 @@ Un tableau de travail peut afficher, à côté des colonnes à remplir, des info
 |---|---|
 | Identité | « Nom », « Prénom », « Civilité », « Date de naissance », « Âge », « Majeur », « Nationalité », « N° de dossier » |
 | Scolarité | « Classe », « Régime », « Inscription / réinscription », « Langue vivante », « Options », « Établissement d’origine », « Classe d’origine » |
-| Contacts | « Téléphone élève », « Email élève », « Commune », « Département », « Responsable 1 », « Lien responsable 1 », « Téléphone responsable 1 », « Email responsable 1 », « Responsable 2 », « Téléphone responsable 2 », « Email responsable 2 » |
+| Contacts | « Téléphone élève », « Email élève », « Code postal », « Commune », « Département », « Responsable 1 », « Lien responsable 1 », « Téléphone responsable 1 », « Email responsable 1 », « Responsable 2 », « Téléphone responsable 2 », « Email responsable 2 » |
 | Besoins particuliers | « PAP », « PAI », « PPS », « Aménagement d’épreuve » |
-| Vie scolaire | « Sortie sans cours autorisée », « Sortie mercredi après-midi », « Photos scolaires », « Droit à l’image », « Véhiculé », « Adhésion ALESA », « Demande de bourse papier » |
+| Vie scolaire | « Sortie sans cours autorisée », « Sortie mercredi après-midi », « Photos scolaires », « Droit à l’image », « Véhiculé », « Adhésion ALESA », « Demande de bourse papier » (ces deux derniers seulement si l’information est reliée à une question du formulaire) |
 | Suivi et pensions | « Cas particulier », « Motif du cas particulier », « Date d’arrivée », « Statut », « Boursier », « Mode de paiement (saisi) », « Fille / garçon » |
 
 **Qui y a accès**
@@ -1635,7 +1638,7 @@ Le contenu du fichier est rangé dans la table Grist « Fregata_import », avec 
 
 - Chaque import remplace entièrement le précédent. Seul un fichier beaucoup plus court que le précédent demande une confirmation. L’ancien contenu est copié dans la « Corbeille » et le bouton « ↶ Annuler » de la barre permet de revenir en arrière. Les colonnes nouvelles qu’apporte un export sont ajoutées à part, par le propriétaire du document (chapitre 17).
 - Les colonnes dont le titre contient « IBAN », « BIC », « Banque » ou « Bureau » ne sont pas importées. La page le rappelle : « Les coordonnées bancaires ne sont pas importées. »
-- Le fichier doit contenir les colonnes « Nom » et « Date naiss. ». Sinon le widget répond : « Import impossible : ce fichier ne ressemble pas à un export « Apprenants » de FREGATA ».
+- Le fichier doit contenir les colonnes « Nom » et « Date naiss. ». Sinon le widget répond : « Import impossible : ce fichier ne ressemble pas à un export « Apprenants » de FREGATA ». Les autres colonnes attendues et absentes du fichier sont nommées dans un bandeau jaune après l’import : l’import se fait quand même, et les informations correspondantes restent vides.
 - Depuis l’alpha 0.73.2, les sorties et les arrivées saisies dans FREGATA ne sont plus reportées d’office : elles attendent dans une liste, à appliquer en deux clics (voir plus bas).
 - Les décisions déjà prises sur les écarts sont conservées d’un import à l’autre.
 
@@ -1869,6 +1872,7 @@ Si le message s’ouvre mal :
 - L’adresse de la messagerie et les destinataires ne sont mémorisés qu’au clic sur « Marquer comme signalé », et seulement si la case « Mémoriser » est cochée. Le mode d’affichage, lui, est toujours retenu.
 - Les destinataires mémorisés sont propres à chaque personne. Tant que vous n’avez pas mémorisé les vôtres, le widget propose les anciens destinataires communs. L’adresse du Bnum, elle, vaut pour tout le monde.
 - L’adresse du Bnum doit commencer par « https:// ». Une autre adresse est ignorée : le widget garde l’adresse d’origine et écrit « adresse saisie refusée » à côté du bouton.
+- **Réglages de la messagerie.** En haut de la page, le bloc replié « Réglages de la messagerie (pour tous) » est montré aux profils qui modifient le journal, même si le journal est vide. Il règle le nom du webmail affiché sur le bouton, son adresse, le nombre d’adresses par courriel groupé du publipostage, la signature ajoutée à la fin des messages, et la case « Pas de webmail : ne proposer que la messagerie de l’ordinateur ». « Enregistrer ces réglages » vaut pour tout le monde. Dans ce guide, « Mél (Bnum) » et « Bnum » sont les noms de départ : votre écran porte le nom réglé. Le choix « Affichage » de la fenêtre n’est pas enregistré par ce bloc : il l’est par « Marquer comme signalé ».
 - Une adresse de destinataire mal formée est laissée hors du message ; la fenêtre la liste en rouge (« Adresse non reconnue, laissée hors du message »). La forme « Nom <adresse> », copiée d’une messagerie, est acceptée.
 - L’objet et le message passent dans l’adresse qui ouvre le webmail : c’est le seul moyen de préremplir le message. Cette adresse est chiffrée (https) et va directement au serveur de votre messagerie.
 - Il faut au moins un destinataire. Sinon le widget répond : « Indique au moins un destinataire. »
@@ -2208,7 +2212,7 @@ La décision est enregistrée avec le conseil dans la table Grist « Discipline_
 
 - Sans sanction saisie, le widget refuse d’éditer la notification.
 - La notification reprend les motifs (version « vous » pour l’élève) et les chapitres cochés.
-- Pour la famille, la mention d’effacement est réécrite automatiquement à la troisième personne. Relisez-la si vous l’avez modifiée.
+- Pour la famille, la mention d’effacement a son propre champ, « Mention pour la lettre à la famille ». Elle est proposée d’après la mention de l’élève, tournée à la troisième personne, et la suit tant que vous ne la modifiez pas. Relisez-la si vous avez adapté la mention de l’élève.
 
 ## Conseil de discipline : composition du conseil
 
@@ -2264,7 +2268,8 @@ Dans la table Grist « Parametres_secretariat », sur une ligne « discipline »
 - Une image de plus de 400 Ko est refusée. Seules les images PNG, JPEG, GIF et WebP sont acceptées (pas de SVG).
 - Un logo enregistré avant l’alpha 0.73.5 qui n’est pas une vraie image (par exemple une adresse web), ou qui est très lourd, n’apparaît plus dans les PDF : un message rouge le signale sous le logo. Ré-importez-le en PNG ou JPEG. Le widget ne va jamais chercher une image sur un autre site.
 - Choisir ou retirer un logo enregistre aussitôt les paramètres, y compris ce que vous avez déjà tapé dans les autres champs.
-- Les voies de recours proposées au départ citent la DRAAF d’Occitanie à Toulouse. Un établissement d’une autre région doit les réécrire.
+- Voies de recours. Un document qui a déjà enregistré les paramètres du conseil garde le texte d’origine, qui cite la DRAAF d’Occitanie à Toulouse : un établissement d’une autre région doit le réécrire. Un document neuf part d’un texte où l’autorité de recours est à compléter (« [autorité de recours et adresse à compléter] ») : tant que ce repère y figure, aucune notification ne s’édite.
+- Signataire par défaut : celui saisi ici pour le conseil ; sinon celui de Modèles de documents › Réglages communs, s’il est rempli (une note le dit sous le champ).
 - Le texte des lettres (paragraphes, formules) ne se règle pas ici mais dans « Modèles de documents ».
 
 ## Modèles de documents : documents
@@ -2297,6 +2302,7 @@ Dans la table Grist « Modeles_documents », une ligne par document personnalis�
 **Bon à savoir**
 
 - L’aperçu utilise des noms inventés : les vraies données sont celles du widget au moment d’imprimer.
+- Un document sans objet dans l’établissement n’est pas listé : les cahiers d’internat sans internat, le cahier du pôle BTS et les présences du week-end sans classe post-bac. Le lien « Afficher tous les documents », en bas de la liste, les montre. Un document qui a un modèle personnalisé reste toujours listé.
 - Si vous changez de document sans enregistrer, le widget vous demande de cliquer une seconde fois pour abandonner.
 - « Rétablir le modèle d’origine » demande une confirmation (« Confirmer : revenir au modèle d’origine ») et efface la personnalisation.
 - Pour les lettres du conseil de discipline, chaque paragraphe se modifie ici. « **deux étoiles** » met en gras, une ligne qui commence par « - » devient une puce.
@@ -2328,6 +2334,7 @@ Dans la table Grist « Modeles_documents », sur une ligne réservée à la char
 **Bon à savoir**
 
 - Le nom, la ville et l’adresse viennent de la fiche établissement (Administration › Liste de mise en place) : sous chaque champ, « repris de la fiche établissement ». Tant que vous ne les modifiez pas ici, ils suivent la fiche, même après un enregistrement. Un champ modifié ici porte « propre aux documents », avec un bouton « Reprendre la fiche ».
+- Rubrique « Signataire des courriers » : la fonction et le nom saisis ici sont proposés par défaut dans le publipostage, les certificats et le conseil de discipline. Un courrier qui a déjà son signataire le garde. Laissée vide, chaque courrier garde sa valeur de départ.
 - Choisir ou retirer un logo enregistre aussitôt tout le formulaire.
 - Sans logo choisi ici, les courriers reprennent ceux du conseil de discipline. Les convocations du conseil, elles, utilisent toujours les logos de leurs propres paramètres.
 - Depuis l’alpha 0.73.5, les logos de cet onglet suivent les mêmes règles que ceux du conseil : PNG, JPEG, GIF ou WebP, 400 Ko au plus. Un logo déjà enregistré qui n’est pas une vraie image est signalé en rouge et n’apparaît plus dans les PDF : ré-importez-le.
@@ -2375,7 +2382,7 @@ Par défaut : Administrateur, Direction et Secrétariat en Modification.
 - {e} accorde au féminin : « inscrit{e} » donne « inscrite » pour une élève.
 - Chaque courrier tient sur une page : le texte se réduit s’il est long.
 - Le compteur sous les destinataires signale ceux qui n’ont pas d’adresse électronique ou postale.
-- Le signataire proposé pour un nouveau courrier est « Le Proviseur ». Adaptez-le à votre établissement.
+- Le signataire proposé pour un nouveau courrier est celui de Modèles de documents › Réglages communs (« Signataire des courriers ») ; s’il est vide, « Le Proviseur ». Adaptez-le à votre établissement.
 
 ## Publipostage : courriels
 
@@ -2390,8 +2397,8 @@ Les personnes qui ouvrent la page « Publipostage ».
 **Pas à pas**
 
 1. Cliquez sur « Courriels (n) ». Seuls les destinataires qui ont une adresse électronique valable sont comptés.
-2. Choisissez « Un courriel par destinataire (texte personnalisé) » ou « Courriel groupé en copie cachée (lots de 40) ».
-3. Dans « Ouvrir avec », choisissez « Mél (Bnum) » ou « Ma messagerie ». Vérifiez l’« Adresse du Bnum ».
+2. Choisissez « Un courriel par destinataire (texte personnalisé) » ou « Courriel groupé en copie cachée (lots de 40) » ; la taille des lots est celle réglée dans la messagerie (40 au départ).
+3. Dans « Ouvrir avec », choisissez « Mél (Bnum) » (ou le nom de votre webmail) ou « Ma messagerie ». Vérifiez l’« Adresse du Bnum ».
 4. Un courriel par destinataire : cliquez sur « Ouvrir » sur chaque ligne. Le message s’ouvre prérempli ; ajoutez la pièce jointe si besoin, relisez, envoyez. La mention « ouvert » marque les lignes déjà traitées.
 5. Courriel groupé : vérifiez « Objet », « Message » et « À » (votre adresse, pour recevoir une copie). Pour chaque lot, cliquez sur « Ouvrir le courriel », ou sur « Copier les adresses » puis collez-les dans le champ « Cci ».
 6. Fermez avec « Fermer ✕ ».
@@ -2405,7 +2412,7 @@ Le message et les adresses sont transmis à votre messagerie dans le lien qui l�
 - L’objet et le texte se modifient dans le bloc « Courriel » de la page, pas dans cette fenêtre.
 - Dans un courriel groupé, les informations propres à chaque élève restent vides : un avertissement le signale.
 - La lettre PDF n’est pas jointe automatiquement.
-- L’adresse du Bnum changée dans cette fenêtre n’est pas gardée pour la prochaine fois. Elle doit commencer par « https:// » ; le site qui va s’ouvrir s’affiche à côté.
+- L’adresse du webmail changée dans cette fenêtre est gardée jusqu’à la fin de votre session. Un profil qui modifie le journal peut l’enregistrer pour tous avec « Enregistrer cette adresse pour tous ». Elle doit commencer par « https:// » ; le site qui va s’ouvrir s’affiche à côté. Le nom du webmail, la signature et la taille des lots se règlent dans la page Modifications (« Réglages de la messagerie »). Si l’établissement a coché « Pas de webmail », seule « Ma messagerie » est proposée.
 - Une adresse de famille mal formée (par exemple avec « ?bcc= ») est marquée « adresse non valable » dans la liste. Elle n’entre dans aucun courriel, ni individuel ni groupé : corrigez-la dans le dossier.
 
 ## Candidatures des parents aux instances
@@ -2437,7 +2444,7 @@ Nulle part : la page lit seulement les dossiers. Les fichiers CSV et PDF sont t�
 
 - Le widget reconnaît l’instance d’après les mots de la réponse (« administration », « intérieur », « classe »). Une réponse formulée autrement n’est pas comptée.
 - Les élèves « Non venu » sont exclus.
-- Le nombre de sièges et la description de chaque instance sont écrits dans le widget (2 au conseil d’administration, 3 au conseil intérieur, 2 par classe).
+- Le nombre de sièges, la description et les mots reconnus de chaque instance se règlent dans le bloc replié « Régler les instances (sièges, description, mots reconnus) », sous les tuiles (profils Secrétariat ou Administration en modification). Valeurs de départ : 2 sièges au conseil d’administration, 3 au conseil intérieur, 2 par classe. Une candidature est rangée dans une instance quand la réponse de la famille contient l’un de ses mots. « Revenir aux valeurs d’origine » efface le réglage.
 
 # 13. Vie scolaire
 
@@ -2479,11 +2486,13 @@ Nulle part : la page ne modifie rien. « CSV » et « PDF » téléchargent un f
 **Bon à savoir**
 
 - À l’ouverture, la liste « Sortie sans cours » est déjà dépliée.
-- « n/c » veut dire « non concerné ». Le widget ne compte que les élèves à qui la question s’applique :
+- « n/c » veut dire « non concerné ». Le widget ne compte que les élèves à qui la question s’applique. Les règles de départ :
   - « présent dès 8h » et « présent jusqu’à 17h » : seulement les classes encadrées toute la journée (par défaut, les classes de 3e ; réglage dans le « Cahier d’étude ») ;
-  - « sortie sans cours » : pas les étudiants de BTS ;
+  - « sortie sans cours » : pas les classes post-bac ;
   - « repas du mercredi midi » : pas les externes ;
   - « élève majeur interlocuteur » : seulement les élèves majeurs ou qui le deviennent dans l’année.
+- Ces règles se changent dans le bloc replié « Qui est concerné par chaque autorisation », sous l’introduction (profils qui modifient la vie scolaire). Pour chaque autorisation, choisissez « Tous les élèves », « Classes encadrées toute la journée », « Toutes les classes sauf le post-bac », « Tous les élèves sauf les externes » ou « Élèves majeurs dans l’année ». Le choix est enregistré tout de suite, pour tous les profils qui lisent la vie scolaire ; les autres profils (publipostage, tableaux de travail) gardent les règles de départ.
+- Les horaires des libellés (« Présent dès 8h »…) viennent du formulaire relié, ou du nom donné à l’autorisation dans Administration › Formulaire. Sans heure reconnue, le widget écrit « Présent le matin » et « Présent le soir ».
 - L’onglet « Entrées et sorties » ne montre pas l’autorisation pour les activités des associations, ni « Élève véhiculé ». Elles restent visibles dans la fiche de l’élève.
 - Les autorisations affichées suivent le formulaire relié dans Administration : une autorisation renommée ou ajoutée y apparaît.
 
@@ -2628,13 +2637,13 @@ Les créneaux et les classes encadrées sont enregistrés dans la table Grist «
 - Les classes encadrées servent aussi au récapitulatif des autorisations : seules ces classes sont concernées par « présent dès 8h » et « présent jusqu’à 17h ».
 - Créneaux par défaut : 8h, 9h, 10h, 11h, 13h, 14h, 15h, 16h.
 - En « Lecture », la case des créneaux reste modifiable pour votre PDF, mais l’enregistrement échoue avec un message d’erreur. Les créneaux changés ne valent alors que pour votre session.
-- Les en-têtes « Présent dès 8h (10h lundi) » et « Présent jusqu’à 17h (16h vendredi) » sont écrits tels quels dans le widget.
+- Les en-têtes des deux présences prennent leurs heures dans le formulaire relié (« Présent dès 8h (10h lundi) » et « Présent jusqu’à 17h (16h vendredi) » au lycée pilote), ou reprennent le nom donné à l’autorisation dans Administration › Formulaire. Sans heure reconnue : « Présent le matin », « Présent le soir ».
 
 ## Présences du week-end (étudiants de BTS)
 
 **À quoi ça sert**
 
-On coche, week-end par week-end, les nuits du vendredi et du samedi passées à l’internat par chaque étudiant de BTS. Ces nuits sont facturées à la nuitée. L’intendance intègre ensuite le montant aux pensions.
+On coche, week-end par week-end, les nuits du vendredi et du samedi passées à l’internat par chaque étudiant de BTS. Ces nuits sont facturées à la nuitée. L’intendance intègre ensuite le montant aux pensions. Les nuits facturées et les élèves concernés se règlent dans Tarifs ; ce guide décrit le réglage de départ (vendredi et samedi, internes des classes post-bac).
 
 **Qui y a accès**
 
@@ -2675,7 +2684,7 @@ Pour intégrer aux pensions (intendance) :
 - Une nuit intégrée ne peut plus être décochée ici (mention « intégré »). L’intégration se défait depuis la page « Pensions » de l’intendance, dans le détail de l’élève, avec « Annuler l’intégration » (ce lien n’apparaît pas pour un trimestre verrouillé) ; l’annulation est inscrite au journal des modifications.
 - Chaque case cochée est enregistrée puis la page entière est redessinée : sur une longue liste, attendez la mise à jour avant de cocher la case suivante.
 - Un week-end pendant les vacances est signalé : les étudiants « à l’année » n’y sont pas comptés automatiquement.
-- Seuls les étudiants de BTS internes figurent sur cette page.
+- Figurent sur cette page les élèves concernés par les week-ends : au départ, les internes des classes post-bac (« étudiants de BTS » quand toutes ces classes sont des BTS, « étudiants post-bac » sinon). L’intendance peut choisir d’autres classes, d’autres régimes et d’autres nuits (vendredi, samedi, dimanche) dans Tarifs : le titre de la page, les colonnes et le PDF suivent.
 - À compléter : qui coche les présences le week-end, et à quel moment.
 
 ## Plans d’internat : la liste des plans
@@ -2961,12 +2970,12 @@ Domaine « Intendance » (saisie avec Modification, consultation avec Lecture).
 
 **Pas à pas**
 
-1. Rubrique « Trimestres » : pour chaque trimestre, saisissez le « Début », la « Fin » et les « Semaines facturées ». La colonne « Semaines de cours (calendrier) » affiche un ✓ quand le calendrier donne le même nombre de semaines, sinon l’écart.
+1. Rubrique « Trimestres » : pour chaque trimestre, saisissez le « Début », la « Fin » et les « Semaines facturées ». La colonne « Semaines de cours (calendrier) » affiche un ✓ quand le calendrier donne le même nombre de semaines, sinon l’écart. Le nom d’une période se modifie (T1, S1, Période 1…) ; « Ajouter une période » et ✕ ajoutent ou retirent une période.
 2. Rubrique « Vacances scolaires » : cliquez sur « Ajouter des vacances », puis saisissez le nom, le premier et le dernier jour sans cours. Le bouton ✕ retire une période.
 3. Tableau des tarifs : saisissez le montant de l’« Année scolaire » de chaque régime. Les montants par trimestre, par semaine et la prolongation se calculent tout seuls.
 4. Ligne « Repas au ticket » : saisissez son prix.
 5. Rubrique « Prolongation de fin d’année » : saisissez la « Date de fin », les « Semaines supplémentaires », puis cochez les classes concernées.
-6. Rubrique « Week-ends des étudiants de BTS » : saisissez le « Prix d’une nuitée (vendredi ou samedi soir) ».
+6. Rubrique « Week-ends des étudiants de BTS » (le titre suit le public réglé) : saisissez le « Prix d’une nuitée ». Dans « Nuits facturées et élèves concernés », cochez si besoin les nuits (vendredi, samedi, dimanche), les classes et les régimes. Sans rien cocher : vendredi et samedi, classes post-bac, régimes d’internat.
 7. Cliquez sur « Enregistrer les tarifs ».
 
 **Où vont les données**
@@ -2977,7 +2986,8 @@ Table Grist « Pension_parametres ».
 
 - Montant d’un trimestre = montant annuel ÷ total des semaines facturées × semaines du trimestre.
 - Arrivée, départ ou changement de régime en cours d’année : toute semaine de cours commencée est due. Les vacances saisies ici sont retirées du décompte. Les jours fériés isolés n’ont pas à être saisis.
-- Le widget ne permet ni d’ajouter un quatrième trimestre, ni de renommer T1, T2 et T3.
+- Une période qui a déjà un lot verrouillé, un avoir ou des saisies garde son nom et ne se retire plus. Les remises de stage et les modules de facturation suivent le nombre de périodes. Le publipostage ne propose que trois champs « Montant du trimestre 1 à 3 ».
+- Rubrique « Paiement et avoirs » : « Jours de prélèvement dans le mois » (« 5, 10 » au départ, séparés par une virgule ; ils donnent les modes de paiement de la page Pensions) et « Écart à partir duquel un avoir est proposé » (0,50 € au départ).
 - À la première ouverture, les dates des trimestres sont proposées par défaut (de la rentrée au 18 décembre, du 4 janvier au 31 mars, du 1er avril au 30 juin) et tous les montants sont à 0 : vérifiez-les.
 - La prolongation s’ajoute au dernier trimestre, seulement pour les classes cochées et pas pour un élève démissionnaire.
 - Les nuitées de week-end se cochent dans Vie scolaire, « Présences du week-end », puis s’intègrent à la pension d’un trimestre. Un week-end complet compte deux nuitées.
@@ -3047,7 +3057,7 @@ Table Grist « Pension_parametres ».
 
 **À quoi ça sert**
 
-Cette page calcule la pension de chaque élève pour T1, T2, T3 et l’estimation annuelle. Elle classe les élèves en lots de facturation : non boursiers ou boursiers, prélevés ou facturés. Elle signale les anomalies et permet de préparer les fichiers pour l’agence comptable.
+Cette page calcule la pension de chaque élève pour chaque période réglée dans Tarifs (T1, T2, T3 au départ) et l’estimation annuelle. Elle classe les élèves en lots de facturation : non boursiers ou boursiers, prélevés ou facturés. Elle signale les anomalies et permet de préparer les fichiers pour l’agence comptable.
 
 **Qui y a accès**
 
@@ -3059,7 +3069,7 @@ Domaine « Intendance ». En Lecture, vous voyez les montants, les filtres et le
 2. Sous « Période », cliquez sur un trimestre ou sur « Estimation annuelle ». La tuile « Cas particuliers » limite la liste aux élèves en cas particulier ou dont le calcul a été modifié ; la tuile « Élèves » revient à tous.
 3. Sous « Lot de facturation », cliquez sur un lot : « Non boursiers prélevés », « Non boursiers facturés », « Boursiers prélevés », « Boursiers facturés », puis selon les cas « Mode de paiement à définir », un lot complémentaire, « Anomalies à traiter » ou « Tous les élèves ».
 4. Affinez avec la recherche « Élève ou tiers payeur… » et les listes : classe, démissionnaires, régime, mode de paiement, bourse, lot au trimestre. « Effacer les filtres » remet tout à zéro.
-5. Pour changer le mode de paiement d’un élève, choisissez-le dans la colonne « Mode de paiement » : « Prélevé le 5 du mois », « Prélevé le 10 du mois », « Prélevé (date à préciser) », « Facturé » ou « À définir ». C’est enregistré tout de suite.
+5. Pour changer le mode de paiement d’un élève, choisissez-le dans la colonne « Mode de paiement » : « Prélevé le 5 du mois », « Prélevé le 10 du mois », « Prélevé (date à préciser) », « Facturé » ou « À définir ». Il y a un mode « Prélevé le … du mois » par jour de prélèvement réglé dans Tarifs. C’est enregistré tout de suite.
 6. Si une alerte rouge indique que FREGATA désigne un autre responsable 1, cliquez sur « En faire le tiers payeur » ou sur « Ignorer ».
 7. Cliquez sur « Détail » pour ouvrir le calcul d’un élève (voir la section suivante). Un clic sur le nom ouvre sa fiche.
 
@@ -3261,7 +3271,7 @@ Domaine « Intendance ». En Lecture, vous voyez les propositions et les avoirs 
 - Un avoir ne peut pas dépasser le montant facturé, moins les avoirs déjà émis. Le surplus de bourse devient un « Reliquat de bourse à verser à la famille ».
 - Quand la famille doit de l’argent, le widget propose d’abord un « Reversement de bourse dû par la famille », puis un « Complément de pension à facturer ».
 - Si vous réduisez à la main le montant proposé, la différence n’est reportée nulle part.
-- Une proposition n’apparaît que si l’écart atteint 0,50 €.
+- Une proposition n’apparaît que si l’écart atteint le seuil réglé dans Tarifs, rubrique « Paiement et avoirs » (0,50 € au départ).
 - Un avoir « Transmis » ne peut plus être supprimé depuis le widget.
 - Deux personnes qui créent un avoir au même moment peuvent obtenir le même numéro : vérifiez la liste après création.
 
@@ -3564,7 +3574,7 @@ Toutes les notes sont dans la table Grist « Notes_services », avec la date, le
 
 **Bon à savoir**
 
-- Par défaut, vos services sont ceux de votre profil (exemple : CPE et Vie scolaire reçoivent les notes « Vie scolaire »). Un profil créé par l’établissement sous un autre nom ne reçoit que les notes « Tout le monde » tant que la personne n’a pas choisi ses services.
+- Par défaut, vos services sont ceux de votre profil (exemple : CPE et Vie scolaire reçoivent les notes « Vie scolaire »). Un profil créé par l’établissement sous un autre nom reçoit les notes du service qu’il peut modifier (vie scolaire, infirmerie, intendance, secrétariat, administration). L’administration peut choisir un autre service pour chaque profil : ligne « Service des notes », sous le tableau d’Administration › Profils et droits. Votre choix personnel, dans le panneau des notes, passe avant.
 - Les notes sont relues toutes les 90 secondes : une note envoyée d’un autre poste peut mettre un peu de temps à apparaître. Une nouvelle note est annoncée en bas de l’écran.
 - Les notes ne passent pas par le bouton « ↶ Annuler ».
 - Une note supprimée définitivement est tout de même copiée dans la « Corbeille » générale du widget.
@@ -3613,7 +3623,7 @@ La page « Administration » sert à installer et régler le widget. Elle dépen
 1. Ouvrez « Administration », onglet « Liste de mise en place ».
 2. Regardez la barre d’avancement et la phrase « n étapes sur 9 ».
 3. Pour chaque étape non cochée, cliquez sur « Régler ». Pour revoir une étape faite, cliquez sur « Revoir ».
-4. Les étapes sont, dans l’ordre : « Brancher le widget sur les dossiers », « Créer les tables du widget », « Renseigner l’établissement », « Régler l’année scolaire et relier le formulaire de la démarche », « Valider les classes », « Valider les régimes », « Saisir le calendrier et les tarifs », « Déclarer les utilisateurs et leurs profils », « Protéger les données dans les règles Grist ». Une étape est marquée « facultatif » : « Personnaliser les documents (logos, pied de page) ». Sous la liste, une phrase donne trois liens vers les réglages des services (conseil de discipline, plans d’internat, messagerie de la page Modifications) : ce n’est pas une étape à cocher.
+4. Les étapes sont, dans l’ordre : « Brancher le widget sur les dossiers », « Créer les tables du widget », « Renseigner l’établissement », « Régler l’année scolaire et relier le formulaire de la démarche », « Valider les classes », « Valider les régimes », « Saisir le calendrier et les tarifs », « Déclarer les utilisateurs et leurs profils », « Protéger les données dans les règles Grist ». Une étape est marquée « facultatif » : « Personnaliser les documents (logos, pied de page) ». Sous la liste, une phrase donne quatre liens vers les réglages des services (conseil de discipline, plans d’internat, messagerie de la page Modifications, aide « Notre établissement ») : ce n’est pas une étape à cocher.
 5. À l’étape « Renseigner l’établissement », remplissez « Nom de l’établissement », « Ville », « Adresse (une ligne par ligne) » et, si vous le souhaitez, « Titre de l’accueil (facultatif, sinon le nom) ». Cliquez sur « Enregistrer l’établissement ».
 6. Quand tout est prêt, cliquez sur « J’ai terminé : masquer le rappel sur l’accueil ».
 
@@ -3716,6 +3726,7 @@ La page « Administration » sert à installer et régler le widget. Elle dépen
 **Bon à savoir.**
 
 - Les seize domaines sont : Élèves, Données bancaires, Données médicales, Besoins particuliers, Situation familiale et pièces, FREGATA, Intendance, Vie scolaire, Statistiques, Tableaux de travail, Journal des modifications, Conseil de discipline, Secrétariat, Dossier scolaire, Infirmerie, Administration.
+- Sous le tableau, la ligne « Service des notes » dit de quel service chaque profil reçoit les notes entre services. « Automatique » : le service du profil de départ, sinon celui du domaine que le profil peut modifier. Ce n’est pas un droit : chacun peut ensuite choisir ses services dans le panneau des notes.
 - « Données bancaires », « Données médicales », « Besoins particuliers » et « Situation familiale et pièces » protègent des colonnes ; ils n’ouvrent pas de page, et « Lecture » et « Modification » y reviennent au même.
 - Un cadre « Réglages incohérents » prévient si un profil a un service ouvert sans le domaine « Élèves » (ses pages s’afficheraient vides), ou « Infirmerie » sans « Données médicales ». Il signale aussi, d’après les décisions de l’établissement : « Données médicales » ouvert à un autre profil que CPE, Infirmier et Administrateur, et ouvert à l’Administrateur (réglage de départ, à fermer si l’administration du widget n’en a pas besoin) ; « Besoins particuliers » ouvert à un autre profil qu’Administrateur, Direction, Secrétariat, CPE et Infirmier ; « Situation familiale et pièces » ouvert à un autre profil qu’Administrateur, Direction, Secrétariat et CPE.
 - Un droit dont la colonne manque encore (installation à compléter) s’affiche « à installer », grisé, dans chaque profil.
@@ -3782,6 +3793,7 @@ La page « Administration » sert à installer et régler le widget. Elle dépen
 **Bon à savoir.**
 
 - Le cadre « À vérifier » peut signaler : un trimestre ou des vacances hors de l’année, un nombre de semaines facturées différent du calendrier, des classes nouvelles, une synchronisation limitée à d’anciennes dates, un numéro de démarche introuvable ou différent.
+- Le lien « recalculer la colonne « Élève » » réécrit, dans les tables du widget, la formule qui affiche le nom de l’élève. Utilisez-le après avoir relié le nom, le prénom ou le numéro de dossier à d’autres questions (onglet Formulaire). Il demande le compte propriétaire. Rien n’est écrit si le numéro de la démarche est inconnu, ou si le nom ou le prénom n’est pas relié à une question.
 - La correspondance entre les informations du widget et les questions du formulaire se règle dans l’onglet « Formulaire ».
 
 ## Onglet « Classes »
@@ -3815,6 +3827,7 @@ La page « Administration » sert à installer et régler le widget. Elle dépen
 **Bon à savoir.**
 
 - Rien n’est enregistré avant le clic sur « Enregistrer les classes ». « Annuler les changements » revient à l’état enregistré. Changer d’onglet abandonne aussi la saisie en cours.
+- Quand vous changez le libellé court d’une classe, ses effectifs d’octobre des années passées sont rangés sous le nouveau libellé (le message d’enregistrement le dit). Si ce n’est pas possible (les deux libellés ont un effectif la même année, ou votre profil ne modifie pas les statistiques), le message renvoie à Statistiques › Effectifs d’octobre, « Fusionner avec une classe actuelle ».
 - Chaque classe a besoin d’un libellé court. Les périodes en entreprise doivent avoir des dates valides, la fin après le début.
 - Changer le libellé court d’une classe déjà connue sépare ses effectifs d’octobre des années précédentes.
 - Sans code de division, la classe n’est pas comparée lors du contrôle FREGATA.
@@ -4273,21 +4286,22 @@ Tout le monde, y compris pendant la mise en place.
 **Pas à pas**
 
 1. Cliquez sur « ? Aide », en haut à droite. L’aide s’ouvre sur le chapitre du service où vous étiez.
-2. Choisissez un chapitre : « Mise en place », « Général », « Élèves et tableaux », « Intendance », « Vie scolaire », « Secrétariat », « Infirmerie », « Administration ».
+2. Choisissez un chapitre : « Mise en place », « Général », « Élèves et tableaux », « Intendance », « Vie scolaire », « Secrétariat », « Infirmerie », « Administration », et « Notre établissement » quand ce chapitre est rempli.
 3. Cliquez sur une question pour lire sa réponse. La première est déjà ouverte.
 4. Pour chercher, tapez un mot dans « Rechercher dans l’aide… » : les réponses de tous les chapitres s’affichent, avec le nom de leur chapitre.
 5. En haut de la page, sous « Visites guidées », cliquez sur une visite pour la lancer.
 
 **Où vont les données**
 
-Rien n’est enregistré.
+Rien n’est enregistré, sauf le chapitre « Notre établissement », rangé avec la fiche de l’établissement (table « Parametres_generaux »).
 
 **Bon à savoir**
 
 - Les accents et les majuscules ne comptent pas dans la recherche.
 - Pendant une recherche, le bloc « Visites guidées » est masqué : effacez le mot pour le retrouver.
 - Tous les chapitres sont lisibles par tous, même ceux d’un service auquel on n’a pas accès.
-- L’aide renvoie au « cahier des charges du widget » et au document « Versions et tests ». À compléter : l’endroit où ces deux documents sont rangés dans l’établissement.
+- Chapitre « Notre établissement » : il est propre à votre établissement. Un profil qui modifie l’administration le remplit avec « Modifier ce chapitre » : des questions et leurs réponses (30 au plus), la personne à contacter, un lien vers la documentation (adresse http ou https). Tout le monde le lit. Tant qu’il est vide, seule l’administration voit l’onglet. Le texte saisi est affiché tel quel, sans mise en forme.
+- L’aide renvoie au « cahier des charges du widget » et au document « Versions et tests ». À compléter : l’endroit où ces deux documents sont rangés dans l’établissement. Quand un lien vers la documentation est saisi dans « Notre établissement », la réponse de l’aide le cite.
 
 ## Les visites guidées
 
@@ -4366,6 +4380,30 @@ Cette liste résume, espace par espace, les changements visibles apportés par l
 **Infirmerie.** La fiche santé propose les repères déjà employés. La note rapide a une case « Suivi particulier » et un bouton « Ajouter la note ».
 
 **Administration.** L’onglet « Premiers pas » s’appelle « Liste de mise en place » (dix étapes) ; la visite de l’interface s’appelle « Découverte de l’interface ». L’écran « Premiers pas » reprend à la première étape non faite, et « Vérifier de nouveau » annonce le nombre de dossiers reçus. Une adresse modifiée dans la liste des utilisateurs est contrôlée (forme, doublon). L’installation ne laisse plus rien dans « ↶ Annuler ». « Mon accès » et la sauvegarde couvrent les élèves ajoutés sans dossier.
+
+## Ce qui a changé récemment (propositions P52 à P75)
+
+Cette liste résume les changements visibles apportés par les propositions P52 à P75, publiés avec l’alpha 0.73.8. Leur but : rendre le widget utilisable par d’autres établissements que le lycée pilote. Ce qui était écrit dans le widget pour Beauregard devient un réglage, dont la valeur de départ reproduit ce qui se passait avant : au lycée pilote, les calculs et les textes ne changent pas. Aucune règle Grist n’est à changer. La liste des réglages, avec l’endroit où ils se règlent et leur valeur de départ, est dans `docs/NOTE_VERSION_0.73.md` ; l’état de chaque proposition est dans `docs/PROPOSITIONS.md`.
+
+**Accueil et aide.** La tuile Statistiques compte les internes d’après la catégorie du régime. La tuile Pensions cite les périodes réglées. L’aide a un chapitre facultatif « Notre établissement », rempli par l’administration.
+
+**Élèves.** La liste des langues et le nombre maximal d’options sont des réglages (bloc « Réglages (administration) » sous les options d’une fiche) ; la limite bloque l’enregistrement d’une option de trop. Dans la liste par classe, les couleurs et la légende suivent la catégorie de chaque régime.
+
+**Statistiques.** Effectif pluriannuel : seules les années qui ont des valeurs sont affichées ; « Ajouter une année » et ✕. Effectifs d’octobre : « Fusionner avec une classe actuelle » pour une classe renommée. Les tranches d’âge sont calculées d’après les âges présents.
+
+**Tableaux de travail.** Nouveau champ « Code postal ». « Adhésion ALESA » et « Demande de bourse papier » ne sont proposés que si l’information est reliée au formulaire.
+
+**FREGATA.** Après un import, un bandeau nomme les colonnes attendues qui manquent dans le fichier.
+
+**Secrétariat.** Page Modifications : bloc « Réglages de la messagerie (pour tous) » (nom et adresse du webmail, taille des courriels groupés, signature, « Pas de webmail »), repris par le publipostage. Réglages communs : « Signataire des courriers ». Modèles de documents : les documents sans objet dans l’établissement ne sont plus listés (« Afficher tous les documents »). Conseil de discipline : champ « Mention pour la lettre à la famille » ; voies de recours à compléter dans un document neuf. Candidatures des parents : « Régler les instances ».
+
+**Intendance.** Tarifs : périodes renommables, « Ajouter une période » et ✕ ; rubrique « Paiement et avoirs » (jours de prélèvement, écart qui propose un avoir) ; « Nuits facturées et élèves concernés » pour les week-ends. Les libellés ne disent « BTS » que si les week-ends concernent les seules classes de BTS.
+
+**Vie scolaire.** Récapitulatif des autorisations : bloc « Qui est concerné par chaque autorisation ». Les horaires des libellés viennent du formulaire relié. La page des week-ends suit les nuits et le public réglés dans Tarifs.
+
+**Notes entre services.** Un profil créé par l’établissement reçoit les notes du service qu’il peut modifier ; l’administration peut choisir ce service (ligne « Service des notes »).
+
+**Administration.** Le numéro de la démarche n’est plus écrit dans le widget : il est lu dans le réglage de l’année, dans la synchronisation ou dans le nom de la table source, sinon il se saisit. Onglet « Année scolaire » : lien « recalculer la colonne « Élève » ». Onglet « Synchronisation » : « statuts inconnus » quand la synchronisation ne les donne pas. Liste de mise en place : quatre liens vers les réglages des services.
 
 # 21. Glossaire
 

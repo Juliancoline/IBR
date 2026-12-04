@@ -15,6 +15,184 @@ Dans cette note, les menus de Grist sont nommés comme dans Grist en français. 
 ---
 
 
+## Publication alpha 0.73.8 (propositions P52 à P75 : réglages pour d’autres établissements)
+
+Cette publication prépare le widget pour d’autres établissements que le lycée pilote. Ce qui était écrit dans le code pour Beauregard (numéro de démarche, horaires des autorisations, webmail, jours de prélèvement, instances des élections…) devient un réglage. Chaque réglage part de la valeur d’avant : au lycée pilote, les calculs, les listes et les textes restent les mêmes. Elle réalise les propositions P52 à P75 de `docs/PROPOSITIONS.md` (l’état de chacune y est noté).
+
+**Aucune règle Grist à changer, rien à installer** : pas de « Compléter l’installation », aucune table, aucune colonne ni aucune règle d’accès nouvelle. Les réglages sont rangés dans les tables de paramètres qui existent déjà : ils sont donc compris dans la sauvegarde et la restauration. Rechargez le document (Ctrl + F5 si besoin) et vérifiez que la barre affiche « alpha 0.73.8 ». Deux points sont à regarder au lycée pilote : les voies de recours du conseil de discipline et la limite du nombre d’options (voir « Ce que vous avez à faire »).
+
+### Ce qui change pour les utilisateurs
+
+**Au lycée pilote, ce qui se voit**
+
+- De nouveaux blocs de réglage, repliés : « Réglages de la messagerie (pour tous) » en haut de la page Modifications, « Qui est concerné par chaque autorisation » dans le récapitulatif des autorisations, « Régler les instances » dans les candidatures des parents, « Réglages (administration) » sous les options d’une fiche, et de nouvelles rubriques dans Tarifs.
+- Un onglet « Notre établissement » dans l’aide, montré à l’administration tant qu’il est vide.
+- Une ligne « Service des notes » sous le tableau des profils.
+- Le champ « Code postal » dans les tableaux de travail.
+- Effectif pluriannuel : les années sans aucune valeur ne sont plus affichées.
+- Une troisième option nouvelle est refusée sur une fiche (limite de deux, réglable).
+
+Tout le reste est identique : mêmes élèves concernés par chaque autorisation, mêmes pensions, mêmes libellés, même légende des régimes.
+
+**Accueil et aide**
+
+- La tuile Statistiques compte les internes d’après la catégorie du régime, et non plus d’après le nom exact « Interne ». Un régime appelé « Pensionnaire » ou « Internat », rangé dans la catégorie interne, est compté.
+- La tuile Pensions cite les périodes réglées dans Tarifs (« T1, T2, T3 » au départ).
+- Aide : nouveau chapitre facultatif « Notre établissement ». L’administration y écrit ses consignes (questions et réponses), la personne à contacter et un lien vers sa documentation. Tout le monde le lit. Tant qu’il est vide, seule l’administration voit l’onglet.
+
+**Élèves**
+
+- Fiche, onglet Vie scolaire : la liste des langues et le nombre maximal d’options sont des réglages (« Réglages (administration) : langues proposées, nombre d’options », sous les options). La limite bloque maintenant l’enregistrement d’une option de trop. Un élève qui avait déjà plus d’options que la limite les garde.
+- Fiche, onglet Vie scolaire : la mention « non concerné : mineur toute l’année » ou « non concerné : externe » suit la règle réglée pour l’autorisation.
+- Liste par classe : les couleurs et la légende des régimes suivent la catégorie de chaque régime. Un établissement qui a d’autres libellés courts que INT, DP, E et MAP obtient les bonnes couleurs et une légende juste, à l’écran et dans le PDF.
+
+**Statistiques**
+
+- Effectif pluriannuel : seules les années qui ont des valeurs sont affichées. « Ajouter une année » ajoute l’année écrite dans la case (ou l’année proposée). ✕ retire une année, avec confirmation si elle a des valeurs. Une année vide n’est plus enregistrée.
+- Effectifs d’octobre : pour une classe dont le libellé court a changé, « Fusionner avec une classe actuelle » réunit ses anciens effectifs avec la classe actuelle (second clic pour confirmer). La fusion est refusée si les deux ont un effectif la même année.
+- Administration › Classes : quand vous changez le libellé court d’une classe, ses effectifs d’octobre des années passées suivent d’eux-mêmes. Si ce n’est pas possible (droit Statistiques absent, ou doute), le message renvoie au bouton de fusion.
+- Vue d’ensemble : les tranches d’âge sont calculées d’après les âges présents. Un lycée garde en général « 14 ans et moins » à « 21 ans et plus ».
+- Graphique « Options demandées » : la note cite la limite réglée.
+
+**Tableaux de travail**
+
+- Nouveau champ « Code postal » (groupe Contacts).
+- « Adhésion ALESA » et « Demande de bourse papier » ne sont proposés que si l’information est reliée à une question du formulaire. Au lycée pilote, ils restent proposés.
+
+**FREGATA**
+
+- Après un import, un bandeau jaune nomme les colonnes attendues qui manquent dans le fichier. L’import se fait quand même ; les informations correspondantes restent vides. Seules « Nom » et « Date naiss. » restent obligatoires.
+
+**Secrétariat**
+
+- Modifications : bloc replié « Réglages de la messagerie (pour tous) » en haut de la page, pour un profil qui modifie le journal. On y règle le nom du webmail (affiché sur le bouton), son adresse (https), le nombre d’adresses par courriel groupé, la signature, et la case « Pas de webmail ». Le bloc est là même si le journal est vide.
+- Fenêtre « Signaler le changement » : le bouton porte le nom du webmail réglé. L’exemple du champ « À » reprend le domaine de votre adresse. Avec « Pas de webmail », seule « Ouvrir avec ma messagerie » est proposée.
+- Publipostage : la fenêtre « Courriels » suit les mêmes réglages (nom du webmail, taille des lots, signature). Une adresse de webmail saisie dans cette fenêtre est gardée jusqu’à la fin de la session ; avec le droit sur le journal, « Enregistrer cette adresse pour tous » l’enregistre.
+- Modèles de documents › Réglages communs : nouvelle rubrique « Signataire des courriers » (fonction et nom). Remplie, elle sert de signataire par défaut au publipostage, aux certificats et au conseil de discipline. Un courrier ou un conseil qui a déjà son signataire le garde. Vide, rien ne change.
+- Modèles de documents : un document sans objet dans l’établissement (cahiers d’internat sans internat, pôle BTS et week-ends sans classe post-bac) n’est plus listé. « Afficher tous les documents » le montre. Au lycée pilote, tout reste listé.
+- Conseil de discipline, décision : second champ « Mention pour la lettre à la famille ». Il est proposé d’après la mention de l’élève et la suit tant que vous ne le modifiez pas.
+- Conseil de discipline, voies de recours : un document neuf part d’un texte où l’autorité de recours est à compléter. Aucune notification ne s’édite avant. Un document qui a déjà enregistré ses paramètres du conseil garde le texte d’origine.
+- Candidatures des parents : « Régler les instances (sièges, description, mots reconnus) ». Les titres et le PDF suivent le nombre de sièges réglé.
+
+**Intendance**
+
+- Tarifs, rubrique « Trimestres » : le nom d’une période se modifie (T1, S1, Période 1…). « Ajouter une période » et ✕ ajoutent ou retirent une période. Les remises de stage et les modules suivent. Une période qui a déjà un lot verrouillé, un avoir ou des saisies garde son nom et ne se retire plus.
+- Tarifs, nouvelle rubrique « Paiement et avoirs » : jours de prélèvement dans le mois, et écart à partir duquel un avoir est proposé.
+- Tarifs, rubrique des week-ends : « Nuits facturées et élèves concernés » (nuits du vendredi, du samedi, du dimanche ; classes ; régimes).
+- Pensions : les modes de paiement « Prélevé le … du mois » viennent des jours réglés. Les codes déjà saisis restent reconnus.
+- Bilan général : la répartition indicative des bourses suit le nombre de périodes (« par tiers » avec trois périodes, comme avant).
+- Les libellés ne disent « BTS » que si les week-ends concernent bien les seules classes de BTS. Sinon « post-bac », ou « élèves concernés » quand les classes ou les régimes sont choisis dans Tarifs.
+- Un nom de classe qui contient un point (« 1re S.T.A.V. ») ne dérange plus la saisie des remises de stage, de la prolongation et des photocopies.
+
+**Vie scolaire**
+
+- Récapitulatif des autorisations : bloc replié « Qui est concerné par chaque autorisation ». Pour chaque autorisation, on choisit : tous les élèves, les classes encadrées, toutes les classes sauf le post-bac, tous les élèves sauf les externes, ou les élèves majeurs dans l’année. Le choix est enregistré tout de suite.
+- Les horaires des libellés (« Présent dès 8h (10h le lundi) »…) ne sont plus écrits dans le code. Ils viennent du nom donné dans Administration › Formulaire, sinon de la question reliée quand elle les contient. Le cahier d’étude (écran, PDF, CSV) suit.
+- Présences du week-end : la page suit les nuits et le public réglés dans Tarifs.
+
+**Notes entre services**
+
+- Un profil créé par l’établissement (« Surveillant », « Gestionnaire »…) reçoit les notes du service qu’il peut modifier. L’administration peut aussi choisir ce service : ligne « Service des notes », sous le tableau d’Administration › Profils et droits. Chacun garde son choix personnel dans le panneau des notes.
+
+**Administration et mise en place**
+
+- Le code ne contient plus le numéro de démarche ni la date de rentrée de Beauregard. Le numéro est lu dans le réglage de l’année, sinon dans la synchronisation, sinon dans le nom de la table source du widget. S’il reste inconnu, il se saisit à l’étape « L’année scolaire » des premiers pas ou dans Administration › Année scolaire.
+- Administration › Année scolaire : lien « recalculer la colonne « Élève » », à utiliser après avoir relié le nom, le prénom ou le numéro de dossier à d’autres questions (compte propriétaire).
+- Administration › Synchronisation : quand les filtres ne donnent pas les statuts retenus, le widget écrit « statuts inconnus » au lieu de supposer « accepté ».
+- Liste de mise en place : quatre liens sous la liste au lieu de trois. Le lien de la messagerie s’appelle « Messagerie (page Modifications › « Réglages de la messagerie ») » ; le nouveau lien ouvre l’aide « Notre établissement ».
+- Les exemples d’adresses (ajout d’un utilisateur, import d’une liste) reprennent le domaine de votre adresse.
+
+### Les nouveaux réglages d’établissement
+
+Chaque réglage absent, vide ou illisible reprend sa valeur de départ.
+
+| Réglage | Où le régler | Valeur de départ | Droit pour le modifier |
+|---|---|---|---|
+| Numéro de la démarche | Administration › Année scolaire (ou premiers pas, étape « L’année scolaire ») | Lu dans la synchronisation, sinon dans le nom de la table source | Administration |
+| Date de rentrée | Administration › Année scolaire | 1er septembre de l’année scolaire en cours, tant que rien n’est enregistré | Administration |
+| Chapitre d’aide « Notre établissement » | Aide › onglet « Notre établissement » › « Modifier ce chapitre » | Vide | Administration |
+| Langues proposées | Fiche d’un élève › Vie scolaire › « Réglages (administration) » | Anglais, Espagnol | Administration |
+| Nombre maximal d’options | Même bloc | 2 (0 = pas de limite) | Administration |
+| Service des notes d’un profil | Administration › Profils et droits, ligne « Service des notes » | « Automatique » : le service du profil de départ, sinon celui du domaine que le profil modifie | Administration |
+| Messagerie : nom du webmail | Modifications › « Réglages de la messagerie (pour tous) » | « Mél (Bnum) » | Journal |
+| Messagerie : adresse du webmail | Même bloc | Adresse de Mél | Journal |
+| Messagerie : adresses par courriel groupé | Même bloc | 40 | Journal |
+| Messagerie : signature | Même bloc | Vide | Journal |
+| Messagerie : « Pas de webmail » | Même bloc | Décochée | Journal |
+| Qui est concerné par chaque autorisation | Vie scolaire › Récapitulatif des autorisations › « Qui est concerné par chaque autorisation » | Présences du matin et du soir : classes encadrées. Sortie sans cours : sauf post-bac. Repas du mercredi : sauf externes. Élève majeur : majeurs dans l’année. Autres : tous | Vie scolaire |
+| Périodes de pension (nom, ajout, retrait) | Tarifs › onglet Tarifs › « Trimestres » | T1, T2, T3 | Intendance |
+| Jours de prélèvement | Tarifs › « Paiement et avoirs » | 5, 10 | Intendance |
+| Écart qui propose un avoir | Tarifs › « Paiement et avoirs » | 0,50 € | Intendance |
+| Week-ends : nuits facturées | Tarifs › rubrique des week-ends › « Nuits facturées et élèves concernés » | Vendredi et samedi | Intendance |
+| Week-ends : classes et régimes concernés | Même bloc | Classes post-bac ; régimes d’internat | Intendance |
+| Signataire des courriers (fonction, nom) | Modèles de documents › Réglages communs | Vide : chaque courrier garde son signataire d’origine | Secrétariat, Discipline ou Administration |
+| Instances des élections (sièges, mots reconnus, description) | Candidatures des parents › « Régler les instances » | 2 sièges, 3 sièges, 2 sièges par classe ; mots « administration », « intérieur », « classe » | Secrétariat ou Administration |
+| Voies de recours | Conseil de discipline › Paramètres des courriers | Texte d’origine pour un document qui a déjà enregistré ces paramètres ; texte à compléter pour un document neuf | Discipline |
+| Mention pour la lettre à la famille | Conseil de discipline › un conseil › décision | Tirée de la mention de l’élève | Discipline |
+
+La colonne « Droit » donne le domaine qu’il faut avoir en « Modification ».
+
+### Ce que vous avez à faire
+
+**Dans Grist : rien.** Rechargez et contrôlez le numéro de version.
+
+**Au lycée pilote, deux vérifications :**
+
+1. **Voies de recours.** Ouvrez Conseil de discipline › « Paramètres des courriers » et lisez « Voies de recours ». Vous devez y lire le texte habituel (DRAAF d’Occitanie). Si vous y lisez « [autorité de recours et adresse à compléter] », c’est que ces paramètres n’avaient jamais été enregistrés : remplacez ce repère par l’autorité et son adresse, puis enregistrez. Aucune notification ne s’édite avant.
+2. **Limite d’options.** La limite de deux options bloque maintenant une troisième option nouvelle. Si des élèves du lycée peuvent en suivre trois, portez la limite à 3 (ou à 0, sans limite) dans le bloc « Réglages (administration) » d’une fiche, onglet Vie scolaire.
+
+**Prévenez les services :**
+
+- **Vie scolaire.** Le bloc « Qui est concerné par chaque autorisation » change les listes et les compteurs pour tous. Il est à laisser tel quel au lycée pilote.
+- **Secrétariat.** Les réglages de la messagerie sont en haut de la page Modifications. Le réglage des instances est réservé au secrétariat et à l’administration : un profil qui n’a que le droit Discipline ne le voit pas.
+- **Intendance.** Les nouvelles rubriques de Tarifs sont à laisser telles quelles : les valeurs de départ reproduisent le calcul actuel.
+
+**Pour un autre établissement :** suivez la liste de mise en place, puis parcourez le tableau des réglages ci-dessus. Les trois réglages à ne pas oublier : la messagerie (l’adresse de départ est celle du webmail du lycée pilote ; saisissez la vôtre ou cochez « Pas de webmail »), les voies de recours, et les règles « Qui est concerné ».
+
+**Pour la personne qui publie :** quatre nouveaux tests (`banc/t29`, `t30`, `t31`, `t32`), inscrits dans `npm test` et dans le relevé. Aucun fichier de `lib/` ne change. La barrière « Content-Security-Policy » est celle de l’alpha 0.73.7.
+
+### À savoir
+
+- **Messagerie : adresse de départ.** Un réglage absent doit reproduire l’existant : l’adresse de départ reste celle de Mél, même dans un autre établissement. Le lien prérempli garde la forme attendue par Mél (webmail de type Roundcube) ; avec un autre webmail, il peut ne pas préremplir le message. Dans ce cas, cochez « Pas de webmail ».
+- **Messagerie : mode d’affichage.** Le choix « Affichage » de la fenêtre « Signaler le changement » n’est pas enregistré par le bloc de réglages. Il reste mémorisé par « Marquer comme signalé ».
+- **Règles « Qui est concerné ».** Elles sont rangées avec les réglages de la vie scolaire. Un profil qui ne lit pas la vie scolaire (dans un tableau de travail ou au publipostage) applique les règles de départ. Les ouvrir à tous demanderait de les ranger ailleurs : c’est une décision de droits, non prise.
+- **Horaires des libellés.** Quand le nom de la question reliée contient plusieurs heures sans qu’on sache laquelle retenir, le libellé reste sans horaire. Donnez-lui son nom dans Administration › Formulaire.
+- **Texte des options.** Le widget n’a pas encore d’écran pour modifier la liste des options et leur texte. Pour une option inconnue du code, le texte écrit dans le dossier est la réponse la plus fréquente des dossiers.
+- **Périodes de pension.** Le publipostage ne connaît que trois champs « Montant du trimestre 1 à 3 » : un établissement à quatre périodes n’a pas de champ pour la quatrième.
+- **Week-ends.** Les nuits possibles sont celles du vendredi, du samedi et du dimanche. Une nuit déjà cochée reste comptée, même si son jour n’est plus facturé.
+- **Instances des élections.** Le réglage est rangé avec les modèles de documents (clé « _elections »), et non dans les réglages du secrétariat : le profil Secrétariat ne lit pas cette seconde table, et l’ouvrir aurait demandé de changer une règle d’accès.
+- **Colonne « Élève ».** Le recalcul n’écrit rien si le numéro de démarche est inconnu, ou si le nom ou le prénom n’est pas relié à une question (texte fixe, information du déposant). Si plusieurs questions sont reliées au nom, la formule ne cite que la première.
+- **Légende des régimes.** Tant que l’établissement n’a que les régimes de départ, la légende est celle d’avant (INT, DP, E, MAP). « INT-E interne-externé » n’y est pas ajouté.
+- **Signataire au féminin.** Le certificat et l’attestation d’origine écrivent « soussignée » quand la fonction commence par « La », « Mme » ou « Madame ».
+- **Numéro de démarche.** Ce que le widget de synchronisation écrit dans « Sync_metadata », et les cas où le numéro y manque, ne sont pas décrits dans le dépôt. Le widget accepte un numéro absent : il se saisit alors à la main.
+- **Points restés ouverts** : les variantes de l’export FREGATA dans d’autres établissements (P70), le webmail des autres établissements (P63), l’emplacement du cahier des charges et du document « Versions et tests » (P74).
+- **Essais déjà faits** : `npm run verifier`, `npm test` et le relevé complet (32 tests, aucun échec, aucune régression par rapport à l’alpha 0.73.6), l’essai dans un vrai navigateur (27 vérifications). Les pages du document d’essai du lycée pilote ont été comparées avant et après : mêmes règles d’accès, mêmes élèves concernés, mêmes pensions. Ces essais ont tourné sur le banc, pas dans le vrai Grist : d’où les contrôles ci-dessous.
+
+### Contrôles à faire après la publication
+
+| Où | À faire | Résultat attendu |
+|---|---|---|
+| Barre du haut | Recharger le document (Ctrl + F5) | « alpha 0.73.8 ». |
+| Console du navigateur (F12, onglet Console) | Parcourir l’accueil et une fiche élève | Aucune ligne rouge qui parle de « Content Security Policy ». |
+| Accueil | Lire les tuiles Statistiques et Pensions | Le même nombre d’internes qu’avant ; « Calcul T1, T2, T3 ». |
+| Administration › Année scolaire | Lire « Numéro de la démarche » et la liste « À vérifier » | Le numéro de votre démarche est proposé ; aucune alerte nouvelle. |
+| Administration › Règles Grist | Lire l’état des règles | Toutes les règles sont reconnues, sur les tables « Demarche_<votre numéro>_… ». |
+| Vie scolaire › Récapitulatif des autorisations | Comparer les compteurs des tuiles avec ceux d’avant, puis ouvrir « Qui est concerné par chaque autorisation » | Mêmes compteurs ; chaque liste est sur « (réglage de départ) » ; libellés avec leurs horaires (« Présent dès 8h »…). |
+| Vie scolaire › Cahiers › Cahier d’étude | Lire les en-têtes, puis le PDF | « Présent dès 8h (10h lundi) » et « Présent jusqu’à 17h (16h vendredi) », comme avant. |
+| Fiche d’un élève, onglet Vie scolaire | Cocher une option de trop, puis « Enregistrer » | Message « … au maximum. Décoche une option avant d’enregistrer. » ; rien n’est enregistré. |
+| Élèves › liste par classe | Lire la légende et les couleurs, puis le PDF | « INT interne, DP demi-pensionnaire, E externe, MAP maître au pair », mêmes couleurs. |
+| Pensions | Comparer le total d’un lot et les modes de paiement d’une colonne | Mêmes montants ; « Prélevé le 5 du mois » et « Prélevé le 10 du mois ». |
+| Tarifs › onglet Tarifs | Lire « Trimestres », la rubrique des week-ends et « Paiement et avoirs » | T1, T2, T3 ; « Week-ends des étudiants de BTS », 2 nuitées ; jours « 5, 10 » ; écart 0,50 €. |
+| Modifications | Ouvrir « Réglages de la messagerie (pour tous) », puis la fenêtre « Signaler » | Nom « Mél (Bnum) », adresse de votre webmail, 40 adresses ; le bouton de la fenêtre s’appelle « Ouvrir dans Mél (Bnum) ». |
+| Conseil de discipline › Paramètres des courriers | Lire « Voies de recours », puis l’aperçu d’une notification à la famille | Le texte habituel, sans repère « à compléter » ; la mention pour la famille est celle d’avant. |
+| Candidatures des parents | Lire les tuiles | 2 sièges, 3 sièges, 2 sièges par classe. |
+| FREGATA | Après le prochain import | Si un bandeau jaune nomme des colonnes absentes, comparez avec votre export : signalez les colonnes qui n’existent pas chez vous. |
+
+Si la barre affiche encore « alpha 0.73.7 » après Ctrl + F5, attendez quelques minutes : GitHub Pages met un peu de temps à servir la nouvelle page.
+
+---
+
+
 ## Publication alpha 0.73.7 (correction : le widget restait sur « Chargement des données… »)
 
 Les versions 0.73.5 et 0.73.6 ne s’ouvraient pas dans le vrai Grist : elles restaient sur « Chargement des données… ». Cause : la barrière du navigateur (« Content-Security-Policy ») ajoutée en 0.73.5 interdisait la fonction `eval`, alors que la bibliothèque de liaison fournie par Grist (`grist-plugin-api.js`) en a besoin pour démarrer. Les essais ne l’avaient pas vu, parce que cette bibliothèque n’était pas téléchargeable pendant le travail et avait été remplacée par une imitation qui n’utilisait pas `eval`.

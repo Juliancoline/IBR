@@ -1,12 +1,12 @@
 # Interface Beau Regard : améliorations proposées
 
-Version examinée : alpha 0.73 · 2 décembre 2026 · état mis à jour pour l'alpha 0.73.6 (4 décembre 2026)
+Version examinée : alpha 0.73 · 2 décembre 2026 · état mis à jour pour l'alpha 0.73.8 (4 décembre 2026)
 
 ## Comment lire ce document
 
 Ce document rassemble des **propositions** issues d'une relecture du code du widget « Gestion des élèves ». C'est un menu dans lequel l'auteur choisit. Pour retenir une proposition, il suffit de cocher sa case « À faire » (remplacer `[ ]` par `[x]`).
 
-**État au 4 décembre 2026 (alpha 0.73.6).** Les propositions P1 à P51 (première partie) sont réalisées : 45 en alpha 0.73.6, et 6 l'étaient déjà depuis l'alpha 0.73.2 (lot 3 : P3, P7, P10, P16, P42, et l'essentiel de P43). Leur case est cochée, et une ligne sous chaque titre dit ce qui a été fait et l'écart éventuel avec la proposition. Quelques points restent à décider ou à vérifier hors du code : le seuil de la purge (P3), l'adresse du site des inscriptions (P1), l'affichage sur téléphone (P14), la règle des numéros d'avoir (P40), l'information de l'intendance (P41), la police complète des PDF (P46, suite en P120). Les parties 2 à 5 (P52 à P129) ne sont pas réalisées, sauf P98 et P120 (en partie). Le retrait de l'installation de secours (alpha 0.73.6) rend P124 et P128 en partie sans objet. La colonne « État » du tableau récapitulatif résume tout cela.
+**État au 4 décembre 2026 (alpha 0.73.8).** Les propositions P1 à P51 (première partie) sont réalisées : 45 en alpha 0.73.6, et 6 l'étaient déjà depuis l'alpha 0.73.2 (lot 3 : P3, P7, P10, P16, P42, et l'essentiel de P43). Leur case est cochée, et une ligne sous chaque titre dit ce qui a été fait et l'écart éventuel avec la proposition. Quelques points restent à décider ou à vérifier hors du code : le seuil de la purge (P3), l'adresse du site des inscriptions (P1), l'affichage sur téléphone (P14), la règle des numéros d'avoir (P40), l'information de l'intendance (P41), la police complète des PDF (P46, suite en P120). Les propositions P52 à P75 (deuxième partie : souplesse pour d'autres établissements) sont réalisées en alpha 0.73.8, P57 en partie seulement (le reste de son constat était dépassé). Chaque réglage ajouté part de la valeur qui était écrite dans le code : l'établissement pilote garde les mêmes calculs et les mêmes textes, et aucune table, colonne ni règle d'accès Grist n'est ajoutée. Plusieurs propositions sont réalisées avec un écart ou une limite, noté sous leur titre : P54, P58, P63, P64, P66, P68, P72. Quatre points « à compléter » restent ouverts, faute d'information dans le dépôt : la façon dont la synchronisation donne le numéro de démarche (P55), le webmail des autres établissements (P63), les variantes de l'export FREGATA (P70), l'emplacement du cahier des charges et du document « Versions et tests » (P74). Trois points sont à décider ou à vérifier par l'établissement : les voies de recours du pilote (P58), la limite d'options qui bloque désormais (P66), le rangement des règles « qui est concerné » (P64). La liste des nouveaux réglages, avec l'endroit où ils se règlent et leur valeur de départ, est dans `docs/NOTE_VERSION_0.73.md` (section 0.73.8). Les parties 3 à 5 (P76 à P129) ne sont pas réalisées, sauf P98 et P120 (en partie). Le retrait de l'installation de secours (alpha 0.73.6) rend P124 et P128 en partie sans objet. La colonne « État » du tableau récapitulatif résume tout cela.
 
 Les propositions sont rangées en quatre parties : ce qui change la vie des utilisateurs, ce qui rend le widget utilisable par d'autres établissements que Beauregard, ce qui le rend plus rapide, et ce qui rend le code plus facile à faire évoluer. Dans chaque partie, les plus rentables (beaucoup de bénéfice pour peu de travail) viennent en premier. Chaque proposition est numérotée (P1, P2…) pour qu'on puisse en parler, et donne :
 
@@ -75,30 +75,30 @@ Le document compte 129 propositions : 51 pour les utilisateurs, 24 pour la soupl
 | P49 | Publipostage : « + Nouveau courrier » laisse une ligne même si l'on abandonne | Utilisateurs | moyen | Réalisée (0.73.6) |
 | P50 | Vue d'ensemble des statistiques : regrouper les graphiques | Utilisateurs | moyen | Réalisée (0.73.6) |
 | P51 | Visite guidée : attente de 4 secondes sur chaque élément absent | Utilisateurs | moyen | Réalisée (0.73.6) |
-| P52 | Chiffre « internes » de l'accueil calculé sur le nom exact du régime | Établissements | petit | À faire |
-| P53 | Tarifs : une classe dont le nom contient un point | Établissements | petit | À faire |
-| P54 | Colonne « Élève » des tables de suivi calculée avec les colonnes de Beauregard | Établissements | petit | À faire |
-| P55 | Retirer du code le numéro de démarche et la date de rentrée de Beauregard | Établissements | moyen | À faire |
-| P56 | Désigner les autorisations par une clé, pas par leur rang | Établissements | petit | À faire |
-| P57 | Champs manquants dans les tableaux de travail | Établissements | petit | À faire |
-| P58 | Voies de recours par défaut : celles de l'Occitanie | Établissements | petit | À faire |
-| P59 | Signataire par défaut différent selon le courrier | Établissements | petit | À faire |
-| P60 | Pensions : seuil d'avoir et mentions « BTS » fixes | Établissements | petit | À faire |
-| P61 | Prélèvement : seulement « le 5 » ou « le 10 » | Établissements | petit | À faire |
-| P62 | Notification à la famille : mention d'effacement réécrite par remplacements de texte | Établissements | petit | À faire |
-| P63 | Messagerie et exemples d'adresses propres à l'établissement pilote | Établissements | moyen | À faire |
-| P64 | Autorisations, cahiers et champs : horaires et règles de Beauregard | Établissements | moyen | À faire |
-| P65 | Codes de régime INT, DP, E, MAP figés dans la légende et les couleurs | Établissements | moyen | À faire |
-| P66 | Fiche, onglet Vie scolaire : langues, options et limite écrites en dur | Établissements | moyen | À faire |
-| P67 | Notes entre services : service déduit du nom du profil | Établissements | moyen | À faire |
-| P68 | Élections : sièges et descriptions des instances écrits dans le code | Établissements | moyen | À faire |
-| P69 | Renommer une classe coupe la série des effectifs d'octobre | Établissements | moyen | À faire |
-| P70 | En-têtes de l'export FREGATA dispersés dans le code | Établissements | moyen | À faire |
-| P71 | Effectif pluriannuel : cinq années imposées ; tranches d'âge fixes | Établissements | petit | À faire |
-| P72 | Pensions : trois trimestres aux dates de Beauregard | Établissements | moyen | À faire |
-| P73 | Catalogue des modèles : documents de Beauregard toujours listés | Établissements | moyen | À faire |
-| P74 | Une aide propre à l'établissement | Établissements | moyen | À faire |
-| P75 | Week-ends : réservés aux internes post-bac, nuits du vendredi et du samedi | Établissements | grand | À faire |
+| P52 | Chiffre « internes » de l'accueil calculé sur le nom exact du régime | Établissements | petit | Réalisée (0.73.8) |
+| P53 | Tarifs : une classe dont le nom contient un point | Établissements | petit | Réalisée (0.73.8) |
+| P54 | Colonne « Élève » des tables de suivi calculée avec les colonnes de Beauregard | Établissements | petit | Réalisée (0.73.8), limites |
+| P55 | Retirer du code le numéro de démarche et la date de rentrée de Beauregard | Établissements | moyen | Réalisée (0.73.8), un point à compléter |
+| P56 | Désigner les autorisations par une clé, pas par leur rang | Établissements | petit | Réalisée (0.73.8) |
+| P57 | Champs manquants dans les tableaux de travail | Établissements | petit | Réalisée en partie (0.73.8), le reste sans objet |
+| P58 | Voies de recours par défaut : celles de l'Occitanie | Établissements | petit | Réalisée (0.73.8), à vérifier au pilote |
+| P59 | Signataire par défaut différent selon le courrier | Établissements | petit | Réalisée (0.73.8) |
+| P60 | Pensions : seuil d'avoir et mentions « BTS » fixes | Établissements | petit | Réalisée (0.73.8) |
+| P61 | Prélèvement : seulement « le 5 » ou « le 10 » | Établissements | petit | Réalisée (0.73.8) |
+| P62 | Notification à la famille : mention d'effacement réécrite par remplacements de texte | Établissements | petit | Réalisée (0.73.8) |
+| P63 | Messagerie et exemples d'adresses propres à l'établissement pilote | Établissements | moyen | Réalisée (0.73.8), adresse de départ gardée |
+| P64 | Autorisations, cahiers et champs : horaires et règles de Beauregard | Établissements | moyen | Réalisée (0.73.8), limites |
+| P65 | Codes de régime INT, DP, E, MAP figés dans la légende et les couleurs | Établissements | moyen | Réalisée (0.73.8) |
+| P66 | Fiche, onglet Vie scolaire : langues, options et limite écrites en dur | Établissements | moyen | Réalisée (0.73.8), texte des options à faire |
+| P67 | Notes entre services : service déduit du nom du profil | Établissements | moyen | Réalisée (0.73.8) |
+| P68 | Élections : sièges et descriptions des instances écrits dans le code | Établissements | moyen | Réalisée (0.73.8), rangement différent |
+| P69 | Renommer une classe coupe la série des effectifs d'octobre | Établissements | moyen | Réalisée (0.73.8) |
+| P70 | En-têtes de l'export FREGATA dispersés dans le code | Établissements | moyen | Réalisée (0.73.8), variantes à compléter |
+| P71 | Effectif pluriannuel : cinq années imposées ; tranches d'âge fixes | Établissements | petit | Réalisée (0.73.8) |
+| P72 | Pensions : trois trimestres aux dates de Beauregard | Établissements | moyen | Réalisée (0.73.8), publipostage à trois montants |
+| P73 | Catalogue des modèles : documents de Beauregard toujours listés | Établissements | moyen | Réalisée (0.73.8) |
+| P74 | Une aide propre à l'établissement | Établissements | moyen | Réalisée (0.73.8), un point à compléter |
+| P75 | Week-ends : réservés aux internes post-bac, nuits du vendredi et du samedi | Établissements | grand | Réalisée (0.73.8) |
 | P76 | Recherches qui redessinent toute la page à chaque frappe | Rapidité | petit | À faire |
 | P77 | Rapprochement FREGATA recalculé à chaque affichage | Rapidité | petit | À faire |
 | P78 | Données chargées pour rien à l'ouverture de certaines pages | Rapidité | petit | À faire |
@@ -991,7 +991,9 @@ Par ailleurs, les pages des week-ends, d'un plan de classe et d'un plan temporai
 
 ### P52. Chiffre « internes » de l'accueil calculé sur le nom exact du régime
 
-- [ ] À faire
+- [x] À faire
+
+**Réalisé en alpha 0.73.8.** La tuile Statistiques compte les inscrits dont le régime est de catégorie « interne » (`estCategorie(e, 'interne')`, module 05), comme la tuile Cahiers. Même chiffre qu'avant à Beauregard : les internes-externés ne sont pas comptés, un régime « Pensionnaire » rangé en catégorie interne l'est.
 
 **Constat.** La tuile Statistiques de l'accueil compte les élèves dont le régime s'appelle exactement « Interne ». Un établissement dont le régime s'appelle « Internat » ou « Pensionnaire » verra « 0 internes », alors que le reste du widget passe par les catégories de régimes réglées dans l'administration.
 
@@ -1005,7 +1007,9 @@ Par ailleurs, les pages des week-ends, d'un plan de classe et d'un plan temporai
 
 ### P53. Tarifs : une classe dont le nom contient un point
 
-- [ ] À faire
+- [x] À faire
+
+**Réalisé en alpha 0.73.8.** Les trois chemins de saisie par classe de la page Tarifs (remises de stage, prolongation, photocopies) passent par `segK`, comme les régimes et les modules ; la relecture retire la protection.
 
 **Constat.** Dans la page Tarifs, chaque case est repérée par un chemin (classe, puis rubrique) dont les parties sont séparées par des points. Les noms de régimes et de modules sont protégés contre un point dans leur nom, pas les noms de classes : pour une classe nommée par exemple « 1re S.T.A.V. », les remises de stage, la prolongation et les photocopies seraient enregistrées au mauvais endroit.
 
@@ -1019,7 +1023,9 @@ Par ailleurs, les pages des week-ends, d'un plan de classe et d'un plan temporai
 
 ### P54. Colonne « Élève » des tables de suivi calculée avec les colonnes de Beauregard
 
-- [ ] À faire
+- [x] À faire
+
+**Réalisé en alpha 0.73.8.** `formuleEleve()` (module 13) écrit la formule avec les colonnes réellement reliées au nom, au prénom et au numéro de dossier. Pour les tables déjà créées, Administration › Année scolaire propose « recalculer la colonne « Élève » » (`recalculerColonnesEleve`, compte propriétaire). Limites : rien n'est écrit si le numéro de démarche est inconnu, ni si le nom ou le prénom n'est pas relié à une question (texte fixe, information du déposant : `formuleElevePossible`) ; quand plusieurs questions sont reliées au nom, la formule ne cite que la première.
 
 **Constat.** Les tables créées par le widget ont une colonne « Élève » que Grist calcule à partir de la table des dossiers. Sa formule cite les noms de colonnes du formulaire de Beauregard (nom de famille et prénom de l'élève) ; seul le nom de la table est adapté. Dans une démarche dont ces colonnes s'appellent autrement, la colonne « Élève » reste en erreur, alors que la correspondance des colonnes est réglable ailleurs.
 
@@ -1033,7 +1039,9 @@ Par ailleurs, les pages des week-ends, d'un plan de classe et d'un plan temporai
 
 ### P55. Retirer du code le numéro de démarche et la date de rentrée de Beauregard
 
-- [ ] À faire
+- [x] À faire
+
+**Réalisé en alpha 0.73.8.** Plus aucun « 143979 » ni « 01/09/2026 » dans `src/`. `NUM_DEMARCHE` part vide ; la date de rentrée par défaut est le 1er septembre de l'année scolaire en cours (`rentreeParDefaut`) ; un numéro inconnu s'écrit « Demarche_<numéro>_champs » (`tableDemarche`, `libDemarche`) ; le numéro se saisit à l'étape « L'année scolaire » quand la synchronisation ne le donne pas ; l'onglet Synchronisation écrit « statuts inconnus ». Ajout par rapport à la proposition : quand ni le réglage de l'année ni Sync_metadata ne le donnent, le numéro est lu dans le nom de la table source du widget (`numeroTableSource`, `tableSourceWidget`). Le « widget neutre » (t12) et la « reprise de Beauregard » (t9, t10) passent tous les deux. Reste ouvert (« À compléter ») : la façon dont OTP remplit Sync_metadata et les cas où le numéro y manque.
 
 **Constat.** Le numéro de démarche vaut « 143979 » et la date de rentrée « 01/09/2026 » tant que rien d'autre n'est lu. Dans un autre établissement, tant que la table de synchronisation n'est pas lue, l'écran « Aucun dossier reçu » et les étapes « Les dossiers » et « L'année scolaire » (« Démarche suivie n°143979 ») affichent la table et le numéro de Beauregard. Le commentaire voisin affirme pourtant qu'aucun réglage d'établissement n'est écrit dans le code, et l'en-tête du module 00 cite aussi la table de Beauregard. De même, quand les filtres de la synchronisation ne donnent pas les statuts retenus, l'onglet Synchronisation suppose « accepté ».
 
@@ -1047,7 +1055,9 @@ Par ailleurs, les pages des week-ends, d'un plan de classe et d'un plan temporai
 
 ### P56. Désigner les autorisations par une clé, pas par leur rang
 
-- [ ] À faire
+- [x] À faire
+
+**Réalisé en alpha 0.73.8.** Chaque autorisation de départ a une clé (`presentMatin`, `sortieSansCours`… : troisième élément de `AUTORISATIONS`), lue par `colAut` et `cleAut` ; plus aucun rang dans le code (modules 03, 06, 15, 23, 28). Une clé inconnue arrête le chargement au lieu de montrer une autre autorisation. Les identifiants déjà enregistrés sont gardés par une correspondance fixe : « aut0 » à « aut10 » pour le formulaire (`CLES_FORM_AUT`), « sortie », « mercredi », « photo », « image » pour les tableaux de travail (`AUT_TABLEAUX`). Sur la fiche, « mineur toute l'année » et « externe » viennent de la règle de l'autorisation (`raisonNonConcerne`).
 
 **Constat.** Plusieurs endroits désignent une autorisation (sortie, présence…) par sa place dans la liste : les champs proposés aux tableaux de travail utilisent les rangs 2, 4, 8 et 9, et l'onglet Vie scolaire de la fiche décide des mentions « non concerné » d'après les rangs 6 et 3. Si la liste change d'ordre ou s'allonge, ces endroits montrent la mauvaise autorisation, sans erreur visible.
 
@@ -1061,7 +1071,9 @@ Par ailleurs, les pages des week-ends, d'un plan de classe et d'un plan temporai
 
 ### P57. Champs manquants dans les tableaux de travail
 
-- [ ] À faire
+- [x] À faire
+
+**Réalisé en partie en alpha 0.73.8.** Le champ « Code postal » est ajouté (groupe Contacts). Le reste du constat était dépassé : l'adresse, le lien du responsable 2, le responsable 3 et le téléphone professionnel sont déjà proposés aux tableaux de travail par le formulaire relié (champs `f_…`, depuis l'alpha 0.72). Les ajouter en dur aurait créé des doublons : non fait.
 
 **Constat.** Le catalogue des informations proposées aux tableaux de travail donne la commune et le département, mais ni l'adresse complète ni le code postal ; le responsable 1 a son lien de parenté, pas le responsable 2 ; le responsable 3 et le téléphone professionnel sont absents, alors que le widget sait les lire.
 
@@ -1075,7 +1087,9 @@ Par ailleurs, les pages des week-ends, d'un plan de classe et d'un plan temporai
 
 ### P58. Voies de recours par défaut : celles de l'Occitanie
 
-- [ ] À faire
+- [x] À faire
+
+**Réalisé en alpha 0.73.8.** Un document neuf part d'un texte neutre où l'autorité de recours est à compléter (`RECOURS_GENERIQUE`) ; tant que le repère y figure, aucune notification ne s'édite (`recoursIncomplet`). Écart : rien n'est à saisir à Beauregard avant la mise à jour. Un document qui a déjà enregistré ses paramètres du conseil garde d'office le texte d'origine (`S.disc.recoursAncien`). Limite : un document pilote qui n'aurait jamais enregistré ces paramètres verrait le texte à compléter (à vérifier après la publication).
 
 **Constat.** Le texte des voies de recours imprimé au verso de chaque notification de décision cite, tant que l'établissement n'a rien saisi, la DRAAF d'Occitanie et son adresse à Toulouse.
 
@@ -1089,7 +1103,9 @@ Par ailleurs, les pages des week-ends, d'un plan de classe et d'un plan temporai
 
 ### P59. Signataire par défaut différent selon le courrier
 
-- [ ] À faire
+- [x] À faire
+
+**Réalisé en alpha 0.73.8.** La fonction et le nom du signataire se saisissent une fois dans Modèles de documents › Réglages communs (`signataireCommun`, module 22) et servent de valeur par défaut au publipostage, aux certificats et au conseil de discipline (`signataireDefaut`, `signataireParam`). Vide au départ : chaque courrier garde sa valeur d'origine ; un courrier ou un conseil déjà réglé garde son signataire. Le certificat et l'attestation d'origine s'ouvrent par la fonction saisie, accordée (« soussignée » pour « La… », « Mme… »).
 
 **Constat.** Le signataire par défaut est « Le Proviseur » pour le publipostage, « Le chef d'établissement » pour le conseil de discipline, et le certificat de scolarité commence par « Le chef d'établissement soussigné ».
 
@@ -1103,7 +1119,9 @@ Par ailleurs, les pages des week-ends, d'un plan de classe et d'un plan temporai
 
 ### P60. Pensions : seuil d'avoir et mentions « BTS » fixes
 
-- [ ] À faire
+- [x] À faire
+
+**Réalisé en alpha 0.73.8.** Le seuil d'avoir se règle dans Tarifs (rubrique « Paiement et avoirs », 0,50 € par défaut : `seuilAvoir`). Les libellés des week-ends disent « BTS » seulement si toutes les classes post-bac sont des BTS, « post-bac » sinon, et « élèves concernés » quand les classes ou les régimes sont choisis dans Tarifs (`tagWE`, `publicWE`, module 15). Le bilan dit en combien de parts la bourse est répartie. Textes identiques à Beauregard.
 
 **Constat.** Le seuil à partir duquel un avoir est proposé (0,50 €) est fixé dans le code. Les libellés des week-ends parlent toujours des « étudiants de BTS », alors que le calcul porte sur toutes les classes post-bac. Le bilan suppose aussi que la bourse est versée en autant de parts que de trimestres.
 
@@ -1117,7 +1135,9 @@ Par ailleurs, les pages des week-ends, d'un plan de classe et d'un plan temporai
 
 ### P61. Prélèvement : seulement « le 5 » ou « le 10 »
 
-- [ ] À faire
+- [x] À faire
+
+**Réalisé en alpha 0.73.8.** Les jours de prélèvement se règlent dans Tarifs (« 5, 10 » par défaut) ; les modes de paiement et le message de suivi en découlent (`joursPrelevement`, `modesPaiement`). « P 5 », « P5 » et « P 10 » restent reconnus ; un code déjà écrit dans un lot verrouillé ou un avoir garde son libellé, même si son jour n'est plus proposé.
 
 **Constat.** Les modes de paiement ne connaissent que « Prélevé le 5 du mois », « Prélevé le 10 du mois » et « Prélevé (date à préciser) », et le suivi des paiements signale « Date de prélèvement (le 5 ou le 10) à préciser ». Un établissement qui prélève à d'autres dates ne peut pas les indiquer.
 
@@ -1131,7 +1151,9 @@ Par ailleurs, les pages des week-ends, d'un plan de classe et d'un plan temporai
 
 ### P62. Notification à la famille : mention d'effacement réécrite par remplacements de texte
 
-- [ ] À faire
+- [x] À faire
+
+**Réalisé en alpha 0.73.8.** La décision a un second champ « Mention pour la lettre à la famille » (`effacementFamille`). Sans saisie, il suit la mention de l'élève avec les remplacements d'origine (`mentionFamilleAuto`) : la lettre du pilote ne change pas.
 
 **Constat.** Pour la lettre à la famille, la mention d'effacement de la sanction est obtenue en remplaçant des morceaux de la mention écrite pour l'élève (« votre dossier administratif »…). Si l'établissement a adapté cette mention, les remplacements ne trouvent plus leur texte, ou le transforment mal.
 
@@ -1145,7 +1167,9 @@ Par ailleurs, les pages des week-ends, d'un plan de classe et d'un plan temporai
 
 ### P63. Messagerie et exemples d'adresses propres à l'établissement pilote
 
-- [ ] À faire
+- [x] À faire
+
+**Réalisé en alpha 0.73.8.** Réglage « Messagerie » (clé `messagerie` de Parametres_generaux, complétée de `nom`, `lot`, `webmail`) : nom du webmail, adresse, signature, adresses par courriel groupé (40 par défaut), « Pas de webmail ». Il se règle dans un bloc replié en haut de la page Modifications (droit Journal en modification), même avec un journal vide, et sert aussi au publipostage, dont l'adresse saisie ne se perd plus. Les exemples d'adresses reprennent le domaine de la personne connectée (`exempleAdresse`). Écarts : l'adresse de départ reste celle de Mél dans tous les établissements (un réglage absent doit reproduire l'existant, et le widget ne sait pas reconnaître le pilote) ; le lien prérempli garde le format de Mél. Reste ouvert (« À compléter ») : le webmail des autres établissements.
 
 **Constat.** Le bouton de la fenêtre « Signaler le changement » ouvre par défaut le webmail ministériel (adresse mel.din.developpement-durable.gouv.fr) et s'appelle « Ouvrir dans Mél (Bnum) ». Le champ « À » propose en exemple une adresse de fonction d'un service précis. La signature n'a aucun champ de saisie : elle ne se règle qu'en modifiant directement une cellule de la table des réglages. Dans l'administration, les champs d'adresse proposent en exemple « prenom.nom@educagri.fr ». Dans le publipostage, la fenêtre des courriels a son propre champ « Adresse du Bnum » : ce qu'on y saisit n'est pas enregistré et se perd à la fenêtre suivante. La taille des courriels groupés (40 adresses par envoi) est fixe, alors que la limite dépend de la messagerie.
 
@@ -1159,7 +1183,9 @@ Par ailleurs, les pages des week-ends, d'un plan de classe et d'un plan temporai
 
 ### P64. Autorisations, cahiers et champs : horaires et règles de Beauregard
 
-- [ ] À faire
+- [x] À faire
+
+**Réalisé en alpha 0.73.8.** Les libellés de départ sont sans horaire ; les heures viennent du renommage (Administration › Formulaire), sinon du nom de la question reliée (`horairesQuestion`, `majLibellesAutorisations`) : textes identiques à Beauregard, sans rien saisir. Les règles « qui est concerné » sont un réglage de la vie scolaire (champ `concerne` de la clé `vie_scolaire`, `regleConcerne`), avec un petit écran sur la page des autorisations. Les en-têtes du cahier d'étude suivent (`entetePresence`). « Adhésion ALESA » et « Demande de bourse papier » ne sont proposés que si l'information est reliée. Écarts et limites : ces deux libellés et les créneaux de départ sont gardés (les créneaux se règlent déjà dans le cahier d'étude) ; le réglage s'ouvre avec le droit Vie scolaire en modification ; un profil qui ne lit pas la vie scolaire applique les règles de départ (ranger le réglage dans Parametres_generaux le rendrait lisible par tous, mais modifiable par la seule Administration : à décider) ; un nom de question qui contient plusieurs heures donne un libellé sans horaire.
 
 **Constat.** Les libellés de départ des autorisations portent les horaires de l'établissement pilote (« Présent dès 8h (10h le lundi) », « jusqu'à 17h (16h le vendredi) », « 13h–18h30 »). Les champs proposés aux tableaux de travail comprennent « Adhésion ALESA » et « Demande de bourse papier », propres à Beauregard. Les cahiers de la vie scolaire suivent aussi des règles de Beauregard écrites dans le code : les classes post-bac ne sont pas concernées par la « sortie sans cours », les externes par le repas du mercredi, et les présences de 8h et de 17h sont réservées aux classes encadrées ; les en-têtes de colonnes (« Présent dès 8h (10h lundi) »), les créneaux et les abréviations des autorisations sont fixes eux aussi.
 
@@ -1173,7 +1199,9 @@ Par ailleurs, les pages des week-ends, d'un plan de classe et d'un plan temporai
 
 ### P65. Codes de régime INT, DP, E, MAP figés dans la légende et les couleurs
 
-- [ ] À faire
+- [x] À faire
+
+**Réalisé en alpha 0.73.8.** Les couleurs suivent la catégorie du régime (`classeRegime`, `couleurRegimePDF`, module 06) et la légende est construite d'après les régimes réglés (`legendeRegimes`), à l'écran et dans le PDF. Choix : tant que l'établissement n'a que les régimes de départ, la légende reste celle d'origine, sans « INT-E interne-externé » (rendu identique à Beauregard).
 
 **Constat.** La liste par classe affiche le libellé court du régime choisi par l'établissement, mais la légende et les couleurs (écran et PDF) ne connaissent que quatre codes : INT, DP, E, MAP. Un établissement qui choisit d'autres libellés courts obtient des codes sans couleur et une légende fausse.
 
@@ -1187,7 +1215,9 @@ Par ailleurs, les pages des week-ends, d'un plan de classe et d'un plan temporai
 
 ### P66. Fiche, onglet Vie scolaire : langues, options et limite écrites en dur
 
-- [ ] À faire
+- [x] À faire
+
+**Réalisé en alpha 0.73.8.** Les langues proposées et le nombre maximal d'options sont des réglages de la fiche établissement (champs `langues` et `optionsMax` de la clé `etablissement` ; 0 = pas de limite), saisis par l'administration sous les options d'une fiche. La limite bloque l'enregistrement d'une option de trop, sauf pour un élève qui en avait déjà plus. Écarts : à Beauregard aussi, une troisième option nouvelle est désormais refusée (valeur de départ : 2) ; le texte de chaque option n'est pas saisi dans le référentiel, faute d'écran pour le modifier (`texteOption` lit un troisième élément du référentiel s'il existe, sinon le texte d'origine, sinon la réponse la plus fréquente des dossiers).
 
 **Constat.** La liste des langues commence par « Anglais », « Espagnol ». Le texte des options est reconstruit avec une table écrite dans le code (« Tir à l'arc », « Langue des Signes », « Section Européenne »). La limite « Deux options au maximum » est un simple texte, qui n'empêche pas d'en enregistrer trois ; la même limite figure dans la note du graphique « Options demandées ».
 
@@ -1201,7 +1231,9 @@ Par ailleurs, les pages des week-ends, d'un plan de classe et d'un plan temporai
 
 ### P67. Notes entre services : service déduit du nom du profil
 
-- [ ] À faire
+- [x] À faire
+
+**Réalisé en alpha 0.73.8.** Réglage « Service des notes » par profil, sous le tableau d'Administration › Profils et droits (clé `services_notes` de Parametres_generaux). Sans réglage : le service des huit profils de départ, sinon celui du premier domaine que le profil peut modifier (`servicesNotesDuProfil`, module 17). Le choix personnel de chacun reste prioritaire. Écart : le réglage est une clé de réglage, pas une colonne de Droits_profils (aucune colonne ajoutée).
 
 **Constat.** Le service auquel une personne appartient pour les notes entre services est déduit du nom de son profil, d'après huit noms fixes. Un profil créé par l'établissement (« Surveillant », « Gestionnaire »…) ne reçoit que les notes adressées à « Tout le monde » tant que chaque personne n'a pas choisi ses services.
 
@@ -1215,7 +1247,9 @@ Par ailleurs, les pages des week-ends, d'un plan de classe et d'un plan temporai
 
 ### P68. Élections : sièges et descriptions des instances écrits dans le code
 
-- [ ] À faire
+- [x] À faire
+
+**Réalisé en alpha 0.73.8.** Sièges, description et mots reconnus de chaque instance se règlent sur la page des candidatures des parents (`instancesElections`, module 19) ; les titres et le PDF suivent le nombre réglé. Écarts : le réglage est rangé dans Modeles_documents (clé `_elections`) et non dans Parametres_secretariat, que le droit Secrétariat ne lit pas (le déplacer aurait demandé de changer une règle d'accès) ; il est réservé au Secrétariat et à l'Administration en modification (`peutReglerInstances`), pas au seul droit Discipline.
 
 **Constat.** Pour les élections, le nombre de sièges de chaque instance (2, 3, 2) et leurs descriptions sont fixés dans le code ; la page écrit en plus « pour 2 sièges » et « 2 sièges par classe » en toutes lettres, sans même lire ce nombre. Les instances sont reconnues dans les réponses des familles par trois motifs de texte.
 
@@ -1229,7 +1263,9 @@ Par ailleurs, les pages des week-ends, d'un plan de classe et d'un plan temporai
 
 ### P69. Renommer une classe coupe la série des effectifs d'octobre
 
-- [ ] À faire
+- [x] À faire
+
+**Réalisé en alpha 0.73.8.** Les deux solutions sont en place. À l'enregistrement d'Administration › Classes, un libellé court changé emporte les effectifs d'octobre des années passées (`renommerOctobre`, module 20). L'onglet d'octobre a un bouton « Fusionner avec une classe actuelle », avec confirmation (`fusionnerClassesOctobre`, module 07). Rien n'est réuni si les deux libellés ont un effectif la même année ; sans le droit Statistiques en modification, le message renvoie au bouton.
 
 **Constat.** Les effectifs d'octobre sont rangés par libellé court de classe. Si l'administrateur change ce libellé, les années passées restent sous l'ancien nom (rangé parmi les « classes qui n'existent plus ») et l'année en cours repart sous le nouveau. Rien ne permet de les réunir.
 
@@ -1243,7 +1279,9 @@ Par ailleurs, les pages des week-ends, d'un plan de classe et d'un plan temporai
 
 ### P70. En-têtes de l'export FREGATA dispersés dans le code
 
-- [ ] À faire
+- [x] À faire
+
+**Réalisé en alpha 0.73.8.** Les en-têtes sont réunis dans `ENTETES_FREGATA` et `ENTETES_RESP_FREGATA` (module 09) ; tout le code, calcul des pensions compris, les lit par cette table (`EF`, `enteteResp`, `REGLEMENT_PRELEVE_FREGATA`). À l'import, un bandeau nomme les colonnes attendues et absentes (`entetesFregataManquants`) ; seules « Nom » et « Date naiss. » bloquent l'import. Reste ouvert (« À compléter ») : les variantes d'export des autres établissements, à ajouter dans cette seule table.
 
 **Constat.** Une trentaine d'en-têtes de l'export FREGATA (« Nom », « Date naiss. », « Code division », « Régime courant », « Resp.Lég1 : tél1 », « Date sortie formation », « RNIE », « INA reçu »…) sont écrits en toutes lettres dans plusieurs parties du code. Si le format de l'export change, il faut les chercher un par un, et un en-tête absent donne simplement des cases vides. Le calcul des pensions lit lui aussi plusieurs colonnes par leur intitulé exact (« Resp.Lég1 : lien resp. », « Règlement », « Resp.Lég1 : Règlement »…) et déduit le prélèvement du seul mot « banque ».
 
@@ -1257,7 +1295,9 @@ Par ailleurs, les pages des week-ends, d'un plan de classe et d'un plan temporai
 
 ### P71. Effectif pluriannuel : cinq années imposées ; tranches d'âge fixes
 
-- [ ] À faire
+- [x] À faire
+
+**Réalisé en alpha 0.73.8.** L'onglet n'affiche que les années qui ont des valeurs ; « Ajouter une année » et ✕ (avec confirmation) ; une année vide n'est plus enregistrée. Les tranches d'âge sont calculées d'après les âges présents (`tranchesAge`). À Beauregard, les années vides déjà affichées disparaissent : c'est l'objet de la proposition.
 
 **Constat.** L'onglet « Effectif pluriannuel » recrée toujours les cinq années précédentes, même vides, et les enregistre ; on peut en ajouter de plus anciennes mais pas en retirer, contrairement à l'onglet d'octobre. Les tranches d'âge de la vue d'ensemble (14 ans et moins à 21 ans et plus) sont aussi fixes.
 
@@ -1271,7 +1311,9 @@ Par ailleurs, les pages des week-ends, d'un plan de classe et d'un plan temporai
 
 ### P72. Pensions : trois trimestres aux dates de Beauregard
 
-- [ ] À faire
+- [x] À faire
+
+**Réalisé en alpha 0.73.8.** Dans Tarifs, le nom d'une période se modifie, « Ajouter une période » et ✕ ajoutent ou retirent une période ; les remises de stage et les modules suivent. Écarts : une période qui a déjà un lot verrouillé, un avoir ou des saisies ne se renomme ni ne se retire (`periodeUtilisee`), pour ne pas la détacher de ses lots ; le publipostage garde trois champs « Montant du trimestre 1 à 3 » (en ajouter aurait montré des champs vides au pilote).
 
 **Constat.** Les tarifs de départ imposent trois trimestres, de la rentrée au 18 décembre, du 4 janvier au 31 mars et du 1er avril au 30 juin. La page Tarifs ne permet ni d'ajouter une période, ni d'en retirer, ni de la renommer (le nom n'est pas modifiable), et les remises de stage supposent trois trimestres. Le calcul des pensions, lui, sait déjà traiter un nombre quelconque de périodes.
 
@@ -1285,7 +1327,9 @@ Par ailleurs, les pages des week-ends, d'un plan de classe et d'un plan temporai
 
 ### P73. Catalogue des modèles : documents de Beauregard toujours listés
 
-- [ ] À faire
+- [x] À faire
+
+**Réalisé en alpha 0.73.8.** Un document sans objet dans l'établissement (cahiers d'internat sans internat, pôle BTS et week-ends sans classe post-bac) n'est plus listé (`CONDITIONS_PDF`, `documentUtile`, module 22). Il reste listé s'il a un modèle personnalisé, et « Afficher tous les documents » montre tout. Tout reste listé à Beauregard.
 
 **Constat.** La page Modèles de documents liste toujours « Cahier internat garçons », « Cahier internat filles », « Cahier internat pôle BTS » et « Présences du week-end », même dans un établissement qui n'a ni ces cahiers ni ces week-ends.
 
@@ -1299,7 +1343,9 @@ Par ailleurs, les pages des week-ends, d'un plan de classe et d'un plan temporai
 
 ### P74. Une aide propre à l'établissement
 
-- [ ] À faire
+- [x] À faire
+
+**Réalisé en alpha 0.73.8.** Chapitre « Notre établissement » de l'aide : questions-réponses, contact, lien vers la documentation, saisis dans l'aide elle-même par l'administration (`aideEtab`, `chapitresAide`, module 05). Tout est affiché comme du texte simple ; le lien n'est gardé que s'il est en http(s). Écart : le chapitre est rangé dans la fiche établissement (champ `aide` de la clé `etablissement`), pas dans une clé « aide ». Reste ouvert (« À compléter ») : l'emplacement du cahier des charges et du document « Versions et tests » ; la réponse de l'aide cite le lien de l'établissement quand il est saisi.
 
 **Constat.** Les questions fréquentes sont écrites dans le code. Un établissement ne peut pas y ajouter ses propres consignes (qui prévenir, où sont rangées les pièces numérisées, qui administre le widget). L'aide renvoie à un « cahier des charges » et à un document « Versions et tests » sans dire où ils se trouvent.
 
@@ -1313,7 +1359,9 @@ Par ailleurs, les pages des week-ends, d'un plan de classe et d'un plan temporai
 
 ### P75. Week-ends : réservés aux internes post-bac, nuits du vendredi et du samedi
 
-- [ ] À faire
+- [x] À faire
+
+**Réalisé en alpha 0.73.8.** Les nuits facturées (vendredi, samedi, dimanche), les classes et les régimes concernés se règlent dans Tarifs (`weekendNuits`, `weekendClasses`, `weekendRegimes` ; `reglagesWE`, `nuitsDuWE`, module 15). Sans réglage : internes des classes post-bac, nuits du vendredi et du samedi ; les pensions de Beauregard sont identiques avant et après sur le banc. Limite : les nuits possibles sont ces trois jours.
 
 **Constat.** La page des présences du week-end ne retient que les internes des classes post-bac, et ne connaît que les nuits du vendredi et du samedi. Un établissement qui facture d'autres nuitées ou d'autres publics ne peut pas s'en servir.
 

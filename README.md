@@ -39,7 +39,7 @@ Le widget n'utilise aucun CDN : ses bibliothèques et ses polices sont des copie
 | `docs/DOCUMENTATION_CODE.md` | La documentation du code : architecture, modèle de sécurité (domaines, profils, règles Grist), dictionnaire des tables, chaque module. |
 | `docs/NOTE_VERSION_0.73.md` | Pour l'administrateur : passer à l'alpha 0.73 et à chaque publication d'essai (ce qui change, règles à saisir, contrôles). |
 | `docs/DECISIONS.md` | Les décisions de l'établissement pilote que le widget applique (qui lit quoi, installation, publication). |
-| `docs/PROPOSITIONS.md` | Propositions d'amélioration, chapitre par chapitre, avec l'état de chacune (P1 à P51 réalisées en alpha 0.73.6). |
+| `docs/PROPOSITIONS.md` | Propositions d'amélioration, chapitre par chapitre, avec l'état de chacune (P1 à P51 réalisées en alpha 0.73.6 ; P52 à P75, réglages pour d'autres établissements, en alpha 0.73.8). |
 
 ## Contenu
 
@@ -80,7 +80,7 @@ Ce jeu ne couvre pas ce qui fait la difficulté d'un vrai document : saisies irr
 2. Modifier le ou les modules concernés dans `src/js/` (ou `src/widget.html`).
 3. Donner à la publication son numéro (alpha 0.73.1, 0.73.2…) dans la première ligne de `src/js/00_en_tete.js`, dans `VERSION_WIDGET` (`01_section_01…`) et dans le commentaire de `src/widget.html`.
 4. `node construire.js` (ou `npm run construire`) : construit `dist/` et `index.html` (et calcule les empreintes des fichiers de `lib/`) ; `npm run verifier` : eslint, puis contrôle de `lib/` (identique aux paquets npm, empreintes à jour).
-5. `npm test` : construit, puis lance les tests rapides (parcours de toutes les pages, effectifs, pensions, fonctions de la v48, de la v50 et de l’alpha 0.60, widget neutre, reprise de Beauregard, t14 à t28).
+5. `npm test` : construit, puis lance les tests rapides (parcours de toutes les pages, effectifs, pensions, fonctions de la v48, de la v50 et de l’alpha 0.60, widget neutre, reprise de Beauregard, t14 à t32).
 6. Avant de livrer : `npm run test:complet` (profils sous permissions avancées, imports réels, propriétaire, milliers d'actions au hasard ; une vingtaine de minutes), ou un relevé complet (`banc/releve_tests.js`) comparé à celui de la publication précédente.
 7. Mettre à jour `docs/` (note de version, guide, documentation du code).
 8. Publier sur `main` seulement avec l'accord de l'auteur : GitHub Pages sert la nouvelle version à l'adresse du widget. Vérifier le numéro affiché après rechargement.
@@ -114,6 +114,7 @@ Ce jeu ne couvre pas ce qui fait la difficulté d'un vrai document : saisies irr
 | `t24_alpha073.js` | alpha 0.73.5 (31 vérifications) : sorties de données. Cellules CSV commençant par `= + - @` neutralisées (montants négatifs intacts, téléphone `+33` neutralisé) dans `telechargerCSV` et `exporterCSV` ; export Excel en texte, jamais en formule ; adresse du webmail contrôlée (`javascript:`, `http:`, identifiants refusés), hôte affiché ; `mailto` et destinataires refusés pour une adresse piégée (`a@b.fr?bcc=x`) ; destinataires par défaut propres à chaque personne (anciens destinataires communs proposés tant que la personne n'a pas mémorisé les siens) ; « Nom <adresse> » et apostrophe avant `@` acceptés. |
 | `t25_bibliotheques.js` | alpha 0.73.5 : bibliothèques chargées depuis `lib/` avec leur empreinte (jsPDF, autoTable, SheetJS ; le banc compare l'empreinte de la balise au fichier), fichier altéré refusé, empreintes de `dist/` à jour, aucun appel de lecture de SheetJS, logos (seules les images `data:image/…` passent, aucune requête pour une adresse web). |
 | `t26_propositions_a.js`, `t27_propositions_b.js`, `t28_propositions_c.js` | propositions P1 à P51 de `docs/PROPOSITIONS.md`, par groupe de modules (05 à 10 ; 11 à 26 ; 01 à 04, 17, 20, 27 à 30) : une série de vérifications par proposition réalisée. |
+| `t29_etablissements_a.js`, `t30_etablissements_b.js`, `t31_etablissements_c.js`, `t32_etablissements_fin.js` | alpha 0.73.8, propositions P52 à P75 de `docs/PROPOSITIONS.md` (110, 122, 88 et 53 vérifications) : réglages pour d'autres établissements. Chaque réglage est vérifié dans les deux sens : sans réglage, le document de Beauregard se comporte comme avant ; avec un réglage, ou sur le document neutre, le widget suit l'établissement (numéro de démarche lu ou saisi, autorisations par clé, règles « qui est concerné », messagerie, périodes de pension, jours de prélèvement, week-ends, instances, aide « Notre établissement »…). |
 | `verifier_lib.js` | alpha 0.73.5, lancé par `npm run verifier` : fichiers de `lib/` identiques aux paquets npm, empreintes de `dist/` à jour, fichiers déjà publiés sur `main` intacts, Content-Security-Policy présente et non affaiblie. |
 | `navigateur_csp.js` | alpha 0.73.5 : essai dans un vrai navigateur (Chromium par Playwright, à installer à part) de `index.html` avec sa Content-Security-Policy : accueil, fiche, PDF, CSV, Excel, aperçus pdf.js ; zéro violation, aucune requête hors du poste, fichier de `lib/` modifié refusé (`npm run test:navigateur`). |
 | `profil_rendu.js` | Temps de rendu de chaque page dans le navigateur simulé (`node banc/profil_rendu.js`), pour repérer les pages lentes. |
