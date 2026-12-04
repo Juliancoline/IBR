@@ -48,13 +48,16 @@ try { new Function(js); } catch (e) { echec(`erreur de syntaxe après l'écritur
 // ----- Content-Security-Policy (alpha 0.73.5, constat 116) : écrite dans index.html et dist/index.html -----
 // Le navigateur n'exécute que les scripts du site du widget et le seul fichier de l'API de Grist (grist-plugin-api.js), ne contacte que le site du widget (fetch du worker de pdf.js),
 // ne charge polices et images que du site du widget (images aussi en data: et blob:), lance le worker de pdf.js depuis une adresse blob:.
-// Pas de 'unsafe-inline' ni de 'unsafe-eval' pour les scripts : aucun gestionnaire écrit dans le HTML (onclick="…"), aucun eval ni new Function.
+// Pas de 'unsafe-inline' pour les scripts : aucun gestionnaire écrit dans le HTML (onclick="…").
+// 'unsafe-eval' est OBLIGATOIRE (alpha 0.73.7) : la vraie bibliothèque grist-plugin-api.js est un paquet webpack dont chaque module passe par eval() ;
+// sans lui elle ne s'exécute pas, window.grist reste absent et le widget reste sur « Chargement des données… » (panne des 0.73.5 et 0.73.6).
+// Le widget lui-même n'utilise ni eval ni new Function ; les scripts venus d'ailleurs et les envois de données restent interdits.
 // 'unsafe-inline' pour les styles : le widget écrit beaucoup d'attributs style="…" (et l'API de Grist pose une balise <style> pour le thème).
 // frame-ancestors, report-uri et sandbox sont ignorés dans une balise meta : ils demanderaient un en-tête HTTP, que GitHub Pages ne permet pas de poser.
 // Vérifiée dans Chromium par banc/navigateur_csp.js (zéro violation, requêtes limitées au site du widget et à l'API de Grist).
 const CSP = [
   "default-src 'none'",
-  "script-src 'self' https://docs.getgrist.com/grist-plugin-api.js",   // ce seul fichier de Grist, pas tout le site (fichiers déposés…)
+  "script-src 'self' 'unsafe-eval' https://docs.getgrist.com/grist-plugin-api.js",   // ce seul fichier de Grist, pas tout le site (fichiers déposés…)
   "style-src 'self' 'unsafe-inline'",
   "font-src 'self'",
   "img-src 'self' data: blob:",
