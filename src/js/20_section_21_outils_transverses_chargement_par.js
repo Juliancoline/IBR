@@ -9,7 +9,7 @@
 // quand on l'ouvre, et les chapitres ouverts au profil sont préchargés en arrière-plan une fois l'accueil affiché.
 // P78 : une page ne charge que ce qu'elle lit. « Autorisations » et « Options » ne lisent pas la table de la vie scolaire (chambres, remarques) ;
 // les candidatures des parents viennent des dossiers eux-mêmes : ni candidatures, ni carnet, ni fiches santé. Les candidatures et l'infirmerie
-// (carnet, fiches santé) ont chacune leur lecture (chargerCandidaturesSeules, chargerInfirmerie, module 19) : les maîtres au pair ne lisent que
+// (carnet, fiches santé) ont chacune leur lecture (chargerCandidaturesSeules, chargerInfirmerie, module 20) : les maîtres au pair ne lisent que
 // les candidatures ; les pages qui lisaient les trois tables citent les deux lectures, pour que chaque table ne soit lue qu'une fois.
 const PAGE_CHARGE = {
   eleves: [chargerVieScolaire, chargerCandidaturesSeules, chargerInfirmerie, chargerIntendance, chargerPlans, chargerDossierScolaire],
@@ -37,7 +37,8 @@ const PAGE_CHARGE = {
   recherche: [chargerIntendance, chargerFregata],
 };
 const _faits = new Set(), _enCours = new Map();
-// P78 : chargerCandidatures (module 19) lit à la suite les candidatures puis l'infirmerie : une fois faite, les deux lectures séparées le sont aussi
+// P78 : chargerCandidatures (module 20) lit à la suite les candidatures puis l'infirmerie : une fois faite, les deux lectures séparées le sont aussi.
+// Le widget ne l'appelle plus (chaque page cite les deux lectures) : elle et cette correspondance ne servent plus qu'aux essais du banc.
 const LECTURES_COMPOSEES = new Map([[chargerCandidatures, [chargerCandidaturesSeules, chargerInfirmerie]]]);
 const noterFait = f => { _faits.add(f); (LECTURES_COMPOSEES.get(f) || []).forEach(x => _faits.add(x)); };
 function chargerUneFois(f) {
@@ -606,7 +607,7 @@ const rechercheTiersPermise = () => niveau('Intendance') !== 'Aucun' && peutVoir
 function fregataParDossier() { const m = new Map(); (S.fregata || []).forEach(f => { const n = String(f.Dossier || f.dossier || ''); if (n) m.set(n, f); }); return m; }
 // P76 : la liste des tiers n'est refaite que si quelque chose a pu changer. Elle est gardée tant que rien n'a été lu ni écrit dans Grist et que rien
 // n'a été recalculé (versionDonnees, module 05 : lectures, enregistrements, « ↶ Annuler », dossiers reçus de Grist, réglages), et tant que les
-// élèves, l'export FREGATA, l'intendance, les droits et le profil sont les mêmes objets. chargerProfil l'oublie aussi (module 30) : rien ne survit
+// élèves, l'export FREGATA, l'intendance, les droits et le profil sont les mêmes objets. chargerProfil l'oublie aussi (module 18) : rien ne survit
 // à un changement de profil. Sans versionDonnees, ou si Grist ne se laisse pas suivre, rien n'est gardé : la liste est refaite à chaque lettre.
 let _tiersMemo = null;
 const oublierTiers = () => { _tiersMemo = null; };
@@ -1021,7 +1022,7 @@ const LIGNES_DEFAUT_GRIST = new Set(['user.Accessin[EDITOR,OWNER]|all', 'user.Ac
 // Contenu des règles : Grist ne l'envoie qu'au propriétaire (ou à tous si « voir les règles » est cochée) ; les autres comptes reçoivent ces deux tables
 // vides (GranularAccess.ts, CensorshipInfo.filter). Un document neuf a toujours sa ligne historique n°1 (sandbox/grist/useractions.py, InitNewDoc) :
 // le propriétaire d'un document encore sans règle est donc reconnu, et lit « aucune règle posée » au lieu de « vérification réservée au propriétaire ».
-// P79 : les deux tables sont lues en même temps (lireTablesRegles, module 17) ; « lu » : la lecture déjà lancée pour le même affichage
+// P79 : les deux tables sont lues en même temps (lireTablesRegles, module 18) ; « lu » : la lecture déjà lancée pour le même affichage
 // (onglet « Règles Grist » de l'administration), qui n'est alors pas refaite.
 async function lireRegles(lu) {
   try {

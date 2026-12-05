@@ -49,6 +49,7 @@ const pieceDsc = pid => refDossier().pieces.find(x => x.id === pid) || PIECES_EX
 
 // ----- Lecture et écriture -----
 let _dscEnLecture = 0;   // P86 : lectures de la table en cours
+let _dscLectures = 0;    // P86 : avance au début et à la fin de chaque lecture (ecrireDsc : une lecture a-t-elle touché la copie pendant l'écriture ?)
 let _dscMajLocale = false;   // P86 : la copie en mémoire a reçu une écriture sans être relue depuis (voir lireAvantDsc)
 // P89 : rend la table telle que Grist vient de la donner (ou null) : majDonneesExamen (section Examens), qui la relit juste avant d'écrire, la
 // transmet comme état d'avant (opts.avant, module 21) au lieu de la faire lire une seconde fois
@@ -57,7 +58,7 @@ async function chargerDossierScolaire() {
   S.dsc = new Map(); S.dscAnnexes = new Map(); S.dscRefLigne = null; S.dscRefSauve = null; S.exaRefLigne = null; S.exaRef = null;
   S.dscDoublons = new Set();   // P86 : pièces qui ont plusieurs lignes (la dernière l'emporte) ; en retirer une demande une relecture
   S.dscLuLe = Date.now();      // P86 : heure de cette lecture (voir FRAICHEUR_DSC)
-  _dscEnLecture++;             // P86 : une copie en cours de remplissage ne reçoit pas de mise à jour locale (majLocaleDsc)
+  _dscEnLecture++; _dscLectures++;   // P86 : une copie en cours de remplissage ne reçoit pas de mise à jour locale (majLocaleDsc)
   _dscMajLocale = false;
   try {
     const tables = await listerTables(); if (!tables.includes(T_DSC)) return null;
@@ -79,7 +80,7 @@ async function chargerDossierScolaire() {
       S.dsc.set(`${k}|${r.Piece}`, r);
     });
   } catch (e) { lue = null; /* table non lisible avec ce profil : les raccourcis restent vides */ }
-  finally { _dscEnLecture--; }
+  finally { _dscEnLecture--; _dscLectures++; }
   return lue;
 }
 async function assurerTableDossier() {
@@ -99,7 +100,8 @@ async function assurerTableDossier() {
 //    change de place ou de service au point de ne plus être lue par ce profil, numéro de ligne non rendu ;
 //  - quand la dernière lecture de la table a plus de 30 secondes (FRAICHEUR_DSC) : la copie ne doit jamais vieillir beaucoup plus qu'avant,
 //    quand chaque enregistrement la rafraîchissait (pièces annexes, modifiées ou retirées par leur numéro de ligne) ;
-//  - quand une lecture de la table est en cours au moment de l'écriture (elle pourrait rapporter l'état d'avant) ;
+//  - quand une lecture de la table est en cours au retour de l'écriture, ou a commencé ou fini pendant l'écriture (page ouverte, « ↶ Annuler »,
+//    autre saisie) : elle a pu rapporter l'état d'avant, ou déjà la ligne écrite, qui serait alors rangée deux fois (ecrireDsc, _dscLectures) ;
 //  - après une écriture refusée (ecrireDsc) : la copie en mémoire était peut-être périmée.
 // La relecture d'après écriture servait aussi de contrôle à l'enregistrement suivant : c'est d'après la copie en mémoire qu'une pièce ou les dates
 // limites d'examen sont créées, modifiées ou retirées, et une ligne créée entre-temps par une autre personne ne doit pas être créée une seconde
@@ -162,13 +164,15 @@ async function lireAvantDsc() { return majLocalePossibleDsc() || _dscMajLocale ?
 // Écrit UNE ligne du dossier scolaire puis met la copie en mémoire à jour (apresEcritureDsc). Écriture refusée : la table est relue, puis l'erreur
 // remonte à l'appelant comme avant.
 async function ecrireDsc(action, opts = {}) {
+  const n0 = _dscLectures;
   let reponse; try { reponse = await appliquerActions([action], opts); } catch (err) { await chargerDossierScolaire(); throw err; }
-  await apresEcritureDsc(action, reponse);
+  await apresEcritureDsc(action, reponse, _dscLectures === n0);
 }
-// Après appliquerActions([action]) réussi, avec sa réponse
-async function apresEcritureDsc(action, reponse) {
+// Après appliquerActions([action]) réussi, avec sa réponse. « seule » : aucune lecture de la table n'a commencé ni fini pendant l'écriture ;
+// sinon la copie en mémoire a pu être remplacée entre-temps, et la table est relue (dans le doute, relire).
+async function apresEcritureDsc(action, reponse, seule = true) {
   if (!action) return;
-  let fait = false; try { fait = majLocaleDsc(action, ((reponse && reponse.retValues) || [])[0]); } catch (e) { fait = false; }
+  let fait = false; try { fait = seule && majLocaleDsc(action, ((reponse && reponse.retValues) || [])[0]); } catch (e) { fait = false; }
   if (fait) { _dscMajLocale = true; return; }
   await chargerDossierScolaire();
   if (!_auteurDsc || _auteurDsc.moi !== (S.moiExact || null)) { _auteurDsc = null; const id = action[0] === 'AddRecord' ? ((reponse && reponse.retValues) || [])[0] : action[0] === 'UpdateRecord' ? action[2] : null; if (id) apprendreAuteurDsc(id); }

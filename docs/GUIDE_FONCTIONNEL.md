@@ -1,6 +1,6 @@
 # Guide du widget Gestion des élèves (Interface Beau Regard)
 
-Version décrite : alpha 0.73 (publications d’essai 0.73.1 à 0.73.8) · mise à jour du 4 décembre 2026 · à tenir à jour à chaque version
+Version décrite : alpha 0.73 (publications d’essai 0.73.1 à 0.73.9) · mise à jour du 5 décembre 2026 · à tenir à jour à chaque version
 
 ## Table des matières
 
@@ -171,6 +171,7 @@ Version décrite : alpha 0.73 (publications d’essai 0.73.1 à 0.73.8) · mise 
   - [Les visites guidées](#les-visites-guidées)
   - [Ce qui a changé récemment (propositions P1 à P51)](#ce-qui-a-changé-récemment-propositions-p1-à-p51)
   - [Ce qui a changé récemment (propositions P52 à P75)](#ce-qui-a-changé-récemment-propositions-p52-à-p75)
+  - [Ce qui a changé récemment (propositions P76 à P94)](#ce-qui-a-changé-récemment-propositions-p76-à-p94)
 - [21. Glossaire](#21-glossaire)
 - [22. Points à compléter par l’établissement ou l’auteur](#22-points-à-compléter-par-létablissement-ou-lauteur)
 
@@ -1959,7 +1960,7 @@ Par défaut : Administrateur et Secrétariat en Modification ; Direction en Lect
 - Une pièce peut être « non concernée » d’office, selon ses règles (par exemple : élèves véhiculés seulement). Un état choisi à la main remplace cette règle.
 - « Effacer » vide la pièce : elle revient à son état de départ (« À traiter », ou « non concernée » selon ses règles).
 - Sur une pastille qui ouvre un document, le clic droit ouvre la fenêtre de saisie.
-- Pendant une saisie en série, la page n’est pas relue dans Grist après chaque pièce. Les pièces saisies au même moment par une autre personne apparaissent au plus tard à l’enregistrement qui suit 30 secondes, ou en rouvrant la page.
+- Pendant une saisie en série, les pièces saisies au même moment par une autre personne apparaissent à chaque enregistrement, comme avant : une pièce qu’elle vient de créer est modifiée, pas créée une seconde fois (à partir de votre deuxième enregistrement depuis l’ouverture du widget ; au premier, le widget décide d’après la liste lue à l’ouverture de la page). Ses pièces annexes apparaissent au plus tard à l’enregistrement qui suit 30 secondes, ou en rouvrant la page.
 - Les pièces saisies avant l’alpha 0.63 (suivi des pensions, documents de l’infirmerie) s’affichent déjà. Le bouton « Ranger ces pièces dans le dossier » les recopie dans le dossier scolaire.
 - Le droit d’ouvrir le document sur Fichiers ne dépend pas du widget. À compléter : qui peut ouvrir les liens de partage du dossier de Fichiers.
 
@@ -4409,6 +4410,30 @@ Cette liste résume les changements visibles apportés par les propositions P52 
 **Notes entre services.** Un profil créé par l’établissement reçoit les notes du service qu’il peut modifier ; l’administration peut choisir ce service (ligne « Service des notes »).
 
 **Administration.** Le numéro de la démarche n’est plus écrit dans le widget : il est lu dans le réglage de l’année, dans la synchronisation ou dans le nom de la table source, sinon il se saisit. Onglet « Année scolaire » : lien « recalculer la colonne « Élève » ». Onglet « Synchronisation » : « statuts inconnus » quand la synchronisation ne les donne pas. Liste de mise en place : quatre liens vers les réglages des services.
+
+## Ce qui a changé récemment (propositions P76 à P94)
+
+Les propositions P76 à P94, publiées avec l’alpha 0.73.9, rendent le widget plus rapide. Elles ne changent pas ce qu’il fait : mêmes écrans, mêmes textes, mêmes calculs, mêmes écritures dans Grist, mêmes droits. Le widget calcule moins, redessine moins et lit moins de tables. Aucune règle Grist n’est à changer. Le détail, page par page, est dans `docs/NOTE_VERSION_0.73.md` ; l’état de chaque proposition est dans `docs/PROPOSITIONS.md`.
+
+**Ce qui se voit.**
+- Dans l’aide, l’annuaire des élèves, le filtre des lignes d’un tableau de travail, la page Modifications et la page Pensions, la recherche filtre dès que vous cessez de taper, et non plus à chaque lettre. Les autres recherches fonctionnaient déjà ainsi.
+- Un seul clic sur « ↶ Annuler » défait l’enregistrement des effectifs d’octobre.
+- Trois listes ne sont plus relues à chaque geste. Ce qu’une autre personne vient de saisir y apparaît un peu plus tard : la liste des tableaux de travail (au retour sur la page, ou après l’un de vos enregistrements), les membres du conseil de discipline (à l’ouverture de la page, après un ajout ou un retrait), les pièces annexes du dossier scolaire (au plus tard à l’enregistrement qui suit 30 secondes).
+- En consultation seule, un bouton d’écriture que la page réactive est regrisé aussitôt.
+
+**Ce qui est plus rapide.**
+- **Accueil.** Les chiffres longs à calculer (dossiers scolaires complets, dossiers d’examen complets, dossiers de santé incomplets) et les dernières modifications sont gardés tant qu’aucune donnée n’a changé.
+- **Élèves.** Choisir un élève dans l’annuaire ne refait plus la liste. Le tableau des effectifs se calcule plus vite, avec les mêmes totaux.
+- **Statistiques.** Ouvrir ou fermer une liste de la vue d’ensemble ne refait plus les graphiques.
+- **Tableaux de travail.** Chercher, trier ou ouvrir un dossier dans la liste des tableaux ne relit plus Grist.
+- **FREGATA et Modifications.** Le rapprochement entre l’export et les dossiers est calculé une fois, puis gardé tant que rien n’a changé. Cocher une ligne du journal ne redessine plus le tableau.
+- **Secrétariat.** Les courriers en série et les courriels du publipostage se préparent plus vite. La saisie en série du dossier scolaire lit moins souvent la table.
+- **Intendance.** Dans les pensions, un filtre, la recherche, une période, un lot ou la fenêtre « Détail » ne recalculent plus la pension de chaque élève.
+- **Vie scolaire.** Les pages Autorisations, Options et Candidatures maître au pair ne lisent plus de tables dont elles ne se servent pas. Une chambre, une remarque ou une nuit de week-end lit la table une fois, au lieu de deux ou trois.
+- **Infirmerie.** La fiche santé de chaque élève est calculée une fois par affichage.
+- **Administration.** « Mon accès » et « Données et RGPD » demandent leurs tables en même temps.
+
+**Ce qui ne change pas.** « ↶ Annuler » et la corbeille reposent toujours sur l’état lu dans Grist juste avant l’écriture. L’ancien import FREGATA va toujours dans la corbeille. Ce que le widget garde pour aller plus vite est refait dès qu’une donnée change, et oublié au changement de profil ; rien de nouveau n’est gardé dans le navigateur.
 
 # 21. Glossaire
 

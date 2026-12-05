@@ -2,7 +2,7 @@
 // d'un enregistrement, tables relues après « ↶ Annuler ») des modules 02, 04, 17, 20, 28 et 30.
 // Aucun changement visible n'est attendu : chaque écran accéléré est comparé à ce que donnait le calcul d'avant (recopié ici, « __ref », ou refait
 // sans rien garder en mémoire), puis les lectures de Grist (fetchTable), les calculs et les passages de la surveillance de la page sont comptés.
-// Les nombres « avant » cités dans les libellés ont été relevés avec ce même fichier sur la version d'avant (alpha 0.73.9, commit ef2659a) :
+// Les nombres « avant » cités dans les libellés ont été relevés avec ce même fichier sur la version d'avant (alpha 0.73.8, commit ef2659a) :
 //   T35_JS=<chemin de l'ancien dist/widget_eleves_JS.js> node banc/t35_rapidite_c.js   (les vérifications de mesure échouent alors, c'est attendu)
 // Aucune donnée réelle : les notes, adresses et libellés d'essai sont inventés ici ; les dossiers sont pris au hasard dans les données du banc.
 const { creer, sleep } = require('./banc.js');
@@ -284,7 +284,7 @@ const outils = E => {
   // ===================================================================
   titre('P92 · Formulaire : correspondance calculée une fois par affichage, motifs préparés une fois');
   await essai('P92', async () => {
-    // la fonction d'avant (alpha 0.73.9), recopiée telle quelle : elle sert de référence
+    // la fonction d'avant (alpha 0.73.8), recopiée telle quelle : elle sert de référence
     I(`window.__ref = {
       motif: c => { const s = c.replace(/_[0-9a-f]{6}$/, '').replace(/[.*+?^\${}()|[\\]\\\\]/g, '\\\\$&').replace(/\\d{4}_\\d{4}/g, '\\\\d{4}_\\\\d{4}').replace(/(^|_)20\\d\\d(?=_|$)/g, '$120\\\\d\\\\d'); return new RegExp('^' + s + '(_[0-9a-f]{6})?$'); },
       resoudre: (P, dispo) => {

@@ -7,7 +7,7 @@
 // corrections, réglage de l'année ou du formulaire. Ce qui est gardé en mémoire avec ce numéro (chiffres coûteux des tuiles, rapprochement FREGATA)
 // est refait dès que le numéro a changé : rien ne survit à un chargement, un enregistrement, une annulation ni un changement de profil
 // (chargerProfil relit ses tables). Si les deux fonctions de Grist ne peuvent pas être suivies, le numéro change à chaque demande : rien n'est gardé.
-// Une seule lecture ne compte pas : celle des notes entre services (module 26), refaite toutes les 90 secondes. Rien de ce qui est gardé avec ce
+// Une seule lecture ne compte pas : celle des notes entre services (module 27), refaite toutes les 90 secondes. Rien de ce qui est gardé avec ce
 // numéro ne lit cette table (ni S.notes, ni les abonnements, ni les préférences des visites guidées) ; sans cette exception, tout serait recalculé
 // toutes les 90 secondes. Une écriture dans cette table compte comme les autres. À retirer si une mémoire venait à lire les notes.
 let _versionDonnees = 0, _lectureSuivie = null, _ecritureSuivie = null;
@@ -18,7 +18,7 @@ function suivreDonnees() {
     const api = grist.docApi;
     if (api.fetchTable === _lectureSuivie && api.applyUserActions === _ecritureSuivie) return true;
     const retour = () => { _versionDonnees++; setTimeout(donneesChangees, 0); };
-    // la promesse rendue se conclut comme celle de Grist (même résultat, même refus) : un refus que personne ne rattrape reste signalé (module 30)
+    // la promesse rendue se conclut comme celle de Grist (même résultat, même refus) : un refus que personne ne rattrape reste signalé (module 11)
     const suivre = (f, sansEffet) => function (...args) { if (sansEffet && sansEffet(args)) return f.apply(this, args);
       _versionDonnees++; return Promise.resolve(f.apply(this, args)).then(r => { retour(); return r; }, e => { retour(); throw e; }); };
     _versionDonnees++;   // des demandes ont pu partir avant le suivi
@@ -81,7 +81,7 @@ const TUILES = {
 // Les autres chiffres (simples comptages) sont refaits à chaque affichage ; celui de FREGATA passe par calculerAnomalies (P77).
 const CHIFFRES_GARDES = new Set(['dossier', 'exa-inscriptions', 'inf-listes']);
 let _chiffres = { cle: [], par: new Map() };
-const oublierChiffres = () => { _chiffres = { cle: [], par: new Map() }; };   // changement de profil (chargerProfil, module 11) : rien n'est gardé
+const oublierChiffres = () => { _chiffres = { cle: [], par: new Map() }; };   // changement de profil (chargerProfil, module 18) : rien n'est gardé
 function chiffresGardes() {
   // (intendance et export FREGATA : pièces demandées aux boursiers ou aux familles prélevées ; fiches santé et tarifs : par sûreté)
   const cle = [versionDonnees(), new Date().toDateString(), S.moi, S.profil, S.proprio, S.profilsActifs, JSON.stringify(S.droits || null),

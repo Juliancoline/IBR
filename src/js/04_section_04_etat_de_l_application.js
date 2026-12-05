@@ -116,7 +116,7 @@ function poserFil() {
   p.style.setProperty('--espace', COULEURS_ESPACE[espaceDePage(S.page)] || COULEURS_ESPACE.accueil);   // couleur de l'espace pour les accents de la page (alpha 0.67)
   const b = p.firstElementChild.querySelector('[data-fil-espace]'); if (b) b.addEventListener('click', () => ouvrirEspace(b.dataset.filEspace));
 }
-// P94 : une seule surveillance de la page (il y en avait deux : une ici pour le fil, une dans le module 30 pour la consultation seule et les tris).
+// P94 : une seule surveillance de la page (il y en avait deux : une ici pour le fil, une dans le module 11 pour la consultation seule et les tris).
 // Toute partie redessinée sans passer par la navigation (sous-onglet, filtre, résultats d'une recherche, bulle, ligne ajoutée) reçoit le fil
 // d'Ariane, le bandeau et la consultation seule, et ses tableaux deviennent triables. Seul ce qui vient d'être ajouté ou modifié est traité
 // (avant : tous les boutons et tous les tableaux de la page, à chaque modification). Le passage a toujours lieu dès la fin du code qui a modifié

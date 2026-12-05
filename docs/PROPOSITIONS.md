@@ -1,12 +1,12 @@
 # Interface Beau Regard : améliorations proposées
 
-Version examinée : alpha 0.73 · 2 décembre 2026 · état mis à jour pour l'alpha 0.73.8 (4 décembre 2026)
+Version examinée : alpha 0.73 · 2 décembre 2026 · état mis à jour pour l'alpha 0.73.9 (5 décembre 2026)
 
 ## Comment lire ce document
 
 Ce document rassemble des **propositions** issues d'une relecture du code du widget « Gestion des élèves ». C'est un menu dans lequel l'auteur choisit. Pour retenir une proposition, il suffit de cocher sa case « À faire » (remplacer `[ ]` par `[x]`).
 
-**État au 4 décembre 2026 (alpha 0.73.8).** Les propositions P1 à P51 (première partie) sont réalisées : 45 en alpha 0.73.6, et 6 l'étaient déjà depuis l'alpha 0.73.2 (lot 3 : P3, P7, P10, P16, P42, et l'essentiel de P43). Leur case est cochée, et une ligne sous chaque titre dit ce qui a été fait et l'écart éventuel avec la proposition. Quelques points restent à décider ou à vérifier hors du code : le seuil de la purge (P3), l'adresse du site des inscriptions (P1), l'affichage sur téléphone (P14), la règle des numéros d'avoir (P40), l'information de l'intendance (P41), la police complète des PDF (P46, suite en P120). Les propositions P52 à P75 (deuxième partie : souplesse pour d'autres établissements) sont réalisées en alpha 0.73.8, P57 en partie seulement (le reste de son constat était dépassé). Chaque réglage ajouté part de la valeur qui était écrite dans le code : l'établissement pilote garde les mêmes calculs et les mêmes textes, et aucune table, colonne ni règle d'accès Grist n'est ajoutée. Plusieurs propositions sont réalisées avec un écart ou une limite, noté sous leur titre : P54, P58, P63, P64, P66, P68, P72. Quatre points « à compléter » restent ouverts, faute d'information dans le dépôt : la façon dont la synchronisation donne le numéro de démarche (P55), le webmail des autres établissements (P63), les variantes de l'export FREGATA (P70), l'emplacement du cahier des charges et du document « Versions et tests » (P74). Trois points sont à décider ou à vérifier par l'établissement : les voies de recours du pilote (P58), la limite d'options qui bloque désormais (P66), le rangement des règles « qui est concerné » (P64). La liste des nouveaux réglages, avec l'endroit où ils se règlent et leur valeur de départ, est dans `docs/NOTE_VERSION_0.73.md` (section 0.73.8). Les parties 3 à 5 (P76 à P129) ne sont pas réalisées, sauf P98 et P120 (en partie). Le retrait de l'installation de secours (alpha 0.73.6) rend P124 et P128 en partie sans objet. La colonne « État » du tableau récapitulatif résume tout cela.
+**État au 5 décembre 2026 (alpha 0.73.9).** Les propositions P1 à P51 (première partie) sont réalisées : 45 en alpha 0.73.6, et 6 l'étaient déjà depuis l'alpha 0.73.2 (lot 3 : P3, P7, P10, P16, P42, et l'essentiel de P43). Leur case est cochée, et une ligne sous chaque titre dit ce qui a été fait et l'écart éventuel avec la proposition. Quelques points restent à décider ou à vérifier hors du code : le seuil de la purge (P3), l'adresse du site des inscriptions (P1), l'affichage sur téléphone (P14), la règle des numéros d'avoir (P40), l'information de l'intendance (P41), la police complète des PDF (P46, suite en P120). Les propositions P52 à P75 (deuxième partie : souplesse pour d'autres établissements) sont réalisées en alpha 0.73.8, P57 en partie seulement (le reste de son constat était dépassé). Chaque réglage ajouté part de la valeur qui était écrite dans le code : l'établissement pilote garde les mêmes calculs et les mêmes textes, et aucune table, colonne ni règle d'accès Grist n'est ajoutée. Plusieurs propositions sont réalisées avec un écart ou une limite, noté sous leur titre : P54, P58, P63, P64, P66, P68, P72. Quatre points « à compléter » restent ouverts, faute d'information dans le dépôt : la façon dont la synchronisation donne le numéro de démarche (P55), le webmail des autres établissements (P63), les variantes de l'export FREGATA (P70), l'emplacement du cahier des charges et du document « Versions et tests » (P74). Trois points sont à décider ou à vérifier par l'établissement : les voies de recours du pilote (P58), la limite d'options qui bloque désormais (P66), le rangement des règles « qui est concerné » (P64). La liste des nouveaux réglages, avec l'endroit où ils se règlent et leur valeur de départ, est dans `docs/NOTE_VERSION_0.73.md` (section 0.73.8). Les propositions P76 à P94 (troisième partie : rapidité) sont traitées en alpha 0.73.9, sans changement de comportement : même affichage, mêmes textes, mêmes écritures dans Grist, mêmes droits, et aucune table, colonne ni règle d'accès Grist ajoutée. Quatorze sont réalisées (P76, P77, P78, P80, P81, P83 à P88, P90, P91, P93). Quatre le sont avec une réserve, notée sous leur titre : P79 (la lecture du profil au démarrage n'est pas modifiée), P89 (l'état d'avant d'une écriture n'est jamais pris dans la mémoire du widget : « ↶ Annuler » repose toujours sur ce que Grist vient de donner), P92 (pas d'indicateur « modifié »), P94 (pas de regroupement par image affichée, qui aurait laissé un instant des boutons actifs en consultation seule). P82 n'est pas réalisée : son constat était dépassé depuis l'alpha 0.73.2, et supprimer la copie de l'ancien import FREGATA dans la corbeille est une décision du propriétaire. Les quelques écarts visibles (recherches qui filtrent une fois la frappe posée, un seul « ↶ Annuler » pour les effectifs d'octobre, saisies d'une autre personne vues un peu plus tard dans trois listes) sont décrits dans `docs/NOTE_VERSION_0.73.md` (section 0.73.9). Un point est à relire par le propriétaire : la relecture des notes entre services ne fait plus recalculer les chiffres gardés (P87). Deux constats faits pendant ce travail sont notés en septième partie (P138, P139). Les parties 4 et 5 (P95 à P129) ne sont pas réalisées, sauf P98 et P120 (en partie). Le retrait de l'installation de secours (alpha 0.73.6) rend P124 et P128 en partie sans objet. La colonne « État » du tableau récapitulatif résume tout cela.
 
 Les propositions sont rangées en quatre parties : ce qui change la vie des utilisateurs, ce qui rend le widget utilisable par d'autres établissements que Beauregard, ce qui le rend plus rapide, et ce qui rend le code plus facile à faire évoluer. Dans chaque partie, les plus rentables (beaucoup de bénéfice pour peu de travail) viennent en premier. Chaque proposition est numérotée (P1, P2…) pour qu'on puisse en parler, et donne :
 
@@ -18,7 +18,7 @@ Les propositions sont rangées en quatre parties : ce qui change la vie des util
 
 Les défauts de sécurité ne figurent pas ici : ils sont traités à part. Les relevés portent sur tous les chapitres du widget : accueil, aide, visite guidée, premiers pas, élèves, statistiques, tableaux de travail, FREGATA, journal des modifications, formulaire, administration, intendance (tarifs, pensions, avoirs), vie scolaire (autorisations, options, cahiers, plans, week-ends), infirmerie, candidatures et élections, notes entre services, PDF, secrétariat (conseil de discipline, modèles de documents, publipostage), dossier scolaire et examens. Quand plusieurs relevés décrivaient le même défaut, ils ont été réunis en une seule proposition.
 
-Le document compte 137 propositions : 51 pour les utilisateurs, 24 pour la souplesse, 19 pour la rapidité, 25 pour la réorganisation du code, et 10 points restés ouverts après le lot de sécurité 5 (alpha 0.73.5), ajoutés en cinquième partie, et 8 remarques du propriétaire (4 décembre 2026), en sixième partie.
+Le document compte 139 propositions : 51 pour les utilisateurs, 24 pour la souplesse, 19 pour la rapidité, 25 pour la réorganisation du code, et 10 points restés ouverts après le lot de sécurité 5 (alpha 0.73.5), ajoutés en cinquième partie, 8 remarques du propriétaire (4 décembre 2026), en sixième partie, et 2 constats faits en réalisant les propositions de rapidité (alpha 0.73.9), en septième partie.
 
 ## Tableau récapitulatif
 
@@ -99,25 +99,25 @@ Le document compte 137 propositions : 51 pour les utilisateurs, 24 pour la soupl
 | P73 | Catalogue des modèles : documents de Beauregard toujours listés | Établissements | moyen | Réalisée (0.73.8) |
 | P74 | Une aide propre à l'établissement | Établissements | moyen | Réalisée (0.73.8), un point à compléter |
 | P75 | Week-ends : réservés aux internes post-bac, nuits du vendredi et du samedi | Établissements | grand | Réalisée (0.73.8) |
-| P76 | Recherches qui redessinent toute la page à chaque frappe | Rapidité | petit | À faire |
-| P77 | Rapprochement FREGATA recalculé à chaque affichage | Rapidité | petit | À faire |
-| P78 | Données chargées pour rien à l'ouverture de certaines pages | Rapidité | petit | À faire |
-| P79 | Administration et « Mon accès » : tables lues une à une et relues | Rapidité | petit | À faire |
-| P80 | La liste des tableaux relit Grist à chaque frappe, tri ou dossier | Rapidité | petit | À faire |
-| P81 | Enregistrer les effectifs d'octobre réécrit aussi l'historique mensuel | Rapidité | petit | À faire |
-| P82 | Ancien import FREGATA copié dans la corbeille, mais pas toujours | Rapidité | petit | À faire |
-| P83 | Cahiers, week-ends, infirmerie : mêmes calculs refaits pour chaque élève | Rapidité | petit | À faire |
-| P84 | Publipostage : mêmes calculs refaits à chaque champ et à chaque lien | Rapidité | petit | À faire |
-| P85 | Pensions : tous les calculs refaits à chaque frappe ou clic | Rapidité | moyen | À faire |
-| P86 | Saisie en série : toute la table relue après chaque case | Rapidité | moyen | À faire |
-| P87 | Chiffres des tuiles recalculés à chaque affichage de l'accueil | Rapidité | moyen | À faire |
-| P88 | Effectif à une date : corrections recherchées une à une | Rapidité | moyen | À faire |
-| P89 | Chaque enregistrement relit des tables entières | Rapidité | moyen | À faire |
-| P90 | Dossier scolaire : état de chaque pièce calculé plusieurs fois | Rapidité | moyen | À faire |
-| P91 | Vue d'ensemble des statistiques : tout est recalculé pour ouvrir une liste | Rapidité | moyen | À faire |
-| P92 | Formulaire : correspondance recalculée plusieurs fois par affichage | Rapidité | moyen | À faire |
-| P93 | Courriers : la taille du texte cherchée par essais coûteux | Rapidité | moyen | À faire |
-| P94 | Surveillance de la page relancée à chaque petite modification | Rapidité | moyen | À faire |
+| P76 | Recherches qui redessinent toute la page à chaque frappe | Rapidité | petit | Réalisée (0.73.9) |
+| P77 | Rapprochement FREGATA recalculé à chaque affichage | Rapidité | petit | Réalisée (0.73.9) |
+| P78 | Données chargées pour rien à l'ouverture de certaines pages | Rapidité | petit | Réalisée (0.73.9) |
+| P79 | Administration et « Mon accès » : tables lues une à une et relues | Rapidité | petit | Réalisée (0.73.9), lecture du profil inchangée |
+| P80 | La liste des tableaux relit Grist à chaque frappe, tri ou dossier | Rapidité | petit | Réalisée (0.73.9) |
+| P81 | Enregistrer les effectifs d'octobre réécrit aussi l'historique mensuel | Rapidité | petit | Réalisée (0.73.9), un seul « Annuler » |
+| P82 | Ancien import FREGATA copié dans la corbeille, mais pas toujours | Rapidité | petit | Non réalisée : constat dépassé (0.73.2), décision à prendre |
+| P83 | Cahiers, week-ends, infirmerie : mêmes calculs refaits pour chaque élève | Rapidité | petit | Réalisée (0.73.9) |
+| P84 | Publipostage : mêmes calculs refaits à chaque champ et à chaque lien | Rapidité | petit | Réalisée (0.73.9) |
+| P85 | Pensions : tous les calculs refaits à chaque frappe ou clic | Rapidité | moyen | Réalisée (0.73.9), page Avoirs inchangée |
+| P86 | Saisie en série : toute la table relue après chaque case | Rapidité | moyen | Réalisée (0.73.9), lecture avant écriture gardée |
+| P87 | Chiffres des tuiles recalculés à chaque affichage de l'accueil | Rapidité | moyen | Réalisée (0.73.9), un point à relire |
+| P88 | Effectif à une date : corrections recherchées une à une | Rapidité | moyen | Réalisée (0.73.9) |
+| P89 | Chaque enregistrement relit des tables entières | Rapidité | moyen | Réalisée (0.73.9), état d'avant toujours lu dans Grist |
+| P90 | Dossier scolaire : état de chaque pièce calculé plusieurs fois | Rapidité | moyen | Réalisée (0.73.9) |
+| P91 | Vue d'ensemble des statistiques : tout est recalculé pour ouvrir une liste | Rapidité | moyen | Réalisée (0.73.9) |
+| P92 | Formulaire : correspondance recalculée plusieurs fois par affichage | Rapidité | moyen | Réalisée (0.73.9), sans indicateur « modifié » |
+| P93 | Courriers : la taille du texte cherchée par essais coûteux | Rapidité | moyen | Réalisée (0.73.9) |
+| P94 | Surveillance de la page relancée à chaque petite modification | Rapidité | moyen | Réalisée (0.73.9), sans regroupement par image |
 | P95 | Numéro de version écrit à cinq endroits | Code | petit | À faire |
 | P96 | Petits restes à nettoyer dans le module 01 | Code | petit | À faire |
 | P97 | Code mort et petites incohérences dans l'administration, la vie scolaire et le secrétariat | Code | petit | À faire |
@@ -161,6 +161,8 @@ Le document compte 137 propositions : 51 pour les utilisateurs, 24 pour la soupl
 | P135 | Visites guidées : les retravailler et détailler certains points | Remarques du propriétaire | moyen | À faire |
 | P136 | FREGATA : se servir de l'INE et de l'INA pour rattacher les élèves, d'une année à l'autre | Remarques du propriétaire | grand | À faire |
 | P137 | Tableaux de travail : un peu plus de tableur (totaux…) | Remarques du propriétaire | moyen | À faire |
+| P138 | Six recherches redessinent leur page sans vérifier qu'elle est encore affichée | Suites de la rapidité | petit | À faire |
+| P139 | Dossier scolaire : deux personnes peuvent encore créer la même ligne | Suites de la rapidité | petit | À faire |
 
 ---
 
@@ -1387,7 +1389,9 @@ Par ailleurs, les pages des week-ends, d'un plan de classe et d'un plan temporai
 
 ### P76. Recherches qui redessinent toute la page à chaque frappe
 
-- [ ] À faire
+- [x] À faire
+
+**Réalisé en alpha 0.73.9.** L'aide, l'annuaire, le filtre des lignes d'un tableau de travail et « Modifications » passent par `rechercheVive` (module 02, avec une option « sur place » pour un champ que l'affichage ne refait pas) : la liste est refaite une fois la frappe posée (140 ms), le curseur reste en place. Dans « Modifications », cocher une ligne ne change que le compteur des trois boutons de la sélection et la case « Tout sélectionner » (`majSelection`) ; dans l'annuaire, choisir un élève ne déplace que le surlignage (`surlignerSelection`). La liste des tiers payeurs de la recherche de l'accueil est gardée tant qu'aucune donnée n'a changé (`indexTiers`, module 20) et oubliée au changement de profil. Si des dossiers ont été reçus de Grist depuis l'affichage, l'annuaire et « Modifications » refont la page entière. Écart visible : ces recherches ne filtrent plus à chaque lettre.
 
 **Constat.** Plusieurs champs de recherche redessinent toute la page à chaque caractère tapé : l'aide, l'annuaire des élèves, le filtre des lignes d'un tableau de travail, et « Modifications » (où chaque case cochée redessine aussi tout le tableau). Sur une grande liste, la frappe devient saccadée. Le widget a pourtant déjà un outil qui attend la fin de la frappe et garde le curseur, utilisé par sept autres pages. Dans l'annuaire, choisir un élève redessine aussi toute la liste pour changer la ligne surlignée. La recherche de l'accueil, en mode « tiers payeurs », reparcourt tous les élèves et leurs informations de paiement à chaque lettre.
 
@@ -1401,7 +1405,9 @@ Par ailleurs, les pages des week-ends, d'un plan de classe et d'un plan temporai
 
 ### P77. Rapprochement FREGATA recalculé à chaque affichage
 
-- [ ] À faire
+- [x] À faire
+
+**Réalisé en alpha 0.73.9.** `calculerAnomalies` (module 09) garde son résultat. Il est refait dès que l'export, les décisions, les élèves, les classes, la date de rentrée ou la version des données (`versionDonnees`, module 05) ont changé, et oublié par `chargerFregata`, `chargerSuivi`, `recalculer` et au changement de profil. La page FREGATA, « Modifications » et la tuile de l'accueil lisent le même résultat ; le compteur `S._aTraiter` n'a plus de remise à zéro à part. Le risque cité est couvert par `banc/t33` et `banc/t36` : le résultat gardé est comparé à un calcul direct après une décision, un import, une écriture, « ↶ Annuler », des dossiers reçus de Grist et un réglage.
 
 **Constat.** Le rapprochement entre l'export FREGATA et les dossiers (comparaison de tous les champs, des responsables, recherche des noms proches) est refait entièrement trois fois à chaque affichage de la page FREGATA, et à chaque redessin de « Modifications » (donc à chaque frappe et à chaque case cochée) pour afficher le nombre d'anomalies restantes.
 
@@ -1415,7 +1421,9 @@ Par ailleurs, les pages des week-ends, d'un plan de classe et d'un plan temporai
 
 ### P78. Données chargées pour rien à l'ouverture de certaines pages
 
-- [ ] À faire
+- [x] À faire
+
+**Réalisé en alpha 0.73.9.** `PAGE_CHARGE` (module 20) ne charge plus la vie scolaire pour « Autorisations » et « Options », ni l'infirmerie pour les maîtres au pair, ni aucune des trois tables pour les candidatures des parents. Le chargement est séparé en `chargerCandidaturesSeules` et `chargerInfirmerie` (module 19). Écart : `chargerCandidatures` est gardée, mais le widget ne l'appelle plus ; elle ne sert qu'aux essais du banc (comme `LECTURES_COMPOSEES` et `noterFait`).
 
 **Constat.** À l'ouverture des pages « Autorisations » et « Options », le widget charge la table de la vie scolaire, qu'elles n'utilisent pas. Pour la page des maîtres au pair, il charge aussi les deux tables de l'infirmerie ; pour les élections, trois tables dont aucune ne sert.
 
@@ -1429,7 +1437,9 @@ Par ailleurs, les pages des week-ends, d'un plan de classe et d'un plan temporai
 
 ### P79. Administration et « Mon accès » : tables lues une à une et relues
 
-- [ ] À faire
+- [x] À faire
+
+**Réalisé en alpha 0.73.9, avec une réserve.** « Mon accès », l'onglet « Données et RGPD » et l'aperçu d'une restauration demandent leurs tables en même temps. Les deux tables des règles de Grist sont lues une fois par affichage (`lireTablesRegles`, module 17), et seulement par les onglets qui s'en servent (Installation, Règles Grist, Liste de mise en place). Changer le filtre du journal des consultations ne refait que son tableau (`journalConsultHTML`, module 20) ; les lignes gardées pour cela sont oubliées au changement de profil. Réserve : `chargerProfil` n'est pas modifié (ses lectures dépendent les unes des autres, aucune n'est faite deux fois), et `etapesDemarrage` garde ses trois attentes à la suite ; elle ne lit plus les règles qu'une fois.
 
 **Constat.** La page « Mon accès » lit une trentaine de tables l'une après l'autre, seulement pour savoir si elles sont lisibles et compter leurs lignes. L'onglet « Données et RGPD » en lit quatorze de la même façon à chaque affichage, même quand on change seulement le filtre du journal ; l'aperçu d'une restauration fait de même. L'administration relit aussi les deux tables où Grist range ses règles d'accès à chaque affichage, même pour un clic sur ↑ ou ↓ dans la liste des classes, puis l'onglet « Règles Grist » les relit encore.
 
@@ -1443,7 +1453,9 @@ Par ailleurs, les pages des week-ends, d'un plan de classe et d'un plan temporai
 
 ### P80. La liste des tableaux relit Grist à chaque frappe, tri ou dossier
 
-- [ ] À faire
+- [x] À faire
+
+**Réalisé en alpha 0.73.9.** Les deux tables ne sont relues qu'à l'entrée dans la page (et à tout affichage demandé par le widget : synchronisation, « ↶ Annuler ») et après un enregistrement (dossier créé, renommé, coloré ou supprimé, tableau rangé). La recherche, le tri, l'ouverture d'un dossier et la demande de confirmation redessinent la page à partir de la mémoire (`redessinerTableaux`, module 08) ; la liste des dossiers est calculée une fois par affichage. Conséquence annoncée par la proposition, notée dans le guide : un tableau créé entre-temps par une autre personne apparaît au retour sur la page.
 
 **Constat.** La page des tableaux de travail relit entièrement deux tables à chaque affichage, y compris quand on tape dans la recherche, change le tri ou ouvre un dossier. Pendant l'affichage, la liste des dossiers est aussi recalculée pour chaque carte.
 
@@ -1457,7 +1469,9 @@ Par ailleurs, les pages des week-ends, d'un plan de classe et d'un plan temporai
 
 ### P81. Enregistrer les effectifs d'octobre réécrit aussi l'historique mensuel
 
-- [ ] À faire
+- [x] À faire
+
+**Réalisé en alpha 0.73.9.** La seconde écriture est supprimée (module 07). Vérifié d'abord, comme le demandait la rubrique Risque : elle renvoyait l'historique tel quel et ne changeait la ligne que pour en ôter l'année en cours, que rien n'affiche. Écarts visibles : un seul « ↶ Annuler » défait l'enregistrement (il en fallait deux) ; la ligne `effectifs_historiques` n'est plus créée vide quand elle manque.
 
 **Constat.** Après avoir enregistré les effectifs d'octobre, le widget réécrit aussi l'historique mensuel, que cet onglet ne modifie jamais : une seconde écriture inutile, avec ses vérifications.
 
@@ -1473,6 +1487,8 @@ Par ailleurs, les pages des week-ends, d'un plan de classe et d'un plan temporai
 
 - [ ] À faire
 
+**Non réalisé : constat dépassé, décision à prendre.** Depuis l'alpha 0.73.2 (lot 3), les colonnes nouvelles sont ajoutées d'abord, à part : l'ancien import va toujours à la corbeille et l'import s'annule toujours. Le comportement ne dépend donc plus du fichier. Seul gain réalisé en alpha 0.73.9 : `importerFregata` transmet l'ancien import, qu'il vient de lire, comme état d'avant (`opts.avant`) : la table est lue 2 fois au lieu de 3, corbeille et « ↶ Annuler » inchangés. Remplacer les lignes sans copie dans la corbeille n'est pas fait : l'import ne serait plus annulable ni restaurable, et le texte « qui ira dans la corbeille » deviendrait faux. C'est un changement visible, donc une décision du propriétaire ; il suffirait de passer `{ sansCorbeille: true, sansAnnulation: true }` dans `importerFregata`.
+
 **Constat.** À chaque nouvel import FREGATA, l'ancien est remplacé. Quand l'export n'apporte pas de colonne nouvelle, toutes les lignes de l'ancien import sont copiées une à une dans la corbeille et l'import peut être annulé par « ↶ Annuler ». Quand une colonne nouvelle apparaît, rien n'est copié et l'import ne s'annule pas. Le comportement dépend donc du fichier, et la corbeille grossit d'un export entier à chaque import.
 
 **Proposition.** Choisir un seul comportement, par exemple : ajouter d'abord les colonnes nouvelles, puis remplacer les lignes sans copie dans la corbeille (l'export d'origine reste disponible dans FREGATA).
@@ -1485,7 +1501,9 @@ Par ailleurs, les pages des week-ends, d'un plan de classe et d'un plan temporai
 
 ### P83. Cahiers, week-ends, infirmerie : mêmes calculs refaits pour chaque élève
 
-- [ ] À faire
+- [x] À faire
+
+**Réalisé en alpha 0.73.9.** Cahiers : chaque élève est testé directement (`dansPublic`, module 15). Week-ends : les nuits « à l'année » sont gardées tant que les réglages sont les mêmes (`nuitsAnneeWE`), et les nuits de chaque étudiant sont calculées une fois par affichage (`bilanNuits`, qui remplace `nuitsAVenir`). Infirmerie : les notes du carnet sont rangées par élève à la lecture (`carnetParDossier`, module 19), et la fiche santé est calculée une fois par élève et par affichage. En plus de la proposition : les tuiles de l'accueil calculent les fiches santé une fois par affichage (`santesInscrits`, module 05), au lieu de jusqu'à quatre fois par inscrit.
 
 **Constat.** Plusieurs pages refont pour chaque élève un calcul qui ne dépend que de la page :
 - cahiers d'internat : la liste des internes garçons, filles ou post-bac est recalculée pour chaque élève testé ;
@@ -1502,7 +1520,9 @@ Par ailleurs, les pages des week-ends, d'un plan de classe et d'un plan temporai
 
 ### P84. Publipostage : mêmes calculs refaits à chaque champ et à chaque lien
 
-- [ ] À faire
+- [x] À faire
+
+**Réalisé en alpha 0.73.9.** L'empreinte de l'index des champs est calculée une fois par traitement (`avecIndexTenu`, module 23), et non plus pour chaque champ. Dans la fenêtre des courriels, l'objet et le texte de chaque destinataire sont préparés une fois (`mailsPrepares`) ; les champs du mode groupé ne refont que les liens des lots (`majLiensLots`). Les textes préparés sont refaits si les données ont changé pendant que la fenêtre est ouverte, et oubliés au changement de profil.
 
 **Constat.** Dans le publipostage, la liste des champs disponibles vérifie si elle est à jour en recalculant une longue empreinte (droits, tableaux, colonnes, formulaire) pour chaque champ remplacé, chaque vérification pendant la frappe et chaque puce. Dans la fenêtre des courriels, le texte de chaque destinataire est calculé deux fois, puis tous les liens sont refaits à chaque lettre tapée dans l'objet ou le message groupé.
 
@@ -1516,7 +1536,9 @@ Par ailleurs, les pages des week-ends, d'un plan de classe et d'un plan temporai
 
 ### P85. Pensions : tous les calculs refaits à chaque frappe ou clic
 
-- [ ] À faire
+- [x] À faire
+
+**Réalisé en alpha 0.73.9.** Table « trimestre et élève → montant figé » attachée à la liste des verrous (`fige`, module 12) ; la recherche attend la fin de la frappe (`rechercheVive`) ; le bilan calcule une fois le lot de chaque élève par trimestre (`statsPension`). Écart avec la proposition : rien n'est gardé « jusqu'au prochain chargement ». La liste des pensions calculées est passée par le geste lui-même (`vuePension(reprise)`, `filtrer`) quand la page se redessine pour un filtre, la recherche, une période, un lot, un onglet, une demande de confirmation ou la fenêtre « Détail » ; elle n'est reprise que si rien n'a changé (`clePension` : version des données, jour, listes lues, profil, droits). Tout autre affichage recalcule. La rubrique Risque est couverte par `banc/t36` : page identique à la lettre à un affichage complet, exports CSV et PDF comparés après des gestes de filtre, tout recalculé après un tarif changé ou des dossiers reçus. Restent recalculés à chaque clic, parce qu'ils n'ont pas accès à cette liste : les onglets et filtres de la page Avoirs (module 21) et la confirmation « Revenir au calcul automatique » de la fenêtre « Détail ».
 
 **Constat.** À chaque affichage de la page Pensions, le widget recalcule la pension de chaque élève, le rapprochement avec FREGATA et les propositions d'avoirs. Or la recherche « Élève ou tiers payeur… » redessine toute la page à chaque lettre tapée, et chaque filtre aussi. Pour savoir si un montant est déjà facturé, le widget parcourt tous les lots verrouillés, pour chaque élève et chaque trimestre. Le bilan statistique refait les mêmes calculs pour chaque case de son tableau.
 
@@ -1530,7 +1552,9 @@ Par ailleurs, les pages des week-ends, d'un plan de classe et d'un plan temporai
 
 ### P86. Saisie en série : toute la table relue après chaque case
 
-- [ ] À faire
+- [x] À faire
+
+**Réalisé en alpha 0.73.9, la lecture d'avant écriture étant gardée.** Après l'écriture, la copie en mémoire reçoit la valeur envoyée et le numéro de ligne rendu par Grist, sans relecture : vie scolaire et week-ends (module 15), dossier scolaire et examens (modules 24 et 25, `ecrireDsc`), membres du conseil de discipline (module 18). Une case de vie scolaire ou de week-end lit la table 1 fois au lieu de 2 ou 3 (la lecture d'avant écriture sert aussi d'état d'avant pour « ↶ Annuler », voir P89). Garde-fous, ajoutés après relecture : vie scolaire et week-ends, la copie n'est mise à jour sans relecture que si l'écriture a été seule à toucher la table ; deux saisies qui se chevauchent relisent comme avant. Dossier scolaire : la table est lue avant d'écrire une pièce ou une date limite (`lireAvantDsc`), pour ne pas créer une ligne qu'une autre personne vient de créer ; une pièce créée coûte donc 1 lecture comme avant, une pièce modifiée ou retirée 1 au lieu de 2 ; la copie est relue dès qu'elle a plus de 30 secondes. Au premier enregistrement de la session et quand le compte n'est pas reconnu, la table est relue après chaque écriture, comme avant (voir P139). Écart assumé : une ligne supprimée entre-temps par une autre personne est recréée, au lieu du message « Enregistrement impossible ». Conseil de discipline : la liste des membres est relue à l'ouverture de la page, après un ajout et après un retrait.
 
 **Constat.** Plusieurs pages relisent entièrement leur table après chaque petite écriture, puis redessinent toute la page :
 - vie scolaire et week-ends : chaque chambre, remarque ou nuit cochée entraîne deux lectures complètes de la table ; cocher 40 étudiants en fait 80 ;
@@ -1547,7 +1571,9 @@ Par ailleurs, les pages des week-ends, d'un plan de classe et d'un plan temporai
 
 ### P87. Chiffres des tuiles recalculés à chaque affichage de l'accueil
 
-- [ ] À faire
+- [x] À faire
+
+**Réalisé en alpha 0.73.9.** La liste des tuiles est une constante hors de `vueMenu` (`TUILES`, module 05). Les trois chiffres coûteux (dossiers scolaires complets, dossiers d'examen complets, dossiers de santé incomplets) et les trois dernières modifications sont gardés (`garder`, `chiffresGardes`) tant que la version des données (`versionDonnees`), le jour, le compte, le profil, les droits et les listes lues sont les mêmes ; ils sont oubliés au changement de profil. Les autres chiffres, simples comptages, sont refaits à chaque affichage ; celui de FREGATA passe par P77. Un point à relire par le propriétaire : la relecture des notes entre services, toutes les 90 secondes, n'avance plus la version des données (`lectureSansEffet`). C'est sûr tant qu'aucun résultat gardé ne lit les notes ; la condition est écrite dans le code et dans `docs/DOCUMENTATION_CODE.md`.
 
 **Constat.** À chaque affichage de l'accueil, le widget reconstruit les 24 tuiles et recalcule leurs chiffres : bilan du dossier scolaire de chaque inscrit, bilan d'examen de chaque candidat, pièces d'infirmerie, anomalies FREGATA, changements importants. Or l'accueil est redessiné après le préchargement, à chaque envoi de données par Grist et, pour la carte des notes, toutes les 90 secondes.
 
@@ -1561,7 +1587,9 @@ Par ailleurs, les pages des week-ends, d'un plan de classe et d'un plan temporai
 
 ### P88. Effectif à une date : corrections recherchées une à une
 
-- [ ] À faire
+- [x] À faire
+
+**Réalisé en alpha 0.73.9.** Index « dossier et colonne → correction » attaché à la liste des corrections (`indexCorrections`, pour `correctionDe`, module 12). Les effectifs sont gardés date par date (`effectifAu`, module 06) tant que les élèves, les corrections, la date de rentrée, les colonnes et la version des données sont les mêmes ; le tableau des effectifs et l'onglet « Effectif pluriannuel » (`effectifsMensuelsEnCours`) s'en servent. L'onglet d'octobre compte l'effectif à une seule date (`photoAu`) : il profite de l'index, sans rien garder. Le risque cité est couvert par `banc/t33` et `banc/t36` : effectifs comparés au calcul direct, à 14 dates, après chaque sorte de changement.
 
 **Constat.** Pour calculer l'effectif à une date, le widget cherche deux fois par élève, dans toute la liste des corrections, celle qui le concerne. Le tableau des effectifs fait ce calcul une fois pour la date choisie puis une fois par mois écoulé ; les onglets d'octobre et pluriannuel refont les douze mois à chaque redessin.
 
@@ -1575,7 +1603,9 @@ Par ailleurs, les pages des week-ends, d'un plan de classe et d'un plan temporai
 
 ### P89. Chaque enregistrement relit des tables entières
 
-- [ ] À faire
+- [x] À faire
+
+**Réalisé en alpha 0.73.9, avec une réserve.** Seules les tables touchées par un enregistrement sont relues (`chargerSuivi(seulement)`, `tablesSuiviDe`, `rechargerTables`), y compris pour neuf enregistrements des pensions, des week-ends et des maîtres au pair. Les colonnes des tables de suivi sont vérifiées dans la description des tables (`colonnesDecrites`, module 09) et ajoutées en un seul appel. `executerSuivi` (module 20) ne lit une table que si son état d'avant sert, et accepte la table que l'appelant vient de lire pour cet enregistrement (`opts.avant` : réglages, vie scolaire, week-ends, fiche santé, données d'examen, dossier scolaire, import FREGATA). Réserve : l'état d'avant n'est jamais pris dans les données déjà chargées. La mémoire du widget peut dater de la saisie d'une autre personne, et « ↶ Annuler » remettrait alors une valeur fausse. Ne lire que les lignes concernées est impossible : le widget ne lit que des tables entières. Corriger une case d'un tableau de travail (`enregistrerValeur`) lit donc toujours toute la table des valeurs avant d'écrire ; de même une case d'un membre du conseil de discipline lit encore sa table. L'unification de l'intendance (module 13) est modifiée de la même façon, mais n'a pas d'essai au banc.
 
 **Constat.** Pour pouvoir annuler, chaque modification relit d'abord en entier la table concernée : corriger une case d'un tableau de travail télécharge toutes les cases de tous les tableaux. Après chaque correction ou décision (par exemple « Laisser tel quel »), le widget relit aussi en entier quatre tables de suivi, dont le journal, qui ne fait que grossir. La vérification des tables de suivi lit tout le journal pour contrôler la présence de quatre colonnes, puis ajoute chaque colonne manquante par un appel séparé.
 
@@ -1589,7 +1619,9 @@ Par ailleurs, les pages des week-ends, d'un plan de classe et d'un plan temporai
 
 ### P90. Dossier scolaire : état de chaque pièce calculé plusieurs fois
 
-- [ ] À faire
+- [x] À faire
+
+**Réalisé en alpha 0.73.9.** L'état de chaque pièce est calculé une fois par élève et par affichage (`etatDe` dans `vueDossier`, repris par `bilanEleve(e, pieces, etatDe)`, module 24) ; le bilan de la classe, les compteurs des intercalaires, les en-têtes et les cases le relisent. Écart : l'export CSV et le PDF, faits plus tard au clic, recalculent.
 
 **Constat.** Dans la page du dossier scolaire, l'état d'une même pièce pour un même élève est recalculé pour le bilan de la classe, pour le compteur de chaque intercalaire (le compteur « Toutes les classes » refait le bilan de tous les inscrits, puis encore une fois classe par classe), pour les en-têtes de colonnes, les cases et l'export.
 
@@ -1603,7 +1635,9 @@ Par ailleurs, les pages des week-ends, d'un plan de classe et d'un plan temporai
 
 ### P91. Vue d'ensemble des statistiques : tout est recalculé pour ouvrir une liste
 
-- [ ] À faire
+- [x] À faire
+
+**Réalisé en alpha 0.73.9.** Ouvrir une liste, la fermer ou changer son ordre ne redessine que le bloc de la liste (`dessinerListe`, `#stat-liste`, module 07) ; l'adresse est analysée une fois par élève ; les mois sont triés d'après une clé calculée avant le tri. La page entière est refaite si les données ont été remplacées depuis l'affichage.
 
 **Constat.** Chaque clic sur une tuile, sur « Fermer » ou sur l'ordre de tri refait les dix listes et la vingtaine de graphiques. L'adresse de chaque élève est analysée trois fois (région, département, commune). Le tri « Démissions par mois » recherche un élève à chaque comparaison.
 
@@ -1617,7 +1651,9 @@ Par ailleurs, les pages des week-ends, d'un plan de classe et d'un plan temporai
 
 ### P92. Formulaire : correspondance recalculée plusieurs fois par affichage
 
-- [ ] À faire
+- [x] À faire
+
+**Réalisé en alpha 0.73.9, sans l'indicateur « modifié ».** La correspondance est calculée une fois par affichage (`calculerCorrespondance`, `_resolusAffichage`, module 28) et chaque motif de colonne est préparé une seule fois (`motifColonne`, module 20). L'indicateur « modifié » n'est pas fait : il resterait vrai après une modification défaite à la main (bouton « Enregistrer » actif à tort), pour un gain nul (la comparaison exacte coûte 0,004 ms). L'écran est toujours redessiné en entier à chaque clic ; seul son calcul est allégé.
 
 **Constat.** Dans Administration › Formulaire, chaque clic redessine tout l'écran ; la correspondance entre les informations et les colonnes de la démarche y est recalculée cinq fois, et chaque recherche de colonne reconstruit son motif. La détection des changements non enregistrés compare deux copies complètes du réglage.
 
@@ -1631,7 +1667,9 @@ Par ailleurs, les pages des week-ends, d'un plan de classe et d'un plan temporai
 
 ### P93. Courriers : la taille du texte cherchée par essais coûteux
 
-- [ ] À faire
+- [x] À faire
+
+**Réalisé en alpha 0.73.9.** Les valeurs sont calculées une fois par destinataire, les essais se font dans un seul document (`documentEssai`, module 18) et la taille se trouve en quatre essais au plus (`tailleQuiTient`). Écart : la recherche ne part pas du milieu de l'intervalle mais de la taille d'origine, puis de la suivante (les deux cas courants, autant d'essais qu'avant), puis du milieu de ce qui reste. La taille trouvée est la même qu'avant dans tous les cas (vérifié dans `banc/t34`).
 
 **Constat.** Pour qu'une convocation, une notification ou un courrier du publipostage tienne sur une page, le widget le fabrique jusqu'à six fois en réduisant la taille du texte, avec un nouveau document à chaque essai. Dans le publipostage, chaque essai recalcule aussi toutes les valeurs du destinataire, dont sa pension : jusqu'à sept calculs de pension par destinataire.
 
@@ -1645,7 +1683,9 @@ Par ailleurs, les pages des week-ends, d'un plan de classe et d'un plan temporai
 
 ### P94. Surveillance de la page relancée à chaque petite modification
 
-- [ ] À faire
+- [x] À faire
+
+**Réalisé en alpha 0.73.9, sans regroupement par image.** Une seule surveillance de la page (`surveillerVue`, module 04), qui ne traite que ce qui vient d'être ajouté ou modifié ; le profil est appliqué une fois par affichage (`avecProfil`, module 19) ; `vueTableaux` est déclarée une fois. « Au plus un passage par image affichée » n'est pas fait : un délai laisserait un instant des boutons d'écriture actifs en consultation seule. Le passage reste dans la microtâche qui suit la modification. Écart visible : une commande d'écriture que le code réactive est regrisée aussitôt (avant : à la modification suivante de la page). Le test des profils (`t3_profils`) donne les mêmes profils, les mêmes pages et les mêmes refus de Grist que la version précédente.
 
 **Constat.** Le widget surveille la zone de la page : à chaque modification, même minime (résultats d'une recherche, bulle, ligne ajoutée), il reparcourt tous les boutons de la page pour griser ceux d'écriture et prépare de nouveau les tris de tous les tableaux. Un second dispositif surveille la même zone pour le fil d'Ariane. Pour l'administration, la corbeille et la liste des tableaux, le profil est en plus appliqué deux fois à chaque affichage (une fois par la page elle-même, une fois par l'affichage commun ; la liste des tableaux est même déclarée deux fois).
 
@@ -2193,6 +2233,8 @@ Huit remarques faites par le propriétaire après avoir utilisé l'alpha 0.73.8.
 
 - [ ] À faire
 
+**Lien avec la rapidité (alpha 0.73.9).** P84 et P93 sont réalisées : les textes des courriels sont préparés une fois par affichage de la fenêtre (`mailsPrepares`), l'index des champs est tenu le temps d'un traitement (`avecIndexTenu`) et les valeurs sont calculées une fois par destinataire. Une liste d'envoi devra passer par ces mêmes fonctions, et tout ce qu'elle garderait en mémoire devra être oublié au changement de profil (`oublierMemoires`, module 30).
+
 **Constat.** Les tableaux de travail et le publipostage permettent déjà beaucoup, mais ils ne se parlent pas : on ne peut pas choisir comme destinataires d'un courrier les élèves d'un tableau de travail, ni garder une liste d'envoi pour la réutiliser. Le publipostage reste par ailleurs imparfait à l'usage (choix des destinataires, enchaînement des étapes).
 
 **Proposition.** Un concept à pousser, en plusieurs temps :
@@ -2242,6 +2284,8 @@ Huit remarques faites par le propriétaire après avoir utilisé l'alpha 0.73.8.
 ### P134. Accueil : déplacer ou masquer des modules, par service
 
 - [ ] À faire
+
+**Lien avec la rapidité (alpha 0.73.9).** Depuis P87, la liste des tuiles est une constante hors de `vueMenu` (`TUILES`, module 05) : c'est elle qu'un réglage d'ordre ou de masquage lira. Trois chiffres sont gardés d'un affichage à l'autre (`CHIFFRES_GARDES`) ; ils ne dépendent ni de l'ordre ni des tuiles masquées. Une tuile masquée ne doit pas pour autant faire calculer son chiffre.
 
 **Constat.** L'ordre et la liste des tuiles de l'accueil sont les mêmes pour tous les profils d'un service. Un secrétariat qui ne se sert pas du conseil de discipline (il le traite autrement) le voit quand même, et ne peut pas mettre le publipostage en premier.
 
@@ -2298,3 +2342,37 @@ Huit remarques faites par le propriétaire après avoir utilisé l'alpha 0.73.8.
 **Risque.** Aucune formule libre saisie par l'utilisateur (ni `eval`, ni formule envoyée à Grist ou écrite dans un CSV : voir `celluleCSV`). Les totaux doivent suivre le filtre affiché et le dire. Colonnes protégées : un total ne doit pas révéler une donnée que le profil ne lit pas.
 
 <sub>Emplacement : 08 vueTableau, vueEditeur, valeurTravail, exporterCSV, excelTableau, pdfTableau, feuillesTableau.</sub>
+
+---
+
+## 7. Suites des propositions de rapidité (alpha 0.73.9)
+
+Deux constats faits en réalisant les propositions P76 à P94. Ils ne sont **pas corrigés** : le premier est un défaut ancien, hors du sujet de la rapidité ; le second demande une lecture de plus, donc un choix.
+
+### P138. Six recherches redessinent leur page sans vérifier qu'elle est encore affichée
+
+- [ ] À faire
+
+**Constat.** Six champs de recherche rappellent l'affichage de leur page 140 ms après la dernière frappe, sans vérifier que cette page est encore à l'écran : récapitulatif des autorisations, cahiers, options, publipostage, dossier scolaire, examens. Une frappe suivie d'un changement de page en moins de 140 ms redessine l'ancienne page par-dessus la nouvelle ; un clic sur le menu remet tout en ordre. Le défaut est ancien (il est dans l'alpha 0.73.8) et ne donne accès à rien de plus : la page redessinée est celle que le profil venait d'ouvrir. Les recherches reprises en alpha 0.73.9 (aide, annuaire, tableau de travail, « Modifications », pensions) ont cette vérification. Le même défaut, sur la recherche de la liste des tableaux, a disparu avec P80 : c'est ce qui change le chemin du test à clics au hasard (`t2`).
+
+**Proposition.** Une vérification de `S.page` dans chaque appel, ou une seule dans `rechercheVive` : noter la page au moment de la frappe, et ne rien redessiner si elle a changé.
+
+**Effort.** Petit.
+
+**Risque.** Faible. Vérifier que la recherche fonctionne toujours dans une page ouverte sur un onglet (examens).
+
+<sub>Emplacement : 02 rechercheVive ; 15 vueAutorisations (#a-q), vueCahiers (#c-q) ; 16 vueOptions (#o-q) ; 23 publipostage (#pp-q) ; 24 vueDossier (#dsc-q) ; 25 vueExamens (#exa-q).</sub>
+
+### P139. Dossier scolaire : deux personnes peuvent encore créer la même ligne
+
+- [ ] À faire
+
+**Constat.** Depuis l'alpha 0.73.9 (P86), le widget lit la table du dossier scolaire juste avant d'écrire une pièce ou une date limite d'examen : une ligne qu'une autre personne vient de créer est modifiée, pas créée une seconde fois. Dans deux cas, il décide encore d'après la copie lue plus tôt, comme dans les versions précédentes : au premier enregistrement de la session (il n'a pas encore appris le texte que Grist écrit comme auteur pour ce compte), et quand le compte n'est pas reconnu (profils non installés, texte d'auteur non reconnu). Deux personnes peuvent alors créer chacune la ligne « _examens » des dates limites, ou la ligne d'une même pièce. Ce n'est pas une régression : la version précédente créait ces deux lignes dans les mêmes conditions.
+
+**Proposition.** Lire la table avant d'écrire dans tous les cas, et la transmettre comme état d'avant pour « ↶ Annuler ».
+
+**Effort.** Petit.
+
+**Risque.** Une lecture de plus par enregistrement dans ces deux cas (saisie en série plus lente quand le compte n'est pas reconnu). Repasser `banc/t34` et `banc/t36` (saisie à deux sur le même document).
+
+<sub>Emplacement : 24 lireAvantDsc, majLocalePossibleDsc, enregistrerPiece, ecrireDsc ; 25 enregistrerDateLimite.</sub>

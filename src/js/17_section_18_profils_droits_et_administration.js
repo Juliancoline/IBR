@@ -89,7 +89,7 @@ async function assurerTableParam(t) {
   }
 }
 // P89 : quand la ligne du réglage est cherchée ici, la table qui vient d'être lue sert aussi d'état d'avant pour « ↶ Annuler » (opts.avant,
-// module 20) : elle n'est pas lue une seconde fois juste après. Une ligne fournie par l'appelant vient de la mémoire : l'état d'avant est alors relu.
+// module 21) : elle n'est pas lue une seconde fois juste après. Une ligne fournie par l'appelant vient de la mémoire : l'état d'avant est alors relu.
 async function paramEcrire(cle, valeur, ligne) {
   const t = TABLE_PARAM[cle];
   await assurerTableParam(t);

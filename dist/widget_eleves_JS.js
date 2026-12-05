@@ -1,4 +1,4 @@
-// Onglet JavaScript du widget : Gestion des élèves alpha 0.73.8 (Interface Beau Regard : sécurité renforcée, installation par URL)
+// Onglet JavaScript du widget : Gestion des élèves alpha 0.73.9 (Interface Beau Regard : sécurité renforcée, installation par URL)
 // Source du widget : table Demarche_<numéro>_champs de l'établissement (synchronisée depuis Démarche Numérique, jamais modifiée ici)
 // Niveau d'accès requis : « Accès complet » (pour créer et remplir les tableaux de travail)
 
@@ -61,7 +61,7 @@ const ADRESSE_SERVICE = 'https://www.demarches-simplifiees.fr';
 let ETAB = { nom: '', ville: '', adresse: '', titre: '', termine: false };
 const nomEtab = () => ETAB.nom || '';
 const titreEtab = () => (ETAB.titre || ETAB.nom || 'Gestion des élèves').toUpperCase();
-const VERSION_WIDGET = 'alpha 0.73.8';   // nom de la mise à jour, affiché dans la barre et sur l'accueil (historique : document « Versions et tests »)
+const VERSION_WIDGET = 'alpha 0.73.9';   // nom de la mise à jour, affiché dans la barre et sur l'accueil (historique : document « Versions et tests »)
 // Identité « Interface Beau Regard » (alpha 0.65, espaces complétés en alpha 0.66) : une couleur de pastille par espace, le monogramme reste en bleu France
 const COULEURS_ESPACE = { accueil: '#6A6AF4', eleves: '#CF96A5', stats: '#868696', tableaux: '#A3876A', intendance: '#B5830A', viesco: '#00877A', secretariat: '#6B3D96', infirmerie: '#A3305A', admin: '#6A6AF4' };
 const SANS_OBJET = 'sans objet';
@@ -534,7 +534,7 @@ function poserFil() {
   p.style.setProperty('--espace', COULEURS_ESPACE[espaceDePage(S.page)] || COULEURS_ESPACE.accueil);   // couleur de l'espace pour les accents de la page (alpha 0.67)
   const b = p.firstElementChild.querySelector('[data-fil-espace]'); if (b) b.addEventListener('click', () => ouvrirEspace(b.dataset.filEspace));
 }
-// P94 : une seule surveillance de la page (il y en avait deux : une ici pour le fil, une dans le module 30 pour la consultation seule et les tris).
+// P94 : une seule surveillance de la page (il y en avait deux : une ici pour le fil, une dans le module 11 pour la consultation seule et les tris).
 // Toute partie redessinée sans passer par la navigation (sous-onglet, filtre, résultats d'une recherche, bulle, ligne ajoutée) reçoit le fil
 // d'Ariane, le bandeau et la consultation seule, et ses tableaux deviennent triables. Seul ce qui vient d'être ajouté ou modifié est traité
 // (avant : tous les boutons et tous les tableaux de la page, à chaque modification). Le passage a toujours lieu dès la fin du code qui a modifié
@@ -737,7 +737,7 @@ function rendre() {
 // corrections, réglage de l'année ou du formulaire. Ce qui est gardé en mémoire avec ce numéro (chiffres coûteux des tuiles, rapprochement FREGATA)
 // est refait dès que le numéro a changé : rien ne survit à un chargement, un enregistrement, une annulation ni un changement de profil
 // (chargerProfil relit ses tables). Si les deux fonctions de Grist ne peuvent pas être suivies, le numéro change à chaque demande : rien n'est gardé.
-// Une seule lecture ne compte pas : celle des notes entre services (module 26), refaite toutes les 90 secondes. Rien de ce qui est gardé avec ce
+// Une seule lecture ne compte pas : celle des notes entre services (module 27), refaite toutes les 90 secondes. Rien de ce qui est gardé avec ce
 // numéro ne lit cette table (ni S.notes, ni les abonnements, ni les préférences des visites guidées) ; sans cette exception, tout serait recalculé
 // toutes les 90 secondes. Une écriture dans cette table compte comme les autres. À retirer si une mémoire venait à lire les notes.
 let _versionDonnees = 0, _lectureSuivie = null, _ecritureSuivie = null;
@@ -748,7 +748,7 @@ function suivreDonnees() {
     const api = grist.docApi;
     if (api.fetchTable === _lectureSuivie && api.applyUserActions === _ecritureSuivie) return true;
     const retour = () => { _versionDonnees++; setTimeout(donneesChangees, 0); };
-    // la promesse rendue se conclut comme celle de Grist (même résultat, même refus) : un refus que personne ne rattrape reste signalé (module 30)
+    // la promesse rendue se conclut comme celle de Grist (même résultat, même refus) : un refus que personne ne rattrape reste signalé (module 11)
     const suivre = (f, sansEffet) => function (...args) { if (sansEffet && sansEffet(args)) return f.apply(this, args);
       _versionDonnees++; return Promise.resolve(f.apply(this, args)).then(r => { retour(); return r; }, e => { retour(); throw e; }); };
     _versionDonnees++;   // des demandes ont pu partir avant le suivi
@@ -811,7 +811,7 @@ const TUILES = {
 // Les autres chiffres (simples comptages) sont refaits à chaque affichage ; celui de FREGATA passe par calculerAnomalies (P77).
 const CHIFFRES_GARDES = new Set(['dossier', 'exa-inscriptions', 'inf-listes']);
 let _chiffres = { cle: [], par: new Map() };
-const oublierChiffres = () => { _chiffres = { cle: [], par: new Map() }; };   // changement de profil (chargerProfil, module 11) : rien n'est gardé
+const oublierChiffres = () => { _chiffres = { cle: [], par: new Map() }; };   // changement de profil (chargerProfil, module 18) : rien n'est gardé
 function chiffresGardes() {
   // (intendance et export FREGATA : pièces demandées aux boursiers ou aux familles prélevées ; fiches santé et tarifs : par sûreté)
   const cle = [versionDonnees(), new Date().toDateString(), S.moi, S.profil, S.proprio, S.profilsActifs, JSON.stringify(S.droits || null),
@@ -5138,7 +5138,7 @@ function vuePension(reprise) {
       await appliquerActions([ex ? ['UpdateRecord', T_AJU, ex.id, { Donnees: JSON.stringify(data) }] : ['AddRecord', T_AJU, null, { Dossier: d, Donnees: JSON.stringify(data) }],
         ['AddRecord', T_JOU, null, { Dossier: d, Eleve: `${maj(e[COL.nom])} ${e[COL.prenom] || ''}`.trim(), Classe: e[COL.classe] || '', Champ: 'Pension : bourse annuelle', Colonne: '_pension',
           Ancienne_valeur: avant !== null ? 'montant saisi' : '', Nouvelle_valeur: v === '' ? 'retirée' : JOURNAL_DISCRET, Origine: 'Pension : estimation annuelle', Date_effet: '', Saisi_le: new Date().toISOString() }]]);
-      await Promise.all([chargerPension(), chargerSuivi()]); etat('Bourse annuelle enregistrée'); vuePension();
+      await Promise.all([chargerPension(), chargerSuivi([T_JOU])]); etat('Bourse annuelle enregistrée'); vuePension();   // P89 : du suivi, seul le journal a changé
     } catch (err) { erreur('Enregistrement impossible (droits insuffisants ?) : ' + err.message); }
   }));
 
@@ -5159,7 +5159,7 @@ function vuePension(reprise) {
         ['AddRecord', T_JOU, null, { Dossier: '', Eleve: `Lot « ${titreLot} »`, Classe: '', Champ: `Verrouillage ${periode}`, Colonne: '_verrou', Ancienne_valeur: 'En préparation',
           Nouvelle_valeur: `Verrouillé : ${lignes.length} élèves, ${eur(total)}`, Origine: 'Pension : validation par l’agence comptable', Date_effet: '', Saisi_le: new Date().toISOString() }]]);
       if (pret) S.pLot = lotV;
-      await Promise.all([chargerVerrous(), chargerSuivi()]); etat(`${pret ? titreComp(lotV) : `Lot ${titreLot}`} ${periode} verrouillé`); vuePension();
+      await Promise.all([chargerVerrous(), chargerSuivi([T_JOU])]); etat(`${pret ? titreComp(lotV) : `Lot ${titreLot}`} ${periode} verrouillé`); vuePension();   // P89 : du suivi, seul le journal a changé
     } catch (err) { erreur('Verrouillage impossible (droits insuffisants ?) : ' + err.message); }
   });
   if ($('#p-deverrouiller')) $('#p-deverrouiller').addEventListener('click', async () => {
@@ -5170,7 +5170,7 @@ function vuePension(reprise) {
       await appliquerActions([['RemoveRecord', T_VER, verrou.id],
         ['AddRecord', T_JOU, null, { Dossier: '', Eleve: `Lot « ${titreLot} »`, Classe: '', Champ: `Verrouillage ${periode}`, Colonne: '_verrou',
           Ancienne_valeur: `Verrouillé : ${verrou.Nb} élèves, ${eur(nombre(verrou.Total))}`, Nouvelle_valeur: 'Déverrouillé', Origine: 'Pension : déverrouillage du lot', Date_effet: '', Saisi_le: new Date().toISOString() }]]);
-      await Promise.all([chargerVerrous(), chargerSuivi()]); etat(`Lot ${titreLot} ${periode} déverrouillé`); vuePension();
+      await Promise.all([chargerVerrous(), chargerSuivi([T_JOU])]); etat(`Lot ${titreLot} ${periode} déverrouillé`); vuePension();   // P89 : du suivi, seul le journal a changé
     } catch (err) { erreur('Déverrouillage impossible : ' + err.message); }
   });
 
@@ -5247,8 +5247,9 @@ function actionsDateEffet(e, c, valeur) {
 async function enregistrerDateEffet(e, c, valeur) {
   try {
     await assurerTablesSuivi();
-    await appliquerActions(actionsDateEffet(e, c, valeur));
-    await chargerSuivi(); recalculer(); erreur('');
+    const actions = actionsDateEffet(e, c, valeur);
+    await appliquerActions(actions);
+    await chargerSuivi(tablesSuiviDe(actions)); recalculer(); erreur('');   // P89 : seules les corrections et le journal ont changé
     etat(`Date d’effet enregistrée : ${e[COL.prenom] || ''} ${maj(e[COL.nom])}`); vuePension();
   } catch (err) { erreur('Enregistrement impossible (droits insuffisants ?) : ' + err.message); }
 }
@@ -5272,7 +5273,7 @@ async function actionsIntendance(e, champs, libelles, origine) {
 async function appliquerEtRecharger(actions, message) {
   if (!actions.length) { etat('Aucun changement'); return vuePension(); }
   await appliquerActions(actions);
-  await Promise.all([chargerPension(), chargerSuivi(), chargerIntendance()]); recalculer();
+  await Promise.all([chargerPension(), chargerSuivi(tablesSuiviDe(actions)), chargerIntendance()]); recalculer();   // P89 : du suivi, seules les tables que ces actions ont touchées
   etat(message); vuePension();
 }
 
@@ -5612,7 +5613,7 @@ async function unifierIntendance() {
     });
     for (let i = 0; i < actions.length; i += 400) await appliquerActions(actions.slice(i, i + 400));
     await supprimerColonnesObsoletes();
-    S.pUnifier = null; await Promise.all([chargerSuivi(), chargerIntendance()]); recalculer();
+    S.pUnifier = null; await Promise.all([chargerSuivi(tablesSuiviDe(actions)), chargerIntendance()]); recalculer();   // P89 : du suivi, seules les tables que ces actions ont touchées
     etat(`Données unifiées : les tiers payeurs pointent désormais vers les responsables de la base élèves${P.nonRepris.length + P.autres.length ? ' ; le reste est recopié dans le commentaire de l’intendance' : ''}`); vuePension();
   } catch (err) { etat(''); erreur('Unification impossible : ' + err.message); }
 }
@@ -5942,15 +5943,16 @@ const repAut = (v, e, c) => { if (e && c && !concerne(e, c)) return 'n/c'; const
 const celluleAut = (v, e, c) => { const r = repAut(v, e, c); if (r === 'n/c') return '<td class="aut nc" title="Non concerné">n/c</td>'; return r === 'Oui' ? '<td class="aut oui">✓</td>' : r === 'Non' ? '<td class="aut non">✗</td>' : '<td class="aut nr">–</td>'; };
 
 let _vscoEnLecture = 0;   // P86 : lectures de la table en cours (une copie en cours de remplissage ne reçoit pas de mise à jour locale)
+let _vscoLectures = 0;    // P86 : avance au début et à la fin de chaque lecture (majVieScolaire : une lecture a-t-elle touché la copie pendant l'écriture ?)
 // P89 : rend la table telle que Grist vient de la donner (ou null) : majVieScolaire, qui la relit juste avant d'écrire, la transmet comme état
 // d'avant (opts.avant, module 21) au lieu de la faire lire une seconde fois
 async function chargerVieScolaire() {
-  S.vsco = new Map(); _vscoEnLecture++; let lue = null;
+  S.vsco = new Map(); _vscoEnLecture++; _vscoLectures++; let lue = null;
   try {
     const tables = await listerTables();
     if (tables.includes(T_VSC)) { lue = await grist.docApi.fetchTable(T_VSC); enLignes(lue).forEach(r => S.vsco.set(String(r.Dossier), r)); }
   } catch (e) { lue = null; /* facultatif */ }
-  finally { _vscoEnLecture--; }
+  finally { _vscoEnLecture--; _vscoLectures++; }
   return lue;
 }
 async function assurerTableVieScolaire() {
@@ -5959,16 +5961,20 @@ async function assurerTableVieScolaire() {
   if (!tables.includes(T_VSC)) { await appliquerActions([['AddTable', T_VSC, [col('Dossier'), col('Chambre'), col('Remarque'), col('Eleve')]]]); await colonneEleveCalculee(T_VSC); }
 }
 // P86 : la table est relue juste avant d'écrire (la ligne de l'élève peut avoir été créée entre-temps par une autre personne), mais plus après :
-// la copie en mémoire reçoit les valeurs envoyées et le numéro de ligne rendu par Grist. La table est relue comme avant si Grist ne rend pas de
-// numéro de ligne, ou si une autre lecture a commencé pendant l'écriture. Une écriture refusée laisse la copie telle qu'elle vient d'être relue.
+// la copie en mémoire reçoit les valeurs envoyées et le numéro de ligne rendu par Grist. Seulement quand l'écriture a été seule à toucher la
+// table entre sa lecture et son retour. La table est relue comme avant dans tous les autres cas : une lecture en cours au départ, commencée ou
+// finie pendant l'écriture (deux saisies rapprochées, page ouverte, « ↶ Annuler » : elle peut rapporter l'état d'avant et remplace les lignes de
+// la copie), ligne de l'élève remplacée ou ajoutée entre-temps, table non lue, numéro de ligne non rendu. Dans le doute, relire.
+// Une écriture refusée laisse la copie telle qu'elle vient d'être relue.
 async function majVieScolaire(e, champs) {
   try {
     await assurerTableVieScolaire(); const lue = await chargerVieScolaire();
-    const d = String(e[COL.dossier]), ex = S.vsco.get(d), vsco0 = S.vsco;
+    const d = String(e[COL.dossier]), ex = S.vsco.get(d), vsco0 = S.vsco, seule = !!lue && !_vscoEnLecture, n0 = _vscoLectures;
     // P89 : la table lue à l'instant sert d'état d'avant pour « ↶ Annuler » (rien n'est attendu entre cette lecture et l'écriture)
     const r = await appliquerActions([ex ? ['UpdateRecord', T_VSC, ex.id, champs] : ['AddRecord', T_VSC, null, { Dossier: d, ...champs }]], lue ? { avant: { [T_VSC]: lue } } : {});
     const id = ex ? ex.id : ((r && r.retValues) || [])[0];
-    if (S.vsco !== vsco0 || _vscoEnLecture || !(Number(id) > 0)) await chargerVieScolaire();   // autre lecture commencée ou en cours, ou numéro de ligne inconnu
+    const intacte = seule && _vscoLectures === n0 && S.vsco === vsco0 && S.vsco.get(d) === ex;   // aucune lecture ni autre saisie n'a touché la copie
+    if (!intacte || !(Number(id) > 0)) await chargerVieScolaire();
     else if (ex) Object.assign(ex, champs);
     else S.vsco.set(d, { id, Dossier: d, Chambre: '', Remarque: '', ...champs });
     etat(`Enregistré : ${e[COL.prenom] || ''} ${maj(e[COL.nom])}`);
@@ -6585,9 +6591,10 @@ const T_WE = 'Weekends_BTS';
 const isoJ = d => d.toISOString().slice(0, 10);
 const jourFr = iso => new Date(iso + 'T12:00:00Z').toLocaleDateString('fr-FR', { weekday: 'short', day: '2-digit', month: '2-digit', timeZone: 'UTC' });
 let _weEnLecture = 0;   // P86 : lectures de la table en cours (voir majWeekend)
+let _weLectures = 0;    // P86 : avance au début et à la fin de chaque lecture (comme _vscoLectures)
 // P89 : rend la table telle que Grist vient de la donner (ou null), pour majWeekend (état d'avant, comme chargerVieScolaire)
 async function chargerWeekends() {
-  S.we = new Map(); _weEnLecture++; let lue = null;
+  S.we = new Map(); _weEnLecture++; _weLectures++; let lue = null;
   try {
     const tables = await listerTables();
     if (!tables.includes(T_WE)) return null;
@@ -6602,7 +6609,7 @@ async function chargerWeekends() {
       else S.we.set(d, { id: r.id, nuits: new Set(n), annee: r.Annee === 'Oui', integre: new Set(i) });
     });
   } catch (e) { lue = null; /* facultatif */ }
-  finally { _weEnLecture--; }
+  finally { _weEnLecture--; _weLectures++; }
   return lue;
 }
 async function assurerTableWeekends() {
@@ -6612,13 +6619,16 @@ async function assurerTableWeekends() {
 }
 const weDe = e => S.we.get(String(e[COL.dossier])) || { nuits: new Set(), annee: false, integre: new Set() };
 // P86 : la table est relue juste avant d'écrire (les nuits cochées entre-temps par une autre personne sont gardées), mais plus après : la copie en
-// mémoire reçoit ce qui vient d'être écrit et le numéro de ligne rendu par Grist. Relue comme avant si l'élève a plusieurs lignes (elles se
-// fusionnent à la lecture : ce qui est écrit sur l'une ne dit pas le résultat), si Grist ne rend pas de numéro de ligne, ou si une autre lecture
-// de la table a commencé pendant l'écriture. Une écriture refusée laisse la copie telle qu'elle vient d'être relue.
+// mémoire reçoit ce qui vient d'être écrit et le numéro de ligne rendu par Grist. Seulement quand l'écriture a été seule à toucher la table entre
+// sa lecture et son retour (même règle que majVieScolaire). Relue comme avant si l'élève a plusieurs lignes (elles se fusionnent à la lecture :
+// ce qui est écrit sur l'une ne dit pas le résultat), si Grist ne rend pas de numéro de ligne, si la table n'a pas pu être lue, ou si une autre
+// lecture était en cours au départ, a commencé ou a fini pendant l'écriture (deux cases cochées coup sur coup). Une écriture refusée laisse la
+// copie telle qu'elle vient d'être relue.
 async function majWeekend(e, fn) {
   try {
     await assurerTableWeekends(); const lue = await chargerWeekends();
-    const d = String(e[COL.dossier]), w = weDe(e), c = { nuits: new Set(w.nuits), annee: w.annee, integre: new Set(w.integre) }, we0 = S.we;
+    const d = String(e[COL.dossier]), w = weDe(e), c = { nuits: new Set(w.nuits), annee: w.annee, integre: new Set(w.integre) }, we0 = S.we, ligne0 = S.we.get(d);
+    const seule = !!lue && !_weEnLecture, n0 = _weLectures;
     fn(c);
     // La colonne Integre n'est envoyée que si elle change (elle est réservée à l'intendance)
     const champs = { Nuits: JSON.stringify([...c.nuits].sort()), Annee: c.annee ? 'Oui' : '' }, integre = JSON.stringify([...c.integre].sort());
@@ -6626,7 +6636,8 @@ async function majWeekend(e, fn) {
     // P89 : la table lue à l'instant sert d'état d'avant pour « ↶ Annuler » (rien n'est attendu entre cette lecture et l'écriture)
     const r = await appliquerActions([w.id ? ['UpdateRecord', T_WE, w.id, champs] : ['AddRecord', T_WE, null, { Dossier: d, ...champs }]], lue ? { avant: { [T_WE]: lue } } : {});
     const id = w.id || ((r && r.retValues) || [])[0];
-    if (w.fusion || S.we !== we0 || _weEnLecture || !(Number(id) > 0)) await chargerWeekends();
+    const intacte = seule && _weLectures === n0 && S.we === we0 && S.we.get(d) === ligne0;   // aucune lecture ni autre saisie n'a touché la copie
+    if (w.fusion || !intacte || !(Number(id) > 0)) await chargerWeekends();
     else S.we.set(d, { id, nuits: c.nuits, annee: c.annee, integre: c.integre });
   } catch (err) { erreur('Enregistrement impossible (droits insuffisants ?) : ' + err.message); }
 }
@@ -6686,7 +6697,7 @@ async function integrerWeekends(eleves, trim, avecFutur = false) {
         Origine: 'Vie scolaire : intégration des week-ends', Date_effet: '', Saisi_le: new Date().toISOString() }]);
     }
     for (let i = 0; i < actions.length; i += 300) await appliquerActions(actions.slice(i, i + 300));
-    await Promise.all([chargerPension(), chargerWeekends(), chargerSuivi()]);
+    await Promise.all([chargerPension(), chargerWeekends(), chargerSuivi(tablesSuiviDe(actions))]);   // P89 : du suivi, seul le journal a changé (rien, sans nuit à intégrer)
     etat(`Nuitées intégrées à la pension ${trim}${bloques.length ? ` (non intégrées, ${trim} verrouillé : ${bloques.join(', ')})` : ''}`);
     if (bloques.length) erreur(`Le lot ${trim} est verrouillé pour : ${bloques.join(', ')}. Choisis un autre trimestre.`);
   } catch (err) { erreur('Intégration impossible (droits insuffisants ?) : ' + err.message); }
@@ -6699,7 +6710,7 @@ async function annulerIntegrationWE(e, trim) {
     await appliquerActions([['UpdateRecord', T_AJU, ex.id, { Donnees: JSON.stringify(data) }], ...(w.id ? [['UpdateRecord', T_WE, w.id, { Integre: JSON.stringify(integre) }]] : []),
       ['AddRecord', T_JOU, null, { Dossier: d, Eleve: `${maj(e[COL.nom])} ${e[COL.prenom] || ''}`.trim(), Classe: e[COL.classe] || '', Champ: `Pension ${trim} : nuitées de week-end`, Colonne: '_weekend',
         Ancienne_valeur: `${nuits.length} nuits intégrées`, Nouvelle_valeur: 'Intégration annulée', Origine: 'Pension : annulation', Date_effet: '', Saisi_le: new Date().toISOString() }]]);
-    await Promise.all([chargerPension(), chargerWeekends(), chargerSuivi()]); etat('Intégration annulée'); vuePension();
+    await Promise.all([chargerPension(), chargerWeekends(), chargerSuivi([T_JOU])]); etat('Intégration annulée'); vuePension();   // P89 : du suivi, seul le journal a changé
   } catch (err) { erreur('Annulation impossible : ' + err.message); }
 }
 
@@ -7034,7 +7045,7 @@ async function assurerTableParam(t) {
   }
 }
 // P89 : quand la ligne du réglage est cherchée ici, la table qui vient d'être lue sert aussi d'état d'avant pour « ↶ Annuler » (opts.avant,
-// module 20) : elle n'est pas lue une seconde fois juste après. Une ligne fournie par l'appelant vient de la mémoire : l'état d'avant est alors relu.
+// module 21) : elle n'est pas lue une seconde fois juste après. Une ligne fournie par l'appelant vient de la mémoire : l'état d'avant est alors relu.
 async function paramEcrire(cle, valeur, ligne) {
   const t = TABLE_PARAM[cle];
   await assurerTableParam(t);
@@ -8152,7 +8163,8 @@ function instancesElections() {
 const santeLue = r => { let d = {}; try { d = JSON.parse(r.Donnees || '{}'); } catch (e) { /* ignoré */ } if (!estDicoJSON(d)) d = {}; if ('reperes' in d) d.reperes = reperesSurs(d.reperes); return d; };
 // P78 : les candidatures (table Candidatures) et l'infirmerie (carnet de bord, fiches santé) se lisent séparément. La page des maîtres au pair
 // n'a besoin que des premières (chargerCandidaturesSeules) ; les pages Élèves, Statistiques, Infirmerie, Dossier scolaire et Examens citent les
-// deux lectures dans PAGE_CHARGE (module 21). chargerCandidatures lit toujours les trois tables, dans le même ordre qu'avant (appels directs).
+// deux lectures dans PAGE_CHARGE (module 21). chargerCandidatures lit toujours les trois tables, dans le même ordre qu'avant : le widget
+// ne l'appelle plus, elle est gardée pour les essais du banc.
 async function chargerCandidaturesSeules() {
   S.cand = new Map();
   try {
@@ -8227,7 +8239,8 @@ function vueMap() {
   $('#map-effet').addEventListener('change', ev => { S.mapEffet = ev.target.value; });
   const eleve = id => S.eleves.find(x => x.id === Number(id));
   // P78 : une décision n'écrit que dans Candidatures et le suivi : le carnet de l'infirmerie et les fiches santé ne sont pas relus
-  const appliquer = async (actions, msg) => { try { await appliquerActions(actions); await Promise.all([chargerCandidaturesSeules(), chargerSuivi()]); recalculer(); etat(msg); vueMap(); } catch (err) { erreur('Action impossible (droits insuffisants ?) : ' + err.message); } };
+  // P89 : du suivi, seules les tables que ces actions ont touchées (corrections et journal pour un recrutement, aucune sinon)
+  const appliquer = async (actions, msg) => { try { await appliquerActions(actions); await Promise.all([chargerCandidaturesSeules(), chargerSuivi(tablesSuiviDe(actions))]); recalculer(); etat(msg); vueMap(); } catch (err) { erreur('Action impossible (droits insuffisants ?) : ' + err.message); } };
   $('#vue').querySelectorAll('[data-map-recruter]').forEach(b => b.addEventListener('click', async () => {
     const e = eleve(b.dataset.mapRecruter), eff = $('#map-effet').value ? new Date($('#map-effet').value + 'T12:00:00').toLocaleDateString('fr-FR') : '';
     try {
@@ -8652,7 +8665,7 @@ function confirmerAuto(b) { if (b.dataset.conf) return true; b.dataset.conf = '1
 // quand on l'ouvre, et les chapitres ouverts au profil sont préchargés en arrière-plan une fois l'accueil affiché.
 // P78 : une page ne charge que ce qu'elle lit. « Autorisations » et « Options » ne lisent pas la table de la vie scolaire (chambres, remarques) ;
 // les candidatures des parents viennent des dossiers eux-mêmes : ni candidatures, ni carnet, ni fiches santé. Les candidatures et l'infirmerie
-// (carnet, fiches santé) ont chacune leur lecture (chargerCandidaturesSeules, chargerInfirmerie, module 19) : les maîtres au pair ne lisent que
+// (carnet, fiches santé) ont chacune leur lecture (chargerCandidaturesSeules, chargerInfirmerie, module 20) : les maîtres au pair ne lisent que
 // les candidatures ; les pages qui lisaient les trois tables citent les deux lectures, pour que chaque table ne soit lue qu'une fois.
 const PAGE_CHARGE = {
   eleves: [chargerVieScolaire, chargerCandidaturesSeules, chargerInfirmerie, chargerIntendance, chargerPlans, chargerDossierScolaire],
@@ -8680,7 +8693,8 @@ const PAGE_CHARGE = {
   recherche: [chargerIntendance, chargerFregata],
 };
 const _faits = new Set(), _enCours = new Map();
-// P78 : chargerCandidatures (module 19) lit à la suite les candidatures puis l'infirmerie : une fois faite, les deux lectures séparées le sont aussi
+// P78 : chargerCandidatures (module 20) lit à la suite les candidatures puis l'infirmerie : une fois faite, les deux lectures séparées le sont aussi.
+// Le widget ne l'appelle plus (chaque page cite les deux lectures) : elle et cette correspondance ne servent plus qu'aux essais du banc.
 const LECTURES_COMPOSEES = new Map([[chargerCandidatures, [chargerCandidaturesSeules, chargerInfirmerie]]]);
 const noterFait = f => { _faits.add(f); (LECTURES_COMPOSEES.get(f) || []).forEach(x => _faits.add(x)); };
 function chargerUneFois(f) {
@@ -9249,7 +9263,7 @@ const rechercheTiersPermise = () => niveau('Intendance') !== 'Aucun' && peutVoir
 function fregataParDossier() { const m = new Map(); (S.fregata || []).forEach(f => { const n = String(f.Dossier || f.dossier || ''); if (n) m.set(n, f); }); return m; }
 // P76 : la liste des tiers n'est refaite que si quelque chose a pu changer. Elle est gardée tant que rien n'a été lu ni écrit dans Grist et que rien
 // n'a été recalculé (versionDonnees, module 05 : lectures, enregistrements, « ↶ Annuler », dossiers reçus de Grist, réglages), et tant que les
-// élèves, l'export FREGATA, l'intendance, les droits et le profil sont les mêmes objets. chargerProfil l'oublie aussi (module 30) : rien ne survit
+// élèves, l'export FREGATA, l'intendance, les droits et le profil sont les mêmes objets. chargerProfil l'oublie aussi (module 18) : rien ne survit
 // à un changement de profil. Sans versionDonnees, ou si Grist ne se laisse pas suivre, rien n'est gardé : la liste est refaite à chaque lettre.
 let _tiersMemo = null;
 const oublierTiers = () => { _tiersMemo = null; };
@@ -9664,7 +9678,7 @@ const LIGNES_DEFAUT_GRIST = new Set(['user.Accessin[EDITOR,OWNER]|all', 'user.Ac
 // Contenu des règles : Grist ne l'envoie qu'au propriétaire (ou à tous si « voir les règles » est cochée) ; les autres comptes reçoivent ces deux tables
 // vides (GranularAccess.ts, CensorshipInfo.filter). Un document neuf a toujours sa ligne historique n°1 (sandbox/grist/useractions.py, InitNewDoc) :
 // le propriétaire d'un document encore sans règle est donc reconnu, et lit « aucune règle posée » au lieu de « vérification réservée au propriétaire ».
-// P79 : les deux tables sont lues en même temps (lireTablesRegles, module 17) ; « lu » : la lecture déjà lancée pour le même affichage
+// P79 : les deux tables sont lues en même temps (lireTablesRegles, module 18) ; « lu » : la lecture déjà lancée pour le même affichage
 // (onglet « Règles Grist » de l'administration), qui n'est alors pas refaite.
 async function lireRegles(lu) {
   try {
@@ -11596,6 +11610,8 @@ const pieceDsc = pid => refDossier().pieces.find(x => x.id === pid) || PIECES_EX
 
 // ----- Lecture et écriture -----
 let _dscEnLecture = 0;   // P86 : lectures de la table en cours
+let _dscLectures = 0;    // P86 : avance au début et à la fin de chaque lecture (ecrireDsc : une lecture a-t-elle touché la copie pendant l'écriture ?)
+let _dscMajLocale = false;   // P86 : la copie en mémoire a reçu une écriture sans être relue depuis (voir lireAvantDsc)
 // P89 : rend la table telle que Grist vient de la donner (ou null) : majDonneesExamen (section Examens), qui la relit juste avant d'écrire, la
 // transmet comme état d'avant (opts.avant, module 21) au lieu de la faire lire une seconde fois
 async function chargerDossierScolaire() {
@@ -11603,7 +11619,8 @@ async function chargerDossierScolaire() {
   S.dsc = new Map(); S.dscAnnexes = new Map(); S.dscRefLigne = null; S.dscRefSauve = null; S.exaRefLigne = null; S.exaRef = null;
   S.dscDoublons = new Set();   // P86 : pièces qui ont plusieurs lignes (la dernière l'emporte) ; en retirer une demande une relecture
   S.dscLuLe = Date.now();      // P86 : heure de cette lecture (voir FRAICHEUR_DSC)
-  _dscEnLecture++;             // P86 : une copie en cours de remplissage ne reçoit pas de mise à jour locale (majLocaleDsc)
+  _dscEnLecture++; _dscLectures++;   // P86 : une copie en cours de remplissage ne reçoit pas de mise à jour locale (majLocaleDsc)
+  _dscMajLocale = false;
   try {
     const tables = await listerTables(); if (!tables.includes(T_DSC)) return null;
     // Chaque service peut créer des lignes à son propre service (règles Grist) : seules comptent la liste des pièces et les dates d'examen à Service
@@ -11624,7 +11641,7 @@ async function chargerDossierScolaire() {
       S.dsc.set(`${k}|${r.Piece}`, r);
     });
   } catch (e) { lue = null; /* table non lisible avec ce profil : les raccourcis restent vides */ }
-  finally { _dscEnLecture--; }
+  finally { _dscEnLecture--; _dscLectures++; }
   return lue;
 }
 async function assurerTableDossier() {
@@ -11637,17 +11654,21 @@ async function assurerTableDossier() {
   await colonneEleveCalculee(T_DSC);
 }
 // P86 : après l'écriture d'UNE ligne (pièce, annexe, données d'examen, dates limites), la copie en mémoire reçoit ce qui vient d'être envoyé et
-// le numéro de ligne rendu par Grist, au lieu de relire toute la table après chaque pièce (saisie en série). La table est relue comme avant :
+// le numéro de ligne rendu par Grist, au lieu de relire toute la table après chaque écriture. La table est relue comme avant :
 //  - à la première écriture de la session : elle donne le texte que Grist écrit dans Modifie_par pour la personne connectée (affiché dans la bulle
 //    et la fenêtre d'une pièce), contrôlé (il finit par son adresse, écriture datée de l'instant) ; non reconnu, la table est relue à chaque fois ;
 //  - quand le résultat ne se déduit pas de l'écriture : ligne introuvable en mémoire, pièce à plusieurs lignes retirée, liste des pièces, ligne qui
 //    change de place ou de service au point de ne plus être lue par ce profil, numéro de ligne non rendu ;
-//  - quand la dernière lecture de la table a plus de 30 secondes (FRAICHEUR_DSC) : la copie en mémoire sert à choisir entre créer et modifier
-//    la ligne d'une pièce ; elle ne doit donc jamais vieillir beaucoup plus qu'avant, quand chaque enregistrement la rafraîchissait. En saisie
-//    en série (une pièce toutes les quelques secondes), la table est ainsi relue une fois de temps en temps au lieu d'une fois par pièce ;
-//  - quand une lecture de la table est en cours au moment de l'écriture (elle pourrait rapporter l'état d'avant) ;
+//  - quand la dernière lecture de la table a plus de 30 secondes (FRAICHEUR_DSC) : la copie ne doit jamais vieillir beaucoup plus qu'avant,
+//    quand chaque enregistrement la rafraîchissait (pièces annexes, modifiées ou retirées par leur numéro de ligne) ;
+//  - quand une lecture de la table est en cours au retour de l'écriture, ou a commencé ou fini pendant l'écriture (page ouverte, « ↶ Annuler »,
+//    autre saisie) : elle a pu rapporter l'état d'avant, ou déjà la ligne écrite, qui serait alors rangée deux fois (ecrireDsc, _dscLectures) ;
 //  - après une écriture refusée (ecrireDsc) : la copie en mémoire était peut-être périmée.
-// Les saisies d'une autre personne apparaissent donc au plus tard à l'enregistrement qui suit ces 30 secondes.
+// La relecture d'après écriture servait aussi de contrôle à l'enregistrement suivant : c'est d'après la copie en mémoire qu'une pièce ou les dates
+// limites d'examen sont créées, modifiées ou retirées, et une ligne créée entre-temps par une autre personne ne doit pas être créée une seconde
+// fois. Quand cette relecture n'a plus lieu, la table est donc lue AVANT d'écrire (lireAvantDsc) : même nombre de lectures qu'avant pour une
+// création, une de moins pour une modification ou un retrait (la table lue sert aussi d'état d'avant pour « ↶ Annuler »), et les saisies d'une
+// autre personne sur les pièces sont vues à chaque enregistrement, comme avant.
 const FRAICHEUR_DSC = 30000;
 // La date de modification écrite en mémoire est l'heure de Grist : l'écart entre son horloge et celle du poste est relevé en même temps que l'auteur.
 let _auteurDsc = null;   // { moi, colonnes, par, decalage } : appris à la première écriture ; jamais repris pour un autre compte
@@ -11695,17 +11716,25 @@ function majLocaleDsc(action, retour) {
   }
   return false;
 }
+// P86 : à appeler juste avant de choisir entre créer, modifier et retirer une ligne d'après la copie en mémoire (pièce, dates limites d'examen).
+// La table est relue quand la copie ne le sera pas après l'écriture (mise à jour locale possible : auteur appris pour ce compte), ou ne l'a pas
+// été depuis une écriture précédente. Sinon rien n'est lu ici : la table est relue après chaque écriture, comme avant. Rend la table telle que
+// Grist vient de la donner (état d'avant à transmettre, opts.avant du module 21), ou null.
+const majLocalePossibleDsc = () => !!_auteurDsc && _auteurDsc.moi === (S.moiExact || null);
+async function lireAvantDsc() { return majLocalePossibleDsc() || _dscMajLocale ? chargerDossierScolaire() : null; }
 // Écrit UNE ligne du dossier scolaire puis met la copie en mémoire à jour (apresEcritureDsc). Écriture refusée : la table est relue, puis l'erreur
 // remonte à l'appelant comme avant.
 async function ecrireDsc(action, opts = {}) {
+  const n0 = _dscLectures;
   let reponse; try { reponse = await appliquerActions([action], opts); } catch (err) { await chargerDossierScolaire(); throw err; }
-  await apresEcritureDsc(action, reponse);
+  await apresEcritureDsc(action, reponse, _dscLectures === n0);
 }
-// Après appliquerActions([action]) réussi, avec sa réponse
-async function apresEcritureDsc(action, reponse) {
+// Après appliquerActions([action]) réussi, avec sa réponse. « seule » : aucune lecture de la table n'a commencé ni fini pendant l'écriture ;
+// sinon la copie en mémoire a pu être remplacée entre-temps, et la table est relue (dans le doute, relire).
+async function apresEcritureDsc(action, reponse, seule = true) {
   if (!action) return;
-  let fait = false; try { fait = majLocaleDsc(action, ((reponse && reponse.retValues) || [])[0]); } catch (e) { fait = false; }
-  if (fait) return;
+  let fait = false; try { fait = seule && majLocaleDsc(action, ((reponse && reponse.retValues) || [])[0]); } catch (e) { fait = false; }
+  if (fait) { _dscMajLocale = true; return; }
   await chargerDossierScolaire();
   if (!_auteurDsc || _auteurDsc.moi !== (S.moiExact || null)) { _auteurDsc = null; const id = action[0] === 'AddRecord' ? ((reponse && reponse.retValues) || [])[0] : action[0] === 'UpdateRecord' ? action[2] : null; if (id) apprendreAuteurDsc(id); }
 }
@@ -11775,14 +11804,20 @@ function bilanEleve(e, pieces, etatDe = etatPiece) {
 }
 async function enregistrerPiece(e, p, champs) {
   await assurerTableDossier();
-  const R = refDossier(), d = String(e[COL.dossier]), ex = S.dsc.get(`${d}|${p.id}`);
+  const d = String(e[COL.dossier]), cle = `${d}|${p.id}`;
   const val = { Statut: champs.statut || '', Lien: String(champs.lien || '').trim(), Validite: champs.validite || '', Note: String(champs.note || '').trim() };
-  const rien = !val.Statut && !val.Lien && !val.Validite && !val.Note && !(ex && ex.Donnees);   // une ligne d'examen garde ses données (dispense, aménagements)
-  // P86 : plus de relecture de toute la table après chaque pièce (apresEcritureDsc met la copie en mémoire à jour)
+  const vide = !val.Statut && !val.Lien && !val.Validite && !val.Note;
+  // P86 : plus de relecture de toute la table après chaque pièce (apresEcritureDsc met la copie en mémoire à jour) ; la table est alors lue juste
+  // avant (lireAvantDsc) : la ligne de la pièce est cherchée dans ce que Grist vient de donner, pas dans une copie qui a pu vieillir (une pièce
+  // créée entre-temps par une autre personne est modifiée, pas créée une seconde fois). Saisie vide sur une pièce sans ligne : rien à lire ni à écrire.
+  const lue = S.dsc.has(cle) || !vide ? await lireAvantDsc() : null;
+  const R = refDossier(), ex = S.dsc.get(cle);
+  const rien = vide && !(ex && ex.Donnees);   // une ligne d'examen garde ses données (dispense, aménagements)
   const action = ex ? (rien ? ['RemoveRecord', T_DSC, ex.id] : ['UpdateRecord', T_DSC, ex.id, { ...val, Libelle: p.nom, Service: servicePiece(R, p) }])
     : rien ? null : ['AddRecord', T_DSC, null, { Dossier: d, Piece: p.id, Libelle: p.nom, Service: servicePiece(R, p), ...val, Donnees: '' }];
   if (!action) return;   // rien à écrire (pièce sans ligne, saisie vide) : la copie en mémoire n'a pas changé
-  await ecrireDsc(action, ex ? { libelle: `pièce « ${p.nom} »` } : {});
+  // P89 : la table lue à l'instant sert d'état d'avant pour « ↶ Annuler » et la corbeille (rien n'est attendu entre cette lecture et l'écriture)
+  await ecrireDsc(action, ex ? { libelle: `pièce « ${p.nom} »`, ...(lue ? { avant: { [T_DSC]: lue } } : {}) } : {});
 }
 async function enregistrerRefDossier(R) {
   await assurerTableDossier();
@@ -12301,11 +12336,15 @@ const reglagesExamens = () => (S.exaRef && typeof S.exaRef === 'object' ? S.exaR
 const dateLimiteExamen = c => { const v = ((reglagesExamens().classes || {})[c] || {}).dateLimite; return typeof v === 'string' ? v : ''; };
 async function enregistrerDateLimite(c, fr) {
   await assurerTableDossier();
+  // P86 : la copie en mémoire est mise à jour par l'écriture (ecrireDsc), sans relire tout le dossier scolaire après ; la table est alors lue juste
+  // avant (lireAvantDsc, section Dossier scolaire) : la date est posée sur les dates que Grist vient de donner, et la ligne des dates limites créée
+  // entre-temps par une autre personne est modifiée, pas créée une seconde fois
+  const lue = await lireAvantDsc();
   const R = cloner(reglagesExamens()); R.classes = R.classes || {}; R.classes[c] = { ...(R.classes[c] || {}), dateLimite: fr }; if (!fr) delete R.classes[c].dateLimite;
   const json = JSON.stringify(R);
-  // P86 : la copie en mémoire est mise à jour par l'écriture (ecrireDsc), sans relire tout le dossier scolaire
   await ecrireDsc(S.exaRefLigne ? ['UpdateRecord', T_DSC, S.exaRefLigne.id, { Donnees: json }]
-    : ['AddRecord', T_DSC, null, { Dossier: '_examens', Piece: '_examens', Libelle: 'Examens : dates limites d’inscription par classe', Service: '', Statut: '', Lien: '', Validite: '', Note: '', Donnees: json }], { libelle: `date limite d’inscription (${courtClasse(c)})` });
+    : ['AddRecord', T_DSC, null, { Dossier: '_examens', Piece: '_examens', Libelle: 'Examens : dates limites d’inscription par classe', Service: '', Statut: '', Lien: '', Validite: '', Note: '', Donnees: json }],
+  { libelle: `date limite d’inscription (${courtClasse(c)})`, ...(lue ? { avant: { [T_DSC]: lue } } : {}) });
 }
 const joursAvant = s => { const d = dmy(s); return d ? Math.round((d - aujourdhuiUTC()) / 864e5) : null; };
 const badgeLimite = s => { const j = joursAvant(s); if (j === null) return '<span class="limite vide">date limite non fixée</span>';

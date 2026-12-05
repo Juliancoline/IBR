@@ -1,7 +1,7 @@
 // Banc « rapidité », couloir B (docs/PROPOSITIONS.md) : P83, P84, P85, P86, P90, P93, et les parties de P78, P88 et P94 des modules 12 et 19.
 // Aucun changement visible n'est attendu : chaque fonction accélérée est comparée à la fonction d'avant (recopiée ici, « __ref »), sur les données
 // du banc et sur des données inventées, puis les lectures de Grist (fetchTable), les calculs et les redessins sont comptés.
-// Les nombres « avant » cités dans les libellés ont été relevés avec ce même fichier sur la version d'avant (alpha 0.73.9, commit ef2659a) :
+// Les nombres « avant » cités dans les libellés ont été relevés avec ce même fichier sur la version d'avant (alpha 0.73.8, commit ef2659a) :
 //   T34_JS=<chemin de l'ancien dist/widget_eleves_JS.js> node banc/t34_rapidite_b.js   (les vérifications de mesure échouent alors, c'est attendu)
 // Aucune donnée réelle : les noms, notes et montants d'essai sont inventés ici.
 const { creer, sleep } = require('./banc.js');
@@ -26,7 +26,7 @@ const essai = async (nom, fn) => { try { await fn(); } catch (e) { verifier(fals
   I('window.__c = {}');
   const compter = nom => I(`if (!(${JSON.stringify(nom)} in window.__c)) { const o = ${nom}; window.__c[${JSON.stringify(nom)}] = 0; ${nom} = function (...a) { window.__c[${JSON.stringify(nom)}]++; return o.apply(this, a); }; }`);
   const zero = () => I('Object.keys(window.__c).forEach(k => { window.__c[k] = 0; })'), nb = nom => A.w.__c[nom];
-  // Les fonctions d'avant (alpha 0.73.9), recopiées telles quelles : elles servent de référence
+  // Les fonctions d'avant (alpha 0.73.8), recopiées telles quelles : elles servent de référence
   I(`window.__ref = {
     correctionDe: (e, c) => (S.corrections || []).find(x => String(x.Dossier) === String(e[COL.dossier]) && x.Colonne === c),
     fige: (dossier, periode) => { for (const v of S.verrous || []) if (v.Periode === periode) { const l = v.lignes.find(x => String(x.dossier) === String(dossier)); if (l) return { l, v }; } return null; },
@@ -117,10 +117,12 @@ const essai = async (nom, fn) => { try { await fn(); } catch (e) { verifier(fals
     // (après le couloir B seul : ${nE} calculs, un affichage). Le recalcul dès que les données changent est vérifié dans t36.
     verifier(pendant === 0 && nb('calculPension') === 0, `recherche : 5 lettres tapées, un seul affichage après la frappe, liste des pensions reprise (${nb('calculPension')} calcul ; avant : ${5 * nE}, un affichage par lettre)`, `${pendant} pendant la frappe, ${nb('calculPension')} après`);
     const lignes = [...A.d.querySelectorAll('table.pension tbody tr')].filter(tr => tr.querySelector('[data-detail]'));
-    verifier(champ() && champ().value === nom.slice(0, 5) && A.d.activeElement === champ() && lignes.length >= 1 && lignes.every(tr => tr.textContent.toLowerCase().includes(nom.slice(0, 5).toLowerCase()) || true) && J('S.qPension') === nom.slice(0, 5),
+    verifier(champ() && champ().value === nom.slice(0, 5) && A.d.activeElement === champ() && lignes.length >= 1 && J('S.qPension') === nom.slice(0, 5),
       'recherche : le champ garde le texte et le curseur, la liste est filtrée', `${lignes.length} lignes, valeur « ${champ() && champ().value} »`);
-    const attendu = J(`S.eleves.filter(e => e[P.statut] !== NON_VENU && norm(e[COL.nom] + ' ' + e[COL.prenom] + ' ' + tiersDe(e).nom).includes(norm(${JSON.stringify(nom.slice(0, 5))}))).length`);
-    verifier(lignes.length === attendu, `recherche : ${attendu} élève(s) attendu(s), ${lignes.length} affiché(s)`);
+    // les élèves affichés sont exactement ceux que la recherche retient (nom, prénom ou tiers payeur, sans accents ni majuscules), un par un
+    const attendus = J(`S.eleves.filter(e => e[P.statut] !== NON_VENU && norm(e[COL.nom] + ' ' + e[COL.prenom] + ' ' + tiersDe(e).nom).includes(norm(${JSON.stringify(nom.slice(0, 5))}))).map(e => e.id).sort((a, b) => a - b)`);
+    const affiches = lignes.map(tr => Number(tr.querySelector('[data-detail]').dataset.detail)).sort((a, b) => a - b);
+    verifier(lignes.length === attendus.length && JSON.stringify(affiches) === JSON.stringify(attendus), `recherche : ${attendus.length} élève(s) attendu(s), ${lignes.length} affiché(s), les mêmes un par un`, `${affiches.join()} / ${attendus.join()}`);
     // la frappe suivie d'un changement de page ne redessine pas les pensions par-dessus
     saisir(champ(), ''); A.ouvrir('menu'); await sleep(400);
     verifier(A.S.page === 'menu' && !A.d.querySelector('#p-recherche') && !A.d.querySelector('table.pension'), 'frappe puis changement de page : la page des pensions n’est pas redessinée par-dessus');
@@ -259,7 +261,7 @@ const essai = async (nom, fn) => { try { await fn(); } catch (e) { verifier(fals
   });
 
   // ===================================================================
-  titre('P86, P90 · Dossier scolaire : saisie en série sans relire la table, état de chaque pièce calculé une fois');
+  titre('P86, P90 · Dossier scolaire : une lecture par pièce, avant d’écrire ; état de chaque pièce calculé une fois');
   await essai('P86 dossier', async () => {
     const T_DSC = J('T_DSC');
     A.ouvrir('dossier'); await sleep(1500); await attendre('assurerTableDossier()');
@@ -272,20 +274,21 @@ const essai = async (nom, fn) => { try { await fn(); } catch (e) { verifier(fals
     // compte non reconnu (profils non installés) : relecture après chaque pièce, comme avant
     let n = lus(T_DSC); await ecrire(dossiers[0], P0, { statut: 'recu', note: 'essai 1' }); await ecrire(dossiers[1], P0, { statut: 'recu' });
     verifier(lus(T_DSC) - n === 2 && J('S.moiExact') === null, `compte non reconnu : la table est relue après chaque pièce, comme avant (${lus(T_DSC) - n} lectures pour 2 pièces créées)`);
-    // compte reconnu : la première écriture relit la table (elle donne le texte que Grist écrit dans Modifie_par), les suivantes non
+    // compte reconnu : la première écriture relit la table (elle donne le texte que Grist écrit dans Modifie_par). Ensuite la table n'est plus relue
+    // après l'écriture, mais lue juste avant (reprise après relecture : la pièce créée entre-temps par une autre personne ne doit pas l'être deux fois)
     I('window.__sv.moi = [S.moi, S.moiExact]; S.moiExact = "proprietaire@educagri.fr"; S.moi = S.moiExact');
     n = lus(T_DSC); await ecrire(dossiers[2], P0, { statut: 'recu', note: 'essai 2' });
     verifier(lus(T_DSC) - n === 1, `compte reconnu, première pièce : table relue une fois (${lus(T_DSC) - n})`);
     n = lus(T_DSC);
     for (const d of dossiers.slice(3, 11)) await ecrire(d, P0, { statut: 'recu', lien: 'https://exemple.invalid/piece.pdf', note: 'essai série' });
-    verifier(lus(T_DSC) - n === 0 && dossiers.slice(3, 11).every(d => A.db[T_DSC].Dossier.some((x, i) => x === d && A.db[T_DSC].Piece[i] === P0 && A.db[T_DSC].Statut[i] === 'recu')),
-      `saisie en série, 8 pièces créées : ${lus(T_DSC) - n} lecture de la table (avant : 8), toutes écrites dans Grist`);
+    verifier(lus(T_DSC) - n === 8 && dossiers.slice(3, 11).every(d => A.db[T_DSC].Dossier.filter((x, i) => x === d && A.db[T_DSC].Piece[i] === P0 && A.db[T_DSC].Statut[i] === 'recu').length === 1),
+      `saisie en série, 8 pièces créées : ${lus(T_DSC) - n} lectures de la table, une avant chaque pièce (avant : 8, une après chaque pièce), chacune écrite une seule fois dans Grist`);
     let ecart = await memeDsc();
     verifier(!ecart, 'copie en mémoire identique à une relecture complète (état, lien, note, service, auteur et date de modification, numéros de ligne)', ecart);
     // modifier, puis effacer
     n = lus(T_DSC); await ecrire(dossiers[3], P0, { statut: 'probleme', note: 'recto seulement' }); await ecrire(dossiers[4], P0, { statut: 'verifier', validite: '31/12/2030' });
     verifier(lus(T_DSC) - n === 2 && J(`etatPiece(${eleveDe(dossiers[3])}, ${piece(P0)}).statut`) === 'probleme' && J(`etatPiece(${eleveDe(dossiers[3])}, ${piece(P0)}).note`) === 'recto seulement' && /^proprietaire/.test(J(`etatPiece(${eleveDe(dossiers[3])}, ${piece(P0)}).par`)),
-      `2 pièces modifiées : ${lus(T_DSC) - n} lectures (avant : 4 ; il reste celle de « ↶ Annuler »), l’état, la note et l’auteur affichés sont à jour`);
+      `2 pièces modifiées : ${lus(T_DSC) - n} lectures (avant : 4 ; il reste celle d’avant écriture, qui sert aussi à « ↶ Annuler »), l’état, la note et l’auteur affichés sont à jour`);
     await attendre('annulerDerniere()'); await sleep(200);
     verifier(J(`etatPiece(${eleveDe(dossiers[4])}, ${piece(P0)}).statut`) === 'recu' && J(`etatPiece(${eleveDe(dossiers[4])}, ${piece(P0)}).validite`) === '' && A.db[T_DSC].Statut[A.db[T_DSC].Dossier.findIndex((x, i) => x === dossiers[4] && A.db[T_DSC].Piece[i] === P0)] === 'recu',
       '« ↶ Annuler » après une pièce modifiée : l’ancien état revient dans Grist et en mémoire (la table est relue)');
@@ -299,16 +302,35 @@ const essai = async (nom, fn) => { try { await fn(); } catch (e) { verifier(fals
     await attendre('chargerDossierScolaire()');
     n = lus(T_DSC); await ecrire(dossiers[6], P0, {});
     verifier(lus(T_DSC) - n === 2 && J(`S.dsc.has(${JSON.stringify(`${dossiers[6]}|${P0}`)})`) && !(await memeDsc()), 'pièce à deux lignes effacée : la table est relue, la ligne restante s’affiche (comme dans Grist)', `${lus(T_DSC) - n} lectures`);
-    // copie en mémoire trop ancienne (plus de 30 secondes) : relue après l'écriture
+    // copie en mémoire ancienne (plus de 30 secondes). Une pièce : la table est de toute façon lue juste avant d'écrire, la copie est donc fraîche.
     I('S.dscLuLe = Date.now() - 31000'); n = lus(T_DSC); await ecrire(dossiers[7], P1, { statut: 'recu' });
-    verifier(lus(T_DSC) - n === 1, 'dernière lecture vieille de plus de 30 secondes : la table est relue après l’écriture');
-    // écriture refusée (ligne supprimée entre-temps par une autre personne) : table relue, erreur rendue à l'appelant
+    verifier(lus(T_DSC) - n === 1 && !(await memeDsc()), 'pièce créée, copie vieille de plus de 30 secondes : la table est lue avant d’écrire (1 lecture), copie identique à une relecture');
+    // Une pièce annexe (ajoutée sans lecture avant : aucune ligne à retrouver) : la table est relue après l'écriture
+    I('S.dscLuLe = Date.now() - 31000'); n = lus(T_DSC);
+    await attendre(`ecrireDsc(['AddRecord', T_DSC, null, { Dossier: ${JSON.stringify(dossiers[11])}, Piece: 'annexe:essai30', Statut: 'recu', Validite: '', Donnees: '', Libelle: 'Annexe (essai)', Lien: '', Service: 'secretariat', Note: '' }])`);
+    verifier(lus(T_DSC) - n === 1 && J(`S.dscAnnexes.get(${JSON.stringify(dossiers[11])}).length`) === 1 && !(await memeDsc()), 'pièce annexe ajoutée, dernière lecture vieille de plus de 30 secondes : la table est relue après l’écriture');
+    await attendre(`ecrireDsc(['RemoveRecord', T_DSC, S.dscAnnexes.get(${JSON.stringify(dossiers[11])})[0].id])`);
+    // ligne supprimée entre-temps par une autre personne : la lecture d'avant écriture le voit, la pièce est recréée (une seule ligne). Avant le
+    // groupe, la copie en mémoire gardait le numéro de la ligne disparue : écriture refusée par Grist, puis table relue.
     { const i = A.db[T_DSC].Dossier.findIndex((x, k) => x === dossiers[8] && A.db[T_DSC].Piece[k] === P0), garder = A.db[T_DSC].id.map((_, k) => k !== i); Object.keys(A.db[T_DSC]).forEach(k => { A.db[T_DSC][k] = A.db[T_DSC][k].filter((_, j) => garder[j]); }); }
-    n = lus(T_DSC); const refus = await ecrire(dossiers[8], P0, { statut: 'probleme' });
-    verifier(!!refus && lus(T_DSC) - n >= 2 && !J(`S.dsc.has(${JSON.stringify(`${dossiers[8]}|${P0}`)})`), 'écriture refusée (ligne disparue) : erreur rendue, table relue, la pièce n’est plus en mémoire', `${refus} · ${lus(T_DSC) - n} lectures`);
+    n = lus(T_DSC); const disparue = await ecrire(dossiers[8], P0, { statut: 'probleme' });
+    const lignes8 = A.db[T_DSC].Dossier.map((x, k) => (x === dossiers[8] && A.db[T_DSC].Piece[k] === P0 ? A.db[T_DSC].Statut[k] : null)).filter(x => x !== null);
+    verifier(!disparue && lus(T_DSC) - n === 1 && lignes8.join() === 'probleme' && J(`S.dsc.get(${JSON.stringify(`${dossiers[8]}|${P0}`)}).Statut`) === 'probleme' && !(await memeDsc()),
+      'ligne supprimée entre-temps par une autre personne : vue par la lecture d’avant écriture, la pièce est recréée, une seule ligne (avant : écriture refusée)', `${disparue} · ${lus(T_DSC) - n} lectures · ${lignes8.join()}`);
+    // pièce créée entre-temps par une autre personne (ligne ajoutée dans Grist, absente de la copie en mémoire) : modifiée, pas créée une seconde fois
+    A.db[T_DSC].id.push(8100); Object.keys(A.db[T_DSC]).forEach(k => { if (k !== 'id') A.db[T_DSC][k].push(({ Dossier: dossiers[10], Piece: P1, Libelle: 'x', Service: J(`servicePiece(refDossier(), ${piece(P1)})`), Statut: 'verifier', Lien: '', Validite: '', Note: 'autre personne', Donnees: '' })[k] ?? null); });
+    const vueAvant = J(`S.dsc.has(${JSON.stringify(`${dossiers[10]}|${P1}`)})`);
+    n = lus(T_DSC); await ecrire(dossiers[10], P1, { statut: 'recu' });
+    const lignes10 = A.db[T_DSC].id.filter((_, k) => A.db[T_DSC].Dossier[k] === dossiers[10] && A.db[T_DSC].Piece[k] === P1);
+    verifier(vueAvant === false && lignes10.join() === '8100' && A.db[T_DSC].Statut[A.db[T_DSC].id.indexOf(8100)] === 'recu' && lus(T_DSC) - n === 1 && !(await memeDsc()),
+      'pièce créée entre-temps par une autre personne : sa ligne est modifiée, pas de seconde ligne (1 lecture, avant d’écrire)', `${vueAvant} · lignes ${lignes10.join()} · ${lus(T_DSC) - n} lectures`);
+    // écriture refusée par Grist : erreur rendue à l'appelant, table relue, rien de faux en mémoire
+    I(`window.__aa = appliquerActions; appliquerActions = () => Promise.reject(new Error('Blocked by table update access rules'))`);
+    n = lus(T_DSC); const refus = await ecrire(dossiers[3], P0, { statut: 'recu', note: 'refusée' }); I('appliquerActions = window.__aa');
+    verifier(!!refus && lus(T_DSC) - n === 2 && J(`etatPiece(${eleveDe(dossiers[3])}, ${piece(P0)}).statut`) === 'probleme' && !(await memeDsc()), 'écriture refusée : erreur rendue, table relue (une lecture avant, une après le refus), l’état en mémoire reste celui de Grist', `${refus} · ${lus(T_DSC) - n} lectures`);
     // autre compte dans la même session (ne doit pas arriver) : l'auteur appris n'est jamais repris pour un autre
     I('S.moiExact = "autre@exemple.fr"; S.moi = S.moiExact'); n = lus(T_DSC); await ecrire(dossiers[9], P1, { statut: 'recu' });
-    verifier(lus(T_DSC) - n === 1, 'autre compte : la table est relue (le texte d’auteur appris n’est pas repris)'); I('S.moiExact = "proprietaire@educagri.fr"; S.moi = S.moiExact');
+    verifier(lus(T_DSC) - n === 1 && !(await memeDsc()), 'autre compte : la table est relue après l’écriture (le texte d’auteur appris n’est pas repris)', `${lus(T_DSC) - n} lectures`); I('S.moiExact = "proprietaire@educagri.fr"; S.moi = S.moiExact');
     await ecrire(dossiers[9], P1, { statut: 'verifier' });   // réapprend l'auteur
     // une lecture de la table en cours au moment de l'écriture : pas de mise à jour locale (elle pourrait rapporter l'état d'avant)
     const idL = J(`S.dsc.get(${JSON.stringify(`${dossiers[3]}|${P0}`)}).id`);
@@ -370,7 +392,8 @@ const essai = async (nom, fn) => { try { await fn(); } catch (e) { verifier(fals
     const classeExa = J('S.eleves.filter(estInscrit)[0][COL.classe]');
     n = lus(T_DSC); await attendre(`enregistrerDateLimite(${JSON.stringify(classeExa)}, '15/11/2026')`); await attendre(`enregistrerDateLimite(${JSON.stringify(classeExa)}, '20/11/2026')`);
     k = lus(T_DSC) - n;
-    verifier(J(`dateLimiteExamen(${JSON.stringify(classeExa)})`) === '20/11/2026' && k === 1 && !(ecart = await memeDsc()), `date limite d’examen créée puis modifiée : ${k} lecture, celle de « ↶ Annuler » (avant : 3), identique à une relecture`, ecart);
+    verifier(J(`dateLimiteExamen(${JSON.stringify(classeExa)})`) === '20/11/2026' && k === 2 && A.db[T_DSC].Dossier.filter(x => x === '_examens').length === 1 && !(ecart = await memeDsc()),
+      `date limite d’examen créée puis modifiée : ${k} lectures, une avant chaque écriture (avant : 3), une seule ligne de dates, identique à une relecture`, ecart);
     n = lus(T_DSC); await attendre(`majDispense(${eleveDe(dossiers[1])}, { dispense: true, type: 'partielle', du: '01/10/2026', au: '' })`); k = lus(T_DSC) - n;
     verifier(k === 1 && J(`(dispenseEPS(${eleveDe(dossiers[1])}) || {}).type`) === 'partielle' && !(ecart = await memeDsc()), `dispense d’EPS : ${k} lecture, celle d’avant écriture (avant : 2), identique à une relecture`, ecart);
     n = lus(T_DSC); await attendre(`majDispense(${eleveDe(dossiers[1])}, null)`);

@@ -841,7 +841,7 @@ async function integrerWeekends(eleves, trim, avecFutur = false) {
         Origine: 'Vie scolaire : intégration des week-ends', Date_effet: '', Saisi_le: new Date().toISOString() }]);
     }
     for (let i = 0; i < actions.length; i += 300) await appliquerActions(actions.slice(i, i + 300));
-    await Promise.all([chargerPension(), chargerWeekends(), chargerSuivi()]);
+    await Promise.all([chargerPension(), chargerWeekends(), chargerSuivi(tablesSuiviDe(actions))]);   // P89 : du suivi, seul le journal a changé (rien, sans nuit à intégrer)
     etat(`Nuitées intégrées à la pension ${trim}${bloques.length ? ` (non intégrées, ${trim} verrouillé : ${bloques.join(', ')})` : ''}`);
     if (bloques.length) erreur(`Le lot ${trim} est verrouillé pour : ${bloques.join(', ')}. Choisis un autre trimestre.`);
   } catch (err) { erreur('Intégration impossible (droits insuffisants ?) : ' + err.message); }
@@ -854,7 +854,7 @@ async function annulerIntegrationWE(e, trim) {
     await appliquerActions([['UpdateRecord', T_AJU, ex.id, { Donnees: JSON.stringify(data) }], ...(w.id ? [['UpdateRecord', T_WE, w.id, { Integre: JSON.stringify(integre) }]] : []),
       ['AddRecord', T_JOU, null, { Dossier: d, Eleve: `${maj(e[COL.nom])} ${e[COL.prenom] || ''}`.trim(), Classe: e[COL.classe] || '', Champ: `Pension ${trim} : nuitées de week-end`, Colonne: '_weekend',
         Ancienne_valeur: `${nuits.length} nuits intégrées`, Nouvelle_valeur: 'Intégration annulée', Origine: 'Pension : annulation', Date_effet: '', Saisi_le: new Date().toISOString() }]]);
-    await Promise.all([chargerPension(), chargerWeekends(), chargerSuivi()]); etat('Intégration annulée'); vuePension();
+    await Promise.all([chargerPension(), chargerWeekends(), chargerSuivi([T_JOU])]); etat('Intégration annulée'); vuePension();   // P89 : du suivi, seul le journal a changé
   } catch (err) { erreur('Annulation impossible : ' + err.message); }
 }
 

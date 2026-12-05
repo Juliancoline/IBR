@@ -728,7 +728,7 @@ function vuePension(reprise) {
       await appliquerActions([ex ? ['UpdateRecord', T_AJU, ex.id, { Donnees: JSON.stringify(data) }] : ['AddRecord', T_AJU, null, { Dossier: d, Donnees: JSON.stringify(data) }],
         ['AddRecord', T_JOU, null, { Dossier: d, Eleve: `${maj(e[COL.nom])} ${e[COL.prenom] || ''}`.trim(), Classe: e[COL.classe] || '', Champ: 'Pension : bourse annuelle', Colonne: '_pension',
           Ancienne_valeur: avant !== null ? 'montant saisi' : '', Nouvelle_valeur: v === '' ? 'retirée' : JOURNAL_DISCRET, Origine: 'Pension : estimation annuelle', Date_effet: '', Saisi_le: new Date().toISOString() }]]);
-      await Promise.all([chargerPension(), chargerSuivi()]); etat('Bourse annuelle enregistrée'); vuePension();
+      await Promise.all([chargerPension(), chargerSuivi([T_JOU])]); etat('Bourse annuelle enregistrée'); vuePension();   // P89 : du suivi, seul le journal a changé
     } catch (err) { erreur('Enregistrement impossible (droits insuffisants ?) : ' + err.message); }
   }));
 
@@ -749,7 +749,7 @@ function vuePension(reprise) {
         ['AddRecord', T_JOU, null, { Dossier: '', Eleve: `Lot « ${titreLot} »`, Classe: '', Champ: `Verrouillage ${periode}`, Colonne: '_verrou', Ancienne_valeur: 'En préparation',
           Nouvelle_valeur: `Verrouillé : ${lignes.length} élèves, ${eur(total)}`, Origine: 'Pension : validation par l’agence comptable', Date_effet: '', Saisi_le: new Date().toISOString() }]]);
       if (pret) S.pLot = lotV;
-      await Promise.all([chargerVerrous(), chargerSuivi()]); etat(`${pret ? titreComp(lotV) : `Lot ${titreLot}`} ${periode} verrouillé`); vuePension();
+      await Promise.all([chargerVerrous(), chargerSuivi([T_JOU])]); etat(`${pret ? titreComp(lotV) : `Lot ${titreLot}`} ${periode} verrouillé`); vuePension();   // P89 : du suivi, seul le journal a changé
     } catch (err) { erreur('Verrouillage impossible (droits insuffisants ?) : ' + err.message); }
   });
   if ($('#p-deverrouiller')) $('#p-deverrouiller').addEventListener('click', async () => {
@@ -760,7 +760,7 @@ function vuePension(reprise) {
       await appliquerActions([['RemoveRecord', T_VER, verrou.id],
         ['AddRecord', T_JOU, null, { Dossier: '', Eleve: `Lot « ${titreLot} »`, Classe: '', Champ: `Verrouillage ${periode}`, Colonne: '_verrou',
           Ancienne_valeur: `Verrouillé : ${verrou.Nb} élèves, ${eur(nombre(verrou.Total))}`, Nouvelle_valeur: 'Déverrouillé', Origine: 'Pension : déverrouillage du lot', Date_effet: '', Saisi_le: new Date().toISOString() }]]);
-      await Promise.all([chargerVerrous(), chargerSuivi()]); etat(`Lot ${titreLot} ${periode} déverrouillé`); vuePension();
+      await Promise.all([chargerVerrous(), chargerSuivi([T_JOU])]); etat(`Lot ${titreLot} ${periode} déverrouillé`); vuePension();   // P89 : du suivi, seul le journal a changé
     } catch (err) { erreur('Déverrouillage impossible : ' + err.message); }
   });
 
@@ -837,8 +837,9 @@ function actionsDateEffet(e, c, valeur) {
 async function enregistrerDateEffet(e, c, valeur) {
   try {
     await assurerTablesSuivi();
-    await appliquerActions(actionsDateEffet(e, c, valeur));
-    await chargerSuivi(); recalculer(); erreur('');
+    const actions = actionsDateEffet(e, c, valeur);
+    await appliquerActions(actions);
+    await chargerSuivi(tablesSuiviDe(actions)); recalculer(); erreur('');   // P89 : seules les corrections et le journal ont changé
     etat(`Date d’effet enregistrée : ${e[COL.prenom] || ''} ${maj(e[COL.nom])}`); vuePension();
   } catch (err) { erreur('Enregistrement impossible (droits insuffisants ?) : ' + err.message); }
 }
@@ -862,7 +863,7 @@ async function actionsIntendance(e, champs, libelles, origine) {
 async function appliquerEtRecharger(actions, message) {
   if (!actions.length) { etat('Aucun changement'); return vuePension(); }
   await appliquerActions(actions);
-  await Promise.all([chargerPension(), chargerSuivi(), chargerIntendance()]); recalculer();
+  await Promise.all([chargerPension(), chargerSuivi(tablesSuiviDe(actions)), chargerIntendance()]); recalculer();   // P89 : du suivi, seules les tables que ces actions ont touchées
   etat(message); vuePension();
 }
 

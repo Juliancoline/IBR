@@ -35,7 +35,8 @@ function instancesElections() {
 const santeLue = r => { let d = {}; try { d = JSON.parse(r.Donnees || '{}'); } catch (e) { /* ignoré */ } if (!estDicoJSON(d)) d = {}; if ('reperes' in d) d.reperes = reperesSurs(d.reperes); return d; };
 // P78 : les candidatures (table Candidatures) et l'infirmerie (carnet de bord, fiches santé) se lisent séparément. La page des maîtres au pair
 // n'a besoin que des premières (chargerCandidaturesSeules) ; les pages Élèves, Statistiques, Infirmerie, Dossier scolaire et Examens citent les
-// deux lectures dans PAGE_CHARGE (module 21). chargerCandidatures lit toujours les trois tables, dans le même ordre qu'avant (appels directs).
+// deux lectures dans PAGE_CHARGE (module 21). chargerCandidatures lit toujours les trois tables, dans le même ordre qu'avant : le widget
+// ne l'appelle plus, elle est gardée pour les essais du banc.
 async function chargerCandidaturesSeules() {
   S.cand = new Map();
   try {
@@ -110,7 +111,8 @@ function vueMap() {
   $('#map-effet').addEventListener('change', ev => { S.mapEffet = ev.target.value; });
   const eleve = id => S.eleves.find(x => x.id === Number(id));
   // P78 : une décision n'écrit que dans Candidatures et le suivi : le carnet de l'infirmerie et les fiches santé ne sont pas relus
-  const appliquer = async (actions, msg) => { try { await appliquerActions(actions); await Promise.all([chargerCandidaturesSeules(), chargerSuivi()]); recalculer(); etat(msg); vueMap(); } catch (err) { erreur('Action impossible (droits insuffisants ?) : ' + err.message); } };
+  // P89 : du suivi, seules les tables que ces actions ont touchées (corrections et journal pour un recrutement, aucune sinon)
+  const appliquer = async (actions, msg) => { try { await appliquerActions(actions); await Promise.all([chargerCandidaturesSeules(), chargerSuivi(tablesSuiviDe(actions))]); recalculer(); etat(msg); vueMap(); } catch (err) { erreur('Action impossible (droits insuffisants ?) : ' + err.message); } };
   $('#vue').querySelectorAll('[data-map-recruter]').forEach(b => b.addEventListener('click', async () => {
     const e = eleve(b.dataset.mapRecruter), eff = $('#map-effet').value ? new Date($('#map-effet').value + 'T12:00:00').toLocaleDateString('fr-FR') : '';
     try {

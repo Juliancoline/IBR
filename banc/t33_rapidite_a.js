@@ -1,7 +1,7 @@
 // Banc du couloir A, groupe « rapidité » (docs/PROPOSITIONS.md) : P76 (aide, annuaire, filtre des lignes d'un tableau, Modifications), P77, P80, P81,
 // P87, P88 (photoAu, effectifAu), P89 (suivi : chargerSuivi, executer, decider, annulerDecision, assurerTablesSuivi, annulerCorrection), P91.
 // Modules 05 à 10. Rien ne doit changer à l'écran : chaque partie compare ce qui s'affiche à un calcul de référence refait sur place, et compte les
-// calculs, les redessins et les lectures. Les mesures « avant » citées dans les libellés ont été relevées avec ce même fichier sur l'alpha 0.73.9
+// calculs, les redessins et les lectures. Les mesures « avant » citées dans les libellés ont été relevées avec ce même fichier sur l'alpha 0.73.8
 // publiée (commit ef2659a). Données : le jeu fictif du banc (banc/jeu_fictif.js), aucun élève réel.
 const fs = require('fs'), { creer, sleep, rejets } = require('./banc.js');
 const { js, html, fregata: FREGATA } = require('./fichiers.js');
@@ -32,7 +32,7 @@ const fichier = (buf, nom) => ({ name: nom, size: buf.length, type: '', arrayBuf
 
   // ===================================================================
   titre('P88 · effectif à une date : effectifs de fin de mois gardés, mêmes résultats que le calcul d’origine');
-  // Référence : le calcul d'origine (alpha 0.73.9), avec sa recherche dans toute la liste des corrections
+  // Référence : le calcul d'origine (alpha 0.73.8), avec sa recherche dans toute la liste des corrections
   I(`window.__corr = (e, c) => (S.corrections || []).find(x => String(x.Dossier) === String(e[COL.dossier]) && x.Colonne === c);
     window.__photoRef = D => { const rentree = dmy(DATE_RENTREE); return S.eleves.map(e => { const cR = window.__corr(e, COL.regime), cC = window.__corr(e, COL.classe), effR = cR && dmy(cR.Date_effet), effC = cC && dmy(cC.Date_effet);
       const regime = (effR && D < effR ? cR.Valeur_origine : e[COL.regime]) || '', classe = (effC && D < effC ? cC.Valeur_origine : e[COL.classe]) || '';
@@ -432,6 +432,76 @@ const fichier = (buf, nom) => ({ name: nom, size: buf.length, type: '', arrayBuf
   IB(`(api => { grist.docApi = Object.freeze({ listTables: () => api.listTables(), fetchTable: t => api.fetchTable(t), applyUserActions: a => api.applyUserActions(a) }); })(grist.docApi)`);
   const instable = IB('versionDonnees() !== versionDonnees()'); await menuB(); cBilanB.zero(); await menuB();
   verifier(gardeB === 0 && instable === true && cBilanB.lu() > 0 && IB('S.fregata.length === 0 && calculerAnomalies() !== calculerAnomalies()'), 'fonctions de Grist figées (suivi impossible) : la version change à chaque demande, les chiffres et le rapprochement sont refaits à chaque fois', `${gardeB} · ${instable} · ${cBilanB.lu()}`);
+
+  // ===================================================================
+  // Reprise après relecture : neuf autres enregistrements relisaient encore les quatre tables de suivi (pensions, week-ends, maîtres au pair)
+  titre('P89 · pensions, week-ends, maîtres au pair : du suivi, seules les tables touchées sont relues');
+  try {
+    const promesse = async code => { let err = ''; await I(`Promise.resolve().then(() => ${code})`).catch(e => { err = String(e && e.message || e); }); await sleep(60); return err; };
+    await promesse('Promise.all([assurerTablesPension(), assurerTableIntendance(), assurerTableVerrous(), assurerTableWeekends(), assurerTablesCandInf(), assurerTablesSuivi()])');
+    await promesse('Promise.all([chargerPension, chargerIntendance, chargerVerrous, chargerWeekends, chargerAvoirs, chargerFregata, chargerDossierScolaire, chargerCandidaturesSeules].map(f => chargerUneFois(f).catch(() => 0)))');
+    Object.assign(A.S, { pPeriode: null, pLot: 'tous', pVue: 'fact', pClasse: '', pRegime: '', pDem: '', qPension: '', pCas: false, pLotT: '' }); A.ouvrir('pension'); await sleep(1500);
+    const journalComplet = () => J('S.journal.length') === A.db[T_JOU].id.length, eleveDe = d => `S.eleves.find(e => String(e[COL.dossier]) === ${JSON.stringify(d)})`;
+    let s1, nJ;
+    const depart = () => { s1 = lusSuivi(); nJ = A.db[T_JOU].id.length; I('erreur("")'); }, lu = () => ecart(s1, lusSuivi());
+    // date d'effet d'un changement de régime : corrections et journal
+    const cE = J(`(c => c ? { id: c.id, d: String(c.Dossier), effet: c.Date_effet || '' } : null)(S.corrections.find(c => c.Colonne === COL.regime && c.Date_effet && S.eleves.some(e => String(e[COL.dossier]) === String(c.Dossier))))`);
+    if (cE) { depart(); await promesse(`enregistrerDateEffet(${eleveDe(cE.d)}, S.corrections.find(c => c.id === ${cE.id}), '09/10/${an0}')`);
+      // (les corrections sont lues une fois de plus par executerSuivi : l'état d'avant de la ligne modifiée, pour « ↶ Annuler »)
+      verifier(/^0,[12],1,0$/.test(lu()) && A.db[T_COR].Date_effet[A.db[T_COR].id.indexOf(cE.id)] === `09/10/${an0}` && J(`S.corrections.find(c => c.id === ${cE.id}).Date_effet`) === `09/10/${an0}` && A.db[T_JOU].id.length === nJ + 1 && journalComplet() && !A.erreurAffichee(),
+        'date d’effet d’une correction : corrections et journal relus (avant : les quatre tables), la date et sa ligne de journal sont en mémoire', `${lu()} · ${A.erreurAffichee()}`);
+      await promesse(`enregistrerDateEffet(${eleveDe(cE.d)}, S.corrections.find(c => c.id === ${cE.id}), ${JSON.stringify(cE.effet)})`); }
+    else verifier(false, 'une correction de régime datée pour l’essai');
+    // mode de paiement (correction + intendance + journal) : corrections et journal
+    const idsF = J('trierEleves(S.eleves.filter(e => estInscrit(e) && !boursier(e))).slice(0, 3).map(e => e.id)');
+    depart(); await promesse(`changerMode(S.eleves.find(e => e.id === ${idsF[0]}), 'F')`);
+    verifier(lu() === '0,1,1,0' && J(`S.eleves.find(e => e.id === ${idsF[0]})[P.paiement]`) === 'Facturé' && journalComplet() && !A.erreurAffichee(), 'mode de paiement : corrections et journal relus (avant : les quatre), l’élève est « Facturé »', `${lu()} · ${A.erreurAffichee()}`);
+    for (const id of idsF.slice(1)) await promesse(`changerMode(S.eleves.find(e => e.id === ${id}), 'F')`);
+    // bourse annuelle (estimation annuelle) : le journal seul
+    // (le jeu d'essai n'a pas de boursier : un élève l'est le temps de l'essai, en mémoire seulement)
+    I(`window.__eb = S.eleves.find(e => e.id === ${idsF[2]}); window.__eb0 = window.__eb[P.boursier]; window.__eb[P.boursier] = 'Oui'`);
+    A.S.pPeriode = 'annuel'; A.S.pLot = 'tous'; I('vuePension()'); await sleep(400);
+    const bB = A.d.querySelector(`#vue [data-bourse-an="${idsF[2]}"]`);
+    if (bB) { const idB = bB.dataset.bourseAn, val0 = bB.defaultValue; depart(); bB.value = '123,45'; A.ev(bB, 'change'); await sleep(D + 600);
+      verifier(lu() === '0,0,1,0' && /Bourse annuelle enregistrée/.test(A.T('#etat')) && A.db[T_JOU].id.length === nJ + 1 && journalComplet() && (A.d.querySelector(`#vue [data-bourse-an="${idB}"]`) || {}).value === '123,45',
+        'bourse annuelle : seul le journal est relu (avant : les quatre), le montant est affiché', `${lu()} · ${A.T('#etat')} · ${A.erreurAffichee()}`);
+      const b2 = A.d.querySelector(`#vue [data-bourse-an="${idB}"]`); if (b2) { b2.value = val0; A.ev(b2, 'change'); await sleep(D + 600); } }
+    else verifier(false, 'bourse annuelle : la case de l’élève boursier est affichée', A.T('#vue').slice(0, 200));
+    I('window.__eb[P.boursier] = window.__eb0');
+    // verrouillage puis déverrouillage d'un lot : le journal seul
+    Object.assign(A.S, { pPeriode: null, pLot: 'nf' }); I('vuePension()'); await sleep(500);
+    if (A.d.querySelector('#p-verrouiller')) { await clic('#p-verrouiller', 300); depart(); await clic('#p-verrouiller', D + 500);
+      const verrouille = !!A.d.querySelector('#p-deverrouiller'), luV = lu(), jV = A.db[T_JOU].id.length === nJ + 1 && journalComplet();
+      await clic('#p-deverrouiller', 300); depart(); await clic('#p-deverrouiller', D + 500);
+      verifier(verrouille && luV === '0,0,1,0' && jV && lu() === '0,0,1,0' && !!A.d.querySelector('#p-verrouiller') && A.db[T_JOU].id.length === nJ + 1 && journalComplet() && J('S.verrous.length') === 0,
+        'lot verrouillé puis déverrouillé : seul le journal est relu à chaque fois (avant : les quatre), les deux lignes de journal sont en mémoire', `${luV} · ${lu()} · ${A.erreurAffichee()}`); }
+    else verifier(false, 'un lot « non boursiers facturés » à verrouiller', A.T('#vue').slice(0, 200));
+    // nuitées de week-end intégrées à la pension, puis intégration annulée : le journal seul
+    const dW = J(`String(S.eleves.find(e => e.id === ${idsF[1]})[COL.dossier])`), trimW = J('S.tarifs.trimestres[0].nom'), nuitW = J('vendredisAnnee()[2]');
+    await promesse(`majWeekend(${eleveDe(dW)}, c => { c.nuits.add(${JSON.stringify(nuitW)}); })`);
+    depart(); await promesse(`integrerWeekends([${eleveDe(dW)}], ${JSON.stringify(trimW)}, true)`);
+    const luI = lu(), integre = J(`[...weDe(${eleveDe(dW)}).integre]`).join() === nuitW && J(`((S.ajust.get(${JSON.stringify(dW)}) || { d: {} }).d[${JSON.stringify(trimW)}] || {}).weekendNuits || []`).join() === nuitW, jI = A.db[T_JOU].id.length === nJ + 1 && journalComplet();
+    depart(); await promesse(`annulerIntegrationWE(${eleveDe(dW)}, ${JSON.stringify(trimW)})`);
+    verifier(luI === '0,0,1,0' && integre && jI && lu() === '0,0,1,0' && J(`[...weDe(${eleveDe(dW)}).integre]`).length === 0 && A.db[T_JOU].id.length === nJ + 1 && journalComplet() && !A.erreurAffichee(),
+      'nuitées intégrées à la pension, puis intégration annulée : seul le journal est relu à chaque fois (avant : les quatre)', `${luI} · ${lu()} · ${integre} · ${A.erreurAffichee()}`);
+    depart(); await promesse(`integrerWeekends([${eleveDe(dW)}], ${JSON.stringify(trimW)}, false).then(() => integrerWeekends([], ${JSON.stringify(trimW)}))`);
+    await promesse(`majWeekend(${eleveDe(dW)}, c => { c.nuits.clear(); })`);
+    // maîtres au pair : « Classé sans suite » n'écrit dans aucune table de suivi ; « Recruté » corrige le régime (corrections et journal)
+    const sansCand = !J('S.eleves.some(e => e[P.statut] !== NON_VENU && bool(e[COL_MAP.candidat]) === true && !estCategorie(e, "map"))');
+    if (sansCand) I('window.__cm = [S.eleves.find(e => estInscrit(e) && !estCategorie(e, "map")), null]; window.__cm[1] = window.__cm[0][COL_MAP.candidat]; window.__cm[0][COL_MAP.candidat] = "Oui"');
+    A.ouvrir('map'); await sleep(1000); I('S.mapFiltre = "tous"; vueMap()'); await sleep(200);
+    const bS = A.d.querySelector('[data-map-sans-suite]');
+    if (bS) { const idM = bS.dataset.mapSansSuite; depart(); bS.click(); await sleep(D + 300); const luS = lu();
+      depart(); await clic(`[data-map-rouvrir="${idM}"]`, D + 300); const luR = lu(), regime0 = J(`S.eleves.find(e => e.id === ${idM})[COL.regime]`), nCor = J('S.corrections.length');
+      depart(); await clic(`[data-map-recruter="${idM}"]`, D + 400);
+      verifier(luS === '0,0,0,0' && luR === '0,0,0,0' && lu() === '0,1,1,0' && J(`S.eleves.find(e => e.id === ${idM})[COL.regime]`) === J('regimeMAP()') && J('S.corrections.length') === nCor + 1 && journalComplet() && !A.erreurAffichee(),
+        'maître au pair : « Classé sans suite » et « Rouvrir » ne relisent aucune table de suivi, « Recruté » relit corrections et journal (avant : les quatre à chaque fois) ; le régime corrigé est affiché', `${luS} · ${luR} · ${lu()} · ${regime0} → ${J(`S.eleves.find(e => e.id === ${idM})[COL.regime]`)} · ${A.erreurAffichee()}`);
+      await promesse('annulerDerniere()'); await sleep(D); }
+    else verifier(false, 'page des maîtres au pair : une candidature à classer', A.T('#vue').slice(0, 200));
+    if (sansCand) I('window.__cm[0][COL_MAP.candidat] = window.__cm[1]');
+    verifier(J('window.__memes()').length === 0, 'après ces enregistrements : même photo et même effectif que le calcul d’origine', J('window.__memes()').join(' '));
+    mesure('tables de suivi relues après chacun de ces enregistrements', 'avant : les quatre ; maintenant : le journal seul (bourse annuelle, verrouillage, déverrouillage, intégration des week-ends et son annulation), corrections et journal (date d’effet, mode de paiement, recrutement), aucune (candidature classée ou rouverte)');
+  } catch (e) { verifier(false, 'P89 (pensions, week-ends, maîtres au pair) : le scénario va au bout', e && e.stack || e); }
 
   const erreurs = [...A.erreurs, ...B.erreurs].filter(x => !/Lecture incomplète|Journal des consultations|Table not found "Table_absente"/.test(x.msg));
   verifier(!erreurs.length, 'aucune exception', erreurs.map(x => x.msg).join(' | ').slice(0, 500));

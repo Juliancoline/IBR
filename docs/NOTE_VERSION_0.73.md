@@ -15,6 +15,140 @@ Dans cette note, les menus de Grist sont nommés comme dans Grist en français. 
 ---
 
 
+## Publication alpha 0.73.9 (propositions P76 à P94 : rapidité)
+
+Cette publication rend le widget plus rapide, sans changer ce qu’il fait. Mêmes écrans, mêmes textes, mêmes calculs, mêmes écritures dans Grist, mêmes droits : le widget calcule moins, redessine moins et lit moins de tables. Elle traite les propositions P76 à P94 de `docs/PROPOSITIONS.md` (l’état de chacune y est noté) : quatorze sont réalisées, quatre le sont avec une réserve (P79, P89, P92, P94) et une ne l’est pas (P82 : son constat était dépassé, et ce qui en reste est une décision à prendre).
+
+**Aucune règle Grist à changer, rien à installer** : pas de « Compléter l’installation », aucune table, aucune colonne ni aucune règle d’accès nouvelle. Rien de nouveau n’est gardé dans le navigateur. Rechargez le document (Ctrl + F5 si besoin) et vérifiez que la barre affiche « alpha 0.73.9 ».
+
+### Ce qui change pour les utilisateurs
+
+**Ce qui se voit**
+
+Aucun comportement ne change. Cinq petites différences sont visibles, toutes voulues :
+
+- **Recherches.** Dans l’aide, l’annuaire des élèves, le filtre des lignes d’un tableau de travail, la page Modifications et la page Pensions, la liste est filtrée dès que vous cessez de taper (un dixième de seconde environ), et non plus à chaque lettre. Le curseur reste à sa place. Les autres recherches du widget fonctionnaient déjà ainsi.
+- **Effectifs d’octobre.** Un seul clic sur « ↶ Annuler » défait l’enregistrement. Avant, il en fallait deux.
+- **Saisies d’une autre personne.** Trois listes ne sont plus relues à chaque geste. Ce qu’une autre personne vient de saisir y apparaît donc un peu plus tard : un tableau de travail qu’elle vient de créer, quand vous revenez sur la liste des tableaux ou après l’un de vos enregistrements ; une case qu’elle vient de changer dans les membres du conseil de discipline, à la réouverture de la page, après un ajout ou un retrait ; ses pièces annexes du dossier scolaire, au plus tard à l’enregistrement qui suit 30 secondes. Les pièces ordinaires du dossier scolaire sont vues à chaque enregistrement, comme avant.
+- **Consultation seule.** Un bouton d’écriture que la page réactive est regrisé aussitôt. Avant, il pouvait rester actif jusqu’au changement suivant de la page.
+- **Dossier scolaire, à deux en même temps.** Si une autre personne vient de supprimer la ligne d’une pièce que vous enregistrez, la pièce est recréée (une seule ligne). Avant, le widget affichait « Enregistrement impossible ». Si elle vient de créer la ligne des dates limites d’examen, votre date s’y ajoute ; avant, une seconde ligne était créée. Ces deux cas valent à partir de votre deuxième enregistrement depuis l’ouverture du widget (voir « À savoir »).
+
+**Partout**
+
+- Après un enregistrement, le widget ne relit que les tables qu’il vient de modifier. Avant, une correction ou une décision faisait relire quatre tables, dont tout le journal des modifications.
+- Avant un enregistrement, la table est lue une fois au lieu de deux quand la page vient déjà de la lire. « ↶ Annuler » et la corbeille reçoivent toujours l’état réel de Grist, lu juste avant d’écrire.
+- La consultation seule et le tri des colonnes ne reparcourent plus toute la page à chaque petit changement : seulement ce qui vient d’être ajouté ou modifié.
+
+**Accueil et aide**
+
+- Trois chiffres longs à calculer sont gardés tant que rien n’a changé : dossiers scolaires complets, dossiers d’examen complets, dossiers de santé incomplets. De même pour les « Dernières modifications ». Ils sont refaits dès qu’une donnée est lue, écrite ou reçue de Grist.
+- La relecture des notes entre services, toutes les 90 secondes, ne fait plus recalculer l’accueil.
+- Recherche de l’accueil, mode « tiers payeurs » : la liste des tiers n’est plus refaite à chaque lettre.
+- Aide : la recherche attend la fin de la frappe.
+
+**Élèves**
+
+- Annuaire : la recherche attend la fin de la frappe. Choisir un élève ne refait plus la liste : seule la ligne surlignée change.
+- Tableau des effectifs : le calcul à une date est plus court, et l’effectif de chaque fin de mois n’est compté qu’une fois tant que rien n’a changé. Les totaux sont les mêmes.
+
+**Statistiques**
+
+- Vue d’ensemble : ouvrir une liste, la fermer ou changer son ordre ne refait plus les graphiques. Seule la liste est redessinée.
+- Effectifs d’octobre : « Enregistrer » écrit une ligne au lieu de deux.
+- Effectif pluriannuel : les mois de l’année en cours ne sont plus recomptés à chaque affichage.
+
+**Tableaux de travail**
+
+- Liste des tableaux : la recherche, le tri et l’ouverture d’un dossier ne relisent plus Grist. Les deux tables sont relues à l’entrée dans la page et après un enregistrement.
+- Dans un tableau : le filtre des lignes attend la fin de la frappe.
+
+**FREGATA**
+
+- Le rapprochement avec les dossiers est calculé une fois, puis gardé tant que ni l’export, ni les décisions, ni les élèves n’ont changé. Avant, il était refait à chaque affichage de la page, de la page Modifications et de la tuile de l’accueil.
+- Une décision (« Laisser tel quel »…) ne relit que la table des décisions.
+- Import : l’ancien import est lu deux fois au lieu de trois. Il va toujours dans la corbeille, et « ↶ Annuler » défait toujours l’import.
+
+**Secrétariat**
+
+- Modifications : la recherche attend la fin de la frappe. Cocher une ligne ne redessine plus le tableau : seuls le compteur des boutons de la sélection et la case « Tout sélectionner » changent.
+- Publipostage : les champs d’un courrier sont reconnus plus vite. Dans la fenêtre « Courriels », le texte de chaque destinataire est préparé une fois, au lieu d’être refait à chaque lettre tapée dans l’objet ou le message.
+- Courriers en série (publipostage, convocations et notifications du conseil de discipline) : les valeurs de chaque destinataire sont calculées une fois, et la taille du texte qui tient sur une page est trouvée en moins d’essais. La taille retenue est la même qu’avant.
+- Conseil de discipline : cocher une case d’un membre ne relit plus trois tables.
+- Dossier scolaire : l’état de chaque pièce est calculé une fois par affichage. Une pièce modifiée ou retirée lit la table une fois au lieu de deux.
+- Examens : une donnée d’examen enregistrée (une dispense d’EPS, par exemple) lit la table une fois au lieu de deux.
+- Candidatures des parents : la page s’ouvre sans lire trois tables dont elle ne se sert pas.
+
+**Intendance**
+
+- Pensions : un filtre, la recherche, le choix d’une période, d’un lot ou d’un onglet, une demande de confirmation et la fenêtre « Détail » (ouvrir, suivant, fermer) ne recalculent plus la pension de chaque élève. Sur le document d’essai, dix filtres demandaient 2 050 calculs de pension ; ils n’en demandent plus aucun. Tout est recalculé après un enregistrement, un tarif changé ou des dossiers reçus de Grist.
+- Bilan des pensions : le lot de chaque élève est cherché une fois par période, et non pour chaque case du tableau.
+- Bourse annuelle, verrouillage et déverrouillage d’un lot : seul le journal est relu ensuite.
+
+**Vie scolaire**
+
+- Récapitulatif des autorisations et Options : la page s’ouvre sans lire la table de la vie scolaire, dont elle ne se sert pas.
+- Candidatures maître au pair : la page ne lit plus les deux tables de l’infirmerie.
+- Cahiers et présences du week-end : les listes d’élèves et les nuits de chacun sont calculées une fois par affichage.
+- Chambre, remarque, nuit de week-end : chaque saisie lit la table une fois, au lieu de deux ou trois. Deux saisies très rapprochées relisent la table comme avant.
+
+**Infirmerie**
+
+- La fiche santé de chaque élève est calculée une fois par affichage, et les notes du carnet sont rangées par élève à la lecture. Enregistrer une fiche santé lit la table deux fois au lieu de trois.
+
+**Administration**
+
+- « Mon accès » et l’onglet « Données et RGPD » demandent leurs tables en même temps, et non plus l’une après l’autre.
+- Journal des consultations : changer le filtre ne refait que le tableau du journal.
+- Les règles de Grist ne sont lues que dans les onglets qui s’en servent (Installation, Règles Grist, Liste de mise en place), une fois par affichage. Un clic sur ↑ ou ↓ dans les classes ne les lit plus.
+- Formulaire : la correspondance entre les informations et les questions est calculée une fois par affichage.
+
+### Ce que vous avez à faire
+
+**Dans Grist : rien.** Rechargez et contrôlez le numéro de version.
+
+**Prévenez les services**, en une phrase : les recherches filtrent quand on cesse de taper, et un seul « ↶ Annuler » défait l’enregistrement des effectifs d’octobre.
+
+**Une décision reste à prendre (P82).** Chaque import FREGATA copie l’ancien import dans la corbeille : c’est ce qui permet de l’annuler, et c’est ce qui fait grossir la corbeille. La proposition P82 suggérait de ne plus faire cette copie. Elle n’est pas appliquée, parce que l’import ne s’annulerait plus : à vous de choisir. En attendant, rien ne change.
+
+**Pour la personne qui publie :** quatre nouveaux tests (`banc/t33`, `t34`, `t35`, `t36`), inscrits dans `npm test` et dans le relevé. Aucun fichier de `lib/` ne change. La barrière « Content-Security-Policy » est celle de l’alpha 0.73.7.
+
+### À savoir
+
+- **Ce que le widget garde pour aller plus vite.** Quelques résultats sont gardés dans la page ouverte : chiffres de l’accueil, rapprochement FREGATA, effectifs par date, liste des tiers payeurs, liste des pensions calculées. Chacun est refait dès qu’une donnée est lue, écrite ou reçue de Grist, après « ↶ Annuler », après un réglage et au changement de jour. Tout est oublié au changement de profil, et rien ne reste après le rechargement de la page. Dans le doute, le widget recalcule.
+- **« ↶ Annuler » et la corbeille.** L’état d’avant une écriture n’est jamais pris dans la mémoire du widget : il est toujours lu dans Grist juste avant d’écrire. C’est pourquoi corriger une case d’un tableau de travail lit encore toute la table des valeurs : la valeur à l’écran peut dater de la saisie d’une autre personne, et « ↶ Annuler » remettrait alors une valeur fausse.
+- **Suivi des lectures et des écritures.** Pour savoir que les données ont changé, le widget compte chaque lecture et chaque écriture demandée à Grist. Si ce comptage n’est pas possible dans votre Grist, ces résultats ne sont pas gardés : le widget les recalcule à chaque fois, comme avant.
+- **Dossier scolaire.** À votre premier enregistrement depuis l’ouverture du widget, il fait comme avant : il décide d’après la liste lue à l’ouverture de la page, puis relit la table après l’écriture. Ensuite, il la lit juste avant chaque pièce ou date limite : une pièce déjà créée par une autre personne est modifiée, pas créée une seconde fois. Quand le widget ne reconnaît pas votre compte (profils non installés), il relit la table après chaque écriture, comme avant. Dans ces deux cas, deux personnes peuvent encore créer chacune la même ligne, comme dans les versions précédentes (proposition P139).
+- **Vie scolaire et week-ends.** La liste à l’écran est mise à jour sans relecture seulement quand votre saisie a été seule à toucher la table. Sinon la table est relue.
+- **Ce qui n’est pas fait, et pourquoi** (détail dans `docs/PROPOSITIONS.md`). P82 : la copie de l’ancien import FREGATA dans la corbeille est gardée (voir ci-dessus). P89 : l’état d’avant n’est jamais pris en mémoire. P92 : la page Formulaire compare toujours le réglage affiché au réglage enregistré, plutôt que de tenir un simple indicateur « modifié ». P94 : la consultation seule est reposée aussitôt après chaque changement de la page, sans attendre l’image suivante. P79 : la lecture du profil au démarrage n’est pas modifiée.
+- **Restent recalculés à chaque clic** : les onglets et les filtres de la page Avoirs, et la confirmation « Revenir au calcul automatique » de la fenêtre « Détail ». Ce sont des gestes rares.
+- **Un défaut ancien, non corrigé ici.** Dans six pages (récapitulatif des autorisations, cahiers, options, publipostage, dossier scolaire, examens), taper dans la recherche puis changer de page en moins d’un dixième de seconde peut réafficher l’ancienne page. Un clic sur le menu la remet en ordre. Ce défaut existait déjà ; il ne donne accès à rien de plus. Il est noté en proposition P138.
+- **Essais déjà faits** : `npm run verifier`, `npm test` et le relevé complet (36 tests, 1 782 vérifications, aucun échec), l’essai dans un vrai navigateur (27 vérifications). Par rapport à l’alpha 0.73.8, aucune régression : deux tests à clics au hasard (`t2`, `t3`) suivent un autre chemin, avec les mêmes profils reconnus et les mêmes refus de Grist. Les écrans du document d’essai ont été comparés avant et après. Ces essais ont tourné sur le banc, pas dans le vrai Grist : d’où les contrôles ci-dessous. L’unification de l’intendance (ancienne migration) est le seul enregistrement modifié qui n’a pas d’essai.
+
+### Contrôles à faire après la publication
+
+| Où | À faire | Résultat attendu |
+|---|---|---|
+| Barre du haut | Recharger le document (Ctrl + F5) | « alpha 0.73.9 ». Le widget s’ouvre sur l’accueil, sans rester sur « Chargement des données… ». |
+| Console du navigateur (F12, onglet Console) | Parcourir l’accueil et une fiche élève | Aucune ligne rouge. |
+| Accueil | Lire les chiffres des tuiles Dossier scolaire, Inscription aux examens, Listes par classe (infirmerie) et FREGATA, et les « Dernières modifications » | Les mêmes chiffres et les mêmes lignes qu’avant la mise à jour. |
+| Élèves › annuaire | Taper un nom, puis cliquer sur un élève | La liste se filtre quand vous cessez de taper ; la ligne est surlignée et la fiche s’ouvre. |
+| Élèves › effectifs | Comparer le total du jour et celui d’une fin de mois avec ceux d’avant | Mêmes totaux. |
+| Statistiques › Effectifs d’octobre | Changer une valeur, « Enregistrer », puis un clic sur « ↶ Annuler » | La valeur d’avant revient en un seul clic. |
+| Tableaux de travail | Dans la liste : chercher, trier, ouvrir un dossier. Dans un tableau : remplir une case, puis « ↶ Annuler » | La liste suit sans attente ; la case reprend sa valeur d’avant. |
+| FREGATA | Comparer le nombre d’anomalies avec celui d’avant. Choisir « Laisser tel quel » sur une anomalie, puis annuler cette décision | Même nombre ; le compteur baisse puis remonte, sur la page et sur la tuile de l’accueil. |
+| FREGATA | Au prochain import | L’ancien import est dans la corbeille ; « ↶ Annuler » le fait revenir. |
+| Modifications | Taper dans la recherche, puis cocher deux lignes | Les lignes sont filtrées ; « Signaler la sélection (2) ». |
+| Pensions | Comparer le total d’un lot avec celui d’avant. Filtrer, chercher un élève, ouvrir « Détail », changer un montant et enregistrer | Mêmes montants ; après l’enregistrement, la ligne et les totaux ont suivi. Le CSV et le PDF donnent les montants de l’écran. |
+| Vie scolaire › un cahier d’internat | Saisir une chambre puis, aussitôt, une remarque pour le même élève. Recharger la page | Les deux saisies sont là. |
+| Vie scolaire › Présences du week-end | Cocher deux nuits coup sur coup, puis « ↶ Annuler » | Les deux nuits sont cochées ; « ↶ Annuler » défait la dernière saisie. |
+| Dossier scolaire | À deux, sans recharger : chacun enregistre d’abord une pièce quelconque. Puis l’un enregistre une pièce encore vide d’un élève, et l’autre enregistre aussitôt la même pièce du même élève. Regarder la table « Dossier_scolaire » dans Grist | Une seule ligne pour cette pièce et cet élève, avec la saisie du second. |
+| « Voir en tant que » un profil en Lecture sur un domaine | Ouvrir une page de ce domaine, changer d’onglet et de filtre | Bandeau « Consultation seule » ; les boutons d’enregistrement restent grisés après chaque changement. « Mon accès » : conforme. |
+
+Si la barre affiche encore « alpha 0.73.8 » après Ctrl + F5, attendez quelques minutes : GitHub Pages met un peu de temps à servir la nouvelle page.
+
+---
+
+
 ## Publication alpha 0.73.8 (propositions P52 à P75 : réglages pour d’autres établissements)
 
 Cette publication prépare le widget pour d’autres établissements que le lycée pilote. Ce qui était écrit dans le code pour Beauregard (numéro de démarche, horaires des autorisations, webmail, jours de prélèvement, instances des élections…) devient un réglage. Chaque réglage part de la valeur d’avant : au lycée pilote, les calculs, les listes et les textes restent les mêmes. Elle réalise les propositions P52 à P75 de `docs/PROPOSITIONS.md` (l’état de chacune y est noté).

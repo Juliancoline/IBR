@@ -9,6 +9,9 @@
 //    une lecture de moins, et « ↶ Annuler » rend toujours la valeur de Grist.
 // 4. Accueil : fiches santé calculées une fois par affichage (P83, P87).
 // 5. Courriels du publipostage (P84) : les textes préparés sont refaits dès que les données ont changé.
+// 6. Reprise après relecture (P85, P86) : exports CSV et PDF des pensions après des gestes de filtre, identiques à ceux d'un affichage complet ;
+//    saisies rapprochées avec des réponses de Grist retardées (vie scolaire, week-ends, dossier scolaire) et saisie à deux sur le même document :
+//    la copie en mémoire reste celle de Grist, une pièce n'est jamais créée deux fois.
 // Données : celles du banc (banc/donnees/, jeu fictif) ; les notes, chambres et libellés d'essai sont inventés ici. Aucun élève réel.
 const fs = require('fs'), { creer, sleep, rejets } = require('./banc.js');
 const fichiers = require('./fichiers.js'), { html, fregata: FREGATA } = fichiers;
@@ -19,6 +22,7 @@ let ok = 0, ko = 0; const verifier = (cond, lib, detail = '') => { if (cond) { o
 const titre = t => console.log(`\n■ ${t}`);
 const mesure = (lib, v) => console.log(`    mesure · ${lib} : ${v}`);
 const essai = async (nom, fn) => { try { await fn(); } catch (e) { verifier(false, `${nom} : le scénario va au bout`, e && e.stack || e); } };
+const lireBlob = (E, b) => new Promise((res, rej) => { const r = new E.w.FileReader(); r.onload = () => res(Buffer.from(r.result).toString('utf8')); r.onerror = rej; r.readAsArrayBuffer(b); });
 const fichier = (buf, nom) => ({ name: nom, size: buf.length, type: '', arrayBuffer: async () => buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.length), text: async () => buf.toString('utf8') });
 
 (async () => {
@@ -246,6 +250,17 @@ const fichier = (buf, nom) => ({ name: nom, size: buf.length, type: '', arrayBuf
     verifier(n2 === 0 && h2 === h2b && J('S.qPension') === 'ab', `période, lots, statistiques, explorateur, retour, classe, deux lettres dans la recherche : 0 pension recalculée (avant : ${parAffichage} par geste), page identique à un affichage complet`, `${n2} · ${h2 === h2b}`);
     saisir(A.d.querySelector('#p-recherche'), ''); await sleep(450); I('S.pPeriode = S.tarifs.trimestres[0].nom; vuePension()'); await sleep(200);
     mesure('calculs de pension pour dix gestes de filtre', `${parAffichage * 10} → 0`);
+    // rubrique Risque de P85 : les exports faits après des gestes qui reprennent la liste déjà calculée sont ceux d'un affichage complet
+    const exporter = async () => { let n = A.fichiers.length; await clic('#p-csv', 300); const c = A.fichiers.slice(n).find(f => f.type === 'csv'); n = A.fichiers.length; A.d.querySelector('#p-pdf').click();
+      for (let t = 0; t < 8000 && !A.fichiers.slice(n).some(f => f.type === 'pdf'); t += 100) await sleep(100);
+      const p = A.fichiers.slice(n).find(f => f.type === 'pdf'); return { csvNom: c ? c.nom : null, csv: c ? await lireBlob(A, c.blob) : null, pdf: p ? [p.nom, p.pages, p.taille] : null }; };
+    zero(); saisir(A.d.querySelector('#p-classe'), classe); await sleep(200); await clic('#vue [data-periode="annuel"]', 200); saisir(A.d.querySelector('#p-recherche'), 'e'); await sleep(450);
+    const repris = nb('calculPension'), x1 = await exporter();
+    I('vuePension()'); await sleep(250); const x2 = await exporter(), nLignesCsv = x1.csv ? x1.csv.split('\r\n').filter(Boolean).length : 0;
+    verifier(repris === 0 && nLignesCsv >= 2 && !!x1.pdf && x1.csv === x2.csv && x1.csvNom === x2.csvNom && JSON.stringify(x1.pdf) === JSON.stringify(x2.pdf),
+      `classe, estimation annuelle et recherche (liste reprise, 0 calcul) : le CSV (${nLignesCsv} lignes) et le PDF sont ceux d’un affichage complet (même nom, même contenu, même nombre de pages, même taille)`,
+      `${repris} calcul(s) · CSV ${x1.csvNom} / ${x2.csvNom} · ${x1.csv === x2.csv} · PDF ${JSON.stringify(x1.pdf)} / ${JSON.stringify(x2.pdf)}`);
+    saisir(A.d.querySelector('#p-classe'), ''); await sleep(200); saisir(A.d.querySelector('#p-recherche'), ''); await sleep(450); I('S.pPeriode = S.tarifs.trimestres[0].nom; vuePension()'); await sleep(200);
     // fenêtre « Détail » : ouvrir, passer à l'élève suivant, fermer ne recalculent rien non plus
     zero(); await clic(A.d.querySelector('#vue [data-detail]'), 300); const d1 = nb('calculPension'), hd = net(), ouverte = !!A.d.querySelector('#modale');
     I('vuePension()'); await sleep(250); const hdb = net();
@@ -418,8 +433,104 @@ const fichier = (buf, nom) => ({ name: nom, size: buf.length, type: '', arrayBuf
     saisir(r, ''); await sleep(350);
   });
 
+  // ===================================================================
+  // Reprise après relecture. Deux autres sessions (X et Y) sur un même document neuf, pour ne pas retarder les réponses de Grist de la session A.
+  titre('P86 · Saisies rapprochées et saisie à deux : la copie en mémoire reste celle de Grist, aucune ligne en double');
+  const autres = [];
+  await essai('P86 saisies rapprochées', async () => {
+    const session = async opts => { const E = creer({ js, html, ...opts }); autres.push(E); await E.demarrer(); await sleep(700);
+      const Ix = s => E.w.__W.evalInterne(s), Jx = s => JSON.parse(Ix(`JSON.stringify(${s})`) ?? 'null');
+      const att = async (code, max = 15000) => { Ix(`window.__fini = false; window.__err = null; Promise.resolve().then(() => ${code}).then(() => { window.__fini = true; }, e => { window.__err = String(e && e.message || e); window.__fini = true; })`);
+        for (let t = 0; t < max && !E.w.__fini; t += 20) await sleep(20); await sleep(40); return E.w.__err; };
+      return { E, I: Ix, J: Jx, attendre: att, lus: t => E.appels.parTable['lire:' + t] || 0 }; };
+    const X = await session({});
+    X.E.ouvrir('admin'); await sleep(200); X.E.d.querySelector('#adm-installer').click(); await sleep(1800); X.I('clearInterval(S._minuteurNotes)');
+    await X.attendre('Promise.all([assurerTableDossier(), assurerTableVieScolaire(), assurerTableWeekends()]).then(() => Promise.all([chargerDossierScolaire, chargerVieScolaire, chargerWeekends].map(f => chargerUneFois(f))))');
+    const Y = await session({ db: X.E.db, formules: X.E.formules }); Y.I('clearInterval(S._minuteurNotes)');
+    await Y.attendre('chargerUneFois(chargerDossierScolaire)');
+    const ds = X.J('S.eleves.filter(estInscrit).slice(0, 6).map(e => String(e[COL.dossier]))'), ps = X.J('refDossier().pieces.slice(0, 3).map(p => p.id)'), db = X.E.db;
+    const el = d => `S.eleves.find(e => String(e[COL.dossier]) === ${JSON.stringify(d)})`;
+    const enr = (d, p, statut) => `enregistrerPiece(${el(d)}, pieceDsc(${JSON.stringify(p)}), { statut: ${JSON.stringify(statut)} })`;
+    const lignesPiece = (d, p) => db[T.dsc].id.filter((_, i) => String(db[T.dsc].Dossier[i]) === d && db[T.dsc].Piece[i] === p).map(id => `${id}:${db[T.dsc].Statut[db[T.dsc].id.indexOf(id)]}`);
+    const memeDsc = async S2 => { const f = `[[...S.dsc.entries()].map(([k, r]) => [k, r.id, r.Statut, r.Note, r.Service, r.Donnees || '']).sort(), [...S.dscAnnexes.entries()].map(([k, L]) => [k, L.map(r => r.id)]).sort(), S.exaRef, S.exaRefLigne && S.exaRefLigne.id]`;
+      const a = JSON.stringify(S2.J(f)); await S2.attendre('chargerDossierScolaire()'); return a === JSON.stringify(S2.J(f)); };
+
+    // ----- dossier scolaire, deux personnes : la seconde saisit une pièce que la première vient de créer -----
+    await X.attendre(enr(ds[0], ps[0], 'recu')); await X.attendre(enr(ds[0], ps[1], 'recu'));   // X : le texte d'auteur est appris à la première écriture
+    await Y.attendre(enr(ds[1], ps[2], 'verifier'));                                            // Y crée la pièce 3 de l'élève 2
+    await X.attendre(enr(ds[2], ps[0], 'recu'));                                                // X continue sa saisie, sans rien relire d'autre
+    const vuParX = X.J(`S.dsc.has(${JSON.stringify(`${ds[1]}|${ps[2]}`)})`);
+    let n = X.lus(T.dsc); const errX = await X.attendre(enr(ds[1], ps[2], 'recu')), lectX = X.lus(T.dsc) - n, L1 = lignesPiece(ds[1], ps[2]);
+    verifier(!errX && L1.length === 1 && /:recu$/.test(L1[0]) && lectX === 1 && await memeDsc(X),
+      `dossier scolaire à deux : la pièce créée par l’autre personne est modifiée, pas créée une seconde fois (1 ligne dans Grist ; ${lectX} lecture, avant d’écrire)`, `vue avant : ${vuParX} · lignes ${L1.join(' ')} · ${lectX} lecture(s) · ${errX || ''}`);
+    mesure('pièce déjà créée par une autre personne', 'version publiée : 1 ligne, 2 lectures ; premier état du groupe : 2 lignes (doublon), 0 lecture ; après correction : 1 ligne, 1 lecture');
+    // même chose pour la ligne des dates limites d'examen
+    const classes = X.J('[...new Set(S.eleves.filter(estInscrit).map(e => e[COL.classe]).filter(Boolean))].slice(0, 2)');
+    await Y.attendre(`enregistrerDateLimite(${JSON.stringify(classes[0])}, '15/11/2026')`);
+    const errD = await X.attendre(`enregistrerDateLimite(${JSON.stringify(classes[1])}, '20/11/2026')`);
+    const lignesExa = db[T.dsc].Dossier.map((x, i) => (x === '_examens' ? db[T.dsc].Donnees[i] : null)).filter(x => x !== null);
+    verifier(!errD && lignesExa.length === 1 && /15\/11\/2026/.test(lignesExa[0]) && /20\/11\/2026/.test(lignesExa[0]) && X.J(`dateLimiteExamen(${JSON.stringify(classes[0])})`) === '15/11/2026' && await memeDsc(X),
+      'dates limites d’examen à deux : une seule ligne de dates, celle de l’autre personne est gardée et complétée', `${lignesExa.length} ligne(s) · ${lignesExa.join(' | ').slice(0, 200)} · ${errD || ''}`);
+    mesure('ligne des dates limites déjà créée par une autre personne', 'version publiée et premier état du groupe : 2 lignes ; après correction : 1 ligne');
+
+    // ----- réponses de Grist retardées (session X) : « aller » ms avant que Grist traite la demande, « retour » ms avant que le widget ait la réponse -----
+    const lat = { lire: [0, 0], ecrire: [0, 0] }, api = X.E.w.grist.docApi, f0 = api.fetchTable.bind(api), a0 = api.applyUserActions.bind(api);
+    const retarder = (f, quoi) => async (...x) => { const [aller, retour] = lat[quoi]; if (aller) await sleep(aller); let r, e; try { r = await f(...x); } catch (err) { e = err; } if (retour) await sleep(retour); if (e) throw e; return r; };
+    api.fetchTable = retarder(f0, 'lire'); api.applyUserActions = retarder(a0, 'ecrire');
+    // une lecture de la table commencée et finie pendant l'écriture d'une pièce annexe (page ouverte, « ↶ Annuler ») : elle rapporte déjà la ligne écrite
+    lat.ecrire = [60, 220];
+    X.I(`window.__p1 = ecrireDsc(['AddRecord', T_DSC, null, { Dossier: ${JSON.stringify(ds[3])}, Piece: 'annexe:course', Statut: 'recu', Validite: '', Donnees: '', Libelle: 'Annexe (essai)', Lien: '', Service: 'secretariat', Note: '' }])`);
+    await sleep(120); await X.attendre('chargerDossierScolaire()'); await X.attendre('window.__p1'); lat.ecrire = [0, 0];
+    const nAnn = X.J(`(S.dscAnnexes.get(${JSON.stringify(ds[3])}) || []).length`);
+    verifier(nAnn === 1 && db[T.dsc].Piece.filter(p => p === 'annexe:course').length === 1 && await memeDsc(X), 'pièce annexe ajoutée, table relue pendant l’écriture : une seule fois en mémoire (la table est relue, pas de mise à jour locale par-dessus)', `${nAnn} en mémoire`);
+
+    // vie scolaire : chambre puis remarque du même élève, la seconde saisie part avant le retour de la première
+    await X.attendre(`majVieScolaire(${el(ds[0])}, { Chambre: 'CH 1', Remarque: 'r0' })`); await X.attendre(`majVieScolaire(${el(ds[1])}, { Chambre: 'CH 2' })`);
+    const ligneVsc = d => { const i = db[T.vsc].Dossier.indexOf(d); return i < 0 ? null : [db[T.vsc].Chambre[i] || '', db[T.vsc].Remarque[i] || ''].join(' | '); };
+    const memVsc = d => X.J(`(r => [r.Chambre || '', r.Remarque || ''].join(' | '))(S.vsco.get(${JSON.stringify(d)}) || {})`);
+    lat.lire = [80, 80]; lat.ecrire = [80, 80];
+    const resultats = [], lectures = [];
+    for (const [k, ecartMs] of [30, 120, 200, 260, 450].entries()) {
+      n = X.lus(T.vsc);
+      X.I(`window.__p1 = majVieScolaire(${el(ds[0])}, { Chambre: 'CH 9${k}' })`); await sleep(ecartMs);
+      X.I(`window.__p2 = majVieScolaire(${el(ds[0])}, { Remarque: 'malade ${k} (essai)' })`);
+      await X.attendre('Promise.all([window.__p1, window.__p2])'); await sleep(700);
+      resultats.push([ecartMs, ligneVsc(ds[0]), memVsc(ds[0]), `CH 9${k} | malade ${k} (essai)`]); lectures.push(X.lus(T.vsc) - n);
+    }
+    verifier(resultats.every(([, g, m, v]) => g === v && m === v), 'vie scolaire, chambre puis remarque du même élève à 30, 120, 200, 260 et 450 ms d’écart (réponses de Grist retardées) : la mémoire a les deux valeurs, comme Grist',
+      resultats.filter(([, g, m, v]) => g !== v || m !== v).map(([e, g, m]) => `${e} ms : Grist « ${g} », mémoire « ${m} »`).join(' ; '));
+    mesure('lectures de la table pour deux saisies qui se chevauchent (30, 120, 200, 260, 450 ms)', `${lectures.join(', ')} (une saisie seule : 1 ; version publiée : 3 par saisie)`);
+    // deux élèves placés coup sur coup, puis un élève et une relecture de la table pendant l'écriture
+    X.I(`window.__p1 = majVieScolaire(${el(ds[0])}, { Chambre: 'CH 11' })`); await sleep(150); X.I(`window.__p2 = majVieScolaire(${el(ds[1])}, { Chambre: 'CH 12' })`);
+    await X.attendre('Promise.all([window.__p1, window.__p2])'); await sleep(700);
+    const deux = [ligneVsc(ds[0]).split(' | ')[0], ligneVsc(ds[1]).split(' | ')[0], memVsc(ds[0]).split(' | ')[0], memVsc(ds[1]).split(' | ')[0]];
+    X.I(`window.__p1 = majVieScolaire(${el(ds[0])}, { Chambre: 'CH 21' })`); await sleep(150); X.I('window.__p2 = chargerVieScolaire()');
+    await X.attendre('Promise.all([window.__p1, window.__p2])'); await sleep(700);
+    const relue = [ligneVsc(ds[0]).split(' | ')[0], memVsc(ds[0]).split(' | ')[0]];
+    verifier(deux.join() === 'CH 11,CH 12,CH 11,CH 12' && relue.join() === 'CH 21,CH 21', 'deux élèves placés à 150 ms d’écart, puis une relecture de la table pendant l’écriture : la mémoire a les chambres de Grist', `${deux.join()} · ${relue.join()}`);
+    // une saisie seule, toujours avec des réponses retardées : la copie est mise à jour sans relecture (le gain de P86 reste)
+    n = X.lus(T.vsc); await X.attendre(`majVieScolaire(${el(ds[1])}, { Remarque: 'seule (essai)' })`);
+    verifier(X.lus(T.vsc) - n === 1 && memVsc(ds[1]) === 'CH 12 | seule (essai)' && ligneVsc(ds[1]) === 'CH 12 | seule (essai)', `une saisie seule, réponses retardées : ${X.lus(T.vsc) - n} lecture (avant : 3), mémoire à jour`);
+
+    // week-ends : deux nuits cochées coup sur coup pour le même élève, puis pour deux élèves
+    const V = X.J('vendredisAnnee().slice(2, 12)'), nuitsGrist = d => { const i = db[T.we].Dossier.indexOf(d); return i < 0 ? '[]' : JSON.stringify(JSON.parse(db[T.we].Nuits[i] || '[]').sort()); };
+    const nuitsMem = d => X.J(`JSON.stringify([...weDe(${el(d)}).nuits].sort())`);
+    lat.lire = [0, 0]; lat.ecrire = [0, 0]; await X.attendre(`majWeekend(${el(ds[4])}, c => { c.nuits.add(${JSON.stringify(V[0])}); })`); lat.lire = [80, 80]; lat.ecrire = [80, 80];
+    const we = [];
+    for (const [k, ecartMs] of [30, 150, 330].entries()) {
+      X.I(`window.__p1 = majWeekend(${el(ds[4])}, c => { c.nuits.add(${JSON.stringify(V[1 + 2 * k])}); })`); await sleep(ecartMs);
+      X.I(`window.__p2 = majWeekend(${el(k === 2 ? ds[5] : ds[4])}, c => { c.nuits.add(${JSON.stringify(V[2 + 2 * k])}); })`);
+      await X.attendre('Promise.all([window.__p1, window.__p2])'); await sleep(700);
+      we.push([ecartMs, nuitsGrist(ds[4]), nuitsMem(ds[4]), nuitsGrist(ds[5]), nuitsMem(ds[5])]);
+    }
+    verifier(we.every(([, g4, m4, g5, m5]) => g4 === m4 && g5 === m5) && JSON.parse(we[2][3]).length === 1, 'week-ends, deux nuits cochées à 30 et 150 ms d’écart (même élève) puis à 330 ms (deux élèves) : les nuits en mémoire sont celles de Grist',
+      we.filter(([, g4, m4, g5, m5]) => g4 !== m4 || g5 !== m5).map(([e, g4, m4, g5, m5]) => `${e} ms : Grist ${g4} ${g5}, mémoire ${m4} ${m5}`).join(' ; '));
+    lat.lire = [0, 0]; lat.ecrire = [0, 0];
+  });
+  autres.forEach(E => { try { E.fermer(); } catch (e) { /* déjà fermée */ } });
+
   await sleep(200);
-  const pb = [...A.erreurs, ...rejets];
+  const pb = [...A.erreurs, ...autres.flatMap(E => E.erreurs), ...rejets];
   verifier(pb.length === 0, 'aucune exception ni rejet non rattrapé pendant le test', pb.slice(0, 3).join(' | '));
   console.log(`\n${ok} vérifications réussies, ${ko} en échec`);
   A.fermer(); process.exit(ko ? 1 : 0);
