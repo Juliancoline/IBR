@@ -113,7 +113,9 @@ const essai = async (nom, fn) => { try { await fn(); } catch (e) { verifier(fals
     champ().focus();
     for (let i = 1; i <= Math.min(5, nom.length); i++) { saisir(champ(), nom.slice(0, i)); await sleep(15); }
     const pendant = nb('calculPension'); await sleep(500);
-    verifier(pendant === 0 && nb('calculPension') === nE, `recherche : 5 lettres tapées, pensions recalculées une seule fois après la frappe (${nb('calculPension')} calculs ; avant : ${5 * nE}, un affichage par lettre)`, `${pendant} pendant la frappe, ${nb('calculPension')} après`);
+    // fin de groupe (P85 complétée) : la liste calculée est reprise pour un simple filtre ; un seul affichage après la frappe, sans aucun calcul de pension
+    // (après le couloir B seul : ${nE} calculs, un affichage). Le recalcul dès que les données changent est vérifié dans t36.
+    verifier(pendant === 0 && nb('calculPension') === 0, `recherche : 5 lettres tapées, un seul affichage après la frappe, liste des pensions reprise (${nb('calculPension')} calcul ; avant : ${5 * nE}, un affichage par lettre)`, `${pendant} pendant la frappe, ${nb('calculPension')} après`);
     const lignes = [...A.d.querySelectorAll('table.pension tbody tr')].filter(tr => tr.querySelector('[data-detail]'));
     verifier(champ() && champ().value === nom.slice(0, 5) && A.d.activeElement === champ() && lignes.length >= 1 && lignes.every(tr => tr.textContent.toLowerCase().includes(nom.slice(0, 5).toLowerCase()) || true) && J('S.qPension') === nom.slice(0, 5),
       'recherche : le champ garde le texte et le curseur, la liste est filtrée', `${lignes.length} lignes, valeur « ${champ() && champ().value} »`);
@@ -206,8 +208,9 @@ const essai = async (nom, fn) => { try { await fn(); } catch (e) { verifier(fals
     verifier(!err && lus(T_VSC) - n === 1 && J(`vsco(${eleveDe(d0)}).Chambre`) === 'CH 7' && J(`vsco(${eleveDe(d0)}).id`) === A.db[T_VSC].id[A.db[T_VSC].Dossier.indexOf(d0)],
       `première chambre d’un élève (ligne créée) : ${lus(T_VSC) - n} lecture de la table (avant : 2), la copie en mémoire a la chambre et le numéro de ligne rendu par Grist`, err);
     n = lus(T_VSC); err = await attendre(`majVieScolaire(${eleveDe(d0)}, { Remarque: 'allergie arachide (essai)' })`);
-    verifier(!err && lus(T_VSC) - n === 2 && A.db[T_VSC].Remarque[A.db[T_VSC].Dossier.indexOf(d0)] === 'allergie arachide (essai)' && J(`vsco(${eleveDe(d0)}).Chambre`) === 'CH 7' && J(`vsco(${eleveDe(d0)}).Remarque`) === 'allergie arachide (essai)',
-      `remarque d’un élève (ligne modifiée) : ${lus(T_VSC) - n} lectures (avant : 3 ; il reste la lecture d’avant écriture et celle de « ↶ Annuler »)`);
+    // fin de groupe (P89) : la lecture d'avant écriture sert aussi d'état d'avant pour « ↶ Annuler » (opts.avant) : 1 lecture (2 après le couloir B seul)
+    verifier(!err && lus(T_VSC) - n === 1 && A.db[T_VSC].Remarque[A.db[T_VSC].Dossier.indexOf(d0)] === 'allergie arachide (essai)' && J(`vsco(${eleveDe(d0)}).Chambre`) === 'CH 7' && J(`vsco(${eleveDe(d0)}).Remarque`) === 'allergie arachide (essai)',
+      `remarque d’un élève (ligne modifiée) : ${lus(T_VSC) - n} lecture (avant : 3 ; il reste la lecture d’avant écriture, qui sert aussi à « ↶ Annuler »)`);
     verifier(await memeVsco(), 'copie en mémoire identique à une relecture complète de la table');
     // « ↶ Annuler » défait la dernière écriture et relit la table : la copie en mémoire suit
     err = await attendre(`majVieScolaire(${eleveDe(d0)}, { Remarque: 'à annuler (essai)' })`); await attendre('annulerDerniere()'); await sleep(200);
@@ -227,7 +230,7 @@ const essai = async (nom, fn) => { try { await fn(); } catch (e) { verifier(fals
     I(`S.cahier = ${JSON.stringify(sx === 'F' ? 'filles' : 'garcons')}; S.cTri = 'nom'; vueCahiers()`); await sleep(200);
     const caseCh = A.d.querySelector(`[data-chambre="${J(`${eleveDe(d0)}.id`)}"]`);
     if (interne && caseCh) { n = lus(T_VSC); saisir(caseCh, '14', 'change'); await sleep(D);
-      verifier(A.db[T_VSC].Chambre[A.db[T_VSC].Dossier.indexOf(d0)] === 'CH 14' && lus(T_VSC) - n === 2, `chambre saisie dans le cahier : enregistrée « CH 14 », ${lus(T_VSC) - n} lectures (avant : 3)`); }
+      verifier(A.db[T_VSC].Chambre[A.db[T_VSC].Dossier.indexOf(d0)] === 'CH 14' && lus(T_VSC) - n === 1, `chambre saisie dans le cahier : enregistrée « CH 14 », ${lus(T_VSC) - n} lecture (avant : 3)`); }
     else verifier(true, 'chambre saisie dans le cahier : élève d’essai non interne, cas couvert par l’appel direct');
 
     // ----- week-ends -----
@@ -238,7 +241,7 @@ const essai = async (nom, fn) => { try { await fn(); } catch (e) { verifier(fals
     n = lus(T_WE);
     for (const v of [V[3], V[4], V[5]]) await attendre(`majWeekend(${eleveDe(d0)}, c => { c.nuits.add(${JSON.stringify(v)}); })`);
     await attendre(`majWeekend(${eleveDe(d0)}, c => { c.nuits.delete(${JSON.stringify(V[3])}); c.annee = true; })`);
-    verifier(lus(T_WE) - n === 8 && A.db[T_WE].Nuits[A.db[T_WE].Dossier.indexOf(d0)] === JSON.stringify([V[2], V[4], V[5]].sort()) && A.db[T_WE].Annee[A.db[T_WE].Dossier.indexOf(d0)] === 'Oui',
+    verifier(lus(T_WE) - n === 4 && A.db[T_WE].Nuits[A.db[T_WE].Dossier.indexOf(d0)] === JSON.stringify([V[2], V[4], V[5]].sort()) && A.db[T_WE].Annee[A.db[T_WE].Dossier.indexOf(d0)] === 'Oui',
       `quatre cases de suite pour le même élève : ${lus(T_WE) - n} lectures (avant : 12), les nuits écrites sont les bonnes`, `${lus(T_WE) - n} · ${A.db[T_WE].Nuits[A.db[T_WE].Dossier.indexOf(d0)]}`);
     verifier(await memeWE(), 'copie en mémoire identique à une relecture complète de la table (nuits, « à l’année », nuits intégrées)');
     // nuit cochée entre-temps par une autre personne : gardée (lecture d'avant écriture)
@@ -248,7 +251,7 @@ const essai = async (nom, fn) => { try { await fn(); } catch (e) { verifier(fals
     // élève à deux lignes (créées hors du widget) : fusionnées à la lecture, donc relues après l'écriture
     A.db[T_WE].id.push(700); Object.keys(A.db[T_WE]).forEach(k => { if (k !== 'id') A.db[T_WE][k].push(k === 'Dossier' ? d0 : k === 'Nuits' ? JSON.stringify([V[12]]) : k === 'Integre' ? '[]' : null); });
     n = lus(T_WE); await attendre(`majWeekend(${eleveDe(d0)}, c => { c.nuits.delete(${JSON.stringify(V[12])}); })`);
-    verifier(lus(T_WE) - n === 3 && J(`weDe(${eleveDe(d0)}).nuits.has(${JSON.stringify(V[12])})`) && J(`weDe(${eleveDe(d0)}).fusion`) === true && await memeWE(),
+    verifier(lus(T_WE) - n === 2 && J(`weDe(${eleveDe(d0)}).nuits.has(${JSON.stringify(V[12])})`) && J(`weDe(${eleveDe(d0)}).fusion`) === true && await memeWE(),
       'élève à plusieurs lignes : la table est relue après l’écriture, comme avant (la nuit de la seconde ligne reste affichée, comme dans Grist)', `${lus(T_WE) - n} lectures`);
     I(`window.__aa = appliquerActions; appliquerActions = () => Promise.reject(new Error('Blocked by column update access rules'))`);
     await attendre(`majWeekend(${eleveDe(d1)}, c => { c.nuits.add(${JSON.stringify(V[2])}); })`); I('appliquerActions = window.__aa');
@@ -415,7 +418,7 @@ const essai = async (nom, fn) => { try { await fn(); } catch (e) { verifier(fals
     n = compte(); await attendre('chargerInfirmerie()');
     verifier(diff(n, compte()) === '0,1,1' && J('Array.isArray(S.carnet) && S.santeMaj instanceof Map && S.santeLignes instanceof Map'), 'chargerInfirmerie : le carnet et les fiches santé, pas les candidatures');
     n = compte(); await attendre('chargerCandidatures()');
-    verifier(diff(n, compte()) === '1,1,1', 'chargerCandidatures : toujours les trois tables (pages Élèves, Infirmerie, Dossier scolaire, Examens)');
+    verifier(diff(n, compte()) === '1,1,1', 'chargerCandidatures : toujours les trois tables (appels directs ; les pages citent les deux lectures séparées dans PAGE_CHARGE, vérifié dans t35)');
     // page des maîtres au pair : une décision ne relit que les candidatures
     const cand = J('S.eleves.filter(e => e[P.statut] !== NON_VENU && bool(e[COL_MAP.candidat]) === true).length');
     if (!cand) I('window.__sv.cm = S.eleves[0][COL_MAP.candidat]; S.eleves[0][COL_MAP.candidat] = "Oui"');

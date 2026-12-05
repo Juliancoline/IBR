@@ -53,11 +53,15 @@ const reglagesExamens = () => (S.exaRef && typeof S.exaRef === 'object' ? S.exaR
 const dateLimiteExamen = c => { const v = ((reglagesExamens().classes || {})[c] || {}).dateLimite; return typeof v === 'string' ? v : ''; };
 async function enregistrerDateLimite(c, fr) {
   await assurerTableDossier();
+  // P86 : la copie en mémoire est mise à jour par l'écriture (ecrireDsc), sans relire tout le dossier scolaire après ; la table est alors lue juste
+  // avant (lireAvantDsc, section Dossier scolaire) : la date est posée sur les dates que Grist vient de donner, et la ligne des dates limites créée
+  // entre-temps par une autre personne est modifiée, pas créée une seconde fois
+  const lue = await lireAvantDsc();
   const R = cloner(reglagesExamens()); R.classes = R.classes || {}; R.classes[c] = { ...(R.classes[c] || {}), dateLimite: fr }; if (!fr) delete R.classes[c].dateLimite;
   const json = JSON.stringify(R);
-  // P86 : la copie en mémoire est mise à jour par l'écriture (ecrireDsc), sans relire tout le dossier scolaire
   await ecrireDsc(S.exaRefLigne ? ['UpdateRecord', T_DSC, S.exaRefLigne.id, { Donnees: json }]
-    : ['AddRecord', T_DSC, null, { Dossier: '_examens', Piece: '_examens', Libelle: 'Examens : dates limites d’inscription par classe', Service: '', Statut: '', Lien: '', Validite: '', Note: '', Donnees: json }], { libelle: `date limite d’inscription (${courtClasse(c)})` });
+    : ['AddRecord', T_DSC, null, { Dossier: '_examens', Piece: '_examens', Libelle: 'Examens : dates limites d’inscription par classe', Service: '', Statut: '', Lien: '', Validite: '', Note: '', Donnees: json }],
+  { libelle: `date limite d’inscription (${courtClasse(c)})`, ...(lue ? { avant: { [T_DSC]: lue } } : {}) });
 }
 const joursAvant = s => { const d = dmy(s); return d ? Math.round((d - aujourdhuiUTC()) / 864e5) : null; };
 const badgeLimite = s => { const j = joursAvant(s); if (j === null) return '<span class="limite vide">date limite non fixée</span>';

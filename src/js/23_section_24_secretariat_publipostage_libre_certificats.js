@@ -494,11 +494,11 @@ function brancherMailsPubli(c, dests) {
   // groupé ne refont que les liens des lots (majLiensLots) ; l'outil ou l'adresse du webmail les refont tous (majLiens)
   const liensInd = $('#vue').querySelectorAll('[data-ppm-ind]'); let mails = liensInd.length ? mailsPrepares(c, dests) : [], vMails = versionDonnees();
   _mailsPP = null;   // les textes préparés ne servent qu'à cet affichage : rien n'est gardé au-delà (changement de profil, de sélection, de texte)
-  // Si quelque chose a été lu, écrit ou reçu de Grist depuis (version des données, module 05), les textes sont refaits comme avant, à chaque fois
   const majLiensLots = () => $('#vue').querySelectorAll('[data-ppm-lot]').forEach(a => { a.href = lien(($('#ppm-a') || {}).value || '', lots[Number(a.dataset.ppmLot)].join(','), $('#ppm-sujet').value, $('#ppm-corps').value); if (outil() === 'mailto') a.removeAttribute('target'); else a.target = '_blank'; });
   const majLiens = () => {
     if ($('#ppm-hote')) $('#ppm-hote').textContent = outil() === 'mailto' ? '' : hoteBnum($('#ppm-url').value);
     if (garder) garder.hidden = outil() === 'mailto' || !urlBnumValide($('#ppm-url').value) || urlBnumValide($('#ppm-url').value) === urlBnumValide(m.url);
+    // si quelque chose a été lu, écrit ou reçu de Grist depuis (version des données, module 05), les textes sont refaits, comme ils l'étaient avant à chaque fois
     if (liensInd.length && versionDonnees() !== vMails) { mails = avecIndexTenu(() => dests.map(x => mailPubli(c, x))); vMails = versionDonnees(); }
     liensInd.forEach(a => { const i = Number(a.dataset.ppmInd), x = dests[i], ml = mails[i]; a.href = lien(x.email, '', ml.sujet, ml.corps); if (outil() === 'mailto') a.removeAttribute('target'); else a.target = '_blank'; });
     majLiensLots();

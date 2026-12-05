@@ -88,6 +88,9 @@ async function relireValeursTableau() {
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') relireValeursTableau(); });
 
 // Les enregistrements d'une même cellule passent dans une file pour éviter les doublons
+// P89 : la valeur d'avant (pour « ↶ Annuler ») reste lue dans Grist par executerSuivi (module 21), ce qui télécharge la table des valeurs à chaque
+// case modifiée. S.valeurs n'est pas transmise à sa place : elle peut dater d'une minute (saisie d'une autre personne, P36), et « ↶ Annuler »
+// remettrait alors la valeur vue à l'écran au lieu de celle réellement remplacée. Grist ne permet pas au widget de ne lire que quelques lignes.
 function enregistrerValeur(tid, dossier, col, valeur) {
   const k = cle(tid, dossier, col);
   S.tabSaisies = (S.tabSaisies || 0) + 1; S.tabEnCours = (S.tabEnCours || 0) + 1;   // P36 : pas de relecture des valeurs pendant un enregistrement

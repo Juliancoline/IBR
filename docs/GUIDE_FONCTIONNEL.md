@@ -1369,6 +1369,7 @@ Le détail par classe est enregistré dans la table « Parametres_generaux », s
 - Les classes actuelles ne se retirent pas ici : elles viennent de la liste des classes réglée par l’administrateur.
 - Avant le 31 octobre, l’année en cours est comptée à la date du jour.
 - La saisie ne redessine pas la page : la touche Tab passe à la case suivante.
+- Un seul clic sur « ↶ Annuler » (barre du haut) défait l’enregistrement des effectifs d’octobre.
 
 # 10. Tableaux de travail
 
@@ -1406,6 +1407,7 @@ La liste des dossiers et leurs couleurs sont rangées dans la table « Tableaux_
 - « Partage restreint » signale un tableau réservé à certains profils ; « lecture seule » indique que vous ne pouvez pas le remplir.
 - L’ordre « Récents » suit la dernière modification de la composition du tableau, pas la dernière saisie dans ses cases.
 - Une barre oblique dans un nom de dossier est remplacée par un tiret.
+- Un tableau créé entre-temps par une autre personne apparaît quand vous revenez sur la page, ou après l’un de vos enregistrements (dossier créé, renommé, tableau rangé) ; la recherche et le tri ne relisent pas la liste.
 
 ## Créer ou modifier un tableau
 
@@ -1957,6 +1959,7 @@ Par défaut : Administrateur et Secrétariat en Modification ; Direction en Lect
 - Une pièce peut être « non concernée » d’office, selon ses règles (par exemple : élèves véhiculés seulement). Un état choisi à la main remplace cette règle.
 - « Effacer » vide la pièce : elle revient à son état de départ (« À traiter », ou « non concernée » selon ses règles).
 - Sur une pastille qui ouvre un document, le clic droit ouvre la fenêtre de saisie.
+- Pendant une saisie en série, la page n’est pas relue dans Grist après chaque pièce. Les pièces saisies au même moment par une autre personne apparaissent au plus tard à l’enregistrement qui suit 30 secondes, ou en rouvrant la page.
 - Les pièces saisies avant l’alpha 0.63 (suivi des pensions, documents de l’infirmerie) s’affichent déjà. Le bouton « Ranger ces pièces dans le dossier » les recopie dans le dossier scolaire.
 - Le droit d’ouvrir le document sur Fichiers ne dépend pas du widget. À compléter : qui peut ouvrir les liens de partage du dossier de Fichiers.
 
@@ -2240,6 +2243,7 @@ Dans la table Grist « Discipline_membres » (civilité, nom, prénom, fonction,
 - Plusieurs personnes peuvent avoir la qualité « Président(e) ». Celle qui préside est choisie dans chaque conseil.
 - La « Fonction » s’écrit telle qu’elle doit apparaître au-dessus de la signature.
 - Un membre retiré va dans la Corbeille.
+- La liste est relue dans Grist à l’ouverture de la page, après un ajout et après un retrait. Une case modifiée au même moment par une autre personne n’apparaît qu’à ce moment-là.
 
 ## Conseil de discipline : paramètres des courriers
 
@@ -3085,6 +3089,7 @@ Domaine « Intendance ». En Lecture, vous voyez les montants, les filtres et le
 - Le tiers payeur est un des responsables de la fiche (ou l’élève lui-même). Ses coordonnées viennent de la base élèves. Le numéro de compte bancaire s’affiche masqué : seuls les quatre premiers et les quatre derniers caractères apparaissent. Les règles prévues par le widget réservent ces informations au domaine « Données bancaires ».
 - Un montant en orange souligné a été modifié à la main dans le « Détail ».
 - Les élèves « Non venu » ne sont pas facturés.
+- La recherche « Élève ou tiers payeur… » filtre la liste dès que vous cessez de taper, et non à chaque lettre.
 - Sous le tiers payeur s’affichent les pièces du dossier scolaire rangées à l’intendance (fiche d’engagement, mandat, RIB) et leurs alertes, par exemple « Prélevé sans mandat de prélèvement ». Un clic sur une gommette ouvre le document dans Fichiers, si vous avez le droit d’ouvrir ce dossier.
 - Ouvrir le « Détail » d’un élève dont le numéro de compte est enregistré à l’intendance laisse une trace de consultation des données bancaires.
 

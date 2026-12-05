@@ -87,15 +87,16 @@ const repAut = (v, e, c) => { if (e && c && !concerne(e, c)) return 'n/c'; const
 const celluleAut = (v, e, c) => { const r = repAut(v, e, c); if (r === 'n/c') return '<td class="aut nc" title="Non concerné">n/c</td>'; return r === 'Oui' ? '<td class="aut oui">✓</td>' : r === 'Non' ? '<td class="aut non">✗</td>' : '<td class="aut nr">–</td>'; };
 
 let _vscoEnLecture = 0;   // P86 : lectures de la table en cours (une copie en cours de remplissage ne reçoit pas de mise à jour locale)
+let _vscoLectures = 0;    // P86 : avance au début et à la fin de chaque lecture (majVieScolaire : une lecture a-t-elle touché la copie pendant l'écriture ?)
 // P89 : rend la table telle que Grist vient de la donner (ou null) : majVieScolaire, qui la relit juste avant d'écrire, la transmet comme état
 // d'avant (opts.avant, module 21) au lieu de la faire lire une seconde fois
 async function chargerVieScolaire() {
-  S.vsco = new Map(); _vscoEnLecture++; let lue = null;
+  S.vsco = new Map(); _vscoEnLecture++; _vscoLectures++; let lue = null;
   try {
     const tables = await listerTables();
     if (tables.includes(T_VSC)) { lue = await grist.docApi.fetchTable(T_VSC); enLignes(lue).forEach(r => S.vsco.set(String(r.Dossier), r)); }
   } catch (e) { lue = null; /* facultatif */ }
-  finally { _vscoEnLecture--; }
+  finally { _vscoEnLecture--; _vscoLectures++; }
   return lue;
 }
 async function assurerTableVieScolaire() {
@@ -104,16 +105,20 @@ async function assurerTableVieScolaire() {
   if (!tables.includes(T_VSC)) { await appliquerActions([['AddTable', T_VSC, [col('Dossier'), col('Chambre'), col('Remarque'), col('Eleve')]]]); await colonneEleveCalculee(T_VSC); }
 }
 // P86 : la table est relue juste avant d'écrire (la ligne de l'élève peut avoir été créée entre-temps par une autre personne), mais plus après :
-// la copie en mémoire reçoit les valeurs envoyées et le numéro de ligne rendu par Grist. La table est relue comme avant si Grist ne rend pas de
-// numéro de ligne, ou si une autre lecture a commencé pendant l'écriture. Une écriture refusée laisse la copie telle qu'elle vient d'être relue.
+// la copie en mémoire reçoit les valeurs envoyées et le numéro de ligne rendu par Grist. Seulement quand l'écriture a été seule à toucher la
+// table entre sa lecture et son retour. La table est relue comme avant dans tous les autres cas : une lecture en cours au départ, commencée ou
+// finie pendant l'écriture (deux saisies rapprochées, page ouverte, « ↶ Annuler » : elle peut rapporter l'état d'avant et remplace les lignes de
+// la copie), ligne de l'élève remplacée ou ajoutée entre-temps, table non lue, numéro de ligne non rendu. Dans le doute, relire.
+// Une écriture refusée laisse la copie telle qu'elle vient d'être relue.
 async function majVieScolaire(e, champs) {
   try {
     await assurerTableVieScolaire(); const lue = await chargerVieScolaire();
-    const d = String(e[COL.dossier]), ex = S.vsco.get(d), vsco0 = S.vsco;
+    const d = String(e[COL.dossier]), ex = S.vsco.get(d), vsco0 = S.vsco, seule = !!lue && !_vscoEnLecture, n0 = _vscoLectures;
     // P89 : la table lue à l'instant sert d'état d'avant pour « ↶ Annuler » (rien n'est attendu entre cette lecture et l'écriture)
     const r = await appliquerActions([ex ? ['UpdateRecord', T_VSC, ex.id, champs] : ['AddRecord', T_VSC, null, { Dossier: d, ...champs }]], lue ? { avant: { [T_VSC]: lue } } : {});
     const id = ex ? ex.id : ((r && r.retValues) || [])[0];
-    if (S.vsco !== vsco0 || _vscoEnLecture || !(Number(id) > 0)) await chargerVieScolaire();   // autre lecture commencée ou en cours, ou numéro de ligne inconnu
+    const intacte = seule && _vscoLectures === n0 && S.vsco === vsco0 && S.vsco.get(d) === ex;   // aucune lecture ni autre saisie n'a touché la copie
+    if (!intacte || !(Number(id) > 0)) await chargerVieScolaire();
     else if (ex) Object.assign(ex, champs);
     else S.vsco.set(d, { id, Dossier: d, Chambre: '', Remarque: '', ...champs });
     etat(`Enregistré : ${e[COL.prenom] || ''} ${maj(e[COL.nom])}`);
@@ -730,9 +735,10 @@ const T_WE = 'Weekends_BTS';
 const isoJ = d => d.toISOString().slice(0, 10);
 const jourFr = iso => new Date(iso + 'T12:00:00Z').toLocaleDateString('fr-FR', { weekday: 'short', day: '2-digit', month: '2-digit', timeZone: 'UTC' });
 let _weEnLecture = 0;   // P86 : lectures de la table en cours (voir majWeekend)
+let _weLectures = 0;    // P86 : avance au début et à la fin de chaque lecture (comme _vscoLectures)
 // P89 : rend la table telle que Grist vient de la donner (ou null), pour majWeekend (état d'avant, comme chargerVieScolaire)
 async function chargerWeekends() {
-  S.we = new Map(); _weEnLecture++; let lue = null;
+  S.we = new Map(); _weEnLecture++; _weLectures++; let lue = null;
   try {
     const tables = await listerTables();
     if (!tables.includes(T_WE)) return null;
@@ -747,7 +753,7 @@ async function chargerWeekends() {
       else S.we.set(d, { id: r.id, nuits: new Set(n), annee: r.Annee === 'Oui', integre: new Set(i) });
     });
   } catch (e) { lue = null; /* facultatif */ }
-  finally { _weEnLecture--; }
+  finally { _weEnLecture--; _weLectures++; }
   return lue;
 }
 async function assurerTableWeekends() {
@@ -757,13 +763,16 @@ async function assurerTableWeekends() {
 }
 const weDe = e => S.we.get(String(e[COL.dossier])) || { nuits: new Set(), annee: false, integre: new Set() };
 // P86 : la table est relue juste avant d'écrire (les nuits cochées entre-temps par une autre personne sont gardées), mais plus après : la copie en
-// mémoire reçoit ce qui vient d'être écrit et le numéro de ligne rendu par Grist. Relue comme avant si l'élève a plusieurs lignes (elles se
-// fusionnent à la lecture : ce qui est écrit sur l'une ne dit pas le résultat), si Grist ne rend pas de numéro de ligne, ou si une autre lecture
-// de la table a commencé pendant l'écriture. Une écriture refusée laisse la copie telle qu'elle vient d'être relue.
+// mémoire reçoit ce qui vient d'être écrit et le numéro de ligne rendu par Grist. Seulement quand l'écriture a été seule à toucher la table entre
+// sa lecture et son retour (même règle que majVieScolaire). Relue comme avant si l'élève a plusieurs lignes (elles se fusionnent à la lecture :
+// ce qui est écrit sur l'une ne dit pas le résultat), si Grist ne rend pas de numéro de ligne, si la table n'a pas pu être lue, ou si une autre
+// lecture était en cours au départ, a commencé ou a fini pendant l'écriture (deux cases cochées coup sur coup). Une écriture refusée laisse la
+// copie telle qu'elle vient d'être relue.
 async function majWeekend(e, fn) {
   try {
     await assurerTableWeekends(); const lue = await chargerWeekends();
-    const d = String(e[COL.dossier]), w = weDe(e), c = { nuits: new Set(w.nuits), annee: w.annee, integre: new Set(w.integre) }, we0 = S.we;
+    const d = String(e[COL.dossier]), w = weDe(e), c = { nuits: new Set(w.nuits), annee: w.annee, integre: new Set(w.integre) }, we0 = S.we, ligne0 = S.we.get(d);
+    const seule = !!lue && !_weEnLecture, n0 = _weLectures;
     fn(c);
     // La colonne Integre n'est envoyée que si elle change (elle est réservée à l'intendance)
     const champs = { Nuits: JSON.stringify([...c.nuits].sort()), Annee: c.annee ? 'Oui' : '' }, integre = JSON.stringify([...c.integre].sort());
@@ -771,7 +780,8 @@ async function majWeekend(e, fn) {
     // P89 : la table lue à l'instant sert d'état d'avant pour « ↶ Annuler » (rien n'est attendu entre cette lecture et l'écriture)
     const r = await appliquerActions([w.id ? ['UpdateRecord', T_WE, w.id, champs] : ['AddRecord', T_WE, null, { Dossier: d, ...champs }]], lue ? { avant: { [T_WE]: lue } } : {});
     const id = w.id || ((r && r.retValues) || [])[0];
-    if (w.fusion || S.we !== we0 || _weEnLecture || !(Number(id) > 0)) await chargerWeekends();
+    const intacte = seule && _weLectures === n0 && S.we === we0 && S.we.get(d) === ligne0;   // aucune lecture ni autre saisie n'a touché la copie
+    if (w.fusion || !intacte || !(Number(id) > 0)) await chargerWeekends();
     else S.we.set(d, { id, nuits: c.nuits, annee: c.annee, integre: c.integre });
   } catch (err) { erreur('Enregistrement impossible (droits insuffisants ?) : ' + err.message); }
 }

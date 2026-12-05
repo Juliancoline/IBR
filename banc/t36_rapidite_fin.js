@@ -8,6 +8,7 @@
 // 3. État d'avant transmis par celui qui vient de lire la table (P82, P89 : vie scolaire, week-ends, fiche santé, données d'examen, import FREGATA) :
 //    une lecture de moins, et « ↶ Annuler » rend toujours la valeur de Grist.
 // 4. Accueil : fiches santé calculées une fois par affichage (P83, P87).
+// 5. Courriels du publipostage (P84) : les textes préparés sont refaits dès que les données ont changé.
 // Données : celles du banc (banc/donnees/, jeu fictif) ; les notes, chambres et libellés d'essai sont inventés ici. Aucun élève réel.
 const fs = require('fs'), { creer, sleep, rejets } = require('./banc.js');
 const fichiers = require('./fichiers.js'), { html, fregata: FREGATA } = fichiers;
@@ -94,6 +95,24 @@ const fichier = (buf, nom) => ({ name: nom, size: buf.length, type: '', arrayBuf
       'les mémoires sont bien remplies (sinon l’essai ne prouverait rien)', JSON.stringify(r));
     const v = J('versionDonnees()'); I('window.__a1 = calculerAnomalies(); window.__t1 = indexTiers()');
     verifier(J('versionDonnees()') === v && J('calculerAnomalies() === window.__a1 && indexTiers() === window.__t1'), 'sans lecture, écriture ni recalcul : la version des données ne bouge pas et les résultats gardés sont rendus tels quels');
+  });
+
+  // ===================================================================
+  titre('P87 · La relecture des notes entre services (toutes les 90 secondes) ne fait pas tout recalculer');
+  await essai('notes', async () => {
+    const TN = J('T_NOTES'); compter('bilanEleve');
+    await tuileDossier(); I('window.__remplir()'); await sleep(30); I('window.__remplir()');
+    const v0 = J('versionDonnees()'), r0 = remplies(), n0 = lus(TN); I('window.__a2 = calculerAnomalies(); window.__t2 = indexTiers()');
+    await attendre('chargerNotes()'); await sleep(40);
+    zero(); const t1b = await tuileDossier(), bilans = nb('bilanEleve'), r1 = remplies();
+    verifier(J('S.notesPretes') === true && lus(TN) === n0 + 1 && J('versionDonnees()') === v0 && J('calculerAnomalies() === window.__a2 && indexTiers() === window.__t2') && r1.tuiles === r0.tuiles && r1.effectifs === r0.effectifs,
+      'notes relues dans Grist : la version des données ne bouge pas, tuiles, rapprochement FREGATA, effectifs et tiers payeurs restent gardés', `${lus(TN) - n0} lecture(s) · version ${v0} → ${J('versionDonnees()')} · ${JSON.stringify(r1)}`);
+    verifier(bilans === 0 && t1b === tuileAttendue() && ecarts().length === 0, `accueil du secrétariat réaffiché après cette relecture : ${bilans} bilan de dossier recalculé (avant : un par inscrit toutes les 90 secondes), aucune mémoire périmée`, `${bilans} · ${t1b}`);
+    // une écriture dans les notes compte comme toute écriture, et toute autre lecture compte toujours
+    const v1 = J('versionDonnees()');
+    await attendre(`appliquerActions([['AddRecord', T_NOTES, null, { Service: 'tous', Texte: 'Note d’essai du banc' }]], { sansAnnulation: true, sansCorbeille: true })`); await sleep(30);
+    const v2 = J('versionDonnees()'); await attendre('grist.docApi.fetchTable(T_PGEN)'); await sleep(30); const v3 = J('versionDonnees()');
+    verifier(v2 > v1 && v3 > v2 && ecarts().length === 0, 'une note écrite, ou toute autre table lue : la version avance comme avant, tout est refait');
   });
 
   // ===================================================================
@@ -227,6 +246,13 @@ const fichier = (buf, nom) => ({ name: nom, size: buf.length, type: '', arrayBuf
     verifier(n2 === 0 && h2 === h2b && J('S.qPension') === 'ab', `période, lots, statistiques, explorateur, retour, classe, deux lettres dans la recherche : 0 pension recalculée (avant : ${parAffichage} par geste), page identique à un affichage complet`, `${n2} · ${h2 === h2b}`);
     saisir(A.d.querySelector('#p-recherche'), ''); await sleep(450); I('S.pPeriode = S.tarifs.trimestres[0].nom; vuePension()'); await sleep(200);
     mesure('calculs de pension pour dix gestes de filtre', `${parAffichage * 10} → 0`);
+    // fenêtre « Détail » : ouvrir, passer à l'élève suivant, fermer ne recalculent rien non plus
+    zero(); await clic(A.d.querySelector('#vue [data-detail]'), 300); const d1 = nb('calculPension'), hd = net(), ouverte = !!A.d.querySelector('#modale');
+    I('vuePension()'); await sleep(250); const hdb = net();
+    zero(); if (A.d.querySelector('#m-suiv')) await clic('#m-suiv', 250); const d2 = nb('calculPension'), hs = net(); I('vuePension()'); await sleep(250); const hsb = net();
+    zero(); await clic('#m-fermer', 250); const d3 = nb('calculPension'), hf = net(); I('vuePension()'); await sleep(250); const hfb = net();
+    verifier(ouverte && d1 === 0 && d2 === 0 && d3 === 0 && hd === hdb && hs === hsb && hf === hfb && !A.d.querySelector('#modale'),
+      `fenêtre « Détail » ouverte, élève suivant, fermée : 0 pension recalculée (avant : ${parAffichage} par clic), page identique à un affichage complet à chaque étape`, `${d1} ${d2} ${d3} · ${hd === hdb} ${hs === hsb} ${hf === hfb}`);
     // un ajustement enregistré par une autre voie pendant que la page est affichée (écriture, relecture, pas de redessin) : le filtre suivant recalcule tout
     const cible = J(`(x => ({ id: x.id, d: String(x[COL.dossier]) }))(S.eleves.find(e => estInscrit(e) && !fige(String(e[COL.dossier]), S.tarifs.trimestres[0].nom) && calculPension(e).lignes[0].total > 0))`);
     const total = () => J(`calculPension(${eleveDe(cible.d)}).lignes[0].total`), total0 = total();
@@ -354,9 +380,31 @@ const fichier = (buf, nom) => ({ name: nom, size: buf.length, type: '', arrayBuf
     verifier(avant !== apres && apres === J('TUILES["inf-sante"][3]()'), `une allergie de plus en mémoire : la tuile passe de « ${avant} » à « ${apres} »`);
     I(`delete S.santeMaj.get; const m = S.santeMaj.get(${JSON.stringify(cible)}); delete m.allergies`);
     // erreur pendant l'affichage : la liste tenue est oubliée quand même
-    I('window.__mt = monoIBR; monoIBR = () => { throw new Error("essai"); }'); let leve = false; try { I('vueMenu()'); } catch (e) { leve = true; } I('monoIBR = window.__mt');
+    I('window.__el = S.eleves; S.eleves = null'); let leve = false; try { I('vueMenu()'); } catch (e) { leve = true; } I('S.eleves = window.__el');   // la même liste est remise : aucune mémoire n'est touchée
     verifier(leve && J('_santesMenu') === null, 'erreur pendant l’affichage de l’accueil : les fiches tenues sont oubliées quand même');
     A.aller('menu'); await sleep(150);
+  });
+
+  // ===================================================================
+  titre('P84 · Courriels du publipostage : les textes préparés sont refaits dès que les données ont changé');
+  await essai('P84', async () => {
+    compter('varsPubli');
+    I('S.ppDest = "resp1"; S.ppClasse = S.eleves.filter(estInscrit)[0][COL.classe]; S.ppStatut = "inscrits"; S.ppQ = ""; S.ppExclus = new Set(); S.ppMail = { mode: "individuel" }; S.ppOuverts = null; S.ppOutil = "mailto"');
+    A.ouvrir('publipostage'); await sleep(1800); I('vuePublipostage()'); await sleep(250);
+    const liens = () => [...A.d.querySelectorAll('[data-ppm-ind]')].map(a => decodeURIComponent(a.getAttribute('href'))), outil = A.d.querySelector('#ppm-outil');
+    const h0 = liens(), nom0 = J('ETAB.nom');
+    if (!h0.length || !outil) return verifier(false, 'fenêtre des courriels ouverte avec des destinataires', `${h0.length} lien(s)`);
+    // sans changement de données : changer d'outil refait les liens à partir des textes préparés (aucune valeur recalculée)
+    zero(); saisir(outil, outil.value); await sleep(60); const n1 = nb('varsPubli'), h1 = liens();
+    // le nom de l'établissement change (réglage enregistré ailleurs : une lecture ou une écriture avance la version des données)
+    I('ETAB.nom = "Lycée ESSAI du banc"'); await attendre('grist.docApi.fetchTable(T_PGEN)');
+    zero(); saisir(outil, outil.value); await sleep(60); const n2 = nb('varsPubli'), h2 = liens();
+    const attendus = J(`(() => { const c = courrierPubli(), dests = selectionPubli(S.ppDest).dests.filter(x => adresseMailSure(x.email)); return dests.map(x => { const ml = mailPubli(c, x); return decodeURIComponent(lienMailto(x.email, '', ml.sujet, ml.corps, '')); }); })()`);
+    verifier(n1 === 0 && JSON.stringify(h1) === JSON.stringify(h0), `sans changement : ${h0.length} liens refaits sans recalculer les textes (0 calcul)`, n1);
+    verifier(n2 >= h0.length && h2.every(h => /Lycée ESSAI du banc/.test(h)) && !h0.some(h => /Lycée ESSAI du banc/.test(h)) && JSON.stringify(h2) === JSON.stringify(attendus),
+      `après un changement de données : les ${h2.length} textes sont refaits (${n2} calculs), chaque lien porte le nouveau nom de l’établissement`, `${n2} · ${h2[0].slice(0, 160)}`);
+    I(`ETAB.nom = ${JSON.stringify(nom0)}; donneesChangees(); S.ppMail = null; S.ppOuverts = null`); A.aller('menu'); await sleep(150);
+    verifier(J('_mailsPP') === null, 'rien n’est gardé après la fermeture de la fenêtre');
   });
 
   // ===================================================================

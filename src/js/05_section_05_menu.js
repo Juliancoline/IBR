@@ -7,7 +7,11 @@
 // corrections, réglage de l'année ou du formulaire. Ce qui est gardé en mémoire avec ce numéro (chiffres coûteux des tuiles, rapprochement FREGATA)
 // est refait dès que le numéro a changé : rien ne survit à un chargement, un enregistrement, une annulation ni un changement de profil
 // (chargerProfil relit ses tables). Si les deux fonctions de Grist ne peuvent pas être suivies, le numéro change à chaque demande : rien n'est gardé.
+// Une seule lecture ne compte pas : celle des notes entre services (module 26), refaite toutes les 90 secondes. Rien de ce qui est gardé avec ce
+// numéro ne lit cette table (ni S.notes, ni les abonnements, ni les préférences des visites guidées) ; sans cette exception, tout serait recalculé
+// toutes les 90 secondes. Une écriture dans cette table compte comme les autres. À retirer si une mémoire venait à lire les notes.
 let _versionDonnees = 0, _lectureSuivie = null, _ecritureSuivie = null;
+const lectureSansEffet = args => args[0] === T_NOTES;
 const donneesChangees = () => { _versionDonnees++; };
 function suivreDonnees() {
   try {
@@ -15,9 +19,10 @@ function suivreDonnees() {
     if (api.fetchTable === _lectureSuivie && api.applyUserActions === _ecritureSuivie) return true;
     const retour = () => { _versionDonnees++; setTimeout(donneesChangees, 0); };
     // la promesse rendue se conclut comme celle de Grist (même résultat, même refus) : un refus que personne ne rattrape reste signalé (module 30)
-    const suivre = f => function (...args) { _versionDonnees++; return Promise.resolve(f.apply(this, args)).then(r => { retour(); return r; }, e => { retour(); throw e; }); };
+    const suivre = (f, sansEffet) => function (...args) { if (sansEffet && sansEffet(args)) return f.apply(this, args);
+      _versionDonnees++; return Promise.resolve(f.apply(this, args)).then(r => { retour(); return r; }, e => { retour(); throw e; }); };
     _versionDonnees++;   // des demandes ont pu partir avant le suivi
-    if (api.fetchTable !== _lectureSuivie) api.fetchTable = _lectureSuivie = suivre(api.fetchTable);
+    if (api.fetchTable !== _lectureSuivie) api.fetchTable = _lectureSuivie = suivre(api.fetchTable, lectureSansEffet);
     if (api.applyUserActions !== _ecritureSuivie) api.applyUserActions = _ecritureSuivie = suivre(api.applyUserActions);
     return api.fetchTable === _lectureSuivie && api.applyUserActions === _ecritureSuivie;
   } catch (e) { return false; }

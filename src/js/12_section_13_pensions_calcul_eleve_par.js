@@ -425,7 +425,8 @@ function explorateurPension(base) {
 // jour (nuits de week-end passées ou à venir), les listes lues (une relecture en pose de nouvelles), le profil et les droits.
 const clePension = () => [versionDonnees(), new Date().toDateString(), S.eleves, S.eleves.length, S.tarifs, S.ajust, (S.ajust || new Map()).size, S.verrous, (S.verrous || []).length,
   S.avoirs, (S.avoirs || []).length, S.we, S.corrections, (S.corrections || []).length, S.fregata, S.fregata.length, S.intendance, S.decisions, S.classes, S.droits, S.profil, S.profilsActifs, S.proprio, S.moi];
-// « reprise » : seulement quand la page se redessine pour un filtre, la recherche, une période, un lot ou un onglet (voir « filtrer » plus bas)
+// « reprise » : seulement quand la page se redessine pour un filtre, la recherche, une période, un lot, un onglet, une demande de confirmation ou la
+// fenêtre « Détail » (ouvrir, fermer, élève précédent ou suivant) : voir « filtrer » plus bas
 function vuePension(reprise) {
   const q = norm(S.qPension).trim(), tri = S.tarifs.trimestres;
   const periode = S.pPeriode && (S.pPeriode === 'annuel' || tri.some(t => t.nom === S.pPeriode)) ? S.pPeriode : tri[0].nom;
@@ -685,14 +686,14 @@ function vuePension(reprise) {
   if ($('#p-unifier')) $('#p-unifier').addEventListener('click', async () => { S.pUnifier = { plan: planUnification(), proprio: await structureModifiable() }; vuePension(); });
   if ($('#p-unifier-ok')) $('#p-unifier-ok').addEventListener('click', ev => { ev.currentTarget.disabled = true; unifierIntendance(); });
   if ($('#p-unifier-csv')) $('#p-unifier-csv').addEventListener('click', () => csvIntendanceObsolete());
-  if ($('#p-unifier-non')) $('#p-unifier-non').addEventListener('click', () => { S.pUnifier = null; vuePension(); });
+  if ($('#p-unifier-non')) $('#p-unifier-non').addEventListener('click', () => { S.pUnifier = null; filtrer(); });
   $('#vue').querySelectorAll('[data-pvue]').forEach(b => b.addEventListener('click', () => { S.pVue = b.dataset.pvue; S.pOuvert = null; filtrer(); }));
   [['#p-modef', 'pModeF'], ['#p-boursf', 'pBoursF'], ['#p-lott', 'pLotT']].forEach(([id, k]) => { if ($(id)) $(id).addEventListener('change', ev => { S[k] = ev.target.value; filtrer(); }); });
   if ($('#p-raz')) $('#p-raz').addEventListener('click', () => { Object.assign(S, { pModeF: '', pBoursF: '', pLotT: '', pClasse: '', pRegime: '', pDem: '', qPension: '' }); filtrer(); });
   $('#vue').querySelectorAll('[data-periode]').forEach(b => b.addEventListener('click', () => { S.pPeriode = b.dataset.periode; S.pConfVerrou = S.pConfDever = false; filtrer(); }));
   $('#vue').querySelectorAll('[data-cas]').forEach(b => b.addEventListener('click', () => { S.pCas = b.dataset.cas === '1'; filtrer(); }));
   $('#vue').querySelectorAll('[data-lot]').forEach(b => b.addEventListener('click', () => { S.pLot = b.dataset.lot; S.pOuvert = null; S.pConfVerrou = S.pConfDever = false; filtrer(); }));
-  $('#vue').querySelectorAll('[data-detail]').forEach(b => b.addEventListener('click', () => { S.pOuvert = Number(b.dataset.detail); S.pConfReinit = null; vuePension(); }));
+  $('#vue').querySelectorAll('[data-detail]').forEach(b => b.addEventListener('click', () => { S.pOuvert = Number(b.dataset.detail); S.pConfReinit = null; filtrer(); }));   // P85 : ouvrir le « Détail » ne change aucune donnée
   const eleveId = id => S.eleves.find(x => x.id === Number(id));
   $('#vue').querySelectorAll('[data-mode]').forEach(sel => sel.addEventListener('change', () => changerMode(eleveId(sel.dataset.mode), sel.value)));
   $('#vue').querySelectorAll('[data-tiers-set]').forEach(b => b.addEventListener('click', async () => {
@@ -733,7 +734,7 @@ function vuePension(reprise) {
 
   // Verrouillage / déverrouillage
   if ($('#p-verrouiller')) $('#p-verrouiller').addEventListener('click', async () => {
-    if (!S.pConfVerrou) { S.pConfVerrou = true; return vuePension(); }
+    if (!S.pConfVerrou) { S.pConfVerrou = true; return filtrer(); }
     S.pConfVerrou = false;
     try {
       await assurerTableVerrous(); await assurerTablesSuivi();
@@ -752,7 +753,7 @@ function vuePension(reprise) {
     } catch (err) { erreur('Verrouillage impossible (droits insuffisants ?) : ' + err.message); }
   });
   if ($('#p-deverrouiller')) $('#p-deverrouiller').addEventListener('click', async () => {
-    if (!S.pConfDever) { S.pConfDever = true; return vuePension(); }
+    if (!S.pConfDever) { S.pConfDever = true; return filtrer(); }
     S.pConfDever = false;
     try {
       await assurerTablesSuivi();
@@ -766,11 +767,13 @@ function vuePension(reprise) {
   // Fenêtre de détail
   if (ouvert) {
     brancherDetail(ouvert);
-    const fermer = () => { S.pOuvert = null; S.pConfReinit = null; document.removeEventListener('keydown', S.pEchap); vuePension(); };
+    // P85 : fermer la fenêtre, passer à l'élève précédent ou suivant ne change aucune donnée (un enregistrement fait depuis la fenêtre avance la
+    // version des données : la liste est alors recalculée)
+    const fermer = () => { S.pOuvert = null; S.pConfReinit = null; document.removeEventListener('keydown', S.pEchap); filtrer(); };
     $('#m-fermer').addEventListener('click', fermer);
     $('#modale').addEventListener('click', ev => { if (ev.target.id === 'modale') fermer(); });
-    if ($('#m-prec')) $('#m-prec').addEventListener('click', () => { S.pOuvert = S.pListe[pos - 1]; vuePension(); });
-    if ($('#m-suiv')) $('#m-suiv').addEventListener('click', () => { S.pOuvert = S.pListe[pos + 1]; vuePension(); });
+    if ($('#m-prec')) $('#m-prec').addEventListener('click', () => { S.pOuvert = S.pListe[pos - 1]; filtrer(); });
+    if ($('#m-suiv')) $('#m-suiv').addEventListener('click', () => { S.pOuvert = S.pListe[pos + 1]; filtrer(); });
     document.removeEventListener('keydown', S.pEchap);
     S.pEchap = ev => { if (ev.key === 'Escape' && S.page === 'pension' && S.pOuvert) fermer(); };
     document.addEventListener('keydown', S.pEchap);
