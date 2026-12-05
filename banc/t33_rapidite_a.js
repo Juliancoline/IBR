@@ -416,14 +416,14 @@ const fichier = (buf, nom) => ({ name: nom, size: buf.length, type: '', arrayBuf
   verifier(r4.ok && r4.cor === 0 && r4.jou === 0 && r4.ecr === 1 && r4.act === 2, 'description complète : deux colonnes manquantes ajoutées sans lecture des tables', JSON.stringify(r4));
   m0 = { ecr: B.appels.applyUserActions, lus: B.appels.fetchTable }; await IB('assurerTablesSuivi()');
   verifier(B.appels.applyUserActions === m0.ecr && B.appels.fetchTable === m0.lus, 'tables déjà vérifiées dans la session : plus aucune lecture ni écriture');
-  // P89 : chargerSuivi sans liste (démarrage, autres pages) relit les quatre tables ; avec une liste, le journal n'est relu que s'il y figure, les trois autres tables toujours
-  // (« Annuler » passe par rechargerTables, module 21 : liste des tables touchées, vérifié dans t35 et t36 ; argument qui n'est pas une liste de tables : t36)
+  // P89 : chargerSuivi sans liste (démarrage, autres pages) relit les quatre tables ; avec { touchees: [...] }, le journal n'est relu que s'il y figure, les trois autres tables toujours
+  // (« Annuler » passe par rechargerTables, module 21 : liste des tables touchées, vérifié dans t35 et t36 ; tout autre argument, tableau compris : t36)
   const lusB = () => SUIVI.map(lectB); let sb = lusB();
   await IB('chargerSuivi()'); const tout4 = ecart(sb, lusB()); sb = lusB();
   await IB('appliquerActions([]).catch(() => 0).then(chargerSuivi)'); const apresThen = ecart(sb, lusB()); sb = lusB();
-  await IB('chargerSuivi([T_JOU])'); const jouSeul = ecart(sb, lusB()); sb = lusB();
-  await IB('chargerSuivi([])'); const aucune = ecart(sb, lusB());
-  verifier(tout4 === '1,1,1,1' && apresThen === '1,1,1,1' && jouSeul === '1,1,1,1' && aucune === '1,1,0,1', 'chargerSuivi : les quatre tables sans liste (y compris appelée par « .then ») ou quand la liste cite le journal ; sinon le journal seul est épargné', `${tout4} · ${apresThen} · ${jouSeul} · ${aucune}`);
+  await IB('chargerSuivi({ touchees: [T_JOU] })'); const jouSeul = ecart(sb, lusB()); sb = lusB();
+  await IB('chargerSuivi({ touchees: [] })'); const aucune = ecart(sb, lusB());
+  verifier(tout4 === '1,1,1,1' && apresThen === '1,1,1,1' && jouSeul === '1,1,1,1' && aucune === '1,1,0,1', 'chargerSuivi : les quatre tables sans liste (y compris appelée par « .then ») ou quand la liste des tables touchées cite le journal ; sinon le journal seul est épargné', `${tout4} · ${apresThen} · ${jouSeul} · ${aucune}`);
 
   // ===================================================================
   titre('P87 · si Grist ne laisse pas suivre ses lectures et écritures, rien n’est gardé');

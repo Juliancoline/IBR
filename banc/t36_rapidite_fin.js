@@ -14,8 +14,9 @@
 //    la copie en mémoire reste celle de Grist, une pièce n'est jamais créée deux fois. Lectures qui se chevauchent ou reviennent dans le
 //    désordre : chaque lecture pose sa copie en une fois, la plus récente l'emporte (pièces annexes comparées ligne à ligne, chambre, nuits).
 //    Demande de lecture perdue (simulée) : la copie vidée est relue à l'écriture suivante ; perdue juste avant d'écrire, rien n'est écrit.
+//    Table absente de la liste des tables (simulée) : l'écriture est tentée comme avant, le refus de Grist s'affiche avec son conseil.
 // 7. Suivi à deux (P89), sur un autre document neuf : numéro des élèves sans dossier, corrections et décisions FREGATA saisis entre-temps par
-//    une autre personne ne sont jamais créés une seconde fois ; argument de chargerSuivi.
+//    une autre personne ne sont jamais créés une seconde fois ; argument de chargerSuivi (seul un objet { touchees: [...] } épargne le journal).
 // Données : celles du banc (banc/donnees/, jeu fictif) ; les notes, chambres et libellés d'essai sont inventés ici. Aucun élève réel.
 const fs = require('fs'), { creer, sleep, rejets } = require('./banc.js');
 const fichiers = require('./fichiers.js'), { html, fregata: FREGATA } = fichiers;
@@ -605,6 +606,19 @@ const fichier = (buf, nom) => ({ name: nom, size: buf.length, type: '', arrayBuf
       'chambre et nuit de week-end, lecture d’avant écriture perdue : rien n’est écrit et l’erreur le dit (pas de seconde ligne pour l’élève) ; la saisie refaite passe, mémoire comme Grist',
       `vie scolaire : « ${bV1} » ${V1.join()} puis « ${bV2} » ${V2.join()} · week-ends : « ${bW1} » ${W1.join()} puis « ${bW2} » ${W2.join()}`);
     mesure('chambre ou nuit saisie, lecture d’avant écriture perdue', 'version publiée et état relu du groupe : une seconde ligne pour l’élève ; après correction : rien d’écrit, erreur affichée');
+    // table absente de la liste des tables (pas encore installée, ou masquée à ce profil) pour un compte qui ne crée pas de table : rien n'a pu être
+    // lu, mais ce n'est pas une lecture perdue. L'écriture est tentée comme dans la version publiée et c'est le refus de Grist qui s'affiche, avec
+    // son conseil (« Compléter l'installation ») ; pas le message « n'a pas pu être relue… Réessaie »
+    const absente = async (t, code) => { const garde = db[t]; delete db[t];
+      X.I('window.__dr = [S.profilsActifs, S.proprio]; S.profilsActifs = true; S.proprio = false; _tables = null; erreur("")');
+      let err = null, bandeau = ''; try { err = await X.attendre(code); bandeau = X.E.erreurAffichee(); } finally { db[t] = garde; X.I('[S.profilsActifs, S.proprio] = window.__dr; _tables = null; erreur("")'); }
+      return `${err || ''} ${bandeau}`.trim(); };
+    const aV = await absente(T.vsc, `majVieScolaire(${el(ds[0])}, { Chambre: 'CH 78' })`), aW = await absente(T.we, `majWeekend(${el(ds[4])}, c => { c.nuits.add(${q(V[8])}); })`);
+    const aD = await absente(T.dsc, enr(ds[0], ps[0], 'probleme'));
+    await X.attendre('Promise.all([chargerDossierScolaire(), chargerVieScolaire(), chargerWeekends()])'); meme = await memeDsc(X);
+    verifier([aV, aW].every(x => /table du widget manque/.test(x) && !/relue/.test(x)) && /Invalid table/.test(aD) && !/relu/.test(aD) && ligneVsc(ds[0]).split(' | ')[0] === 'CH 77' && memVsc(ds[0]).split(' | ')[0] === 'CH 77' && meme,
+      'table absente de la liste (chambre, nuit de week-end, pièce) pour un compte qui ne crée pas de table : l’écriture est tentée comme avant et le refus de Grist s’affiche avec son conseil, pas le message d’une lecture perdue ; rien n’est écrit',
+      `vie scolaire : « ${aV} » · week-ends : « ${aW} » · dossier scolaire : « ${aD} »`);
   });
 
   // Suivi à deux (P89) : deux personnes sur un même document neuf (export FREGATA importé). Ce qu'une autre personne a saisi entre-temps n'est
@@ -625,14 +639,18 @@ const fichier = (buf, nom) => ({ name: nom, size: buf.length, type: '', arrayBuf
     const lusSuivi = S2 => [T.dec, T.cor, T.jou, T.hors].map(t => S2.lus(t)), ecart = (a, b) => b.map((x, i) => x - a[i]).join(',');
     const decision = S2 => `decider(calculerAnomalies().liste.find(a => !a.decision && a.type === 'champ'), 'ignoree')`;
 
-    // l'argument de chargerSuivi : seule une liste de tables de suivi compte ; le résultat d'une promesse précédente, même un tableau, fait tout relire
+    // l'argument de chargerSuivi : seul un objet { touchees: [...] } fait de noms de tables de suivi compte ; le résultat d'une promesse précédente,
+    // même un tableau, même vide, fait tout relire
     let l0 = lusSuivi(P); await P.attendre('Promise.all([listerTables(), listerTables()]).then(chargerSuivi)'); const apresTableau = ecart(l0, lusSuivi(P));
-    l0 = lusSuivi(P); await P.attendre('chargerSuivi([T_DEC])'); const apresDec = ecart(l0, lusSuivi(P));
-    l0 = lusSuivi(P); await P.attendre('chargerSuivi([])'); const apresVide = ecart(l0, lusSuivi(P));
-    l0 = lusSuivi(P); await P.attendre('chargerSuivi([T_JOU])'); const apresJou = ecart(l0, lusSuivi(P));
-    verifier(apresTableau === '1,1,1,1' && apresDec === '1,1,0,1' && apresVide === '1,1,0,1' && apresJou === '1,1,1,1',
-      'chargerSuivi : un tableau qui n’est pas une liste de tables de suivi fait relire les quatre tables ; avec une liste, seul le journal peut être épargné (décisions, corrections et élèves hors démarche toujours relus)',
-      `(décisions, corrections, journal, hors démarche) après Promise.all([...]).then(chargerSuivi) : ${apresTableau} · [T_DEC] : ${apresDec} · [] : ${apresVide} · [T_JOU] : ${apresJou}`);
+    l0 = lusSuivi(P); await P.attendre('Promise.all([]).then(chargerSuivi)'); const apresTableauVide = ecart(l0, lusSuivi(P));
+    l0 = lusSuivi(P); await P.attendre('Promise.resolve([T_DEC]).then(chargerSuivi)'); const apresTableauDec = ecart(l0, lusSuivi(P));
+    l0 = lusSuivi(P); await P.attendre('chargerSuivi({ touchees: [T_DEC, "Autre_table"] })'); const apresInconnue = ecart(l0, lusSuivi(P));
+    l0 = lusSuivi(P); await P.attendre('chargerSuivi({ touchees: [T_DEC] })'); const apresDec = ecart(l0, lusSuivi(P));
+    l0 = lusSuivi(P); await P.attendre('chargerSuivi(tablesSuiviDe([]))'); const apresVide = ecart(l0, lusSuivi(P));
+    l0 = lusSuivi(P); await P.attendre('chargerSuivi(tablesSuiviDe([["AddRecord", T_JOU, null, {}]]))'); const apresJou = ecart(l0, lusSuivi(P));
+    verifier(apresTableau === '1,1,1,1' && apresTableauVide === '1,1,1,1' && apresTableauDec === '1,1,1,1' && apresInconnue === '1,1,1,1' && apresDec === '1,1,0,1' && apresVide === '1,1,0,1' && apresJou === '1,1,1,1',
+      'chargerSuivi : un tableau reçu d’une promesse (même vide, même fait de noms de tables de suivi) ou une liste qui cite une autre table fait relire les quatre tables ; avec { touchees: [...] }, seul le journal peut être épargné (décisions, corrections et élèves hors démarche toujours relus)',
+      `(décisions, corrections, journal, hors démarche) après Promise.all([...]).then(chargerSuivi) : ${apresTableau} · Promise.all([]) : ${apresTableauVide} · tableau [T_DEC] : ${apresTableauDec} · liste avec une autre table : ${apresInconnue} · { touchees: [T_DEC] } : ${apresDec} · aucune table touchée : ${apresVide} · journal touché : ${apresJou}`);
     mesure('tables de suivi relues après une décision FREGATA (décisions, corrections, journal, hors démarche)', `${apresDec} (version publiée : 1,1,1,1 ; état relu du groupe : 1,0,0,0)`);
 
     // deux élèves sans dossier intégrés par deux personnes, coup sur coup ; puis l'un est retiré (le journal seul en garde la trace) et l'autre

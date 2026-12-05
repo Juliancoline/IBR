@@ -91,6 +91,13 @@ function listerTables() {
   if (!_tables || Date.now() - _tablesLe > 10000) { _tablesLe = Date.now(); const p = _tables = grist.docApi.listTables(); p.catch(() => { if (_tables === p) _tables = null; }); }
   return _tables.then(l => l.slice());
 }
+// Lecture d'avant écriture qui n'a rien rendu (vie scolaire, week-ends, dossier scolaire). Si la table figure dans la liste des tables, la lecture
+// est restée sans réponse (demande perdue, table illisible) : l'enregistrement s'arrête là, car d'après une copie vide la ligne serait créée une
+// seconde fois. Si elle n'y figure pas (pas encore installée, ou masquée à ce profil), l'écriture est tentée comme avant : Grist la refuse, et
+// son message porte le conseil « Compléter l'installation » (erreur).
+async function arreterSansLecture(table, quoi) {
+  if ((await listerTables()).includes(table)) throw new Error(`${quoi} avant d’écrire : rien n’a été enregistré. Réessaie.`);
+}
 // Lectures d'une même table qui se chevauchent (P86) : chaque lecture construit sa copie à part et ne remplace la copie commune qu'à son arrivée,
 // en une seule fois ; deux lectures ne remplissent donc jamais la même copie. Un numéro d'ordre, pris au départ, empêche une lecture partie plus
 // tôt de remplacer la copie d'une lecture partie plus tard : depart() rend ce numéro, arrivee(n) dit si la lecture n peut poser sa copie (aucune

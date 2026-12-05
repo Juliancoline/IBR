@@ -899,7 +899,7 @@ const CHARGEUR_TABLE = () => ({ [T_HORS]: chargerSuivi, [T_COR]: chargerSuivi, [
 // liste des tables touchées parmi les quatre (décisions, corrections, journal, élèves hors démarche) : le journal n'est relu que s'il y figure.
 async function rechargerTables(tables) {
   const C = CHARGEUR_TABLE(), fs = [...new Set(tables.map(t => C[t]).filter(Boolean))], suivi = [...new Set(tables.filter(t => C[t] === chargerSuivi))];
-  await Promise.allSettled(fs.map(f => (f === chargerSuivi ? f(suivi) : f())));
+  await Promise.allSettled(fs.map(f => (f === chargerSuivi ? f({ touchees: suivi }) : f())));
   if (tables.includes(T_PGEN)) await Promise.allSettled([chargerMessagerie(), chargerOctobreClasses(), chargerAnnee()]);
   recalculer();
 }

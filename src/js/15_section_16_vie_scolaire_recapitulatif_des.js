@@ -105,9 +105,6 @@ async function chargerVieScolaire() {
   S.vsco = copie;
   return lue;
 }
-// Lecture d'avant écriture sans réponse (demande perdue, table illisible) : rien n'est écrit. D'après une copie vide, la ligne de l'élève serait
-// créée une seconde fois (vie scolaire, week-ends).
-const lectureFaite = (lue, quoi) => { if (!lue) throw new Error(`${quoi} n’a pas pu être relue avant d’écrire : rien n’a été enregistré. Réessaie.`); return lue; };
 async function assurerTableVieScolaire() {
   if (!(await structureModifiable())) return;
   const tables = await listerTables();
@@ -117,14 +114,16 @@ async function assurerTableVieScolaire() {
 // la copie en mémoire reçoit les valeurs envoyées et le numéro de ligne rendu par Grist. Seulement quand l'écriture a été seule à toucher la
 // table entre sa lecture et son retour. La table est relue comme avant dans tous les autres cas : une lecture en cours au départ, commencée ou
 // finie pendant l'écriture (deux saisies rapprochées, page ouverte, « ↶ Annuler » : elle peut rapporter l'état d'avant et remplace les lignes de
-// la copie), ligne de l'élève remplacée ou ajoutée entre-temps, numéro de ligne non rendu. Dans le doute, relire.
-// Une écriture refusée laisse la copie telle qu'elle vient d'être relue. Table non lue avant d'écrire : rien n'est écrit (lectureFaite).
+// la copie), ligne de l'élève remplacée ou ajoutée entre-temps, table non lue, numéro de ligne non rendu. Dans le doute, relire.
+// Une écriture refusée laisse la copie telle qu'elle vient d'être relue. Lecture d'avant écriture restée sans réponse alors que la table existe
+// (demande perdue) : rien n'est écrit, d'après une copie vide la ligne de l'élève serait créée une seconde fois (arreterSansLecture, module 02).
 async function majVieScolaire(e, champs) {
   try {
-    await assurerTableVieScolaire(); const lue = lectureFaite(await chargerVieScolaire(), 'la table de la vie scolaire');
-    const d = String(e[COL.dossier]), ex = S.vsco.get(d), vsco0 = S.vsco, seule = !_vscoEnLecture, n0 = _vscoLectures;
+    await assurerTableVieScolaire(); const lue = await chargerVieScolaire();
+    if (!lue) await arreterSansLecture(T_VSC, 'la table de la vie scolaire n’a pas pu être relue');
+    const d = String(e[COL.dossier]), ex = S.vsco.get(d), vsco0 = S.vsco, seule = !!lue && !_vscoEnLecture, n0 = _vscoLectures;
     // P89 : la table lue à l'instant sert d'état d'avant pour « ↶ Annuler » (rien n'est attendu entre cette lecture et l'écriture)
-    const r = await appliquerActions([ex ? ['UpdateRecord', T_VSC, ex.id, champs] : ['AddRecord', T_VSC, null, { Dossier: d, ...champs }]], { avant: { [T_VSC]: lue } });
+    const r = await appliquerActions([ex ? ['UpdateRecord', T_VSC, ex.id, champs] : ['AddRecord', T_VSC, null, { Dossier: d, ...champs }]], lue ? { avant: { [T_VSC]: lue } } : {});
     const id = ex ? ex.id : ((r && r.retValues) || [])[0];
     const intacte = seule && _vscoLectures === n0 && S.vsco === vsco0 && S.vsco.get(d) === ex;   // aucune lecture ni autre saisie n'a touché la copie
     if (!intacte || !(Number(id) > 0)) await chargerVieScolaire();
@@ -781,20 +780,22 @@ const weDe = e => S.we.get(String(e[COL.dossier])) || { nuits: new Set(), annee:
 // P86 : la table est relue juste avant d'écrire (les nuits cochées entre-temps par une autre personne sont gardées), mais plus après : la copie en
 // mémoire reçoit ce qui vient d'être écrit et le numéro de ligne rendu par Grist. Seulement quand l'écriture a été seule à toucher la table entre
 // sa lecture et son retour (même règle que majVieScolaire). Relue comme avant si l'élève a plusieurs lignes (elles se fusionnent à la lecture :
-// ce qui est écrit sur l'une ne dit pas le résultat), si Grist ne rend pas de numéro de ligne, ou si une autre lecture était en cours au départ,
-// a commencé ou a fini pendant l'écriture (deux cases cochées coup sur coup). Une écriture refusée laisse la copie telle qu'elle vient d'être
-// relue. Table non lue avant d'écrire : rien n'est écrit (lectureFaite).
+// ce qui est écrit sur l'une ne dit pas le résultat), si Grist ne rend pas de numéro de ligne, si la table n'a pas pu être lue, ou si une autre
+// lecture était en cours au départ, a commencé ou a fini pendant l'écriture (deux cases cochées coup sur coup). Une écriture refusée laisse la
+// copie telle qu'elle vient d'être relue. Lecture d'avant écriture restée sans réponse alors que la table existe : rien n'est écrit (comme
+// majVieScolaire).
 async function majWeekend(e, fn) {
   try {
-    await assurerTableWeekends(); const lue = lectureFaite(await chargerWeekends(), 'la table des week-ends');
+    await assurerTableWeekends(); const lue = await chargerWeekends();
+    if (!lue) await arreterSansLecture(T_WE, 'la table des week-ends n’a pas pu être relue');
     const d = String(e[COL.dossier]), w = weDe(e), c = { nuits: new Set(w.nuits), annee: w.annee, integre: new Set(w.integre) }, we0 = S.we, ligne0 = S.we.get(d);
-    const seule = !_weEnLecture, n0 = _weLectures;
+    const seule = !!lue && !_weEnLecture, n0 = _weLectures;
     fn(c);
     // La colonne Integre n'est envoyée que si elle change (elle est réservée à l'intendance)
     const champs = { Nuits: JSON.stringify([...c.nuits].sort()), Annee: c.annee ? 'Oui' : '' }, integre = JSON.stringify([...c.integre].sort());
     if (integre !== JSON.stringify([...w.integre].sort())) champs.Integre = integre;
     // P89 : la table lue à l'instant sert d'état d'avant pour « ↶ Annuler » (rien n'est attendu entre cette lecture et l'écriture)
-    const r = await appliquerActions([w.id ? ['UpdateRecord', T_WE, w.id, champs] : ['AddRecord', T_WE, null, { Dossier: d, ...champs }]], { avant: { [T_WE]: lue } });
+    const r = await appliquerActions([w.id ? ['UpdateRecord', T_WE, w.id, champs] : ['AddRecord', T_WE, null, { Dossier: d, ...champs }]], lue ? { avant: { [T_WE]: lue } } : {});
     const id = w.id || ((r && r.retValues) || [])[0];
     const intacte = seule && _weLectures === n0 && S.we === we0 && S.we.get(d) === ligne0;   // aucune lecture ni autre saisie n'a touché la copie
     if (w.fusion || !intacte || !(Number(id) > 0)) await chargerWeekends();
@@ -870,7 +871,7 @@ async function annulerIntegrationWE(e, trim) {
     await appliquerActions([['UpdateRecord', T_AJU, ex.id, { Donnees: JSON.stringify(data) }], ...(w.id ? [['UpdateRecord', T_WE, w.id, { Integre: JSON.stringify(integre) }]] : []),
       ['AddRecord', T_JOU, null, { Dossier: d, Eleve: `${maj(e[COL.nom])} ${e[COL.prenom] || ''}`.trim(), Classe: e[COL.classe] || '', Champ: `Pension ${trim} : nuitées de week-end`, Colonne: '_weekend',
         Ancienne_valeur: `${nuits.length} nuits intégrées`, Nouvelle_valeur: 'Intégration annulée', Origine: 'Pension : annulation', Date_effet: '', Saisi_le: new Date().toISOString() }]]);
-    await Promise.all([chargerPension(), chargerWeekends(), chargerSuivi([T_JOU])]); etat('Intégration annulée'); vuePension();   // P89 : du suivi, seul le journal a changé
+    await Promise.all([chargerPension(), chargerWeekends(), chargerSuivi()]); etat('Intégration annulée'); vuePension();   // le journal est touché : les quatre tables de suivi sont relues, comme avant P89
   } catch (err) { erreur('Annulation impossible : ' + err.message); }
 }
 

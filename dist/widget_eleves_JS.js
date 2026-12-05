@@ -279,6 +279,13 @@ function listerTables() {
   if (!_tables || Date.now() - _tablesLe > 10000) { _tablesLe = Date.now(); const p = _tables = grist.docApi.listTables(); p.catch(() => { if (_tables === p) _tables = null; }); }
   return _tables.then(l => l.slice());
 }
+// Lecture d'avant écriture qui n'a rien rendu (vie scolaire, week-ends, dossier scolaire). Si la table figure dans la liste des tables, la lecture
+// est restée sans réponse (demande perdue, table illisible) : l'enregistrement s'arrête là, car d'après une copie vide la ligne serait créée une
+// seconde fois. Si elle n'y figure pas (pas encore installée, ou masquée à ce profil), l'écriture est tentée comme avant : Grist la refuse, et
+// son message porte le conseil « Compléter l'installation » (erreur).
+async function arreterSansLecture(table, quoi) {
+  if ((await listerTables()).includes(table)) throw new Error(`${quoi} avant d’écrire : rien n’a été enregistré. Réessaie.`);
+}
 // Lectures d'une même table qui se chevauchent (P86) : chaque lecture construit sa copie à part et ne remplace la copie commune qu'à son arrivée,
 // en une seule fois ; deux lectures ne remplissent donc jamais la même copie. Un numéro d'ordre, pris au départ, empêche une lecture partie plus
 // tôt de remplacer la copie d'une lecture partie plus tard : depart() rend ce numéro, arrivee(n) dit si la lecture n peut poser sa copie (aucune
@@ -3101,20 +3108,21 @@ async function assurerTablesSuivi() {
   for (const d of declencheurs) { try { await appliquerActions([d]); } catch (e) { console.warn('Formule d’initialisation non appliquée', d, e); } }
 }
 
-// P89 : après un enregistrement, le journal des modifications (la seule table lourde du suivi) n'est relu que si l'enregistrement l'a touché
-// (« seulement » : liste, parmi les quatre tables de suivi, de celles qu'il a touchées) ; sans liste (démarrage, autres pages), les quatre tables
-// sont relues. Les décisions, les corrections et les élèves hors démarche sont relus à chaque fois, liste ou non, comme avant P89 : c'est d'après
-// ces trois copies que le widget choisit entre créer et modifier une ligne (decider, actionsModif) et numérote le prochain élève sans dossier
+// P89 : après un enregistrement, le journal des modifications (la seule table lourde du suivi) n'est relu que si l'enregistrement l'a touché :
+// l'appelant passe { touchees: [...] }, la liste, parmi les quatre tables de suivi, de celles qu'il a touchées (tablesSuiviDe la tire des
+// actions) ; sans cet objet (démarrage, autres pages, enregistrements qui écrivent toujours au journal), les quatre tables sont relues. Les
+// décisions, les corrections et les élèves hors démarche sont relus à chaque fois, liste ou non, comme avant P89 : c'est d'après ces trois copies
+// que le widget choisit entre créer et modifier une ligne (decider, actionsModif) et numérote le prochain élève sans dossier
 // (prochainNumeroHors) ; non relues, ce qu'une autre personne a saisi entre-temps serait créé une seconde fois (deux corrections pour la même
 // colonne, deux décisions pour le même écart, deux élèves sous le même numéro). « ↶ Annuler », la restauration et la purge passent la liste des
 // tables touchées (rechargerTables, module 21). Les lectures partent en même temps, dans le même ordre qu'avant.
-// Seule une liste faite de noms de tables de suivi compte : tout autre argument (résultat d'une promesse précédente, même un tableau) fait
-// relire les quatre tables.
+// Seul un objet { touchees } fait de noms de tables de suivi compte : tout autre argument (résultat d'une promesse précédente, tableau même
+// vide, objet sans cette liste) fait relire les quatre tables.
 const TABLES_SUIVI = [T_DEC, T_COR, T_JOU, T_HORS];
-const tablesSuiviDe = actions => TABLES_SUIVI.filter(t => actions.some(a => a[1] === t));
-async function chargerSuivi(seulement) {
-  const liste = Array.isArray(seulement) && seulement.every(t => TABLES_SUIVI.includes(t)) ? seulement : null;
-  const voulue = t => t !== T_JOU || !liste || liste.includes(T_JOU);
+const tablesSuiviDe = actions => ({ touchees: TABLES_SUIVI.filter(t => actions.some(a => a[1] === t)) });
+async function chargerSuivi(opts) {
+  const touchees = opts && Array.isArray(opts.touchees) && opts.touchees.every(t => TABLES_SUIVI.includes(t)) ? opts.touchees : null;
+  const voulue = t => t !== T_JOU || !touchees || touchees.includes(T_JOU);
   try {
     const tables = await listerTables();
     // Lectures indépendantes : un profil peut voir les corrections sans avoir accès au journal ou aux décisions FREGATA
@@ -3342,11 +3350,11 @@ async function decider(a, decision) {
     const ex = S.decisions.get(a.cle);
     const donnees = { Cle: a.cle, Dossier: a.dossier || a.fcle, Eleve: a.eleve, Champ: a.champ, Valeur_DM: String(a.dm ?? ''), Valeur_FREGATA: String(a.fr ?? ''), Decision: decision };
     await appliquerActions([ex ? ['UpdateRecord', T_DEC, ex.id, donnees] : ['AddRecord', T_DEC, null, donnees]]);
-    await chargerSuivi([T_DEC]); vueFregata();   // P89 : le journal n'a pas changé, il n'est pas relu (la date et l'auteur de la décision sont posés par Grist)
+    await chargerSuivi({ touchees: [T_DEC] }); vueFregata();   // P89 : le journal n'a pas changé, il n'est pas relu (la date et l'auteur de la décision sont posés par Grist)
   } catch (e) { erreur('Enregistrement de la décision impossible : ' + e.message); }
 }
 async function annulerDecision(a) {
-  try { const ex = S.decisions.get(a.cle); if (ex) await appliquerActions([['RemoveRecord', T_DEC, ex.id]]); await chargerSuivi([T_DEC]); vueFregata(); }
+  try { const ex = S.decisions.get(a.cle); if (ex) await appliquerActions([['RemoveRecord', T_DEC, ex.id]]); await chargerSuivi({ touchees: [T_DEC] }); vueFregata(); }
   catch (e) { erreur('Annulation impossible : ' + e.message); }
 }
 
@@ -3689,7 +3697,7 @@ async function annulerCorrection(entree) {
       ['AddRecord', T_JOU, null, { Dossier: entree.Dossier, Eleve: entree.Eleve, Classe: entree.Classe, Champ: entree.Champ, Colonne: entree.Colonne,
         Ancienne_valeur: ADRESSE_COLS.has(c.Colonne) ? adr(c.Valeur).label : c.Valeur, Nouvelle_valeur: ADRESSE_COLS.has(c.Colonne) ? adr(c.Valeur_origine).label : c.Valeur_origine, Origine: 'Annulation : retour à la valeur ' + SERVICE_INSCRIPTION, Date_effet: '', Saisi_le: new Date().toISOString() }],
     ]);
-    await chargerSuivi([T_COR, T_JOU]); recalculer(); vueModifs();   // P89 : seules les corrections et le journal ont changé
+    await chargerSuivi(); recalculer(); vueModifs();   // le journal est touché : les quatre tables de suivi sont relues, comme avant P89
   } catch (e) { erreur('Annulation impossible : ' + e.message); }
 }
 
@@ -3866,7 +3874,7 @@ function vueModifs() {
       await assurerTablesSuivi();
       const ids = courantes.map(r => r.id), q2 = new Date().toISOString();
       await appliquerActions([['BulkUpdateRecord', T_JOU, ids, { Archive_le: ids.map(() => q2) }]]);
-      await chargerSuivi([T_JOU]); etat(`${ids.length} lignes archivées`); vueModifs();   // P89 : seul le journal a changé
+      await chargerSuivi(); etat(`${ids.length} lignes archivées`); vueModifs();   // le journal est touché : les quatre tables de suivi sont relues
     } catch (err) { erreur('Archivage impossible : ' + err.message); }
   });
   // P31 : archiver ou désarchiver les seules lignes cochées (de l'onglet affiché)
@@ -3876,7 +3884,7 @@ function vueModifs() {
       await assurerTablesSuivi();
       const q2 = archiver ? new Date().toISOString() : '';
       await appliquerActions([['BulkUpdateRecord', T_JOU, ids, { Archive_le: ids.map(() => q2) }]], { libelle: `${ids.length} ligne${ids.length > 1 ? 's' : ''} du journal ${archiver ? 'archivée' : 'désarchivée'}${ids.length > 1 ? 's' : ''}` });
-      await chargerSuivi([T_JOU]); S.mSel = new Set(); S.confArchive = false;
+      await chargerSuivi(); S.mSel = new Set(); S.confArchive = false;
       etat(`${ids.length} ligne${ids.length > 1 ? 's' : ''} ${archiver ? 'archivée' : 'désarchivée'}${ids.length > 1 ? 's' : ''}${archiver ? ' (onglet « Archives », « Désarchiver » pour revenir en arrière)' : ' : de retour dans « Modifications en cours »'}`); vueModifs();
     } catch (err) { erreur(`${archiver ? 'Archivage' : 'Désarchivage'} impossible : ${err.message}`); }
   };
@@ -3962,7 +3970,7 @@ function vueModifs() {
         try { await enregistrerMessagerie({ ...m, url, mode, ...perso }); }
         catch (err) { avertissement = `Les lignes sont bien marquées comme signalées, mais ${garder ? `les destinataires et l’adresse ${W.du}` : 'le choix d’affichage'} n’ont pas pu être mémorisés (${err.message}) : il faudra les saisir à nouveau la prochaine fois.`; }
       }
-      try { await chargerSuivi([T_JOU]); } catch (err) { /* le marquage est fait : la liste se relira au prochain affichage */ }
+      try { await chargerSuivi(); } catch (err) { /* le marquage est fait : la liste se relira au prochain affichage */ }
       S.mSel = new Set(); S.mMail = null; S.mBrouillon = null;
       vueModifs();
       etat(`${ids.length} ligne${ids.length > 1 ? 's' : ''} signalée${ids.length > 1 ? 's' : ''}${avertissement ? ' · destinataires non mémorisés' : ''}`);
@@ -5153,7 +5161,7 @@ function vuePension(reprise) {
       await appliquerActions([ex ? ['UpdateRecord', T_AJU, ex.id, { Donnees: JSON.stringify(data) }] : ['AddRecord', T_AJU, null, { Dossier: d, Donnees: JSON.stringify(data) }],
         ['AddRecord', T_JOU, null, { Dossier: d, Eleve: `${maj(e[COL.nom])} ${e[COL.prenom] || ''}`.trim(), Classe: e[COL.classe] || '', Champ: 'Pension : bourse annuelle', Colonne: '_pension',
           Ancienne_valeur: avant !== null ? 'montant saisi' : '', Nouvelle_valeur: v === '' ? 'retirée' : JOURNAL_DISCRET, Origine: 'Pension : estimation annuelle', Date_effet: '', Saisi_le: new Date().toISOString() }]]);
-      await Promise.all([chargerPension(), chargerSuivi([T_JOU])]); etat('Bourse annuelle enregistrée'); vuePension();   // P89 : du suivi, seul le journal a changé
+      await Promise.all([chargerPension(), chargerSuivi()]); etat('Bourse annuelle enregistrée'); vuePension();   // le journal est touché : les quatre tables de suivi sont relues, comme avant P89
     } catch (err) { erreur('Enregistrement impossible (droits insuffisants ?) : ' + err.message); }
   }));
 
@@ -5174,7 +5182,7 @@ function vuePension(reprise) {
         ['AddRecord', T_JOU, null, { Dossier: '', Eleve: `Lot « ${titreLot} »`, Classe: '', Champ: `Verrouillage ${periode}`, Colonne: '_verrou', Ancienne_valeur: 'En préparation',
           Nouvelle_valeur: `Verrouillé : ${lignes.length} élèves, ${eur(total)}`, Origine: 'Pension : validation par l’agence comptable', Date_effet: '', Saisi_le: new Date().toISOString() }]]);
       if (pret) S.pLot = lotV;
-      await Promise.all([chargerVerrous(), chargerSuivi([T_JOU])]); etat(`${pret ? titreComp(lotV) : `Lot ${titreLot}`} ${periode} verrouillé`); vuePension();   // P89 : du suivi, seul le journal a changé
+      await Promise.all([chargerVerrous(), chargerSuivi()]); etat(`${pret ? titreComp(lotV) : `Lot ${titreLot}`} ${periode} verrouillé`); vuePension();   // le journal est touché : les quatre tables de suivi sont relues, comme avant P89
     } catch (err) { erreur('Verrouillage impossible (droits insuffisants ?) : ' + err.message); }
   });
   if ($('#p-deverrouiller')) $('#p-deverrouiller').addEventListener('click', async () => {
@@ -5185,7 +5193,7 @@ function vuePension(reprise) {
       await appliquerActions([['RemoveRecord', T_VER, verrou.id],
         ['AddRecord', T_JOU, null, { Dossier: '', Eleve: `Lot « ${titreLot} »`, Classe: '', Champ: `Verrouillage ${periode}`, Colonne: '_verrou',
           Ancienne_valeur: `Verrouillé : ${verrou.Nb} élèves, ${eur(nombre(verrou.Total))}`, Nouvelle_valeur: 'Déverrouillé', Origine: 'Pension : déverrouillage du lot', Date_effet: '', Saisi_le: new Date().toISOString() }]]);
-      await Promise.all([chargerVerrous(), chargerSuivi([T_JOU])]); etat(`Lot ${titreLot} ${periode} déverrouillé`); vuePension();   // P89 : du suivi, seul le journal a changé
+      await Promise.all([chargerVerrous(), chargerSuivi()]); etat(`Lot ${titreLot} ${periode} déverrouillé`); vuePension();   // le journal est touché : les quatre tables de suivi sont relues, comme avant P89
     } catch (err) { erreur('Déverrouillage impossible : ' + err.message); }
   });
 
@@ -5264,7 +5272,7 @@ async function enregistrerDateEffet(e, c, valeur) {
     await assurerTablesSuivi();
     const actions = actionsDateEffet(e, c, valeur);
     await appliquerActions(actions);
-    await chargerSuivi(tablesSuiviDe(actions)); recalculer(); erreur('');   // P89 : seules les corrections et le journal ont changé
+    await chargerSuivi(tablesSuiviDe(actions)); recalculer(); erreur('');   // P89 : le journal n'est relu que si ces actions l'ont touché
     etat(`Date d’effet enregistrée : ${e[COL.prenom] || ''} ${maj(e[COL.nom])}`); vuePension();
   } catch (err) { erreur('Enregistrement impossible (droits insuffisants ?) : ' + err.message); }
 }
@@ -5976,9 +5984,6 @@ async function chargerVieScolaire() {
   S.vsco = copie;
   return lue;
 }
-// Lecture d'avant écriture sans réponse (demande perdue, table illisible) : rien n'est écrit. D'après une copie vide, la ligne de l'élève serait
-// créée une seconde fois (vie scolaire, week-ends).
-const lectureFaite = (lue, quoi) => { if (!lue) throw new Error(`${quoi} n’a pas pu être relue avant d’écrire : rien n’a été enregistré. Réessaie.`); return lue; };
 async function assurerTableVieScolaire() {
   if (!(await structureModifiable())) return;
   const tables = await listerTables();
@@ -5988,14 +5993,16 @@ async function assurerTableVieScolaire() {
 // la copie en mémoire reçoit les valeurs envoyées et le numéro de ligne rendu par Grist. Seulement quand l'écriture a été seule à toucher la
 // table entre sa lecture et son retour. La table est relue comme avant dans tous les autres cas : une lecture en cours au départ, commencée ou
 // finie pendant l'écriture (deux saisies rapprochées, page ouverte, « ↶ Annuler » : elle peut rapporter l'état d'avant et remplace les lignes de
-// la copie), ligne de l'élève remplacée ou ajoutée entre-temps, numéro de ligne non rendu. Dans le doute, relire.
-// Une écriture refusée laisse la copie telle qu'elle vient d'être relue. Table non lue avant d'écrire : rien n'est écrit (lectureFaite).
+// la copie), ligne de l'élève remplacée ou ajoutée entre-temps, table non lue, numéro de ligne non rendu. Dans le doute, relire.
+// Une écriture refusée laisse la copie telle qu'elle vient d'être relue. Lecture d'avant écriture restée sans réponse alors que la table existe
+// (demande perdue) : rien n'est écrit, d'après une copie vide la ligne de l'élève serait créée une seconde fois (arreterSansLecture, module 02).
 async function majVieScolaire(e, champs) {
   try {
-    await assurerTableVieScolaire(); const lue = lectureFaite(await chargerVieScolaire(), 'la table de la vie scolaire');
-    const d = String(e[COL.dossier]), ex = S.vsco.get(d), vsco0 = S.vsco, seule = !_vscoEnLecture, n0 = _vscoLectures;
+    await assurerTableVieScolaire(); const lue = await chargerVieScolaire();
+    if (!lue) await arreterSansLecture(T_VSC, 'la table de la vie scolaire n’a pas pu être relue');
+    const d = String(e[COL.dossier]), ex = S.vsco.get(d), vsco0 = S.vsco, seule = !!lue && !_vscoEnLecture, n0 = _vscoLectures;
     // P89 : la table lue à l'instant sert d'état d'avant pour « ↶ Annuler » (rien n'est attendu entre cette lecture et l'écriture)
-    const r = await appliquerActions([ex ? ['UpdateRecord', T_VSC, ex.id, champs] : ['AddRecord', T_VSC, null, { Dossier: d, ...champs }]], { avant: { [T_VSC]: lue } });
+    const r = await appliquerActions([ex ? ['UpdateRecord', T_VSC, ex.id, champs] : ['AddRecord', T_VSC, null, { Dossier: d, ...champs }]], lue ? { avant: { [T_VSC]: lue } } : {});
     const id = ex ? ex.id : ((r && r.retValues) || [])[0];
     const intacte = seule && _vscoLectures === n0 && S.vsco === vsco0 && S.vsco.get(d) === ex;   // aucune lecture ni autre saisie n'a touché la copie
     if (!intacte || !(Number(id) > 0)) await chargerVieScolaire();
@@ -6652,20 +6659,22 @@ const weDe = e => S.we.get(String(e[COL.dossier])) || { nuits: new Set(), annee:
 // P86 : la table est relue juste avant d'écrire (les nuits cochées entre-temps par une autre personne sont gardées), mais plus après : la copie en
 // mémoire reçoit ce qui vient d'être écrit et le numéro de ligne rendu par Grist. Seulement quand l'écriture a été seule à toucher la table entre
 // sa lecture et son retour (même règle que majVieScolaire). Relue comme avant si l'élève a plusieurs lignes (elles se fusionnent à la lecture :
-// ce qui est écrit sur l'une ne dit pas le résultat), si Grist ne rend pas de numéro de ligne, ou si une autre lecture était en cours au départ,
-// a commencé ou a fini pendant l'écriture (deux cases cochées coup sur coup). Une écriture refusée laisse la copie telle qu'elle vient d'être
-// relue. Table non lue avant d'écrire : rien n'est écrit (lectureFaite).
+// ce qui est écrit sur l'une ne dit pas le résultat), si Grist ne rend pas de numéro de ligne, si la table n'a pas pu être lue, ou si une autre
+// lecture était en cours au départ, a commencé ou a fini pendant l'écriture (deux cases cochées coup sur coup). Une écriture refusée laisse la
+// copie telle qu'elle vient d'être relue. Lecture d'avant écriture restée sans réponse alors que la table existe : rien n'est écrit (comme
+// majVieScolaire).
 async function majWeekend(e, fn) {
   try {
-    await assurerTableWeekends(); const lue = lectureFaite(await chargerWeekends(), 'la table des week-ends');
+    await assurerTableWeekends(); const lue = await chargerWeekends();
+    if (!lue) await arreterSansLecture(T_WE, 'la table des week-ends n’a pas pu être relue');
     const d = String(e[COL.dossier]), w = weDe(e), c = { nuits: new Set(w.nuits), annee: w.annee, integre: new Set(w.integre) }, we0 = S.we, ligne0 = S.we.get(d);
-    const seule = !_weEnLecture, n0 = _weLectures;
+    const seule = !!lue && !_weEnLecture, n0 = _weLectures;
     fn(c);
     // La colonne Integre n'est envoyée que si elle change (elle est réservée à l'intendance)
     const champs = { Nuits: JSON.stringify([...c.nuits].sort()), Annee: c.annee ? 'Oui' : '' }, integre = JSON.stringify([...c.integre].sort());
     if (integre !== JSON.stringify([...w.integre].sort())) champs.Integre = integre;
     // P89 : la table lue à l'instant sert d'état d'avant pour « ↶ Annuler » (rien n'est attendu entre cette lecture et l'écriture)
-    const r = await appliquerActions([w.id ? ['UpdateRecord', T_WE, w.id, champs] : ['AddRecord', T_WE, null, { Dossier: d, ...champs }]], { avant: { [T_WE]: lue } });
+    const r = await appliquerActions([w.id ? ['UpdateRecord', T_WE, w.id, champs] : ['AddRecord', T_WE, null, { Dossier: d, ...champs }]], lue ? { avant: { [T_WE]: lue } } : {});
     const id = w.id || ((r && r.retValues) || [])[0];
     const intacte = seule && _weLectures === n0 && S.we === we0 && S.we.get(d) === ligne0;   // aucune lecture ni autre saisie n'a touché la copie
     if (w.fusion || !intacte || !(Number(id) > 0)) await chargerWeekends();
@@ -6741,7 +6750,7 @@ async function annulerIntegrationWE(e, trim) {
     await appliquerActions([['UpdateRecord', T_AJU, ex.id, { Donnees: JSON.stringify(data) }], ...(w.id ? [['UpdateRecord', T_WE, w.id, { Integre: JSON.stringify(integre) }]] : []),
       ['AddRecord', T_JOU, null, { Dossier: d, Eleve: `${maj(e[COL.nom])} ${e[COL.prenom] || ''}`.trim(), Classe: e[COL.classe] || '', Champ: `Pension ${trim} : nuitées de week-end`, Colonne: '_weekend',
         Ancienne_valeur: `${nuits.length} nuits intégrées`, Nouvelle_valeur: 'Intégration annulée', Origine: 'Pension : annulation', Date_effet: '', Saisi_le: new Date().toISOString() }]]);
-    await Promise.all([chargerPension(), chargerWeekends(), chargerSuivi([T_JOU])]); etat('Intégration annulée'); vuePension();   // P89 : du suivi, seul le journal a changé
+    await Promise.all([chargerPension(), chargerWeekends(), chargerSuivi()]); etat('Intégration annulée'); vuePension();   // le journal est touché : les quatre tables de suivi sont relues, comme avant P89
   } catch (err) { erreur('Annulation impossible : ' + err.message); }
 }
 
@@ -9586,7 +9595,7 @@ const CHARGEUR_TABLE = () => ({ [T_HORS]: chargerSuivi, [T_COR]: chargerSuivi, [
 // liste des tables touchées parmi les quatre (décisions, corrections, journal, élèves hors démarche) : le journal n'est relu que s'il y figure.
 async function rechargerTables(tables) {
   const C = CHARGEUR_TABLE(), fs = [...new Set(tables.map(t => C[t]).filter(Boolean))], suivi = [...new Set(tables.filter(t => C[t] === chargerSuivi))];
-  await Promise.allSettled(fs.map(f => (f === chargerSuivi ? f(suivi) : f())));
+  await Promise.allSettled(fs.map(f => (f === chargerSuivi ? f({ touchees: suivi }) : f())));
   if (tables.includes(T_PGEN)) await Promise.allSettled([chargerMessagerie(), chargerOctobreClasses(), chargerAnnee()]);
   recalculer();
 }
@@ -11768,11 +11777,16 @@ function majLocaleDsc(action, retour) {
 // La table est relue quand la copie ne le sera pas après l'écriture (mise à jour locale possible : auteur appris pour ce compte), ne l'a pas
 // été depuis une écriture précédente, ou vient d'une lecture échouée (copie vide, douteuse). Sinon rien n'est lu ici : la table est relue après
 // chaque écriture, comme avant. Rend la table telle que Grist vient de la donner (état d'avant à transmettre, opts.avant du module 21), ou null
-// quand rien n'avait à être lu. Une lecture qui devait avoir lieu et n'a rien rendu (demande perdue, table illisible) arrête l'enregistrement :
-// écrire d'après une copie vide créerait une seconde ligne pour la même pièce, ou une seconde ligne de dates limites (lectureDscFaite).
+// quand rien n'avait à être lu ou que la table est absente. Une lecture restée sans réponse alors que la table existe (demande perdue, table
+// illisible) arrête l'enregistrement : écrire d'après une copie vide créerait une seconde ligne pour la même pièce, ou une seconde ligne de dates
+// limites (lireDscPourEcrire ; arreterSansLecture, module 02).
 const majLocalePossibleDsc = () => !!_auteurDsc && _auteurDsc.moi === (S.moiExact || null);
-const lectureDscFaite = lue => { if (!lue) throw new Error('le dossier scolaire n’a pas pu être relu avant d’écrire : rien n’a été enregistré. Réessaie.'); return lue; };
-async function lireAvantDsc() { return majLocalePossibleDsc() || _dscMajLocale || _dscDouteuse ? lectureDscFaite(await chargerDossierScolaire()) : null; }
+async function lireDscPourEcrire() {
+  const lue = await chargerDossierScolaire();
+  if (!lue) await arreterSansLecture(T_DSC, 'le dossier scolaire n’a pas pu être relu');
+  return lue;
+}
+async function lireAvantDsc() { return majLocalePossibleDsc() || _dscMajLocale || _dscDouteuse ? lireDscPourEcrire() : null; }
 // Écrit UNE ligne du dossier scolaire puis met la copie en mémoire à jour (apresEcritureDsc). Écriture refusée : la table est relue, puis l'erreur
 // remonte à l'appelant comme avant.
 async function ecrireDsc(action, opts = {}) {
@@ -12361,13 +12375,13 @@ function actionDonneesExamen(e, piece, data) {
 }
 // alpha 0.73 (lot 3) : le dossier scolaire est relu juste avant d'écrire ; fn s'applique à la version de Grist, pas à la copie en mémoire
 // P86 : il n'est plus relu une seconde fois après l'écriture ; la copie qui vient d'être lue reçoit ce qui a été écrit (ecrireDsc, section Dossier scolaire).
-// Lecture sans réponse (demande perdue) : rien n'est écrit (lectureDscFaite), la ligne de l'élève serait créée une seconde fois d'après une copie vide.
+// Lecture sans réponse (demande perdue) : rien n'est écrit (lireDscPourEcrire), la ligne de l'élève serait créée une seconde fois d'après une copie vide.
 async function majDonneesExamen(e, piece, fn) {
-  await assurerTableDossier(); const lue = lectureDscFaite(await chargerDossierScolaire());
+  await assurerTableDossier(); const lue = await lireDscPourEcrire();
   const data = cloner(donneesExamen(e, piece)); fn(data);
   const a = actionDonneesExamen(e, piece, data);
   // P89 : la table lue à l'instant sert d'état d'avant pour « ↶ Annuler » et la corbeille (rien n'est attendu entre cette lecture et l'écriture)
-  if (a) await ecrireDsc(a, { libelle: LIBELLE_EXAMEN[piece].toLowerCase(), avant: { [T_DSC]: lue } });
+  if (a) await ecrireDsc(a, { libelle: LIBELLE_EXAMEN[piece].toLowerCase(), ...(lue ? { avant: { [T_DSC]: lue } } : {}) });
 }
 // Aménagements d'épreuve : une liste par élève
 const amenagementsDe = e => listeAm(donneesExamen(e, 'examen:amenagements').liste);

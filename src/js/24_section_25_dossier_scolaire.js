@@ -176,11 +176,16 @@ function majLocaleDsc(action, retour) {
 // La table est relue quand la copie ne le sera pas après l'écriture (mise à jour locale possible : auteur appris pour ce compte), ne l'a pas
 // été depuis une écriture précédente, ou vient d'une lecture échouée (copie vide, douteuse). Sinon rien n'est lu ici : la table est relue après
 // chaque écriture, comme avant. Rend la table telle que Grist vient de la donner (état d'avant à transmettre, opts.avant du module 21), ou null
-// quand rien n'avait à être lu. Une lecture qui devait avoir lieu et n'a rien rendu (demande perdue, table illisible) arrête l'enregistrement :
-// écrire d'après une copie vide créerait une seconde ligne pour la même pièce, ou une seconde ligne de dates limites (lectureDscFaite).
+// quand rien n'avait à être lu ou que la table est absente. Une lecture restée sans réponse alors que la table existe (demande perdue, table
+// illisible) arrête l'enregistrement : écrire d'après une copie vide créerait une seconde ligne pour la même pièce, ou une seconde ligne de dates
+// limites (lireDscPourEcrire ; arreterSansLecture, module 02).
 const majLocalePossibleDsc = () => !!_auteurDsc && _auteurDsc.moi === (S.moiExact || null);
-const lectureDscFaite = lue => { if (!lue) throw new Error('le dossier scolaire n’a pas pu être relu avant d’écrire : rien n’a été enregistré. Réessaie.'); return lue; };
-async function lireAvantDsc() { return majLocalePossibleDsc() || _dscMajLocale || _dscDouteuse ? lectureDscFaite(await chargerDossierScolaire()) : null; }
+async function lireDscPourEcrire() {
+  const lue = await chargerDossierScolaire();
+  if (!lue) await arreterSansLecture(T_DSC, 'le dossier scolaire n’a pas pu être relu');
+  return lue;
+}
+async function lireAvantDsc() { return majLocalePossibleDsc() || _dscMajLocale || _dscDouteuse ? lireDscPourEcrire() : null; }
 // Écrit UNE ligne du dossier scolaire puis met la copie en mémoire à jour (apresEcritureDsc). Écriture refusée : la table est relue, puis l'erreur
 // remonte à l'appelant comme avant.
 async function ecrireDsc(action, opts = {}) {

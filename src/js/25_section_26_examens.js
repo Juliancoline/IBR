@@ -26,13 +26,13 @@ function actionDonneesExamen(e, piece, data) {
 }
 // alpha 0.73 (lot 3) : le dossier scolaire est relu juste avant d'écrire ; fn s'applique à la version de Grist, pas à la copie en mémoire
 // P86 : il n'est plus relu une seconde fois après l'écriture ; la copie qui vient d'être lue reçoit ce qui a été écrit (ecrireDsc, section Dossier scolaire).
-// Lecture sans réponse (demande perdue) : rien n'est écrit (lectureDscFaite), la ligne de l'élève serait créée une seconde fois d'après une copie vide.
+// Lecture sans réponse (demande perdue) : rien n'est écrit (lireDscPourEcrire), la ligne de l'élève serait créée une seconde fois d'après une copie vide.
 async function majDonneesExamen(e, piece, fn) {
-  await assurerTableDossier(); const lue = lectureDscFaite(await chargerDossierScolaire());
+  await assurerTableDossier(); const lue = await lireDscPourEcrire();
   const data = cloner(donneesExamen(e, piece)); fn(data);
   const a = actionDonneesExamen(e, piece, data);
   // P89 : la table lue à l'instant sert d'état d'avant pour « ↶ Annuler » et la corbeille (rien n'est attendu entre cette lecture et l'écriture)
-  if (a) await ecrireDsc(a, { libelle: LIBELLE_EXAMEN[piece].toLowerCase(), avant: { [T_DSC]: lue } });
+  if (a) await ecrireDsc(a, { libelle: LIBELLE_EXAMEN[piece].toLowerCase(), ...(lue ? { avant: { [T_DSC]: lue } } : {}) });
 }
 // Aménagements d'épreuve : une liste par élève
 const amenagementsDe = e => listeAm(donneesExamen(e, 'examen:amenagements').liste);

@@ -22,7 +22,7 @@ async function annulerCorrection(entree) {
       ['AddRecord', T_JOU, null, { Dossier: entree.Dossier, Eleve: entree.Eleve, Classe: entree.Classe, Champ: entree.Champ, Colonne: entree.Colonne,
         Ancienne_valeur: ADRESSE_COLS.has(c.Colonne) ? adr(c.Valeur).label : c.Valeur, Nouvelle_valeur: ADRESSE_COLS.has(c.Colonne) ? adr(c.Valeur_origine).label : c.Valeur_origine, Origine: 'Annulation : retour à la valeur ' + SERVICE_INSCRIPTION, Date_effet: '', Saisi_le: new Date().toISOString() }],
     ]);
-    await chargerSuivi([T_COR, T_JOU]); recalculer(); vueModifs();   // P89 : seules les corrections et le journal ont changé
+    await chargerSuivi(); recalculer(); vueModifs();   // le journal est touché : les quatre tables de suivi sont relues, comme avant P89
   } catch (e) { erreur('Annulation impossible : ' + e.message); }
 }
 
@@ -199,7 +199,7 @@ function vueModifs() {
       await assurerTablesSuivi();
       const ids = courantes.map(r => r.id), q2 = new Date().toISOString();
       await appliquerActions([['BulkUpdateRecord', T_JOU, ids, { Archive_le: ids.map(() => q2) }]]);
-      await chargerSuivi([T_JOU]); etat(`${ids.length} lignes archivées`); vueModifs();   // P89 : seul le journal a changé
+      await chargerSuivi(); etat(`${ids.length} lignes archivées`); vueModifs();   // le journal est touché : les quatre tables de suivi sont relues
     } catch (err) { erreur('Archivage impossible : ' + err.message); }
   });
   // P31 : archiver ou désarchiver les seules lignes cochées (de l'onglet affiché)
@@ -209,7 +209,7 @@ function vueModifs() {
       await assurerTablesSuivi();
       const q2 = archiver ? new Date().toISOString() : '';
       await appliquerActions([['BulkUpdateRecord', T_JOU, ids, { Archive_le: ids.map(() => q2) }]], { libelle: `${ids.length} ligne${ids.length > 1 ? 's' : ''} du journal ${archiver ? 'archivée' : 'désarchivée'}${ids.length > 1 ? 's' : ''}` });
-      await chargerSuivi([T_JOU]); S.mSel = new Set(); S.confArchive = false;
+      await chargerSuivi(); S.mSel = new Set(); S.confArchive = false;
       etat(`${ids.length} ligne${ids.length > 1 ? 's' : ''} ${archiver ? 'archivée' : 'désarchivée'}${ids.length > 1 ? 's' : ''}${archiver ? ' (onglet « Archives », « Désarchiver » pour revenir en arrière)' : ' : de retour dans « Modifications en cours »'}`); vueModifs();
     } catch (err) { erreur(`${archiver ? 'Archivage' : 'Désarchivage'} impossible : ${err.message}`); }
   };
@@ -295,7 +295,7 @@ function vueModifs() {
         try { await enregistrerMessagerie({ ...m, url, mode, ...perso }); }
         catch (err) { avertissement = `Les lignes sont bien marquées comme signalées, mais ${garder ? `les destinataires et l’adresse ${W.du}` : 'le choix d’affichage'} n’ont pas pu être mémorisés (${err.message}) : il faudra les saisir à nouveau la prochaine fois.`; }
       }
-      try { await chargerSuivi([T_JOU]); } catch (err) { /* le marquage est fait : la liste se relira au prochain affichage */ }
+      try { await chargerSuivi(); } catch (err) { /* le marquage est fait : la liste se relira au prochain affichage */ }
       S.mSel = new Set(); S.mMail = null; S.mBrouillon = null;
       vueModifs();
       etat(`${ids.length} ligne${ids.length > 1 ? 's' : ''} signalée${ids.length > 1 ? 's' : ''}${avertissement ? ' · destinataires non mémorisés' : ''}`);

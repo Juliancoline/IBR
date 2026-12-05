@@ -219,20 +219,21 @@ async function assurerTablesSuivi() {
   for (const d of declencheurs) { try { await appliquerActions([d]); } catch (e) { console.warn('Formule d’initialisation non appliquée', d, e); } }
 }
 
-// P89 : après un enregistrement, le journal des modifications (la seule table lourde du suivi) n'est relu que si l'enregistrement l'a touché
-// (« seulement » : liste, parmi les quatre tables de suivi, de celles qu'il a touchées) ; sans liste (démarrage, autres pages), les quatre tables
-// sont relues. Les décisions, les corrections et les élèves hors démarche sont relus à chaque fois, liste ou non, comme avant P89 : c'est d'après
-// ces trois copies que le widget choisit entre créer et modifier une ligne (decider, actionsModif) et numérote le prochain élève sans dossier
+// P89 : après un enregistrement, le journal des modifications (la seule table lourde du suivi) n'est relu que si l'enregistrement l'a touché :
+// l'appelant passe { touchees: [...] }, la liste, parmi les quatre tables de suivi, de celles qu'il a touchées (tablesSuiviDe la tire des
+// actions) ; sans cet objet (démarrage, autres pages, enregistrements qui écrivent toujours au journal), les quatre tables sont relues. Les
+// décisions, les corrections et les élèves hors démarche sont relus à chaque fois, liste ou non, comme avant P89 : c'est d'après ces trois copies
+// que le widget choisit entre créer et modifier une ligne (decider, actionsModif) et numérote le prochain élève sans dossier
 // (prochainNumeroHors) ; non relues, ce qu'une autre personne a saisi entre-temps serait créé une seconde fois (deux corrections pour la même
 // colonne, deux décisions pour le même écart, deux élèves sous le même numéro). « ↶ Annuler », la restauration et la purge passent la liste des
 // tables touchées (rechargerTables, module 21). Les lectures partent en même temps, dans le même ordre qu'avant.
-// Seule une liste faite de noms de tables de suivi compte : tout autre argument (résultat d'une promesse précédente, même un tableau) fait
-// relire les quatre tables.
+// Seul un objet { touchees } fait de noms de tables de suivi compte : tout autre argument (résultat d'une promesse précédente, tableau même
+// vide, objet sans cette liste) fait relire les quatre tables.
 const TABLES_SUIVI = [T_DEC, T_COR, T_JOU, T_HORS];
-const tablesSuiviDe = actions => TABLES_SUIVI.filter(t => actions.some(a => a[1] === t));
-async function chargerSuivi(seulement) {
-  const liste = Array.isArray(seulement) && seulement.every(t => TABLES_SUIVI.includes(t)) ? seulement : null;
-  const voulue = t => t !== T_JOU || !liste || liste.includes(T_JOU);
+const tablesSuiviDe = actions => ({ touchees: TABLES_SUIVI.filter(t => actions.some(a => a[1] === t)) });
+async function chargerSuivi(opts) {
+  const touchees = opts && Array.isArray(opts.touchees) && opts.touchees.every(t => TABLES_SUIVI.includes(t)) ? opts.touchees : null;
+  const voulue = t => t !== T_JOU || !touchees || touchees.includes(T_JOU);
   try {
     const tables = await listerTables();
     // Lectures indépendantes : un profil peut voir les corrections sans avoir accès au journal ou aux décisions FREGATA
@@ -460,11 +461,11 @@ async function decider(a, decision) {
     const ex = S.decisions.get(a.cle);
     const donnees = { Cle: a.cle, Dossier: a.dossier || a.fcle, Eleve: a.eleve, Champ: a.champ, Valeur_DM: String(a.dm ?? ''), Valeur_FREGATA: String(a.fr ?? ''), Decision: decision };
     await appliquerActions([ex ? ['UpdateRecord', T_DEC, ex.id, donnees] : ['AddRecord', T_DEC, null, donnees]]);
-    await chargerSuivi([T_DEC]); vueFregata();   // P89 : le journal n'a pas changé, il n'est pas relu (la date et l'auteur de la décision sont posés par Grist)
+    await chargerSuivi({ touchees: [T_DEC] }); vueFregata();   // P89 : le journal n'a pas changé, il n'est pas relu (la date et l'auteur de la décision sont posés par Grist)
   } catch (e) { erreur('Enregistrement de la décision impossible : ' + e.message); }
 }
 async function annulerDecision(a) {
-  try { const ex = S.decisions.get(a.cle); if (ex) await appliquerActions([['RemoveRecord', T_DEC, ex.id]]); await chargerSuivi([T_DEC]); vueFregata(); }
+  try { const ex = S.decisions.get(a.cle); if (ex) await appliquerActions([['RemoveRecord', T_DEC, ex.id]]); await chargerSuivi({ touchees: [T_DEC] }); vueFregata(); }
   catch (e) { erreur('Annulation impossible : ' + e.message); }
 }
 
