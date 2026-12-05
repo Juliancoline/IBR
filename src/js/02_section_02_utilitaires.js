@@ -91,6 +91,11 @@ function listerTables() {
   if (!_tables || Date.now() - _tablesLe > 10000) { _tablesLe = Date.now(); const p = _tables = grist.docApi.listTables(); p.catch(() => { if (_tables === p) _tables = null; }); }
   return _tables.then(l => l.slice());
 }
+// Lectures d'une même table qui se chevauchent (P86) : chaque lecture construit sa copie à part et ne remplace la copie commune qu'à son arrivée,
+// en une seule fois ; deux lectures ne remplissent donc jamais la même copie. Un numéro d'ordre, pris au départ, empêche une lecture partie plus
+// tôt de remplacer la copie d'une lecture partie plus tard : depart() rend ce numéro, arrivee(n) dit si la lecture n peut poser sa copie (aucune
+// lecture partie après elle n'a déjà posé la sienne). Une lecture écartée est refaite par son appelant (dans le doute, relire).
+const ordreLectures = () => { let parti = 0, pose = 0; return { depart: () => ++parti, arrivee: n => (n > pose ? ((pose = n), true) : false) }; };
 // Toute écriture passe par ici : les suppressions vont dans la corbeille et l'action peut être annulée
 // (opts : sansAnnulation, sansCorbeille, libelle, colonnesSauvegardees)
 // Retirer une colonne efface son contenu hors corbeille et hors « Annuler » : refusé tant que l'appelant n'a pas sauvegardé ce contenu (lot 3)

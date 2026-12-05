@@ -896,7 +896,7 @@ const CHARGEUR_TABLE = () => ({ [T_HORS]: chargerSuivi, [T_COR]: chargerSuivi, [
   [T_PSEC]: chargerDiscipline, [T_DMEM]: chargerDiscipline, [T_DCON]: chargerDiscipline, [T_CAND]: chargerCandidaturesSeules, [T_INF]: chargerInfirmerie, [T_SANTE]: chargerInfirmerie,
   [T_USR]: chargerProfil, [T_DRT]: chargerProfil, Fregata_import: chargerFregata, [T_NOTES]: chargerNotes, [T_DSC]: chargerDossierScolaire });
 // P89 : seules les tables touchées sont relues. Candidatures et infirmerie ont chacune leur chargeur (P78) ; pour le suivi, chargerSuivi reçoit la
-// liste des tables touchées parmi les quatre (décisions, corrections, journal, élèves hors démarche), au lieu de les relire toutes.
+// liste des tables touchées parmi les quatre (décisions, corrections, journal, élèves hors démarche) : le journal n'est relu que s'il y figure.
 async function rechargerTables(tables) {
   const C = CHARGEUR_TABLE(), fs = [...new Set(tables.map(t => C[t]).filter(Boolean))], suivi = [...new Set(tables.filter(t => C[t] === chargerSuivi))];
   await Promise.allSettled(fs.map(f => (f === chargerSuivi ? f(suivi) : f())));

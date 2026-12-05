@@ -219,13 +219,20 @@ async function assurerTablesSuivi() {
   for (const d of declencheurs) { try { await appliquerActions([d]); } catch (e) { console.warn('Formule d’initialisation non appliquée', d, e); } }
 }
 
-// P89 : après un enregistrement, seules les tables qu'il a touchées sont relues (« seulement » : liste parmi les quatre tables de suivi) ; sans liste
-// (démarrage, autres pages), les quatre le sont. « ↶ Annuler », la restauration et la purge passent la liste des tables touchées (rechargerTables,
-// module 21). Les lectures partent en même temps, dans le même ordre qu'avant.
+// P89 : après un enregistrement, le journal des modifications (la seule table lourde du suivi) n'est relu que si l'enregistrement l'a touché
+// (« seulement » : liste, parmi les quatre tables de suivi, de celles qu'il a touchées) ; sans liste (démarrage, autres pages), les quatre tables
+// sont relues. Les décisions, les corrections et les élèves hors démarche sont relus à chaque fois, liste ou non, comme avant P89 : c'est d'après
+// ces trois copies que le widget choisit entre créer et modifier une ligne (decider, actionsModif) et numérote le prochain élève sans dossier
+// (prochainNumeroHors) ; non relues, ce qu'une autre personne a saisi entre-temps serait créé une seconde fois (deux corrections pour la même
+// colonne, deux décisions pour le même écart, deux élèves sous le même numéro). « ↶ Annuler », la restauration et la purge passent la liste des
+// tables touchées (rechargerTables, module 21). Les lectures partent en même temps, dans le même ordre qu'avant.
+// Seule une liste faite de noms de tables de suivi compte : tout autre argument (résultat d'une promesse précédente, même un tableau) fait
+// relire les quatre tables.
 const TABLES_SUIVI = [T_DEC, T_COR, T_JOU, T_HORS];
 const tablesSuiviDe = actions => TABLES_SUIVI.filter(t => actions.some(a => a[1] === t));
 async function chargerSuivi(seulement) {
-  const voulue = t => !Array.isArray(seulement) || seulement.includes(t);
+  const liste = Array.isArray(seulement) && seulement.every(t => TABLES_SUIVI.includes(t)) ? seulement : null;
+  const voulue = t => t !== T_JOU || !liste || liste.includes(T_JOU);
   try {
     const tables = await listerTables();
     // Lectures indépendantes : un profil peut voir les corrections sans avoir accès au journal ou aux décisions FREGATA
@@ -453,7 +460,7 @@ async function decider(a, decision) {
     const ex = S.decisions.get(a.cle);
     const donnees = { Cle: a.cle, Dossier: a.dossier || a.fcle, Eleve: a.eleve, Champ: a.champ, Valeur_DM: String(a.dm ?? ''), Valeur_FREGATA: String(a.fr ?? ''), Decision: decision };
     await appliquerActions([ex ? ['UpdateRecord', T_DEC, ex.id, donnees] : ['AddRecord', T_DEC, null, donnees]]);
-    await chargerSuivi([T_DEC]); vueFregata();   // P89 : seules les décisions ont changé (la date et l'auteur sont posés par Grist : la table est relue)
+    await chargerSuivi([T_DEC]); vueFregata();   // P89 : le journal n'a pas changé, il n'est pas relu (la date et l'auteur de la décision sont posés par Grist)
   } catch (e) { erreur('Enregistrement de la décision impossible : ' + e.message); }
 }
 async function annulerDecision(a) {
@@ -484,7 +491,7 @@ async function executer(actions, message, opts) {
   if (!actions.length) { etat('Aucun changement'); return rendre(); }
   await assurerTablesSuivi();
   await appliquerActions(actions, opts);
-  await chargerSuivi(tablesSuiviDe(actions)); recalculer();   // P89 : seules les tables de suivi que ces actions ont touchées sont relues
+  await chargerSuivi(tablesSuiviDe(actions)); recalculer();   // P89 : le journal n'est relu que si ces actions l'ont touché
   etat(message); rendre();
 }
 function lancer(actions, message) {
@@ -725,6 +732,9 @@ async function integrerEleve(f, classe, regime, arrivee) {
   if (!classe) return erreur('Choisis la classe de l’élève avant de l’intégrer.');
   if (arrivee && !dmy(arrivee)) return erreur('Date d’arrivée : utilise le format jj/mm/aaaa.');
   erreur('');
+  // Le numéro se déduit des quatre tables de suivi : elles sont relues juste avant (un élève intégré, ou intégré puis retiré, entre-temps par une
+  // autre personne a déjà pris le sien ; le journal, qui n'est plus relu après chaque enregistrement depuis P89, garde seul la trace d'un élève retiré)
+  await chargerSuivi();
   const n = prochainNumeroHors(), dossier = String(-n);
   const e = { id: -n, [COL.dossier]: dossier, [COL.nom]: Fv(f, EF.nom), [COL.prenom]: Fv(f, EF.prenom) }, r1 = RESP(1);
   const champs = [[COL.nom, 'Nom', Fv(f, EF.nom)], [COL.prenom, 'Prénom', Fv(f, EF.prenom)], [COL.civilite, 'Civilité', civiliteFregata(Fv(f, EF.civilite))],

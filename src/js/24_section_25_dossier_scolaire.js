@@ -51,36 +51,49 @@ const pieceDsc = pid => refDossier().pieces.find(x => x.id === pid) || PIECES_EX
 let _dscEnLecture = 0;   // P86 : lectures de la table en cours
 let _dscLectures = 0;    // P86 : avance au début et à la fin de chaque lecture (ecrireDsc : une lecture a-t-elle touché la copie pendant l'écriture ?)
 let _dscMajLocale = false;   // P86 : la copie en mémoire a reçu une écriture sans être relue depuis (voir lireAvantDsc)
+let _dscDouteuse = false;    // P86 : la dernière lecture posée a échoué : la copie est vide, Grist peut-être pas (lireAvantDsc relit avant d'écrire)
+const _ordreDsc = ordreLectures();
+// La copie d'UNE lecture, construite à part (L : lignes de la table ; aucune : copie vide). Chaque service peut créer des lignes à son propre
+// service (règles Grist) : seules comptent la liste des pièces et les dates d'examen à Service vide (réservées au dossier scolaire et à
+// l'administration), et pour une pièce, la ligne rangée au service attendu ; une autre ligne ne remplace rien.
+function copieDsc(L = []) {
+  const C = { dsc: new Map(), dscAnnexes: new Map(), dscRefLigne: null, dscRefSauve: null, exaRefLigne: null, exaRef: null,
+    dscDoublons: new Set() };   // P86 : pièces qui ont plusieurs lignes (la dernière l'emporte) ; en retirer une demande une relecture
+  L.forEach(r => {
+    if (r.Dossier === '_referentiel' && !r.Service) { C.dscRefLigne = r; try { C.dscRefSauve = nettoyerRefDossier(JSON.parse(r.Donnees || 'null')); } catch (e) { C.dscRefSauve = null; } }
+    if (r.Dossier === '_examens' && !r.Service) { C.exaRefLigne = r; try { C.exaRef = JSON.parse(r.Donnees || 'null'); } catch (e) { C.exaRef = null; } }
+  });
+  const R = refDossierDe(C.dscRefSauve), attendu = Object.fromEntries([...R.pieces.map(p => [p.id, servicePiece(R, p)]), ...Object.entries(SERVICE_EXAMEN)]);
+  L.forEach(r => {
+    if (r.Dossier === '_referentiel' || r.Dossier === '_examens') return;
+    const k = String(r.Dossier);
+    if (String(r.Piece || '').startsWith('annexe:')) { if (!C.dscAnnexes.has(k)) C.dscAnnexes.set(k, []); C.dscAnnexes.get(k).push(r); return; }
+    if (attendu[r.Piece] && r.Service !== attendu[r.Piece]) return;
+    if (C.dsc.has(`${k}|${r.Piece}`)) C.dscDoublons.add(`${k}|${r.Piece}`);
+    C.dsc.set(`${k}|${r.Piece}`, r);
+  });
+  return C;
+}
 // P89 : rend la table telle que Grist vient de la donner (ou null) : majDonneesExamen (section Examens), qui la relit juste avant d'écrire, la
-// transmet comme état d'avant (opts.avant, module 21) au lieu de la faire lire une seconde fois
+// transmet comme état d'avant (opts.avant, module 21) au lieu de la faire lire une seconde fois.
+// P86 : chaque lecture est posée en une fois, à son arrivée (ordreLectures, module 02) : S.dsc, S.dscAnnexes, la liste des pièces et les dates
+// d'examen sont remplacés ensemble, jamais remplis par deux lectures à la fois (une pièce annexe y était alors rangée deux fois). Jusque-là, la
+// copie précédente reste en place (la toute première lecture pose une copie vide à son départ). Lecture échouée ou table absente : copie vide,
+// sans date (S.dscLuLe = 0 : aucune mise à jour locale par-dessus, majLocaleDsc) ; échouée, elle est en plus tenue pour douteuse (lireAvantDsc).
 async function chargerDossierScolaire() {
-  let lue = null;
-  S.dsc = new Map(); S.dscAnnexes = new Map(); S.dscRefLigne = null; S.dscRefSauve = null; S.exaRefLigne = null; S.exaRef = null;
-  S.dscDoublons = new Set();   // P86 : pièces qui ont plusieurs lignes (la dernière l'emporte) ; en retirer une demande une relecture
-  S.dscLuLe = Date.now();      // P86 : heure de cette lecture (voir FRAICHEUR_DSC)
-  _dscEnLecture++; _dscLectures++;   // P86 : une copie en cours de remplissage ne reçoit pas de mise à jour locale (majLocaleDsc)
-  _dscMajLocale = false;
+  const n = _ordreDsc.depart(), partie = Date.now();
+  let lue = null, C = null, echec = false;
+  if (!S.dsc) Object.assign(S, copieDsc());
+  _dscEnLecture++; _dscLectures++;   // P86 : une copie qu'une lecture va remplacer ne reçoit pas de mise à jour locale (majLocaleDsc)
   try {
-    const tables = await listerTables(); if (!tables.includes(T_DSC)) return null;
-    // Chaque service peut créer des lignes à son propre service (règles Grist) : seules comptent la liste des pièces et les dates d'examen à Service
-    // vide (réservées au dossier scolaire et à l'administration), et pour une pièce, la ligne rangée au service attendu ; une autre ligne ne remplace rien.
-    lue = await grist.docApi.fetchTable(T_DSC);
-    const L = enLignes(lue);
-    L.forEach(r => {
-      if (r.Dossier === '_referentiel' && !r.Service) { S.dscRefLigne = r; try { S.dscRefSauve = nettoyerRefDossier(JSON.parse(r.Donnees || 'null')); } catch (e) { S.dscRefSauve = null; } }
-      if (r.Dossier === '_examens' && !r.Service) { S.exaRefLigne = r; try { S.exaRef = JSON.parse(r.Donnees || 'null'); } catch (e) { S.exaRef = null; } }
-    });
-    const R = refDossier(), attendu = Object.fromEntries([...R.pieces.map(p => [p.id, servicePiece(R, p)]), ...Object.entries(SERVICE_EXAMEN)]);
-    L.forEach(r => {
-      if (r.Dossier === '_referentiel' || r.Dossier === '_examens') return;
-      const k = String(r.Dossier);
-      if (String(r.Piece || '').startsWith('annexe:')) { if (!S.dscAnnexes.has(k)) S.dscAnnexes.set(k, []); S.dscAnnexes.get(k).push(r); return; }
-      if (attendu[r.Piece] && r.Service !== attendu[r.Piece]) return;
-      if (S.dsc.has(`${k}|${r.Piece}`)) S.dscDoublons.add(`${k}|${r.Piece}`);
-      S.dsc.set(`${k}|${r.Piece}`, r);
-    });
-  } catch (e) { lue = null; /* table non lisible avec ce profil : les raccourcis restent vides */ }
+    const tables = await listerTables();
+    if (tables.includes(T_DSC)) { lue = await grist.docApi.fetchTable(T_DSC); C = copieDsc(enLignes(lue)); }
+  } catch (e) { lue = null; C = null; echec = true; /* table non lisible avec ce profil : les raccourcis restent vides */ }
   finally { _dscEnLecture--; _dscLectures++; }
+  if (!_ordreDsc.arrivee(n)) return chargerDossierScolaire();   // une lecture partie après celle-ci est déjà posée : celle-ci est refaite
+  Object.assign(S, C || copieDsc());
+  S.dscLuLe = lue ? partie : 0;      // P86 : heure de départ de la lecture posée (voir FRAICHEUR_DSC) ; 0 : copie vide, non datée
+  _dscDouteuse = echec; _dscMajLocale = false;
   return lue;
 }
 async function assurerTableDossier() {
@@ -102,6 +115,8 @@ async function assurerTableDossier() {
 //    quand chaque enregistrement la rafraîchissait (pièces annexes, modifiées ou retirées par leur numéro de ligne) ;
 //  - quand une lecture de la table est en cours au retour de l'écriture, ou a commencé ou fini pendant l'écriture (page ouverte, « ↶ Annuler »,
 //    autre saisie) : elle a pu rapporter l'état d'avant, ou déjà la ligne écrite, qui serait alors rangée deux fois (ecrireDsc, _dscLectures) ;
+//  - quand la copie n'est pas datée (dernière lecture échouée, ou table absente : S.dscLuLe = 0), ou que la ligne y figure plus d'une fois
+//    parmi les pièces annexes : une copie fausse ne se répare pas par une mise à jour locale ;
 //  - après une écriture refusée (ecrireDsc) : la copie en mémoire était peut-être périmée.
 // La relecture d'après écriture servait aussi de contrôle à l'enregistrement suivant : c'est d'après la copie en mémoire qu'une pièce ou les dates
 // limites d'examen sont créées, modifiées ou retirées, et une ligne créée entre-temps par une autre personne ne doit pas être créée une seconde
@@ -139,6 +154,8 @@ function majLocaleDsc(action, retour) {
     S.dsc.set(cleDe(r), r); return true;
   }
   const id = action[2];
+  // une ligne rangée plus d'une fois parmi les pièces annexes (copie déjà fausse) ne se corrige pas par une mise à jour locale : la table est relue
+  if ([...S.dscAnnexes.values()].flat().filter(x => x.id === id).length > 1) return false;
   if (op === 'UpdateRecord') {
     const champs = action[3];
     if ('Dossier' in champs || 'Piece' in champs) return false;
@@ -156,11 +173,14 @@ function majLocaleDsc(action, retour) {
   return false;
 }
 // P86 : à appeler juste avant de choisir entre créer, modifier et retirer une ligne d'après la copie en mémoire (pièce, dates limites d'examen).
-// La table est relue quand la copie ne le sera pas après l'écriture (mise à jour locale possible : auteur appris pour ce compte), ou ne l'a pas
-// été depuis une écriture précédente. Sinon rien n'est lu ici : la table est relue après chaque écriture, comme avant. Rend la table telle que
-// Grist vient de la donner (état d'avant à transmettre, opts.avant du module 21), ou null.
+// La table est relue quand la copie ne le sera pas après l'écriture (mise à jour locale possible : auteur appris pour ce compte), ne l'a pas
+// été depuis une écriture précédente, ou vient d'une lecture échouée (copie vide, douteuse). Sinon rien n'est lu ici : la table est relue après
+// chaque écriture, comme avant. Rend la table telle que Grist vient de la donner (état d'avant à transmettre, opts.avant du module 21), ou null
+// quand rien n'avait à être lu. Une lecture qui devait avoir lieu et n'a rien rendu (demande perdue, table illisible) arrête l'enregistrement :
+// écrire d'après une copie vide créerait une seconde ligne pour la même pièce, ou une seconde ligne de dates limites (lectureDscFaite).
 const majLocalePossibleDsc = () => !!_auteurDsc && _auteurDsc.moi === (S.moiExact || null);
-async function lireAvantDsc() { return majLocalePossibleDsc() || _dscMajLocale ? chargerDossierScolaire() : null; }
+const lectureDscFaite = lue => { if (!lue) throw new Error('le dossier scolaire n’a pas pu être relu avant d’écrire : rien n’a été enregistré. Réessaie.'); return lue; };
+async function lireAvantDsc() { return majLocalePossibleDsc() || _dscMajLocale || _dscDouteuse ? lectureDscFaite(await chargerDossierScolaire()) : null; }
 // Écrit UNE ligne du dossier scolaire puis met la copie en mémoire à jour (apresEcritureDsc). Écriture refusée : la table est relue, puis l'erreur
 // remonte à l'appelant comme avant.
 async function ecrireDsc(action, opts = {}) {
@@ -189,10 +209,11 @@ function nettoyerRefDossier(R) {
     pieces: R.pieces.filter(objet).map(p => ({ id: texteDsc(p.id), nom: texteDsc(p.nom), court: texteDsc(p.court), rubrique: texteDsc(p.rubrique), validite: !!p.validite,
       conditions: listeDsc(p.conditions), classes: listeDsc(p.classes), regimes: listeDsc(p.regimes) })) };
 }
-function refDossier() {
-  const R = S.dscRefSauve && Array.isArray(S.dscRefSauve.pieces) && Array.isArray(S.dscRefSauve.rubriques) ? S.dscRefSauve : null;
+function refDossierDe(sauve) {
+  const R = sauve && Array.isArray(sauve.pieces) && Array.isArray(sauve.rubriques) ? sauve : null;
   return { ...(R || LISTE_TYPE_DOSSIER()), type: !R };
 }
+function refDossier() { return refDossierDe(S.dscRefSauve); }
 const rubriqueDe = (R, p) => RUBRIQUES_EXAMEN[p.rubrique] || R.rubriques.find(r => r.id === p.rubrique) || { id: '', nom: 'Sans rubrique', couleur: '#666', service: 'secretariat' };
 const servicePiece = (R, p) => rubriqueDe(R, p).service || 'secretariat';
 const piecesService = svc => { const R = refDossier(); return R.pieces.filter(p => servicePiece(R, p) === svc); };

@@ -25,13 +25,14 @@ function actionDonneesExamen(e, piece, data) {
   return json ? ['AddRecord', T_DSC, null, { Dossier: String(e[COL.dossier]), Piece: piece, Libelle: libelle, Service: service, Statut: '', Lien: '', Validite: '', Note: '', Donnees: json }] : null;
 }
 // alpha 0.73 (lot 3) : le dossier scolaire est relu juste avant d'écrire ; fn s'applique à la version de Grist, pas à la copie en mémoire
-// P86 : il n'est plus relu une seconde fois après l'écriture ; la copie qui vient d'être lue reçoit ce qui a été écrit (ecrireDsc, section Dossier scolaire)
+// P86 : il n'est plus relu une seconde fois après l'écriture ; la copie qui vient d'être lue reçoit ce qui a été écrit (ecrireDsc, section Dossier scolaire).
+// Lecture sans réponse (demande perdue) : rien n'est écrit (lectureDscFaite), la ligne de l'élève serait créée une seconde fois d'après une copie vide.
 async function majDonneesExamen(e, piece, fn) {
-  await assurerTableDossier(); const lue = await chargerDossierScolaire();
+  await assurerTableDossier(); const lue = lectureDscFaite(await chargerDossierScolaire());
   const data = cloner(donneesExamen(e, piece)); fn(data);
   const a = actionDonneesExamen(e, piece, data);
   // P89 : la table lue à l'instant sert d'état d'avant pour « ↶ Annuler » et la corbeille (rien n'est attendu entre cette lecture et l'écriture)
-  if (a) await ecrireDsc(a, { libelle: LIBELLE_EXAMEN[piece].toLowerCase(), ...(lue ? { avant: { [T_DSC]: lue } } : {}) });
+  if (a) await ecrireDsc(a, { libelle: LIBELLE_EXAMEN[piece].toLowerCase(), avant: { [T_DSC]: lue } });
 }
 // Aménagements d'épreuve : une liste par élève
 const amenagementsDe = e => listeAm(donneesExamen(e, 'examen:amenagements').liste);
@@ -55,7 +56,7 @@ async function enregistrerDateLimite(c, fr) {
   await assurerTableDossier();
   // P86 : la copie en mémoire est mise à jour par l'écriture (ecrireDsc), sans relire tout le dossier scolaire après ; la table est alors lue juste
   // avant (lireAvantDsc, section Dossier scolaire) : la date est posée sur les dates que Grist vient de donner, et la ligne des dates limites créée
-  // entre-temps par une autre personne est modifiée, pas créée une seconde fois
+  // entre-temps par une autre personne est modifiée, pas créée une seconde fois. Lecture sans réponse : rien n'est écrit (lireAvantDsc)
   const lue = await lireAvantDsc();
   const R = cloner(reglagesExamens()); R.classes = R.classes || {}; R.classes[c] = { ...(R.classes[c] || {}), dateLimite: fr }; if (!fr) delete R.classes[c].dateLimite;
   const json = JSON.stringify(R);

@@ -863,7 +863,7 @@ async function actionsIntendance(e, champs, libelles, origine) {
 async function appliquerEtRecharger(actions, message) {
   if (!actions.length) { etat('Aucun changement'); return vuePension(); }
   await appliquerActions(actions);
-  await Promise.all([chargerPension(), chargerSuivi(tablesSuiviDe(actions)), chargerIntendance()]); recalculer();   // P89 : du suivi, seules les tables que ces actions ont touchées
+  await Promise.all([chargerPension(), chargerSuivi(tablesSuiviDe(actions)), chargerIntendance()]); recalculer();   // P89 : du suivi, le journal n'est relu que si ces actions l'ont touché
   etat(message); vuePension();
 }
 

@@ -11,7 +11,11 @@
 // 5. Courriels du publipostage (P84) : les textes préparés sont refaits dès que les données ont changé.
 // 6. Reprise après relecture (P85, P86) : exports CSV et PDF des pensions après des gestes de filtre, identiques à ceux d'un affichage complet ;
 //    saisies rapprochées avec des réponses de Grist retardées (vie scolaire, week-ends, dossier scolaire) et saisie à deux sur le même document :
-//    la copie en mémoire reste celle de Grist, une pièce n'est jamais créée deux fois.
+//    la copie en mémoire reste celle de Grist, une pièce n'est jamais créée deux fois. Lectures qui se chevauchent ou reviennent dans le
+//    désordre : chaque lecture pose sa copie en une fois, la plus récente l'emporte (pièces annexes comparées ligne à ligne, chambre, nuits).
+//    Demande de lecture perdue (simulée) : la copie vidée est relue à l'écriture suivante ; perdue juste avant d'écrire, rien n'est écrit.
+// 7. Suivi à deux (P89), sur un autre document neuf : numéro des élèves sans dossier, corrections et décisions FREGATA saisis entre-temps par
+//    une autre personne ne sont jamais créés une seconde fois ; argument de chargerSuivi.
 // Données : celles du banc (banc/donnees/, jeu fictif) ; les notes, chambres et libellés d'essai sont inventés ici. Aucun élève réel.
 const fs = require('fs'), { creer, sleep, rejets } = require('./banc.js');
 const fichiers = require('./fichiers.js'), { html, fregata: FREGATA } = fichiers;
@@ -437,12 +441,12 @@ const fichier = (buf, nom) => ({ name: nom, size: buf.length, type: '', arrayBuf
   // Reprise après relecture. Deux autres sessions (X et Y) sur un même document neuf, pour ne pas retarder les réponses de Grist de la session A.
   titre('P86 · Saisies rapprochées et saisie à deux : la copie en mémoire reste celle de Grist, aucune ligne en double');
   const autres = [];
+  const session = async opts => { const E = creer({ js, html, ...opts }); autres.push(E); await E.demarrer(); await sleep(700);
+    const Ix = s => E.w.__W.evalInterne(s), Jx = s => JSON.parse(Ix(`JSON.stringify(${s})`) ?? 'null');
+    const att = async (code, max = 15000) => { Ix(`window.__fini = false; window.__err = null; Promise.resolve().then(() => ${code}).then(() => { window.__fini = true; }, e => { window.__err = String(e && e.message || e); window.__fini = true; })`);
+      for (let t = 0; t < max && !E.w.__fini; t += 20) await sleep(20); await sleep(40); return E.w.__err; };
+    return { E, I: Ix, J: Jx, attendre: att, lus: t => E.appels.parTable['lire:' + t] || 0 }; };
   await essai('P86 saisies rapprochées', async () => {
-    const session = async opts => { const E = creer({ js, html, ...opts }); autres.push(E); await E.demarrer(); await sleep(700);
-      const Ix = s => E.w.__W.evalInterne(s), Jx = s => JSON.parse(Ix(`JSON.stringify(${s})`) ?? 'null');
-      const att = async (code, max = 15000) => { Ix(`window.__fini = false; window.__err = null; Promise.resolve().then(() => ${code}).then(() => { window.__fini = true; }, e => { window.__err = String(e && e.message || e); window.__fini = true; })`);
-        for (let t = 0; t < max && !E.w.__fini; t += 20) await sleep(20); await sleep(40); return E.w.__err; };
-      return { E, I: Ix, J: Jx, attendre: att, lus: t => E.appels.parTable['lire:' + t] || 0 }; };
     const X = await session({});
     X.E.ouvrir('admin'); await sleep(200); X.E.d.querySelector('#adm-installer').click(); await sleep(1800); X.I('clearInterval(S._minuteurNotes)');
     await X.attendre('Promise.all([assurerTableDossier(), assurerTableVieScolaire(), assurerTableWeekends()]).then(() => Promise.all([chargerDossierScolaire, chargerVieScolaire, chargerWeekends].map(f => chargerUneFois(f))))');
@@ -526,6 +530,155 @@ const fichier = (buf, nom) => ({ name: nom, size: buf.length, type: '', arrayBuf
     verifier(we.every(([, g4, m4, g5, m5]) => g4 === m4 && g5 === m5) && JSON.parse(we[2][3]).length === 1, 'week-ends, deux nuits cochées à 30 et 150 ms d’écart (même élève) puis à 330 ms (deux élèves) : les nuits en mémoire sont celles de Grist',
       we.filter(([, g4, m4, g5, m5]) => g4 !== m4 || g5 !== m5).map(([e, g4, m4, g5, m5]) => `${e} ms : Grist ${g4} ${g5}, mémoire ${m4} ${m5}`).join(' ; '));
     lat.lire = [0, 0]; lat.ecrire = [0, 0];
+
+    // ----- contre-relecture : lectures qui se chevauchent (chaque lecture pose sa copie en une fois), lecture perdue -----
+    const q = JSON.stringify;
+    const annGrist = d => db[T.dsc].id.filter((_, i) => String(db[T.dsc].Dossier[i]) === d && String(db[T.dsc].Piece[i]).startsWith('annexe:')).map(id => `${id} ${db[T.dsc].Libelle[db[T.dsc].id.indexOf(id)]}`);
+    const annMem = d => X.J(`(S.dscAnnexes.get(${q(d)}) || []).map(r => r.id + ' ' + r.Libelle)`);
+    const annexe = (d, cle, nom) => `ecrireDsc(['AddRecord', T_DSC, null, { Dossier: ${q(d)}, Piece: ${q('annexe:' + cle)}, Statut: 'recu', Validite: '', Donnees: '', Libelle: ${q(nom)}, Lien: '', Service: 'secretariat', Note: '' }])`;
+    const idAnnexe = cle => db[T.dsc].id[db[T.dsc].Piece.indexOf('annexe:' + cle)];
+    await X.attendre(annexe(ds[3], 'seconde', 'Seconde annexe (essai)'));
+    // deux dispenses d'EPS cochées à 40 ms d'écart pour deux autres élèves : les deux lectures d'avant écriture se chevauchent, puis les deux relectures
+    lat.lire = [60, 60]; lat.ecrire = [60, 60];
+    X.I(`window.__p1 = majDispense(${el(ds[4])}, { dispense: true })`); await sleep(40); X.I(`window.__p2 = majDispense(${el(ds[5])}, { dispense: true })`);
+    const errDeux = await X.attendre('Promise.all([window.__p1, window.__p2])'); await sleep(700); lat.lire = [0, 0]; lat.ecrire = [0, 0];
+    let aG = annGrist(ds[3]), aM = annMem(ds[3]), meme = await memeDsc(X);
+    verifier(!errDeux && aG.length === 2 && q(aM) === q(aG) && meme, 'dossier scolaire, deux dispenses d’EPS cochées à 40 ms d’écart (lectures qui se chevauchent) : les pièces annexes en mémoire sont celles de Grist, ligne à ligne, chacune une seule fois',
+      `Grist [${aG.join(' ; ')}] · mémoire [${aM.join(' ; ')}] · ${errDeux || ''}`);
+    mesure('pièces annexes d’un élève après deux gestes à 40 ms d’écart', 'version publiée et état relu du groupe : chaque pièce rangée deux fois en mémoire (4 pour 2) ; après correction : 2');
+    // une lecture partie avant une écriture revient après la relecture qui suit cette écriture : elle ne remplace pas la copie, plus récente
+    lat.lire = [0, 300]; X.I('window.__p1 = chargerDossierScolaire()'); await sleep(20); lat.lire = [0, 0];
+    n = X.lus(T.dsc); await X.attendre(`ecrireDsc(['RemoveRecord', T_DSC, ${idAnnexe('seconde')}], { libelle: 'pièce annexe' })`);
+    await X.attendre('window.__p1'); await sleep(100);
+    aG = annGrist(ds[3]); aM = annMem(ds[3]); const lectLente = X.lus(T.dsc) - n; meme = await memeDsc(X);
+    verifier(aG.length === 1 && q(aM) === q(aG) && meme, 'dossier scolaire, lecture lente partie avant le retrait d’une pièce annexe et revenue après la relecture : la pièce retirée ne revient pas en mémoire, aucune n’est rangée deux fois',
+      `Grist [${aG.join(' ; ')}] · mémoire [${aM.join(' ; ')}]`);
+    mesure('lectures de la table après le retrait (état d’avant, relecture, lecture écartée refaite)', lectLente);
+    lat.lire = [0, 300]; X.I('window.__p1 = chargerVieScolaire()'); await sleep(20); lat.lire = [0, 0];
+    await X.attendre(`majVieScolaire(${el(ds[0])}, { Chambre: 'CH 31' })`); await X.attendre('window.__p1'); await sleep(100);
+    const lenteVsc = [ligneVsc(ds[0]).split(' | ')[0], memVsc(ds[0]).split(' | ')[0]];
+    lat.lire = [0, 300]; X.I('window.__p1 = chargerWeekends()'); await sleep(20); lat.lire = [0, 0];
+    await X.attendre(`majWeekend(${el(ds[4])}, c => { c.nuits.delete(${q(V[0])}); })`); await X.attendre('window.__p1'); await sleep(100);
+    const lenteWe = [nuitsGrist(ds[4]), nuitsMem(ds[4])];
+    verifier(lenteVsc.join() === 'CH 31,CH 31' && lenteWe[0] === lenteWe[1] && !JSON.parse(lenteWe[1]).includes(V[0]),
+      'vie scolaire et week-ends, lecture lente partie avant la saisie et revenue après : la chambre en mémoire est celle de Grist, la nuit décochée ne redevient pas cochée (les lignes d’un élève ne se fusionnent qu’au sein d’une même lecture)',
+      `chambre ${lenteVsc.join(' / ')} · nuits ${lenteWe.join(' / ')}`);
+    // copie faussée exprès (une pièce annexe rangée deux fois) : son retrait ne se fait pas par une mise à jour locale, la table est relue
+    await X.attendre('chargerDossierScolaire()'); X.I(`(L => { L.push(L[0]); })(S.dscAnnexes.get(${q(ds[3])}))`);
+    await X.attendre(`ecrireDsc(['RemoveRecord', T_DSC, ${idAnnexe('course')}], { libelle: 'pièce annexe' })`);
+    aG = annGrist(ds[3]); aM = annMem(ds[3]);
+    verifier(aG.length === 0 && aM.length === 0, 'pièce annexe rangée deux fois en mémoire (copie faussée pour l’essai), puis retirée : la table est relue, la pièce retirée ne reste pas affichée', `Grist [${aG.join(' ; ')}] · mémoire [${aM.join(' ; ')}]`);
+    // demandes de lecture perdues (simulées) : les n prochaines lectures de la table échouent
+    const perdre = { table: null, n: 0 }, f1 = api.fetchTable;
+    api.fetchTable = async (...x) => { if (perdre.n > 0 && x[0] === perdre.table) { perdre.n--; throw new Error('demande perdue (essai)'); } return f1(...x); };
+    const perdu = (t, k = 1) => { perdre.table = t; perdre.n = k; X.I('erreur("")'); };
+    // la relecture de la table échoue (comme pendant « ↶ Annuler ») : la copie est vidée ; la pièce annexe ajoutée ensuite fait relire la table
+    perdu(T.dsc); await X.attendre('chargerDossierScolaire()'); const videe = X.J('S.dsc.size');
+    n = X.lus(T.dsc); const errAp = await X.attendre(annexe(ds[3], 'apres', 'Après lecture perdue (essai)')), lectAp = X.lus(T.dsc) - n;
+    aG = annGrist(ds[3]); aM = annMem(ds[3]); const piecesMem = X.J('S.dsc.size'); meme = await memeDsc(X);
+    verifier(!errAp && videe === 0 && lectAp === 1 && piecesMem > 0 && q(aM) === q(aG) && meme, `relecture de la table perdue, puis une pièce annexe ajoutée : la table est relue après l’écriture (${lectAp} lecture), la mémoire retrouve les pièces de Grist`,
+      `${videe} pièce(s) après la lecture perdue · ${lectAp} lecture(s) · ${piecesMem} pièce(s) en mémoire · annexes Grist [${aG.join(' ; ')}] · mémoire [${aM.join(' ; ')}] · ${errAp || ''}`);
+    mesure('pièce annexe ajoutée après une lecture perdue', 'version publiée : 1 lecture, mémoire juste ; état relu du groupe : 0 lecture, mémoire vide sauf la pièce ajoutée ; après correction : 1 lecture, mémoire juste');
+    // la lecture d'AVANT écriture est perdue : rien n'est écrit (d'après une copie vide, la ligne serait créée une seconde fois) ; la saisie refaite passe
+    perdu(T.dsc); const errP1 = await X.attendre(enr(ds[0], ps[0], 'verifier')), LP1 = lignesPiece(ds[0], ps[0]);
+    const errP2 = await X.attendre(enr(ds[0], ps[0], 'verifier')), LP2 = lignesPiece(ds[0], ps[0]); meme = await memeDsc(X);
+    verifier(/relu/.test(errP1 || '') && LP1.length === 1 && /:recu$/.test(LP1[0]) && !errP2 && LP2.length === 1 && /:verifier$/.test(LP2[0]) && meme,
+      'pièce déjà saisie, lecture d’avant écriture perdue : rien n’est écrit et l’erreur le dit (pas de seconde ligne pour la même pièce) ; la saisie refaite modifie la ligne', `1er essai : ${errP1 || 'aucune erreur'} · ${LP1.join(' ')} — 2e essai : ${errP2 || ''} · ${LP2.join(' ')}`);
+    mesure('pièce modifiée, lecture d’avant écriture perdue', 'version publiée : 1 ligne (modifiée d’après la mémoire) ; état relu du groupe : 2 lignes ; après correction : rien d’écrit, erreur affichée');
+    const classe3 = X.J('[...new Set(S.eleves.filter(estInscrit).map(e => e[COL.classe]).filter(Boolean))][2]');
+    const datesExa = () => db[T.dsc].Dossier.map((x, i) => (x === '_examens' ? db[T.dsc].Donnees[i] : null)).filter(x => x !== null);
+    perdu(T.dsc); const errL1 = await X.attendre(`enregistrerDateLimite(${q(classe3)}, '27/11/2026')`), LL1 = datesExa();
+    const errL2 = await X.attendre(`enregistrerDateLimite(${q(classe3)}, '27/11/2026')`), LL2 = datesExa();
+    verifier(/relu/.test(errL1 || '') && LL1.length === 1 && !/27\/11\/2026/.test(LL1[0]) && !errL2 && LL2.length === 1 && ['15/11/2026', '20/11/2026', '27/11/2026'].every(x => LL2[0].includes(x)),
+      'date limite d’une troisième classe, lecture d’avant écriture perdue : pas de seconde ligne de dates ; la saisie refaite complète la ligne (trois dates)', `1er essai : ${errL1 || 'aucune erreur'} · ${LL1.length} ligne(s) — 2e essai : ${errL2 || ''} · ${LL2.join(' | ').slice(0, 200)}`);
+    const lignesEps = d => db[T.dsc].id.filter((_, i) => String(db[T.dsc].Dossier[i]) === d && db[T.dsc].Piece[i] === 'examen:eps').map(id => db[T.dsc].Donnees[db[T.dsc].id.indexOf(id)]);
+    perdu(T.dsc); const errE1 = await X.attendre(`majDispense(${el(ds[4])}, { dispense: true, type: 'partielle' })`), LE1 = lignesEps(ds[4]);
+    const errE2 = await X.attendre(`majDispense(${el(ds[4])}, { dispense: true, type: 'partielle' })`), LE2 = lignesEps(ds[4]); meme = await memeDsc(X);
+    verifier(/relu/.test(errE1 || '') && LE1.length === 1 && !/partielle/.test(LE1[0]) && !errE2 && LE2.length === 1 && /partielle/.test(LE2[0]) && meme,
+      'dispense d’EPS déjà saisie, lecture d’avant écriture perdue : pas de seconde ligne pour l’élève ; la saisie refaite modifie la ligne', `1er essai : ${errE1 || 'aucune erreur'} · ${LE1.join(' | ')} — 2e essai : ${errE2 || ''} · ${LE2.join(' | ')}`);
+    const nbVsc = d => db[T.vsc].Dossier.filter(x => String(x) === d).length, nbWe = d => db[T.we].Dossier.filter(x => String(x) === d).length;
+    perdu(T.vsc); await X.attendre(`majVieScolaire(${el(ds[0])}, { Chambre: 'CH 77' })`); const bV1 = X.E.erreurAffichee(), V1 = [nbVsc(ds[0]), ligneVsc(ds[0]).split(' | ')[0]];
+    X.I('erreur("")'); await X.attendre(`majVieScolaire(${el(ds[0])}, { Chambre: 'CH 77' })`); const bV2 = X.E.erreurAffichee(), V2 = [nbVsc(ds[0]), ligneVsc(ds[0]).split(' | ')[0], memVsc(ds[0]).split(' | ')[0]];
+    perdu(T.we); await X.attendre(`majWeekend(${el(ds[4])}, c => { c.nuits.add(${q(V[9])}); })`); const bW1 = X.E.erreurAffichee(), W1 = [nbWe(ds[4]), JSON.parse(nuitsGrist(ds[4])).includes(V[9])];
+    X.I('erreur("")'); await X.attendre(`majWeekend(${el(ds[4])}, c => { c.nuits.add(${q(V[9])}); })`); const bW2 = X.E.erreurAffichee(), W2 = [nbWe(ds[4]), JSON.parse(nuitsGrist(ds[4])).includes(V[9]), nuitsMem(ds[4]) === nuitsGrist(ds[4])];
+    verifier(/relue/.test(bV1) && V1.join() === '1,CH 31' && !bV2 && V2.join() === '1,CH 77,CH 77' && /relue/.test(bW1) && W1.join() === '1,false' && !bW2 && W2.join() === '1,true,true',
+      'chambre et nuit de week-end, lecture d’avant écriture perdue : rien n’est écrit et l’erreur le dit (pas de seconde ligne pour l’élève) ; la saisie refaite passe, mémoire comme Grist',
+      `vie scolaire : « ${bV1} » ${V1.join()} puis « ${bV2} » ${V2.join()} · week-ends : « ${bW1} » ${W1.join()} puis « ${bW2} » ${W2.join()}`);
+    mesure('chambre ou nuit saisie, lecture d’avant écriture perdue', 'version publiée et état relu du groupe : une seconde ligne pour l’élève ; après correction : rien d’écrit, erreur affichée');
+  });
+
+  // Suivi à deux (P89) : deux personnes sur un même document neuf (export FREGATA importé). Ce qu'une autre personne a saisi entre-temps n'est
+  // jamais créé une seconde fois : numéro du prochain élève sans dossier, correction, décision FREGATA.
+  titre('P89 · Suivi à deux : décisions, corrections et élèves sans dossier relus à chaque enregistrement, aucune ligne en double');
+  await essai('P89 suivi à deux', async () => {
+    const q = JSON.stringify;
+    const P = await session({});
+    P.E.ouvrir('admin'); await sleep(200); P.E.d.querySelector('#adm-installer').click(); await sleep(1800); P.I('clearInterval(S._minuteurNotes)');
+    P.E.aller('fregata'); await sleep(300);
+    { const inp = P.E.d.querySelector('#f-fichier'); Object.defineProperty(inp, 'files', { value: [fichier(fs.readFileSync(FREGATA), 'Apprenants.csv')], configurable: true }); P.E.ev(inp, 'change'); } await sleep(2500 + D);
+    await P.attendre('Promise.all([assurerTablesSuivi(), assurerTableWeekends(), assurerTablesPension(), assurerTableIntendance()])');
+    await P.attendre('Promise.all([chargerFregata, chargerIntendance, chargerPension, chargerVerrous, chargerWeekends].map(f => chargerUneFois(f).catch(() => 0)))'); await P.attendre('chargerSuivi().then(() => recalculer())');
+    const Q = await session({ db: P.E.db, formules: P.E.formules, utilisateur: { email: 'collegue@educagri.fr', nom: 'collegue', acces: 'owners' } }); Q.I('clearInterval(S._minuteurNotes)');
+    await Q.attendre('Promise.all([chargerFregata, chargerIntendance, chargerPension].map(f => chargerUneFois(f).catch(() => 0)))'); await Q.attendre('chargerSuivi().then(() => recalculer())');
+    const db = P.E.db, col = (t, c) => (db[t] || { [c]: [] })[c].slice();
+    P.E.aller('fregata'); await sleep(500); Q.E.aller('fregata'); await sleep(500);
+    const lusSuivi = S2 => [T.dec, T.cor, T.jou, T.hors].map(t => S2.lus(t)), ecart = (a, b) => b.map((x, i) => x - a[i]).join(',');
+    const decision = S2 => `decider(calculerAnomalies().liste.find(a => !a.decision && a.type === 'champ'), 'ignoree')`;
+
+    // l'argument de chargerSuivi : seule une liste de tables de suivi compte ; le résultat d'une promesse précédente, même un tableau, fait tout relire
+    let l0 = lusSuivi(P); await P.attendre('Promise.all([listerTables(), listerTables()]).then(chargerSuivi)'); const apresTableau = ecart(l0, lusSuivi(P));
+    l0 = lusSuivi(P); await P.attendre('chargerSuivi([T_DEC])'); const apresDec = ecart(l0, lusSuivi(P));
+    l0 = lusSuivi(P); await P.attendre('chargerSuivi([])'); const apresVide = ecart(l0, lusSuivi(P));
+    l0 = lusSuivi(P); await P.attendre('chargerSuivi([T_JOU])'); const apresJou = ecart(l0, lusSuivi(P));
+    verifier(apresTableau === '1,1,1,1' && apresDec === '1,1,0,1' && apresVide === '1,1,0,1' && apresJou === '1,1,1,1',
+      'chargerSuivi : un tableau qui n’est pas une liste de tables de suivi fait relire les quatre tables ; avec une liste, seul le journal peut être épargné (décisions, corrections et élèves hors démarche toujours relus)',
+      `(décisions, corrections, journal, hors démarche) après Promise.all([...]).then(chargerSuivi) : ${apresTableau} · [T_DEC] : ${apresDec} · [] : ${apresVide} · [T_JOU] : ${apresJou}`);
+    mesure('tables de suivi relues après une décision FREGATA (décisions, corrections, journal, hors démarche)', `${apresDec} (version publiée : 1,1,1,1 ; état relu du groupe : 1,0,0,0)`);
+
+    // deux élèves sans dossier intégrés par deux personnes, coup sur coup ; puis l'un est retiré (le journal seul en garde la trace) et l'autre
+    // personne, après une décision FREGATA (qui ne relit pas le journal), intègre de nouveau un élève : son numéro n'est pas celui de l'élève retiré
+    const cles = P.J('calculerAnomalies().liste.filter(a => a.integrer).map(a => a.cle)');
+    const integrer = (cle, k) => `integrerEleve(calculerAnomalies().liste.find(a => a.cle === ${q(cle)}).integrer, ORDRE_CLASSES[${k}] || ORDRE_CLASSES[0], listeRegimes()[0], '')`;
+    if (cles.length < 2) verifier(false, 'deux apprenants FREGATA sans dossier dans le jeu d’essai', cles.length);
+    else {
+      await Q.attendre(integrer(cles[0], 0)); l0 = lusSuivi(P); await P.attendre(integrer(cles[1], 1)); const lusInt = ecart(l0, lusSuivi(P));
+      const N1 = col(T.hors, 'Dossier'), dP = N1[N1.length - 1];
+      await P.attendre(`retirerHors(S.eleves.find(x => String(x[COL.dossier]) === ${q(dP)}))`);
+      await Q.attendre(decision(Q)); const journalDeQ = Q.J(`S.journal.some(j => String(j.Dossier) === ${q(dP)})`);
+      await Q.attendre(integrer(cles[1], 1));
+      const N2 = col(T.hors, 'Dossier');
+      verifier(N1.join() === '-1,-2' && N2.join() === '-1,-3' && journalDeQ === false,
+        'élèves sans dossier intégrés par deux personnes coup sur coup : chacun a son numéro ; élève retiré par l’une, puis intégration par l’autre après une décision FREGATA : le numéro de l’élève retiré n’est pas repris (les quatre tables sont relues avant de numéroter)',
+        `numéros dans Grist : ${N1.join(', ')} puis, après le retrait de ${dP}, ${N2.join(', ')} · journal de l’autre personne à jour avant d’intégrer : ${journalDeQ}`);
+      mesure('tables de suivi lues pour intégrer un élève sans dossier (décisions, corrections, journal, hors démarche)', `${lusInt} : une lecture avant de numéroter, une après l’écriture (version publiée : 1,1,1,1)`);
+      mesure('numéros de deux élèves intégrés par deux personnes', 'coup sur coup : -1, -1 dans la version publiée et dans l’état relu du groupe ; avec une décision FREGATA entre les deux : -1, -2 dans la version publiée, -1, -1 dans l’état relu ; après correction : toujours différents');
+    }
+    // une correction saisie par l'autre personne est modifiée, pas créée une seconde fois : après une décision FREGATA, puis après une intégration de week-ends
+    const e = P.J('(e => ({ id: e.id, d: String(e[COL.dossier]), r: e[COL.regime] }))(trierEleves(S.eleves.filter(x => estInscrit(x) && !estHors(x) && x[COL.regime]))[3])');
+    const R = P.J('listeRegimes()').filter(r => r !== e.r), eleve = id => `S.eleves.find(x => x.id === ${id})`, colRegime = P.J('COL.regime'), colPaiement = P.J('P.paiement');
+    const corrections = (d, c) => db[T.cor].id.filter((_, i) => String(db[T.cor].Dossier[i]) === d && db[T.cor].Colonne[i] === c).map(id => db[T.cor].Valeur[db[T.cor].id.indexOf(id)]);
+    await Q.attendre(`executer(actionsModif(${eleve(e.id)}, [{ col: COL.regime, champ: 'Régime', valeur: ${q(R[0])}, effet: '05/10/2026' }], 'Modification manuelle (fiche élève)'), 'ok')`);
+    await P.attendre(decision(P));
+    await P.attendre(`executer(actionsModif(${eleve(e.id)}, [{ col: COL.regime, champ: 'Régime', valeur: ${q(R[1])}, effet: '02/11/2026' }], 'Modification manuelle (fiche élève)'), 'ok')`);
+    const C1 = corrections(e.d, colRegime);
+    const [y, z] = P.J('trierEleves(S.eleves.filter(x => estInscrit(x) && !estHors(x) && !boursier(x) && !x[P.paiement])).slice(5, 7).map(x => ({ id: x.id, d: String(x[COL.dossier]) }))');
+    await Q.attendre(`changerMode(${eleve(y.id)}, 'F')`);
+    await P.attendre(`majWeekend(${eleve(z.id)}, c => { c.nuits.add(vendredisAnnee()[2]); })`);
+    await P.attendre(`integrerWeekends([${eleve(z.id)}], S.tarifs.trimestres[0].nom, true)`);
+    await P.attendre(`changerMode(${eleve(y.id)}, 'P ?')`);
+    const C2 = corrections(y.d, colPaiement);
+    verifier(C1.length === 1 && C1[0] === R[1] && C2.length === 1, 'régime puis mode de paiement changés par l’autre personne, puis par soi après une décision FREGATA ou une intégration de week-ends : une seule correction par élève et par colonne, mise à jour',
+      `régime : ${C1.join(' ; ')} · mode de paiement : ${C2.join(' ; ')}`);
+    mesure('corrections pour le même élève et la même colonne', 'version publiée : 1 ; état relu du groupe : 2 ; après correction : 1');
+    // une décision prise par l'autre personne est modifiée, pas créée une seconde fois (après un autre enregistrement de soi)
+    const cleD = P.J(`(calculerAnomalies().liste.find(a => !a.decision && a.type === 'champ') || {}).cle`);
+    await Q.attendre(`decider(calculerAnomalies().liste.find(a => a.cle === ${q(cleD)}), 'ignoree')`);
+    await P.attendre(`executer(actionsModif(${eleve(e.id)}, [{ col: COL.regime, champ: 'Régime', valeur: ${q(R[0])}, effet: '09/11/2026' }], 'Modification manuelle (fiche élève)'), 'ok')`);
+    const vueParP = P.J(`S.decisions.has(${q(cleD)})`), anomalie = P.J(`(a => a ? { cle: a.cle, dossier: a.dossier, fcle: a.fcle, eleve: a.eleve, champ: a.champ, dm: a.dm, fr: a.fr } : null)(calculerAnomalies().liste.find(a => a.cle === ${q(cleD)}))`);
+    if (anomalie) await P.attendre(`decider(${q(anomalie)}, 'corrigee')`);
+    const decisions = db[T.dec].Cle.filter(c => c === cleD).length;
+    verifier(vueParP && decisions === 1, 'décision FREGATA prise par l’autre personne : connue après un autre enregistrement de soi, une seule ligne de décision pour cet écart', `connue : ${vueParP} · ${decisions} ligne(s) de décision`);
+    mesure('décisions pour le même écart', 'version publiée : 1 ; état relu du groupe : 2 ; après correction : 1');
   });
   autres.forEach(E => { try { E.fermer(); } catch (e) { /* déjà fermée */ } });
 

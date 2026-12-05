@@ -174,7 +174,7 @@ async function unifierIntendance() {
     });
     for (let i = 0; i < actions.length; i += 400) await appliquerActions(actions.slice(i, i + 400));
     await supprimerColonnesObsoletes();
-    S.pUnifier = null; await Promise.all([chargerSuivi(tablesSuiviDe(actions)), chargerIntendance()]); recalculer();   // P89 : du suivi, seules les tables que ces actions ont touchées
+    S.pUnifier = null; await Promise.all([chargerSuivi(tablesSuiviDe(actions)), chargerIntendance()]); recalculer();   // P89 : du suivi, le journal n'est relu que si ces actions l'ont touché
     etat(`Données unifiées : les tiers payeurs pointent désormais vers les responsables de la base élèves${P.nonRepris.length + P.autres.length ? ' ; le reste est recopié dans le commentaire de l’intendance' : ''}`); vuePension();
   } catch (err) { etat(''); erreur('Unification impossible : ' + err.message); }
 }

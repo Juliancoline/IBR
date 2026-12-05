@@ -279,6 +279,11 @@ function listerTables() {
   if (!_tables || Date.now() - _tablesLe > 10000) { _tablesLe = Date.now(); const p = _tables = grist.docApi.listTables(); p.catch(() => { if (_tables === p) _tables = null; }); }
   return _tables.then(l => l.slice());
 }
+// Lectures d'une même table qui se chevauchent (P86) : chaque lecture construit sa copie à part et ne remplace la copie commune qu'à son arrivée,
+// en une seule fois ; deux lectures ne remplissent donc jamais la même copie. Un numéro d'ordre, pris au départ, empêche une lecture partie plus
+// tôt de remplacer la copie d'une lecture partie plus tard : depart() rend ce numéro, arrivee(n) dit si la lecture n peut poser sa copie (aucune
+// lecture partie après elle n'a déjà posé la sienne). Une lecture écartée est refaite par son appelant (dans le doute, relire).
+const ordreLectures = () => { let parti = 0, pose = 0; return { depart: () => ++parti, arrivee: n => (n > pose ? ((pose = n), true) : false) }; };
 // Toute écriture passe par ici : les suppressions vont dans la corbeille et l'action peut être annulée
 // (opts : sansAnnulation, sansCorbeille, libelle, colonnesSauvegardees)
 // Retirer une colonne efface son contenu hors corbeille et hors « Annuler » : refusé tant que l'appelant n'a pas sauvegardé ce contenu (lot 3)
@@ -3096,13 +3101,20 @@ async function assurerTablesSuivi() {
   for (const d of declencheurs) { try { await appliquerActions([d]); } catch (e) { console.warn('Formule d’initialisation non appliquée', d, e); } }
 }
 
-// P89 : après un enregistrement, seules les tables qu'il a touchées sont relues (« seulement » : liste parmi les quatre tables de suivi) ; sans liste
-// (démarrage, autres pages), les quatre le sont. « ↶ Annuler », la restauration et la purge passent la liste des tables touchées (rechargerTables,
-// module 21). Les lectures partent en même temps, dans le même ordre qu'avant.
+// P89 : après un enregistrement, le journal des modifications (la seule table lourde du suivi) n'est relu que si l'enregistrement l'a touché
+// (« seulement » : liste, parmi les quatre tables de suivi, de celles qu'il a touchées) ; sans liste (démarrage, autres pages), les quatre tables
+// sont relues. Les décisions, les corrections et les élèves hors démarche sont relus à chaque fois, liste ou non, comme avant P89 : c'est d'après
+// ces trois copies que le widget choisit entre créer et modifier une ligne (decider, actionsModif) et numérote le prochain élève sans dossier
+// (prochainNumeroHors) ; non relues, ce qu'une autre personne a saisi entre-temps serait créé une seconde fois (deux corrections pour la même
+// colonne, deux décisions pour le même écart, deux élèves sous le même numéro). « ↶ Annuler », la restauration et la purge passent la liste des
+// tables touchées (rechargerTables, module 21). Les lectures partent en même temps, dans le même ordre qu'avant.
+// Seule une liste faite de noms de tables de suivi compte : tout autre argument (résultat d'une promesse précédente, même un tableau) fait
+// relire les quatre tables.
 const TABLES_SUIVI = [T_DEC, T_COR, T_JOU, T_HORS];
 const tablesSuiviDe = actions => TABLES_SUIVI.filter(t => actions.some(a => a[1] === t));
 async function chargerSuivi(seulement) {
-  const voulue = t => !Array.isArray(seulement) || seulement.includes(t);
+  const liste = Array.isArray(seulement) && seulement.every(t => TABLES_SUIVI.includes(t)) ? seulement : null;
+  const voulue = t => t !== T_JOU || !liste || liste.includes(T_JOU);
   try {
     const tables = await listerTables();
     // Lectures indépendantes : un profil peut voir les corrections sans avoir accès au journal ou aux décisions FREGATA
@@ -3330,7 +3342,7 @@ async function decider(a, decision) {
     const ex = S.decisions.get(a.cle);
     const donnees = { Cle: a.cle, Dossier: a.dossier || a.fcle, Eleve: a.eleve, Champ: a.champ, Valeur_DM: String(a.dm ?? ''), Valeur_FREGATA: String(a.fr ?? ''), Decision: decision };
     await appliquerActions([ex ? ['UpdateRecord', T_DEC, ex.id, donnees] : ['AddRecord', T_DEC, null, donnees]]);
-    await chargerSuivi([T_DEC]); vueFregata();   // P89 : seules les décisions ont changé (la date et l'auteur sont posés par Grist : la table est relue)
+    await chargerSuivi([T_DEC]); vueFregata();   // P89 : le journal n'a pas changé, il n'est pas relu (la date et l'auteur de la décision sont posés par Grist)
   } catch (e) { erreur('Enregistrement de la décision impossible : ' + e.message); }
 }
 async function annulerDecision(a) {
@@ -3361,7 +3373,7 @@ async function executer(actions, message, opts) {
   if (!actions.length) { etat('Aucun changement'); return rendre(); }
   await assurerTablesSuivi();
   await appliquerActions(actions, opts);
-  await chargerSuivi(tablesSuiviDe(actions)); recalculer();   // P89 : seules les tables de suivi que ces actions ont touchées sont relues
+  await chargerSuivi(tablesSuiviDe(actions)); recalculer();   // P89 : le journal n'est relu que si ces actions l'ont touché
   etat(message); rendre();
 }
 function lancer(actions, message) {
@@ -3602,6 +3614,9 @@ async function integrerEleve(f, classe, regime, arrivee) {
   if (!classe) return erreur('Choisis la classe de l’élève avant de l’intégrer.');
   if (arrivee && !dmy(arrivee)) return erreur('Date d’arrivée : utilise le format jj/mm/aaaa.');
   erreur('');
+  // Le numéro se déduit des quatre tables de suivi : elles sont relues juste avant (un élève intégré, ou intégré puis retiré, entre-temps par une
+  // autre personne a déjà pris le sien ; le journal, qui n'est plus relu après chaque enregistrement depuis P89, garde seul la trace d'un élève retiré)
+  await chargerSuivi();
   const n = prochainNumeroHors(), dossier = String(-n);
   const e = { id: -n, [COL.dossier]: dossier, [COL.nom]: Fv(f, EF.nom), [COL.prenom]: Fv(f, EF.prenom) }, r1 = RESP(1);
   const champs = [[COL.nom, 'Nom', Fv(f, EF.nom)], [COL.prenom, 'Prénom', Fv(f, EF.prenom)], [COL.civilite, 'Civilité', civiliteFregata(Fv(f, EF.civilite))],
@@ -5273,7 +5288,7 @@ async function actionsIntendance(e, champs, libelles, origine) {
 async function appliquerEtRecharger(actions, message) {
   if (!actions.length) { etat('Aucun changement'); return vuePension(); }
   await appliquerActions(actions);
-  await Promise.all([chargerPension(), chargerSuivi(tablesSuiviDe(actions)), chargerIntendance()]); recalculer();   // P89 : du suivi, seules les tables que ces actions ont touchées
+  await Promise.all([chargerPension(), chargerSuivi(tablesSuiviDe(actions)), chargerIntendance()]); recalculer();   // P89 : du suivi, le journal n'est relu que si ces actions l'ont touché
   etat(message); vuePension();
 }
 
@@ -5613,7 +5628,7 @@ async function unifierIntendance() {
     });
     for (let i = 0; i < actions.length; i += 400) await appliquerActions(actions.slice(i, i + 400));
     await supprimerColonnesObsoletes();
-    S.pUnifier = null; await Promise.all([chargerSuivi(tablesSuiviDe(actions)), chargerIntendance()]); recalculer();   // P89 : du suivi, seules les tables que ces actions ont touchées
+    S.pUnifier = null; await Promise.all([chargerSuivi(tablesSuiviDe(actions)), chargerIntendance()]); recalculer();   // P89 : du suivi, le journal n'est relu que si ces actions l'ont touché
     etat(`Données unifiées : les tiers payeurs pointent désormais vers les responsables de la base élèves${P.nonRepris.length + P.autres.length ? ' ; le reste est recopié dans le commentaire de l’intendance' : ''}`); vuePension();
   } catch (err) { etat(''); erreur('Unification impossible : ' + err.message); }
 }
@@ -5944,17 +5959,26 @@ const celluleAut = (v, e, c) => { const r = repAut(v, e, c); if (r === 'n/c') re
 
 let _vscoEnLecture = 0;   // P86 : lectures de la table en cours (une copie en cours de remplissage ne reçoit pas de mise à jour locale)
 let _vscoLectures = 0;    // P86 : avance au début et à la fin de chaque lecture (majVieScolaire : une lecture a-t-elle touché la copie pendant l'écriture ?)
+const _ordreVsco = ordreLectures();
 // P89 : rend la table telle que Grist vient de la donner (ou null) : majVieScolaire, qui la relit juste avant d'écrire, la transmet comme état
-// d'avant (opts.avant, module 21) au lieu de la faire lire une seconde fois
+// d'avant (opts.avant, module 21) au lieu de la faire lire une seconde fois.
+// P86 : chaque lecture construit sa copie à part et la pose en une fois, à son arrivée (ordreLectures, module 02) ; jusque-là la copie précédente
+// reste en place. Deux lectures qui se chevauchent ne remplissent plus la même copie, et une lecture partie plus tôt ne remplace pas la copie
+// d'une lecture partie plus tard. Lecture échouée ou table absente : copie vide, comme avant.
 async function chargerVieScolaire() {
-  S.vsco = new Map(); _vscoEnLecture++; _vscoLectures++; let lue = null;
+  const n = _ordreVsco.depart(), copie = new Map(); _vscoEnLecture++; _vscoLectures++; let lue = null;
   try {
     const tables = await listerTables();
-    if (tables.includes(T_VSC)) { lue = await grist.docApi.fetchTable(T_VSC); enLignes(lue).forEach(r => S.vsco.set(String(r.Dossier), r)); }
-  } catch (e) { lue = null; /* facultatif */ }
+    if (tables.includes(T_VSC)) { lue = await grist.docApi.fetchTable(T_VSC); enLignes(lue).forEach(r => copie.set(String(r.Dossier), r)); }
+  } catch (e) { lue = null; copie.clear(); /* facultatif */ }
   finally { _vscoEnLecture--; _vscoLectures++; }
+  if (!_ordreVsco.arrivee(n)) return chargerVieScolaire();   // une lecture partie après celle-ci est déjà posée : celle-ci est refaite
+  S.vsco = copie;
   return lue;
 }
+// Lecture d'avant écriture sans réponse (demande perdue, table illisible) : rien n'est écrit. D'après une copie vide, la ligne de l'élève serait
+// créée une seconde fois (vie scolaire, week-ends).
+const lectureFaite = (lue, quoi) => { if (!lue) throw new Error(`${quoi} n’a pas pu être relue avant d’écrire : rien n’a été enregistré. Réessaie.`); return lue; };
 async function assurerTableVieScolaire() {
   if (!(await structureModifiable())) return;
   const tables = await listerTables();
@@ -5964,14 +5988,14 @@ async function assurerTableVieScolaire() {
 // la copie en mémoire reçoit les valeurs envoyées et le numéro de ligne rendu par Grist. Seulement quand l'écriture a été seule à toucher la
 // table entre sa lecture et son retour. La table est relue comme avant dans tous les autres cas : une lecture en cours au départ, commencée ou
 // finie pendant l'écriture (deux saisies rapprochées, page ouverte, « ↶ Annuler » : elle peut rapporter l'état d'avant et remplace les lignes de
-// la copie), ligne de l'élève remplacée ou ajoutée entre-temps, table non lue, numéro de ligne non rendu. Dans le doute, relire.
-// Une écriture refusée laisse la copie telle qu'elle vient d'être relue.
+// la copie), ligne de l'élève remplacée ou ajoutée entre-temps, numéro de ligne non rendu. Dans le doute, relire.
+// Une écriture refusée laisse la copie telle qu'elle vient d'être relue. Table non lue avant d'écrire : rien n'est écrit (lectureFaite).
 async function majVieScolaire(e, champs) {
   try {
-    await assurerTableVieScolaire(); const lue = await chargerVieScolaire();
-    const d = String(e[COL.dossier]), ex = S.vsco.get(d), vsco0 = S.vsco, seule = !!lue && !_vscoEnLecture, n0 = _vscoLectures;
+    await assurerTableVieScolaire(); const lue = lectureFaite(await chargerVieScolaire(), 'la table de la vie scolaire');
+    const d = String(e[COL.dossier]), ex = S.vsco.get(d), vsco0 = S.vsco, seule = !_vscoEnLecture, n0 = _vscoLectures;
     // P89 : la table lue à l'instant sert d'état d'avant pour « ↶ Annuler » (rien n'est attendu entre cette lecture et l'écriture)
-    const r = await appliquerActions([ex ? ['UpdateRecord', T_VSC, ex.id, champs] : ['AddRecord', T_VSC, null, { Dossier: d, ...champs }]], lue ? { avant: { [T_VSC]: lue } } : {});
+    const r = await appliquerActions([ex ? ['UpdateRecord', T_VSC, ex.id, champs] : ['AddRecord', T_VSC, null, { Dossier: d, ...champs }]], { avant: { [T_VSC]: lue } });
     const id = ex ? ex.id : ((r && r.retValues) || [])[0];
     const intacte = seule && _vscoLectures === n0 && S.vsco === vsco0 && S.vsco.get(d) === ex;   // aucune lecture ni autre saisie n'a touché la copie
     if (!intacte || !(Number(id) > 0)) await chargerVieScolaire();
@@ -6592,24 +6616,31 @@ const isoJ = d => d.toISOString().slice(0, 10);
 const jourFr = iso => new Date(iso + 'T12:00:00Z').toLocaleDateString('fr-FR', { weekday: 'short', day: '2-digit', month: '2-digit', timeZone: 'UTC' });
 let _weEnLecture = 0;   // P86 : lectures de la table en cours (voir majWeekend)
 let _weLectures = 0;    // P86 : avance au début et à la fin de chaque lecture (comme _vscoLectures)
-// P89 : rend la table telle que Grist vient de la donner (ou null), pour majWeekend (état d'avant, comme chargerVieScolaire)
+const _ordreWe = ordreLectures();
+// P89 : rend la table telle que Grist vient de la donner (ou null), pour majWeekend (état d'avant, comme chargerVieScolaire).
+// P86 : chaque lecture construit sa copie à part et la pose en une fois, à son arrivée (comme chargerVieScolaire) : les lignes d'un élève ne se
+// fusionnent qu'entre lignes d'une même lecture. Deux lectures qui se chevauchaient se fusionnaient l'une dans l'autre, et une nuit décochée
+// entre les deux restait cochée en mémoire.
 async function chargerWeekends() {
-  S.we = new Map(); _weEnLecture++; _weLectures++; let lue = null;
+  const ordre = _ordreWe.depart(), copie = new Map(); _weEnLecture++; _weLectures++; let lue = null;
   try {
     const tables = await listerTables();
-    if (!tables.includes(T_WE)) return null;
-    // Plusieurs lignes pour un même élève (créées hors du widget) : elles se fusionnent, sur la plus ancienne, au lieu de se remplacer ;
-    // une nuit déjà intégrée aux pensions ne redevient donc jamais « à facturer » parce qu'une ligne vide a été ajoutée.
-    lue = await grist.docApi.fetchTable(T_WE);
-    enLignes(lue).sort((a, b) => a.id - b.id).forEach(r => {
-      let n = [], i = []; try { n = JSON.parse(r.Nuits || '[]'); } catch (e) { /* ignoré */ } try { i = JSON.parse(r.Integre || '[]'); } catch (e) { /* ignoré */ }
-      if (!Array.isArray(n)) n = []; if (!Array.isArray(i)) i = [];
-      const d = String(r.Dossier), w = S.we.get(d);
-      if (w) { n.forEach(x => w.nuits.add(x)); i.forEach(x => w.integre.add(x)); w.annee = w.annee || r.Annee === 'Oui'; w.fusion = true; }   // fusion : plusieurs lignes (P86, voir majWeekend)
-      else S.we.set(d, { id: r.id, nuits: new Set(n), annee: r.Annee === 'Oui', integre: new Set(i) });
-    });
-  } catch (e) { lue = null; /* facultatif */ }
+    if (tables.includes(T_WE)) {
+      // Plusieurs lignes pour un même élève (créées hors du widget) : elles se fusionnent, sur la plus ancienne, au lieu de se remplacer ;
+      // une nuit déjà intégrée aux pensions ne redevient donc jamais « à facturer » parce qu'une ligne vide a été ajoutée.
+      lue = await grist.docApi.fetchTable(T_WE);
+      enLignes(lue).sort((a, b) => a.id - b.id).forEach(r => {
+        let n = [], i = []; try { n = JSON.parse(r.Nuits || '[]'); } catch (e) { /* ignoré */ } try { i = JSON.parse(r.Integre || '[]'); } catch (e) { /* ignoré */ }
+        if (!Array.isArray(n)) n = []; if (!Array.isArray(i)) i = [];
+        const d = String(r.Dossier), w = copie.get(d);
+        if (w) { n.forEach(x => w.nuits.add(x)); i.forEach(x => w.integre.add(x)); w.annee = w.annee || r.Annee === 'Oui'; w.fusion = true; }   // fusion : plusieurs lignes (P86, voir majWeekend)
+        else copie.set(d, { id: r.id, nuits: new Set(n), annee: r.Annee === 'Oui', integre: new Set(i) });
+      });
+    }
+  } catch (e) { lue = null; copie.clear(); /* facultatif */ }
   finally { _weEnLecture--; _weLectures++; }
+  if (!_ordreWe.arrivee(ordre)) return chargerWeekends();   // une lecture partie après celle-ci est déjà posée : celle-ci est refaite
+  S.we = copie;
   return lue;
 }
 async function assurerTableWeekends() {
@@ -6621,20 +6652,20 @@ const weDe = e => S.we.get(String(e[COL.dossier])) || { nuits: new Set(), annee:
 // P86 : la table est relue juste avant d'écrire (les nuits cochées entre-temps par une autre personne sont gardées), mais plus après : la copie en
 // mémoire reçoit ce qui vient d'être écrit et le numéro de ligne rendu par Grist. Seulement quand l'écriture a été seule à toucher la table entre
 // sa lecture et son retour (même règle que majVieScolaire). Relue comme avant si l'élève a plusieurs lignes (elles se fusionnent à la lecture :
-// ce qui est écrit sur l'une ne dit pas le résultat), si Grist ne rend pas de numéro de ligne, si la table n'a pas pu être lue, ou si une autre
-// lecture était en cours au départ, a commencé ou a fini pendant l'écriture (deux cases cochées coup sur coup). Une écriture refusée laisse la
-// copie telle qu'elle vient d'être relue.
+// ce qui est écrit sur l'une ne dit pas le résultat), si Grist ne rend pas de numéro de ligne, ou si une autre lecture était en cours au départ,
+// a commencé ou a fini pendant l'écriture (deux cases cochées coup sur coup). Une écriture refusée laisse la copie telle qu'elle vient d'être
+// relue. Table non lue avant d'écrire : rien n'est écrit (lectureFaite).
 async function majWeekend(e, fn) {
   try {
-    await assurerTableWeekends(); const lue = await chargerWeekends();
+    await assurerTableWeekends(); const lue = lectureFaite(await chargerWeekends(), 'la table des week-ends');
     const d = String(e[COL.dossier]), w = weDe(e), c = { nuits: new Set(w.nuits), annee: w.annee, integre: new Set(w.integre) }, we0 = S.we, ligne0 = S.we.get(d);
-    const seule = !!lue && !_weEnLecture, n0 = _weLectures;
+    const seule = !_weEnLecture, n0 = _weLectures;
     fn(c);
     // La colonne Integre n'est envoyée que si elle change (elle est réservée à l'intendance)
     const champs = { Nuits: JSON.stringify([...c.nuits].sort()), Annee: c.annee ? 'Oui' : '' }, integre = JSON.stringify([...c.integre].sort());
     if (integre !== JSON.stringify([...w.integre].sort())) champs.Integre = integre;
     // P89 : la table lue à l'instant sert d'état d'avant pour « ↶ Annuler » (rien n'est attendu entre cette lecture et l'écriture)
-    const r = await appliquerActions([w.id ? ['UpdateRecord', T_WE, w.id, champs] : ['AddRecord', T_WE, null, { Dossier: d, ...champs }]], lue ? { avant: { [T_WE]: lue } } : {});
+    const r = await appliquerActions([w.id ? ['UpdateRecord', T_WE, w.id, champs] : ['AddRecord', T_WE, null, { Dossier: d, ...champs }]], { avant: { [T_WE]: lue } });
     const id = w.id || ((r && r.retValues) || [])[0];
     const intacte = seule && _weLectures === n0 && S.we === we0 && S.we.get(d) === ligne0;   // aucune lecture ni autre saisie n'a touché la copie
     if (w.fusion || !intacte || !(Number(id) > 0)) await chargerWeekends();
@@ -6697,7 +6728,7 @@ async function integrerWeekends(eleves, trim, avecFutur = false) {
         Origine: 'Vie scolaire : intégration des week-ends', Date_effet: '', Saisi_le: new Date().toISOString() }]);
     }
     for (let i = 0; i < actions.length; i += 300) await appliquerActions(actions.slice(i, i + 300));
-    await Promise.all([chargerPension(), chargerWeekends(), chargerSuivi(tablesSuiviDe(actions))]);   // P89 : du suivi, seul le journal a changé (rien, sans nuit à intégrer)
+    await Promise.all([chargerPension(), chargerWeekends(), chargerSuivi(tablesSuiviDe(actions))]);   // P89 : du suivi, le journal n'est relu que s'il a changé (pas sans nuit à intégrer)
     etat(`Nuitées intégrées à la pension ${trim}${bloques.length ? ` (non intégrées, ${trim} verrouillé : ${bloques.join(', ')})` : ''}`);
     if (bloques.length) erreur(`Le lot ${trim} est verrouillé pour : ${bloques.join(', ')}. Choisis un autre trimestre.`);
   } catch (err) { erreur('Intégration impossible (droits insuffisants ?) : ' + err.message); }
@@ -8239,7 +8270,7 @@ function vueMap() {
   $('#map-effet').addEventListener('change', ev => { S.mapEffet = ev.target.value; });
   const eleve = id => S.eleves.find(x => x.id === Number(id));
   // P78 : une décision n'écrit que dans Candidatures et le suivi : le carnet de l'infirmerie et les fiches santé ne sont pas relus
-  // P89 : du suivi, seules les tables que ces actions ont touchées (corrections et journal pour un recrutement, aucune sinon)
+  // P89 : du suivi, le journal n'est relu que si ces actions l'ont touché (un recrutement) ; décisions, corrections et élèves hors démarche toujours
   const appliquer = async (actions, msg) => { try { await appliquerActions(actions); await Promise.all([chargerCandidaturesSeules(), chargerSuivi(tablesSuiviDe(actions))]); recalculer(); etat(msg); vueMap(); } catch (err) { erreur('Action impossible (droits insuffisants ?) : ' + err.message); } };
   $('#vue').querySelectorAll('[data-map-recruter]').forEach(b => b.addEventListener('click', async () => {
     const e = eleve(b.dataset.mapRecruter), eff = $('#map-effet').value ? new Date($('#map-effet').value + 'T12:00:00').toLocaleDateString('fr-FR') : '';
@@ -9552,7 +9583,7 @@ const CHARGEUR_TABLE = () => ({ [T_HORS]: chargerSuivi, [T_COR]: chargerSuivi, [
   [T_PSEC]: chargerDiscipline, [T_DMEM]: chargerDiscipline, [T_DCON]: chargerDiscipline, [T_CAND]: chargerCandidaturesSeules, [T_INF]: chargerInfirmerie, [T_SANTE]: chargerInfirmerie,
   [T_USR]: chargerProfil, [T_DRT]: chargerProfil, Fregata_import: chargerFregata, [T_NOTES]: chargerNotes, [T_DSC]: chargerDossierScolaire });
 // P89 : seules les tables touchées sont relues. Candidatures et infirmerie ont chacune leur chargeur (P78) ; pour le suivi, chargerSuivi reçoit la
-// liste des tables touchées parmi les quatre (décisions, corrections, journal, élèves hors démarche), au lieu de les relire toutes.
+// liste des tables touchées parmi les quatre (décisions, corrections, journal, élèves hors démarche) : le journal n'est relu que s'il y figure.
 async function rechargerTables(tables) {
   const C = CHARGEUR_TABLE(), fs = [...new Set(tables.map(t => C[t]).filter(Boolean))], suivi = [...new Set(tables.filter(t => C[t] === chargerSuivi))];
   await Promise.allSettled(fs.map(f => (f === chargerSuivi ? f(suivi) : f())));
@@ -11612,36 +11643,49 @@ const pieceDsc = pid => refDossier().pieces.find(x => x.id === pid) || PIECES_EX
 let _dscEnLecture = 0;   // P86 : lectures de la table en cours
 let _dscLectures = 0;    // P86 : avance au début et à la fin de chaque lecture (ecrireDsc : une lecture a-t-elle touché la copie pendant l'écriture ?)
 let _dscMajLocale = false;   // P86 : la copie en mémoire a reçu une écriture sans être relue depuis (voir lireAvantDsc)
+let _dscDouteuse = false;    // P86 : la dernière lecture posée a échoué : la copie est vide, Grist peut-être pas (lireAvantDsc relit avant d'écrire)
+const _ordreDsc = ordreLectures();
+// La copie d'UNE lecture, construite à part (L : lignes de la table ; aucune : copie vide). Chaque service peut créer des lignes à son propre
+// service (règles Grist) : seules comptent la liste des pièces et les dates d'examen à Service vide (réservées au dossier scolaire et à
+// l'administration), et pour une pièce, la ligne rangée au service attendu ; une autre ligne ne remplace rien.
+function copieDsc(L = []) {
+  const C = { dsc: new Map(), dscAnnexes: new Map(), dscRefLigne: null, dscRefSauve: null, exaRefLigne: null, exaRef: null,
+    dscDoublons: new Set() };   // P86 : pièces qui ont plusieurs lignes (la dernière l'emporte) ; en retirer une demande une relecture
+  L.forEach(r => {
+    if (r.Dossier === '_referentiel' && !r.Service) { C.dscRefLigne = r; try { C.dscRefSauve = nettoyerRefDossier(JSON.parse(r.Donnees || 'null')); } catch (e) { C.dscRefSauve = null; } }
+    if (r.Dossier === '_examens' && !r.Service) { C.exaRefLigne = r; try { C.exaRef = JSON.parse(r.Donnees || 'null'); } catch (e) { C.exaRef = null; } }
+  });
+  const R = refDossierDe(C.dscRefSauve), attendu = Object.fromEntries([...R.pieces.map(p => [p.id, servicePiece(R, p)]), ...Object.entries(SERVICE_EXAMEN)]);
+  L.forEach(r => {
+    if (r.Dossier === '_referentiel' || r.Dossier === '_examens') return;
+    const k = String(r.Dossier);
+    if (String(r.Piece || '').startsWith('annexe:')) { if (!C.dscAnnexes.has(k)) C.dscAnnexes.set(k, []); C.dscAnnexes.get(k).push(r); return; }
+    if (attendu[r.Piece] && r.Service !== attendu[r.Piece]) return;
+    if (C.dsc.has(`${k}|${r.Piece}`)) C.dscDoublons.add(`${k}|${r.Piece}`);
+    C.dsc.set(`${k}|${r.Piece}`, r);
+  });
+  return C;
+}
 // P89 : rend la table telle que Grist vient de la donner (ou null) : majDonneesExamen (section Examens), qui la relit juste avant d'écrire, la
-// transmet comme état d'avant (opts.avant, module 21) au lieu de la faire lire une seconde fois
+// transmet comme état d'avant (opts.avant, module 21) au lieu de la faire lire une seconde fois.
+// P86 : chaque lecture est posée en une fois, à son arrivée (ordreLectures, module 02) : S.dsc, S.dscAnnexes, la liste des pièces et les dates
+// d'examen sont remplacés ensemble, jamais remplis par deux lectures à la fois (une pièce annexe y était alors rangée deux fois). Jusque-là, la
+// copie précédente reste en place (la toute première lecture pose une copie vide à son départ). Lecture échouée ou table absente : copie vide,
+// sans date (S.dscLuLe = 0 : aucune mise à jour locale par-dessus, majLocaleDsc) ; échouée, elle est en plus tenue pour douteuse (lireAvantDsc).
 async function chargerDossierScolaire() {
-  let lue = null;
-  S.dsc = new Map(); S.dscAnnexes = new Map(); S.dscRefLigne = null; S.dscRefSauve = null; S.exaRefLigne = null; S.exaRef = null;
-  S.dscDoublons = new Set();   // P86 : pièces qui ont plusieurs lignes (la dernière l'emporte) ; en retirer une demande une relecture
-  S.dscLuLe = Date.now();      // P86 : heure de cette lecture (voir FRAICHEUR_DSC)
-  _dscEnLecture++; _dscLectures++;   // P86 : une copie en cours de remplissage ne reçoit pas de mise à jour locale (majLocaleDsc)
-  _dscMajLocale = false;
+  const n = _ordreDsc.depart(), partie = Date.now();
+  let lue = null, C = null, echec = false;
+  if (!S.dsc) Object.assign(S, copieDsc());
+  _dscEnLecture++; _dscLectures++;   // P86 : une copie qu'une lecture va remplacer ne reçoit pas de mise à jour locale (majLocaleDsc)
   try {
-    const tables = await listerTables(); if (!tables.includes(T_DSC)) return null;
-    // Chaque service peut créer des lignes à son propre service (règles Grist) : seules comptent la liste des pièces et les dates d'examen à Service
-    // vide (réservées au dossier scolaire et à l'administration), et pour une pièce, la ligne rangée au service attendu ; une autre ligne ne remplace rien.
-    lue = await grist.docApi.fetchTable(T_DSC);
-    const L = enLignes(lue);
-    L.forEach(r => {
-      if (r.Dossier === '_referentiel' && !r.Service) { S.dscRefLigne = r; try { S.dscRefSauve = nettoyerRefDossier(JSON.parse(r.Donnees || 'null')); } catch (e) { S.dscRefSauve = null; } }
-      if (r.Dossier === '_examens' && !r.Service) { S.exaRefLigne = r; try { S.exaRef = JSON.parse(r.Donnees || 'null'); } catch (e) { S.exaRef = null; } }
-    });
-    const R = refDossier(), attendu = Object.fromEntries([...R.pieces.map(p => [p.id, servicePiece(R, p)]), ...Object.entries(SERVICE_EXAMEN)]);
-    L.forEach(r => {
-      if (r.Dossier === '_referentiel' || r.Dossier === '_examens') return;
-      const k = String(r.Dossier);
-      if (String(r.Piece || '').startsWith('annexe:')) { if (!S.dscAnnexes.has(k)) S.dscAnnexes.set(k, []); S.dscAnnexes.get(k).push(r); return; }
-      if (attendu[r.Piece] && r.Service !== attendu[r.Piece]) return;
-      if (S.dsc.has(`${k}|${r.Piece}`)) S.dscDoublons.add(`${k}|${r.Piece}`);
-      S.dsc.set(`${k}|${r.Piece}`, r);
-    });
-  } catch (e) { lue = null; /* table non lisible avec ce profil : les raccourcis restent vides */ }
+    const tables = await listerTables();
+    if (tables.includes(T_DSC)) { lue = await grist.docApi.fetchTable(T_DSC); C = copieDsc(enLignes(lue)); }
+  } catch (e) { lue = null; C = null; echec = true; /* table non lisible avec ce profil : les raccourcis restent vides */ }
   finally { _dscEnLecture--; _dscLectures++; }
+  if (!_ordreDsc.arrivee(n)) return chargerDossierScolaire();   // une lecture partie après celle-ci est déjà posée : celle-ci est refaite
+  Object.assign(S, C || copieDsc());
+  S.dscLuLe = lue ? partie : 0;      // P86 : heure de départ de la lecture posée (voir FRAICHEUR_DSC) ; 0 : copie vide, non datée
+  _dscDouteuse = echec; _dscMajLocale = false;
   return lue;
 }
 async function assurerTableDossier() {
@@ -11663,6 +11707,8 @@ async function assurerTableDossier() {
 //    quand chaque enregistrement la rafraîchissait (pièces annexes, modifiées ou retirées par leur numéro de ligne) ;
 //  - quand une lecture de la table est en cours au retour de l'écriture, ou a commencé ou fini pendant l'écriture (page ouverte, « ↶ Annuler »,
 //    autre saisie) : elle a pu rapporter l'état d'avant, ou déjà la ligne écrite, qui serait alors rangée deux fois (ecrireDsc, _dscLectures) ;
+//  - quand la copie n'est pas datée (dernière lecture échouée, ou table absente : S.dscLuLe = 0), ou que la ligne y figure plus d'une fois
+//    parmi les pièces annexes : une copie fausse ne se répare pas par une mise à jour locale ;
 //  - après une écriture refusée (ecrireDsc) : la copie en mémoire était peut-être périmée.
 // La relecture d'après écriture servait aussi de contrôle à l'enregistrement suivant : c'est d'après la copie en mémoire qu'une pièce ou les dates
 // limites d'examen sont créées, modifiées ou retirées, et une ligne créée entre-temps par une autre personne ne doit pas être créée une seconde
@@ -11700,6 +11746,8 @@ function majLocaleDsc(action, retour) {
     S.dsc.set(cleDe(r), r); return true;
   }
   const id = action[2];
+  // une ligne rangée plus d'une fois parmi les pièces annexes (copie déjà fausse) ne se corrige pas par une mise à jour locale : la table est relue
+  if ([...S.dscAnnexes.values()].flat().filter(x => x.id === id).length > 1) return false;
   if (op === 'UpdateRecord') {
     const champs = action[3];
     if ('Dossier' in champs || 'Piece' in champs) return false;
@@ -11717,11 +11765,14 @@ function majLocaleDsc(action, retour) {
   return false;
 }
 // P86 : à appeler juste avant de choisir entre créer, modifier et retirer une ligne d'après la copie en mémoire (pièce, dates limites d'examen).
-// La table est relue quand la copie ne le sera pas après l'écriture (mise à jour locale possible : auteur appris pour ce compte), ou ne l'a pas
-// été depuis une écriture précédente. Sinon rien n'est lu ici : la table est relue après chaque écriture, comme avant. Rend la table telle que
-// Grist vient de la donner (état d'avant à transmettre, opts.avant du module 21), ou null.
+// La table est relue quand la copie ne le sera pas après l'écriture (mise à jour locale possible : auteur appris pour ce compte), ne l'a pas
+// été depuis une écriture précédente, ou vient d'une lecture échouée (copie vide, douteuse). Sinon rien n'est lu ici : la table est relue après
+// chaque écriture, comme avant. Rend la table telle que Grist vient de la donner (état d'avant à transmettre, opts.avant du module 21), ou null
+// quand rien n'avait à être lu. Une lecture qui devait avoir lieu et n'a rien rendu (demande perdue, table illisible) arrête l'enregistrement :
+// écrire d'après une copie vide créerait une seconde ligne pour la même pièce, ou une seconde ligne de dates limites (lectureDscFaite).
 const majLocalePossibleDsc = () => !!_auteurDsc && _auteurDsc.moi === (S.moiExact || null);
-async function lireAvantDsc() { return majLocalePossibleDsc() || _dscMajLocale ? chargerDossierScolaire() : null; }
+const lectureDscFaite = lue => { if (!lue) throw new Error('le dossier scolaire n’a pas pu être relu avant d’écrire : rien n’a été enregistré. Réessaie.'); return lue; };
+async function lireAvantDsc() { return majLocalePossibleDsc() || _dscMajLocale || _dscDouteuse ? lectureDscFaite(await chargerDossierScolaire()) : null; }
 // Écrit UNE ligne du dossier scolaire puis met la copie en mémoire à jour (apresEcritureDsc). Écriture refusée : la table est relue, puis l'erreur
 // remonte à l'appelant comme avant.
 async function ecrireDsc(action, opts = {}) {
@@ -11750,10 +11801,11 @@ function nettoyerRefDossier(R) {
     pieces: R.pieces.filter(objet).map(p => ({ id: texteDsc(p.id), nom: texteDsc(p.nom), court: texteDsc(p.court), rubrique: texteDsc(p.rubrique), validite: !!p.validite,
       conditions: listeDsc(p.conditions), classes: listeDsc(p.classes), regimes: listeDsc(p.regimes) })) };
 }
-function refDossier() {
-  const R = S.dscRefSauve && Array.isArray(S.dscRefSauve.pieces) && Array.isArray(S.dscRefSauve.rubriques) ? S.dscRefSauve : null;
+function refDossierDe(sauve) {
+  const R = sauve && Array.isArray(sauve.pieces) && Array.isArray(sauve.rubriques) ? sauve : null;
   return { ...(R || LISTE_TYPE_DOSSIER()), type: !R };
 }
+function refDossier() { return refDossierDe(S.dscRefSauve); }
 const rubriqueDe = (R, p) => RUBRIQUES_EXAMEN[p.rubrique] || R.rubriques.find(r => r.id === p.rubrique) || { id: '', nom: 'Sans rubrique', couleur: '#666', service: 'secretariat' };
 const servicePiece = (R, p) => rubriqueDe(R, p).service || 'secretariat';
 const piecesService = svc => { const R = refDossier(); return R.pieces.filter(p => servicePiece(R, p) === svc); };
@@ -12308,13 +12360,14 @@ function actionDonneesExamen(e, piece, data) {
   return json ? ['AddRecord', T_DSC, null, { Dossier: String(e[COL.dossier]), Piece: piece, Libelle: libelle, Service: service, Statut: '', Lien: '', Validite: '', Note: '', Donnees: json }] : null;
 }
 // alpha 0.73 (lot 3) : le dossier scolaire est relu juste avant d'écrire ; fn s'applique à la version de Grist, pas à la copie en mémoire
-// P86 : il n'est plus relu une seconde fois après l'écriture ; la copie qui vient d'être lue reçoit ce qui a été écrit (ecrireDsc, section Dossier scolaire)
+// P86 : il n'est plus relu une seconde fois après l'écriture ; la copie qui vient d'être lue reçoit ce qui a été écrit (ecrireDsc, section Dossier scolaire).
+// Lecture sans réponse (demande perdue) : rien n'est écrit (lectureDscFaite), la ligne de l'élève serait créée une seconde fois d'après une copie vide.
 async function majDonneesExamen(e, piece, fn) {
-  await assurerTableDossier(); const lue = await chargerDossierScolaire();
+  await assurerTableDossier(); const lue = lectureDscFaite(await chargerDossierScolaire());
   const data = cloner(donneesExamen(e, piece)); fn(data);
   const a = actionDonneesExamen(e, piece, data);
   // P89 : la table lue à l'instant sert d'état d'avant pour « ↶ Annuler » et la corbeille (rien n'est attendu entre cette lecture et l'écriture)
-  if (a) await ecrireDsc(a, { libelle: LIBELLE_EXAMEN[piece].toLowerCase(), ...(lue ? { avant: { [T_DSC]: lue } } : {}) });
+  if (a) await ecrireDsc(a, { libelle: LIBELLE_EXAMEN[piece].toLowerCase(), avant: { [T_DSC]: lue } });
 }
 // Aménagements d'épreuve : une liste par élève
 const amenagementsDe = e => listeAm(donneesExamen(e, 'examen:amenagements').liste);
@@ -12338,7 +12391,7 @@ async function enregistrerDateLimite(c, fr) {
   await assurerTableDossier();
   // P86 : la copie en mémoire est mise à jour par l'écriture (ecrireDsc), sans relire tout le dossier scolaire après ; la table est alors lue juste
   // avant (lireAvantDsc, section Dossier scolaire) : la date est posée sur les dates que Grist vient de donner, et la ligne des dates limites créée
-  // entre-temps par une autre personne est modifiée, pas créée une seconde fois
+  // entre-temps par une autre personne est modifiée, pas créée une seconde fois. Lecture sans réponse : rien n'est écrit (lireAvantDsc)
   const lue = await lireAvantDsc();
   const R = cloner(reglagesExamens()); R.classes = R.classes || {}; R.classes[c] = { ...(R.classes[c] || {}), dateLimite: fr }; if (!fr) delete R.classes[c].dateLimite;
   const json = JSON.stringify(R);

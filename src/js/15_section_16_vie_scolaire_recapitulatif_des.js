@@ -88,17 +88,26 @@ const celluleAut = (v, e, c) => { const r = repAut(v, e, c); if (r === 'n/c') re
 
 let _vscoEnLecture = 0;   // P86 : lectures de la table en cours (une copie en cours de remplissage ne reçoit pas de mise à jour locale)
 let _vscoLectures = 0;    // P86 : avance au début et à la fin de chaque lecture (majVieScolaire : une lecture a-t-elle touché la copie pendant l'écriture ?)
+const _ordreVsco = ordreLectures();
 // P89 : rend la table telle que Grist vient de la donner (ou null) : majVieScolaire, qui la relit juste avant d'écrire, la transmet comme état
-// d'avant (opts.avant, module 21) au lieu de la faire lire une seconde fois
+// d'avant (opts.avant, module 21) au lieu de la faire lire une seconde fois.
+// P86 : chaque lecture construit sa copie à part et la pose en une fois, à son arrivée (ordreLectures, module 02) ; jusque-là la copie précédente
+// reste en place. Deux lectures qui se chevauchent ne remplissent plus la même copie, et une lecture partie plus tôt ne remplace pas la copie
+// d'une lecture partie plus tard. Lecture échouée ou table absente : copie vide, comme avant.
 async function chargerVieScolaire() {
-  S.vsco = new Map(); _vscoEnLecture++; _vscoLectures++; let lue = null;
+  const n = _ordreVsco.depart(), copie = new Map(); _vscoEnLecture++; _vscoLectures++; let lue = null;
   try {
     const tables = await listerTables();
-    if (tables.includes(T_VSC)) { lue = await grist.docApi.fetchTable(T_VSC); enLignes(lue).forEach(r => S.vsco.set(String(r.Dossier), r)); }
-  } catch (e) { lue = null; /* facultatif */ }
+    if (tables.includes(T_VSC)) { lue = await grist.docApi.fetchTable(T_VSC); enLignes(lue).forEach(r => copie.set(String(r.Dossier), r)); }
+  } catch (e) { lue = null; copie.clear(); /* facultatif */ }
   finally { _vscoEnLecture--; _vscoLectures++; }
+  if (!_ordreVsco.arrivee(n)) return chargerVieScolaire();   // une lecture partie après celle-ci est déjà posée : celle-ci est refaite
+  S.vsco = copie;
   return lue;
 }
+// Lecture d'avant écriture sans réponse (demande perdue, table illisible) : rien n'est écrit. D'après une copie vide, la ligne de l'élève serait
+// créée une seconde fois (vie scolaire, week-ends).
+const lectureFaite = (lue, quoi) => { if (!lue) throw new Error(`${quoi} n’a pas pu être relue avant d’écrire : rien n’a été enregistré. Réessaie.`); return lue; };
 async function assurerTableVieScolaire() {
   if (!(await structureModifiable())) return;
   const tables = await listerTables();
@@ -108,14 +117,14 @@ async function assurerTableVieScolaire() {
 // la copie en mémoire reçoit les valeurs envoyées et le numéro de ligne rendu par Grist. Seulement quand l'écriture a été seule à toucher la
 // table entre sa lecture et son retour. La table est relue comme avant dans tous les autres cas : une lecture en cours au départ, commencée ou
 // finie pendant l'écriture (deux saisies rapprochées, page ouverte, « ↶ Annuler » : elle peut rapporter l'état d'avant et remplace les lignes de
-// la copie), ligne de l'élève remplacée ou ajoutée entre-temps, table non lue, numéro de ligne non rendu. Dans le doute, relire.
-// Une écriture refusée laisse la copie telle qu'elle vient d'être relue.
+// la copie), ligne de l'élève remplacée ou ajoutée entre-temps, numéro de ligne non rendu. Dans le doute, relire.
+// Une écriture refusée laisse la copie telle qu'elle vient d'être relue. Table non lue avant d'écrire : rien n'est écrit (lectureFaite).
 async function majVieScolaire(e, champs) {
   try {
-    await assurerTableVieScolaire(); const lue = await chargerVieScolaire();
-    const d = String(e[COL.dossier]), ex = S.vsco.get(d), vsco0 = S.vsco, seule = !!lue && !_vscoEnLecture, n0 = _vscoLectures;
+    await assurerTableVieScolaire(); const lue = lectureFaite(await chargerVieScolaire(), 'la table de la vie scolaire');
+    const d = String(e[COL.dossier]), ex = S.vsco.get(d), vsco0 = S.vsco, seule = !_vscoEnLecture, n0 = _vscoLectures;
     // P89 : la table lue à l'instant sert d'état d'avant pour « ↶ Annuler » (rien n'est attendu entre cette lecture et l'écriture)
-    const r = await appliquerActions([ex ? ['UpdateRecord', T_VSC, ex.id, champs] : ['AddRecord', T_VSC, null, { Dossier: d, ...champs }]], lue ? { avant: { [T_VSC]: lue } } : {});
+    const r = await appliquerActions([ex ? ['UpdateRecord', T_VSC, ex.id, champs] : ['AddRecord', T_VSC, null, { Dossier: d, ...champs }]], { avant: { [T_VSC]: lue } });
     const id = ex ? ex.id : ((r && r.retValues) || [])[0];
     const intacte = seule && _vscoLectures === n0 && S.vsco === vsco0 && S.vsco.get(d) === ex;   // aucune lecture ni autre saisie n'a touché la copie
     if (!intacte || !(Number(id) > 0)) await chargerVieScolaire();
@@ -736,24 +745,31 @@ const isoJ = d => d.toISOString().slice(0, 10);
 const jourFr = iso => new Date(iso + 'T12:00:00Z').toLocaleDateString('fr-FR', { weekday: 'short', day: '2-digit', month: '2-digit', timeZone: 'UTC' });
 let _weEnLecture = 0;   // P86 : lectures de la table en cours (voir majWeekend)
 let _weLectures = 0;    // P86 : avance au début et à la fin de chaque lecture (comme _vscoLectures)
-// P89 : rend la table telle que Grist vient de la donner (ou null), pour majWeekend (état d'avant, comme chargerVieScolaire)
+const _ordreWe = ordreLectures();
+// P89 : rend la table telle que Grist vient de la donner (ou null), pour majWeekend (état d'avant, comme chargerVieScolaire).
+// P86 : chaque lecture construit sa copie à part et la pose en une fois, à son arrivée (comme chargerVieScolaire) : les lignes d'un élève ne se
+// fusionnent qu'entre lignes d'une même lecture. Deux lectures qui se chevauchaient se fusionnaient l'une dans l'autre, et une nuit décochée
+// entre les deux restait cochée en mémoire.
 async function chargerWeekends() {
-  S.we = new Map(); _weEnLecture++; _weLectures++; let lue = null;
+  const ordre = _ordreWe.depart(), copie = new Map(); _weEnLecture++; _weLectures++; let lue = null;
   try {
     const tables = await listerTables();
-    if (!tables.includes(T_WE)) return null;
-    // Plusieurs lignes pour un même élève (créées hors du widget) : elles se fusionnent, sur la plus ancienne, au lieu de se remplacer ;
-    // une nuit déjà intégrée aux pensions ne redevient donc jamais « à facturer » parce qu'une ligne vide a été ajoutée.
-    lue = await grist.docApi.fetchTable(T_WE);
-    enLignes(lue).sort((a, b) => a.id - b.id).forEach(r => {
-      let n = [], i = []; try { n = JSON.parse(r.Nuits || '[]'); } catch (e) { /* ignoré */ } try { i = JSON.parse(r.Integre || '[]'); } catch (e) { /* ignoré */ }
-      if (!Array.isArray(n)) n = []; if (!Array.isArray(i)) i = [];
-      const d = String(r.Dossier), w = S.we.get(d);
-      if (w) { n.forEach(x => w.nuits.add(x)); i.forEach(x => w.integre.add(x)); w.annee = w.annee || r.Annee === 'Oui'; w.fusion = true; }   // fusion : plusieurs lignes (P86, voir majWeekend)
-      else S.we.set(d, { id: r.id, nuits: new Set(n), annee: r.Annee === 'Oui', integre: new Set(i) });
-    });
-  } catch (e) { lue = null; /* facultatif */ }
+    if (tables.includes(T_WE)) {
+      // Plusieurs lignes pour un même élève (créées hors du widget) : elles se fusionnent, sur la plus ancienne, au lieu de se remplacer ;
+      // une nuit déjà intégrée aux pensions ne redevient donc jamais « à facturer » parce qu'une ligne vide a été ajoutée.
+      lue = await grist.docApi.fetchTable(T_WE);
+      enLignes(lue).sort((a, b) => a.id - b.id).forEach(r => {
+        let n = [], i = []; try { n = JSON.parse(r.Nuits || '[]'); } catch (e) { /* ignoré */ } try { i = JSON.parse(r.Integre || '[]'); } catch (e) { /* ignoré */ }
+        if (!Array.isArray(n)) n = []; if (!Array.isArray(i)) i = [];
+        const d = String(r.Dossier), w = copie.get(d);
+        if (w) { n.forEach(x => w.nuits.add(x)); i.forEach(x => w.integre.add(x)); w.annee = w.annee || r.Annee === 'Oui'; w.fusion = true; }   // fusion : plusieurs lignes (P86, voir majWeekend)
+        else copie.set(d, { id: r.id, nuits: new Set(n), annee: r.Annee === 'Oui', integre: new Set(i) });
+      });
+    }
+  } catch (e) { lue = null; copie.clear(); /* facultatif */ }
   finally { _weEnLecture--; _weLectures++; }
+  if (!_ordreWe.arrivee(ordre)) return chargerWeekends();   // une lecture partie après celle-ci est déjà posée : celle-ci est refaite
+  S.we = copie;
   return lue;
 }
 async function assurerTableWeekends() {
@@ -765,20 +781,20 @@ const weDe = e => S.we.get(String(e[COL.dossier])) || { nuits: new Set(), annee:
 // P86 : la table est relue juste avant d'écrire (les nuits cochées entre-temps par une autre personne sont gardées), mais plus après : la copie en
 // mémoire reçoit ce qui vient d'être écrit et le numéro de ligne rendu par Grist. Seulement quand l'écriture a été seule à toucher la table entre
 // sa lecture et son retour (même règle que majVieScolaire). Relue comme avant si l'élève a plusieurs lignes (elles se fusionnent à la lecture :
-// ce qui est écrit sur l'une ne dit pas le résultat), si Grist ne rend pas de numéro de ligne, si la table n'a pas pu être lue, ou si une autre
-// lecture était en cours au départ, a commencé ou a fini pendant l'écriture (deux cases cochées coup sur coup). Une écriture refusée laisse la
-// copie telle qu'elle vient d'être relue.
+// ce qui est écrit sur l'une ne dit pas le résultat), si Grist ne rend pas de numéro de ligne, ou si une autre lecture était en cours au départ,
+// a commencé ou a fini pendant l'écriture (deux cases cochées coup sur coup). Une écriture refusée laisse la copie telle qu'elle vient d'être
+// relue. Table non lue avant d'écrire : rien n'est écrit (lectureFaite).
 async function majWeekend(e, fn) {
   try {
-    await assurerTableWeekends(); const lue = await chargerWeekends();
+    await assurerTableWeekends(); const lue = lectureFaite(await chargerWeekends(), 'la table des week-ends');
     const d = String(e[COL.dossier]), w = weDe(e), c = { nuits: new Set(w.nuits), annee: w.annee, integre: new Set(w.integre) }, we0 = S.we, ligne0 = S.we.get(d);
-    const seule = !!lue && !_weEnLecture, n0 = _weLectures;
+    const seule = !_weEnLecture, n0 = _weLectures;
     fn(c);
     // La colonne Integre n'est envoyée que si elle change (elle est réservée à l'intendance)
     const champs = { Nuits: JSON.stringify([...c.nuits].sort()), Annee: c.annee ? 'Oui' : '' }, integre = JSON.stringify([...c.integre].sort());
     if (integre !== JSON.stringify([...w.integre].sort())) champs.Integre = integre;
     // P89 : la table lue à l'instant sert d'état d'avant pour « ↶ Annuler » (rien n'est attendu entre cette lecture et l'écriture)
-    const r = await appliquerActions([w.id ? ['UpdateRecord', T_WE, w.id, champs] : ['AddRecord', T_WE, null, { Dossier: d, ...champs }]], lue ? { avant: { [T_WE]: lue } } : {});
+    const r = await appliquerActions([w.id ? ['UpdateRecord', T_WE, w.id, champs] : ['AddRecord', T_WE, null, { Dossier: d, ...champs }]], { avant: { [T_WE]: lue } });
     const id = w.id || ((r && r.retValues) || [])[0];
     const intacte = seule && _weLectures === n0 && S.we === we0 && S.we.get(d) === ligne0;   // aucune lecture ni autre saisie n'a touché la copie
     if (w.fusion || !intacte || !(Number(id) > 0)) await chargerWeekends();
@@ -841,7 +857,7 @@ async function integrerWeekends(eleves, trim, avecFutur = false) {
         Origine: 'Vie scolaire : intégration des week-ends', Date_effet: '', Saisi_le: new Date().toISOString() }]);
     }
     for (let i = 0; i < actions.length; i += 300) await appliquerActions(actions.slice(i, i + 300));
-    await Promise.all([chargerPension(), chargerWeekends(), chargerSuivi(tablesSuiviDe(actions))]);   // P89 : du suivi, seul le journal a changé (rien, sans nuit à intégrer)
+    await Promise.all([chargerPension(), chargerWeekends(), chargerSuivi(tablesSuiviDe(actions))]);   // P89 : du suivi, le journal n'est relu que s'il a changé (pas sans nuit à intégrer)
     etat(`Nuitées intégrées à la pension ${trim}${bloques.length ? ` (non intégrées, ${trim} verrouillé : ${bloques.join(', ')})` : ''}`);
     if (bloques.length) erreur(`Le lot ${trim} est verrouillé pour : ${bloques.join(', ')}. Choisis un autre trimestre.`);
   } catch (err) { erreur('Intégration impossible (droits insuffisants ?) : ' + err.message); }

@@ -111,7 +111,7 @@ function vueMap() {
   $('#map-effet').addEventListener('change', ev => { S.mapEffet = ev.target.value; });
   const eleve = id => S.eleves.find(x => x.id === Number(id));
   // P78 : une décision n'écrit que dans Candidatures et le suivi : le carnet de l'infirmerie et les fiches santé ne sont pas relus
-  // P89 : du suivi, seules les tables que ces actions ont touchées (corrections et journal pour un recrutement, aucune sinon)
+  // P89 : du suivi, le journal n'est relu que si ces actions l'ont touché (un recrutement) ; décisions, corrections et élèves hors démarche toujours
   const appliquer = async (actions, msg) => { try { await appliquerActions(actions); await Promise.all([chargerCandidaturesSeules(), chargerSuivi(tablesSuiviDe(actions))]); recalculer(); etat(msg); vueMap(); } catch (err) { erreur('Action impossible (droits insuffisants ?) : ' + err.message); } };
   $('#vue').querySelectorAll('[data-map-recruter]').forEach(b => b.addEventListener('click', async () => {
     const e = eleve(b.dataset.mapRecruter), eff = $('#map-effet').value ? new Date($('#map-effet').value + 'T12:00:00').toLocaleDateString('fr-FR') : '';

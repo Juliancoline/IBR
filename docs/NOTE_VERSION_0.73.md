@@ -25,17 +25,18 @@ Cette publication rend le widget plus rapide, sans changer ce qu’il fait. Mêm
 
 **Ce qui se voit**
 
-Aucun comportement ne change. Cinq petites différences sont visibles, toutes voulues :
+Aucun comportement ne change. Six petites différences sont visibles, toutes voulues :
 
 - **Recherches.** Dans l’aide, l’annuaire des élèves, le filtre des lignes d’un tableau de travail, la page Modifications et la page Pensions, la liste est filtrée dès que vous cessez de taper (un dixième de seconde environ), et non plus à chaque lettre. Le curseur reste à sa place. Les autres recherches du widget fonctionnaient déjà ainsi.
 - **Effectifs d’octobre.** Un seul clic sur « ↶ Annuler » défait l’enregistrement. Avant, il en fallait deux.
-- **Saisies d’une autre personne.** Trois listes ne sont plus relues à chaque geste. Ce qu’une autre personne vient de saisir y apparaît donc un peu plus tard : un tableau de travail qu’elle vient de créer, quand vous revenez sur la liste des tableaux ou après l’un de vos enregistrements ; une case qu’elle vient de changer dans les membres du conseil de discipline, à la réouverture de la page, après un ajout ou un retrait ; ses pièces annexes du dossier scolaire, au plus tard à l’enregistrement qui suit 30 secondes. Les pièces ordinaires du dossier scolaire sont vues à chaque enregistrement, comme avant.
+- **Saisies d’une autre personne.** Trois listes ne sont plus relues à chaque geste. Ce qu’une autre personne vient de saisir y apparaît donc un peu plus tard : un tableau de travail qu’elle vient de créer, quand vous revenez sur la liste des tableaux ou après l’un de vos enregistrements ; une case qu’elle vient de changer dans les membres du conseil de discipline, à la réouverture de la page, après un ajout ou un retrait ; ses pièces annexes du dossier scolaire, au plus tard à l’enregistrement qui suit 30 secondes. Les pièces ordinaires du dossier scolaire sont vues à chaque enregistrement, comme avant. Une ligne ajoutée au journal des modifications par une autre personne apparaît à votre prochain enregistrement qui écrit lui-même au journal (une correction, par exemple), et non plus après une simple décision FREGATA ; ses corrections, ses décisions et les élèves sans dossier qu’elle intègre sont relus après chacun de vos enregistrements, comme avant.
 - **Consultation seule.** Un bouton d’écriture que la page réactive est regrisé aussitôt. Avant, il pouvait rester actif jusqu’au changement suivant de la page.
 - **Dossier scolaire, à deux en même temps.** Si une autre personne vient de supprimer la ligne d’une pièce que vous enregistrez, la pièce est recréée (une seule ligne). Avant, le widget affichait « Enregistrement impossible ». Si elle vient de créer la ligne des dates limites d’examen, votre date s’y ajoute ; avant, une seconde ligne était créée. Ces deux cas valent à partir de votre deuxième enregistrement depuis l’ouverture du widget (voir « À savoir »).
+- **Lecture qui n’aboutit pas juste avant un enregistrement** (réseau coupé un instant). Pour une pièce ou une date limite du dossier scolaire, une donnée d’examen, une chambre, une remarque ou une nuit de week-end, le widget n’écrit rien et affiche « … n’a pas pu être relu(e) avant d’écrire : rien n’a été enregistré. Réessaie. ». Avant, il écrivait d’après une liste vide et pouvait créer une seconde ligne pour le même élève. Refaites la saisie.
 
 **Partout**
 
-- Après un enregistrement, le widget ne relit que les tables qu’il vient de modifier. Avant, une correction ou une décision faisait relire quatre tables, dont tout le journal des modifications.
+- Après un enregistrement, le journal des modifications, qui ne fait que grossir, n’est relu que si l’enregistrement y a écrit. Avant, une décision faisait relire quatre tables, dont tout le journal. Les trois autres tables de suivi (décisions, corrections, élèves sans dossier), petites, sont relues à chaque fois comme avant : c’est d’après elles que le widget choisit entre créer et modifier une ligne, et ce qu’une autre personne vient de saisir ne doit pas être créé une seconde fois.
 - Avant un enregistrement, la table est lue une fois au lieu de deux quand la page vient déjà de la lire. « ↶ Annuler » et la corbeille reçoivent toujours l’état réel de Grist, lu juste avant d’écrire.
 - La consultation seule et le tri des colonnes ne reparcourent plus toute la page à chaque petit changement : seulement ce qui vient d’être ajouté ou modifié.
 
@@ -65,7 +66,8 @@ Aucun comportement ne change. Cinq petites différences sont visibles, toutes vo
 **FREGATA**
 
 - Le rapprochement avec les dossiers est calculé une fois, puis gardé tant que ni l’export, ni les décisions, ni les élèves n’ont changé. Avant, il était refait à chaque affichage de la page, de la page Modifications et de la tuile de l’accueil.
-- Une décision (« Laisser tel quel »…) ne relit que la table des décisions.
+- Une décision (« Laisser tel quel »…) ne relit plus le journal des modifications.
+- Intégrer un élève présent dans FREGATA sans dossier : les tables de suivi sont relues juste avant de lui donner son numéro. Deux personnes qui intègrent chacune un élève ne leur donnent plus le même numéro.
 - Import : l’ancien import est lu deux fois au lieu de trois. Il va toujours dans la corbeille, et « ↶ Annuler » défait toujours l’import.
 
 **Secrétariat**
@@ -82,7 +84,6 @@ Aucun comportement ne change. Cinq petites différences sont visibles, toutes vo
 
 - Pensions : un filtre, la recherche, le choix d’une période, d’un lot ou d’un onglet, une demande de confirmation et la fenêtre « Détail » (ouvrir, suivant, fermer) ne recalculent plus la pension de chaque élève. Sur le document d’essai, dix filtres demandaient 2 050 calculs de pension ; ils n’en demandent plus aucun. Tout est recalculé après un enregistrement, un tarif changé ou des dossiers reçus de Grist.
 - Bilan des pensions : le lot de chaque élève est cherché une fois par période, et non pour chaque case du tableau.
-- Bourse annuelle, verrouillage et déverrouillage d’un lot : seul le journal est relu ensuite.
 
 **Vie scolaire**
 
@@ -119,6 +120,9 @@ Aucun comportement ne change. Cinq petites différences sont visibles, toutes vo
 - **Suivi des lectures et des écritures.** Pour savoir que les données ont changé, le widget compte chaque lecture et chaque écriture demandée à Grist. Si ce comptage n’est pas possible dans votre Grist, ces résultats ne sont pas gardés : le widget les recalcule à chaque fois, comme avant.
 - **Dossier scolaire.** À votre premier enregistrement depuis l’ouverture du widget, il fait comme avant : il décide d’après la liste lue à l’ouverture de la page, puis relit la table après l’écriture. Ensuite, il la lit juste avant chaque pièce ou date limite : une pièce déjà créée par une autre personne est modifiée, pas créée une seconde fois. Quand le widget ne reconnaît pas votre compte (profils non installés), il relit la table après chaque écriture, comme avant. Dans ces deux cas, deux personnes peuvent encore créer chacune la même ligne, comme dans les versions précédentes (proposition P139).
 - **Vie scolaire et week-ends.** La liste à l’écran est mise à jour sans relecture seulement quand votre saisie a été seule à toucher la table. Sinon la table est relue.
+- **Relectures qui se croisent.** Quand deux relectures de la même table se croisent (deux saisies coup sur coup, « ↶ Annuler » pendant une saisie), chacune remplace la liste en mémoire en une seule fois, et la plus récente l’emporte. Pendant une relecture, l’écran garde la liste précédente. Dans les versions précédentes, les deux relectures remplissaient la même liste : une pièce annexe pouvait s’afficher deux fois, une nuit de week-end décochée rester cochée, jusqu’au rechargement de la page.
+- **Deux saisies identiques coup sur coup** (double clic, même pièce ou même élève en moins d’un quart de seconde) peuvent encore créer deux lignes ou perdre la première saisie, comme dans les versions précédentes : la seconde part avant le retour de la première. Noté en proposition P141.
+- **« ↶ Annuler » juste après une création.** Annuler la création d’une pièce ou de la première date limite d’examen supprime la ligne, avec ce qu’une autre personne y a ajouté entre-temps. Ce défaut existait déjà ; il est noté en proposition P140.
 - **Ce qui n’est pas fait, et pourquoi** (détail dans `docs/PROPOSITIONS.md`). P82 : la copie de l’ancien import FREGATA dans la corbeille est gardée (voir ci-dessus). P89 : l’état d’avant n’est jamais pris en mémoire. P92 : la page Formulaire compare toujours le réglage affiché au réglage enregistré, plutôt que de tenir un simple indicateur « modifié ». P94 : la consultation seule est reposée aussitôt après chaque changement de la page, sans attendre l’image suivante. P79 : la lecture du profil au démarrage n’est pas modifiée.
 - **Restent recalculés à chaque clic** : les onglets et les filtres de la page Avoirs, et la confirmation « Revenir au calcul automatique » de la fenêtre « Détail ». Ce sont des gestes rares.
 - **Un défaut ancien, non corrigé ici.** Dans six pages (récapitulatif des autorisations, cahiers, options, publipostage, dossier scolaire, examens), taper dans la recherche puis changer de page en moins d’un dixième de seconde peut réafficher l’ancienne page. Un clic sur le menu la remet en ordre. Ce défaut existait déjà ; il ne donne accès à rien de plus. Il est noté en proposition P138.

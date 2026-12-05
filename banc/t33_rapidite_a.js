@@ -255,7 +255,7 @@ const fichier = (buf, nom) => ({ name: nom, size: buf.length, type: '', arrayBuf
   const bLaisser = A.d.querySelector('[data-act="laisser"]'), cleL = bLaisser.dataset.cle; let s0 = lusSuivi();
   bLaisser.click(); await sleep(D + 300);
   verifier(cRapp.lu() === 1 && nbATraiter() === n0 - 1 && frais() && J(`statutDe(S.anomalies.find(a => a.cle === ${JSON.stringify(cleL)}))`) === 'ignoree', '« Laisser tel quel » : rapprochement refait une fois, l’anomalie quitte « À traiter »', `${cRapp.lu()} · ${nbATraiter()}`);
-  verifier(ecart(s0, lusSuivi()) === '1,0,0,0', 'P89 · seule la table des décisions est relue (avant : les quatre tables de suivi, journal compris)', `décisions, corrections, journal, hors démarche : ${ecart(s0, lusSuivi())}`);
+  verifier(ecart(s0, lusSuivi()) === '1,1,0,1', 'P89 · après une décision, le journal n’est pas relu ; décisions, corrections et élèves hors démarche le sont (avant : les quatre tables de suivi, journal compris)', `décisions, corrections, journal, hors démarche : ${ecart(s0, lusSuivi())}`);
   verifier(!!J(`(S.decisions.get(${JSON.stringify(cleL)}) || {}).Decide_le`), 'la décision relue porte la date posée par Grist');
   I('window.__d0 = S.decisions; S.decisions = new Map()'); const sansDec = J(`statutDe(calculerAnomalies().liste.find(a => a.cle === ${JSON.stringify(cleL)}))`);
   I('S.decisions = window.__d0'); const avecDec = J(`statutDe(calculerAnomalies().liste.find(a => a.cle === ${JSON.stringify(cleL)}))`);
@@ -266,8 +266,8 @@ const fichier = (buf, nom) => ({ name: nom, size: buf.length, type: '', arrayBuf
   I('S.fStatut = "ignoree"'); A.aller('fregata'); await sleep(300); s0 = lusSuivi(); cRapp.zero();
   await clic(`[data-act="annuler"]`, D + 300);
   verifier(cRapp.lu() >= 1 && frais() && J(`statutDe(calculerAnomalies().liste.find(a => a.cle === ${JSON.stringify(cleL)}))`) === 'a_traiter' && !A.db[T_DEC].Cle.includes(cleL), '« Rouvrir » : décision supprimée, anomalie de nouveau à traiter');
-  verifier(ecart(s0, lusSuivi()).split(',').slice(1).join(',') === '0,0,0', 'P89 · ni les corrections, ni le journal, ni les élèves hors démarche ne sont relus', ecart(s0, lusSuivi()));
-  // correction prise de FREGATA : corrections et journal relus, pas les décisions
+  verifier(/^\d+,1,0,1$/.test(ecart(s0, lusSuivi())), 'P89 · « Rouvrir » : le journal n’est pas relu ; les corrections et les élèves hors démarche le sont (saisies d’une autre personne)', ecart(s0, lusSuivi()));
+  // correction prise de FREGATA : le journal est touché, les quatre tables sont relues
   I('S.fStatut = "a_traiter"; vueFregata()'); await sleep(200);
   const bPrendre = A.d.querySelector('[data-act="prendre"]'), cleP = bPrendre.dataset.cle, aP = J(`(a => ({ dossier: a.dossier, col: a.correction.col, valeur: a.correction.valeur, champ: a.champ }))(S.anomalies.find(a => a.cle === ${JSON.stringify(cleP)}))`);
   s0 = lusSuivi(); cRapp.zero(); const nJou = A.db[T_JOU].id.length;
@@ -275,7 +275,7 @@ const fichier = (buf, nom) => ({ name: nom, size: buf.length, type: '', arrayBuf
   const ligneJ = J(`S.journal.find(j => String(j.Dossier) === ${JSON.stringify(aP.dossier)} && j.Colonne === ${JSON.stringify(aP.col)}) || null`);
   verifier(cRapp.lu() >= 1 && frais() && !J(`S.anomalies.some(a => a.cle === ${JSON.stringify(cleP)})`) && A.db[T_JOU].id.length === nJou + 1 && !!ligneJ && !!ligneJ.Date_heure
     && J(`S.corrections.some(c => String(c.Dossier) === ${JSON.stringify(aP.dossier)} && c.Colonne === ${JSON.stringify(aP.col)})`), `« Corriger avec FREGATA » (${aP.champ}) : l’écart disparaît, la correction et sa ligne de journal (datée par Grist) sont en mémoire`);
-  verifier(/^0,[12],1,0$/.test(ecart(s0, lusSuivi())), 'P89 · seules les tables touchées sont relues : corrections et journal (avant : les quatre)', `décisions, corrections, journal, hors démarche : ${ecart(s0, lusSuivi())}`);
+  verifier(/^1,[12],1,1$/.test(ecart(s0, lusSuivi())), 'P89 · le journal, touché, est relu avec les décisions, les corrections et les élèves hors démarche (les quatre tables, comme avant)', `décisions, corrections, journal, hors démarche : ${ecart(s0, lusSuivi())}`);
   await I('annulerDerniere()'); await sleep(D + 400);
   verifier(frais() && J(`calculerAnomalies().liste.some(a => a.cle === ${JSON.stringify(cleP)})`), '« ↶ Annuler » : l’écart revient (rapprochement refait)');
   // synchronisation reçue de Grist (onRecords), référentiel des classes refait, date de rentrée changée : jamais de rapprochement périmé
@@ -328,12 +328,12 @@ const fichier = (buf, nom) => ({ name: nom, size: buf.length, type: '', arrayBuf
   verifier(immModifs === 0 && cModifs.lu() === 1 && cRapp.lu() === 0 && cases().length === attendues && A.d.activeElement === A.d.querySelector('#m-recherche') && A.d.querySelector('#m-recherche').value === mot,
     'trois frappes dans la recherche : un seul affichage (avant : trois, chacun avec un rapprochement FREGATA), lignes filtrées, curseur gardé', `${immModifs} puis ${cModifs.lu()} · ${cases().length} lignes / ${attendues}`);
   taper(A.d.querySelector('#m-recherche'), ''); await sleep(300);
-  // P89 : archiver la sélection ne relit que le journal ; annuler une correction ne relit que les corrections et le journal
+  // P89 : archiver la sélection et annuler une correction touchent le journal : les quatre tables de suivi sont relues, comme avant
   const derniereCase = cases()[cases().length - 1]; derniereCase.checked = true; A.ev(derniereCase, 'change'); s0 = lusSuivi(); await clic('#m-archiver-sel', D + 300);
-  verifier(ecart(s0, lusSuivi()).replace(/^0,0,\d+,0$/, 'journal seul') === 'journal seul' && cases().length === nJournal - 1 && /1 ligne archivée/.test(A.T('#etat')), 'P89 · « Archiver la sélection » : seul le journal est relu, la ligne passe aux archives', ecart(s0, lusSuivi()));
+  verifier(/^1,1,\d+,1$/.test(ecart(s0, lusSuivi())) && cases().length === nJournal - 1 && /1 ligne archivée/.test(A.T('#etat')), 'P89 · « Archiver la sélection » : la ligne passe aux archives ; les quatre tables de suivi sont relues (le journal est touché)', ecart(s0, lusSuivi()));
   const bAnn = A.d.querySelector('[data-annuler]');
   if (bAnn) { s0 = lusSuivi(); const nCor = J('S.corrections.length'); bAnn.click(); await sleep(D + 400);
-    verifier(/^0,\d+,\d+,0$/.test(ecart(s0, lusSuivi())) && J('S.corrections.length') === nCor - 1 && J('window.__memes()').length === 0, 'P89 · « Annuler » une correction du journal : corrections et journal relus (pas les décisions ni les élèves hors démarche), élèves recalculés', ecart(s0, lusSuivi())); }
+    verifier(/^1,\d+,\d+,1$/.test(ecart(s0, lusSuivi())) && J('S.corrections.length') === nCor - 1 && J('window.__memes()').length === 0, 'P89 · « Annuler » une correction du journal : les quatre tables de suivi sont relues (le journal est touché), élèves recalculés', ecart(s0, lusSuivi())); }
   else verifier(false, 'une correction annulable figure au journal');
 
   // ===================================================================
@@ -416,13 +416,14 @@ const fichier = (buf, nom) => ({ name: nom, size: buf.length, type: '', arrayBuf
   verifier(r4.ok && r4.cor === 0 && r4.jou === 0 && r4.ecr === 1 && r4.act === 2, 'description complète : deux colonnes manquantes ajoutées sans lecture des tables', JSON.stringify(r4));
   m0 = { ecr: B.appels.applyUserActions, lus: B.appels.fetchTable }; await IB('assurerTablesSuivi()');
   verifier(B.appels.applyUserActions === m0.ecr && B.appels.fetchTable === m0.lus, 'tables déjà vérifiées dans la session : plus aucune lecture ni écriture');
-  // P89 : chargerSuivi sans liste (démarrage, autres pages) relit les quatre tables ; avec une liste, seulement celles-là (« Annuler » passe par rechargerTables, module 21 : liste des tables touchées, vérifié dans t35 et t36)
+  // P89 : chargerSuivi sans liste (démarrage, autres pages) relit les quatre tables ; avec une liste, le journal n'est relu que s'il y figure, les trois autres tables toujours
+  // (« Annuler » passe par rechargerTables, module 21 : liste des tables touchées, vérifié dans t35 et t36 ; argument qui n'est pas une liste de tables : t36)
   const lusB = () => SUIVI.map(lectB); let sb = lusB();
   await IB('chargerSuivi()'); const tout4 = ecart(sb, lusB()); sb = lusB();
   await IB('appliquerActions([]).catch(() => 0).then(chargerSuivi)'); const apresThen = ecart(sb, lusB()); sb = lusB();
   await IB('chargerSuivi([T_JOU])'); const jouSeul = ecart(sb, lusB()); sb = lusB();
   await IB('chargerSuivi([])'); const aucune = ecart(sb, lusB());
-  verifier(tout4 === '1,1,1,1' && apresThen === '1,1,1,1' && jouSeul === '0,0,1,0' && aucune === '0,0,0,0', 'chargerSuivi : les quatre tables sans liste (y compris appelée par « .then »), seulement les tables demandées sinon', `${tout4} · ${apresThen} · ${jouSeul} · ${aucune}`);
+  verifier(tout4 === '1,1,1,1' && apresThen === '1,1,1,1' && jouSeul === '1,1,1,1' && aucune === '1,1,0,1', 'chargerSuivi : les quatre tables sans liste (y compris appelée par « .then ») ou quand la liste cite le journal ; sinon le journal seul est épargné', `${tout4} · ${apresThen} · ${jouSeul} · ${aucune}`);
 
   // ===================================================================
   titre('P87 · si Grist ne laisse pas suivre ses lectures et écritures, rien n’est gardé');
@@ -434,8 +435,9 @@ const fichier = (buf, nom) => ({ name: nom, size: buf.length, type: '', arrayBuf
   verifier(gardeB === 0 && instable === true && cBilanB.lu() > 0 && IB('S.fregata.length === 0 && calculerAnomalies() !== calculerAnomalies()'), 'fonctions de Grist figées (suivi impossible) : la version change à chaque demande, les chiffres et le rapprochement sont refaits à chaque fois', `${gardeB} · ${instable} · ${cBilanB.lu()}`);
 
   // ===================================================================
-  // Reprise après relecture : neuf autres enregistrements relisaient encore les quatre tables de suivi (pensions, week-ends, maîtres au pair)
-  titre('P89 · pensions, week-ends, maîtres au pair : du suivi, seules les tables touchées sont relues');
+  // Pensions, week-ends, maîtres au pair : ces enregistrements passent à chargerSuivi la liste des tables de suivi qu'ils ont touchées. Le journal
+  // n'est relu que s'il y figure ; décisions, corrections et élèves hors démarche le sont toujours (saisies d'une autre personne, voir t36).
+  titre('P89 · pensions, week-ends, maîtres au pair : du suivi, le journal n’est relu que s’il a été touché');
   try {
     const promesse = async code => { let err = ''; await I(`Promise.resolve().then(() => ${code})`).catch(e => { err = String(e && e.message || e); }); await sleep(60); return err; };
     await promesse('Promise.all([assurerTablesPension(), assurerTableIntendance(), assurerTableVerrous(), assurerTableWeekends(), assurerTablesCandInf(), assurerTablesSuivi()])');
@@ -444,49 +446,49 @@ const fichier = (buf, nom) => ({ name: nom, size: buf.length, type: '', arrayBuf
     const journalComplet = () => J('S.journal.length') === A.db[T_JOU].id.length, eleveDe = d => `S.eleves.find(e => String(e[COL.dossier]) === ${JSON.stringify(d)})`;
     let s1, nJ;
     const depart = () => { s1 = lusSuivi(); nJ = A.db[T_JOU].id.length; I('erreur("")'); }, lu = () => ecart(s1, lusSuivi());
-    // date d'effet d'un changement de régime : corrections et journal
+    // date d'effet d'un changement de régime : journal touché, les quatre tables
     const cE = J(`(c => c ? { id: c.id, d: String(c.Dossier), effet: c.Date_effet || '' } : null)(S.corrections.find(c => c.Colonne === COL.regime && c.Date_effet && S.eleves.some(e => String(e[COL.dossier]) === String(c.Dossier))))`);
     if (cE) { depart(); await promesse(`enregistrerDateEffet(${eleveDe(cE.d)}, S.corrections.find(c => c.id === ${cE.id}), '09/10/${an0}')`);
       // (les corrections sont lues une fois de plus par executerSuivi : l'état d'avant de la ligne modifiée, pour « ↶ Annuler »)
-      verifier(/^0,[12],1,0$/.test(lu()) && A.db[T_COR].Date_effet[A.db[T_COR].id.indexOf(cE.id)] === `09/10/${an0}` && J(`S.corrections.find(c => c.id === ${cE.id}).Date_effet`) === `09/10/${an0}` && A.db[T_JOU].id.length === nJ + 1 && journalComplet() && !A.erreurAffichee(),
-        'date d’effet d’une correction : corrections et journal relus (avant : les quatre tables), la date et sa ligne de journal sont en mémoire', `${lu()} · ${A.erreurAffichee()}`);
+      verifier(/^1,[12],1,1$/.test(lu()) && A.db[T_COR].Date_effet[A.db[T_COR].id.indexOf(cE.id)] === `09/10/${an0}` && J(`S.corrections.find(c => c.id === ${cE.id}).Date_effet`) === `09/10/${an0}` && A.db[T_JOU].id.length === nJ + 1 && journalComplet() && !A.erreurAffichee(),
+        'date d’effet d’une correction : les quatre tables de suivi sont relues (le journal est touché), la date et sa ligne de journal sont en mémoire', `${lu()} · ${A.erreurAffichee()}`);
       await promesse(`enregistrerDateEffet(${eleveDe(cE.d)}, S.corrections.find(c => c.id === ${cE.id}), ${JSON.stringify(cE.effet)})`); }
     else verifier(false, 'une correction de régime datée pour l’essai');
-    // mode de paiement (correction + intendance + journal) : corrections et journal
+    // mode de paiement (correction + intendance + journal) : journal touché, les quatre tables
     const idsF = J('trierEleves(S.eleves.filter(e => estInscrit(e) && !boursier(e))).slice(0, 3).map(e => e.id)');
     depart(); await promesse(`changerMode(S.eleves.find(e => e.id === ${idsF[0]}), 'F')`);
-    verifier(lu() === '0,1,1,0' && J(`S.eleves.find(e => e.id === ${idsF[0]})[P.paiement]`) === 'Facturé' && journalComplet() && !A.erreurAffichee(), 'mode de paiement : corrections et journal relus (avant : les quatre), l’élève est « Facturé »', `${lu()} · ${A.erreurAffichee()}`);
+    verifier(lu() === '1,1,1,1' && J(`S.eleves.find(e => e.id === ${idsF[0]})[P.paiement]`) === 'Facturé' && journalComplet() && !A.erreurAffichee(), 'mode de paiement : les quatre tables de suivi sont relues (le journal est touché), l’élève est « Facturé »', `${lu()} · ${A.erreurAffichee()}`);
     for (const id of idsF.slice(1)) await promesse(`changerMode(S.eleves.find(e => e.id === ${id}), 'F')`);
-    // bourse annuelle (estimation annuelle) : le journal seul
+    // bourse annuelle (estimation annuelle) : journal touché, les quatre tables
     // (le jeu d'essai n'a pas de boursier : un élève l'est le temps de l'essai, en mémoire seulement)
     I(`window.__eb = S.eleves.find(e => e.id === ${idsF[2]}); window.__eb0 = window.__eb[P.boursier]; window.__eb[P.boursier] = 'Oui'`);
     A.S.pPeriode = 'annuel'; A.S.pLot = 'tous'; I('vuePension()'); await sleep(400);
     const bB = A.d.querySelector(`#vue [data-bourse-an="${idsF[2]}"]`);
     if (bB) { const idB = bB.dataset.bourseAn, val0 = bB.defaultValue; depart(); bB.value = '123,45'; A.ev(bB, 'change'); await sleep(D + 600);
-      verifier(lu() === '0,0,1,0' && /Bourse annuelle enregistrée/.test(A.T('#etat')) && A.db[T_JOU].id.length === nJ + 1 && journalComplet() && (A.d.querySelector(`#vue [data-bourse-an="${idB}"]`) || {}).value === '123,45',
-        'bourse annuelle : seul le journal est relu (avant : les quatre), le montant est affiché', `${lu()} · ${A.T('#etat')} · ${A.erreurAffichee()}`);
+      verifier(lu() === '1,1,1,1' && /Bourse annuelle enregistrée/.test(A.T('#etat')) && A.db[T_JOU].id.length === nJ + 1 && journalComplet() && (A.d.querySelector(`#vue [data-bourse-an="${idB}"]`) || {}).value === '123,45',
+        'bourse annuelle : les quatre tables de suivi sont relues (le journal est touché), le montant est affiché', `${lu()} · ${A.T('#etat')} · ${A.erreurAffichee()}`);
       const b2 = A.d.querySelector(`#vue [data-bourse-an="${idB}"]`); if (b2) { b2.value = val0; A.ev(b2, 'change'); await sleep(D + 600); } }
     else verifier(false, 'bourse annuelle : la case de l’élève boursier est affichée', A.T('#vue').slice(0, 200));
     I('window.__eb[P.boursier] = window.__eb0');
-    // verrouillage puis déverrouillage d'un lot : le journal seul
+    // verrouillage puis déverrouillage d'un lot : journal touché, les quatre tables
     Object.assign(A.S, { pPeriode: null, pLot: 'nf' }); I('vuePension()'); await sleep(500);
     if (A.d.querySelector('#p-verrouiller')) { await clic('#p-verrouiller', 300); depart(); await clic('#p-verrouiller', D + 500);
       const verrouille = !!A.d.querySelector('#p-deverrouiller'), luV = lu(), jV = A.db[T_JOU].id.length === nJ + 1 && journalComplet();
       await clic('#p-deverrouiller', 300); depart(); await clic('#p-deverrouiller', D + 500);
-      verifier(verrouille && luV === '0,0,1,0' && jV && lu() === '0,0,1,0' && !!A.d.querySelector('#p-verrouiller') && A.db[T_JOU].id.length === nJ + 1 && journalComplet() && J('S.verrous.length') === 0,
-        'lot verrouillé puis déverrouillé : seul le journal est relu à chaque fois (avant : les quatre), les deux lignes de journal sont en mémoire', `${luV} · ${lu()} · ${A.erreurAffichee()}`); }
+      verifier(verrouille && luV === '1,1,1,1' && jV && lu() === '1,1,1,1' && !!A.d.querySelector('#p-verrouiller') && A.db[T_JOU].id.length === nJ + 1 && journalComplet() && J('S.verrous.length') === 0,
+        'lot verrouillé puis déverrouillé : les quatre tables de suivi sont relues à chaque fois (le journal est touché), les deux lignes de journal sont en mémoire', `${luV} · ${lu()} · ${A.erreurAffichee()}`); }
     else verifier(false, 'un lot « non boursiers facturés » à verrouiller', A.T('#vue').slice(0, 200));
-    // nuitées de week-end intégrées à la pension, puis intégration annulée : le journal seul
+    // nuitées de week-end intégrées à la pension, puis intégration annulée : journal touché, les quatre tables
     const dW = J(`String(S.eleves.find(e => e.id === ${idsF[1]})[COL.dossier])`), trimW = J('S.tarifs.trimestres[0].nom'), nuitW = J('vendredisAnnee()[2]');
     await promesse(`majWeekend(${eleveDe(dW)}, c => { c.nuits.add(${JSON.stringify(nuitW)}); })`);
     depart(); await promesse(`integrerWeekends([${eleveDe(dW)}], ${JSON.stringify(trimW)}, true)`);
     const luI = lu(), integre = J(`[...weDe(${eleveDe(dW)}).integre]`).join() === nuitW && J(`((S.ajust.get(${JSON.stringify(dW)}) || { d: {} }).d[${JSON.stringify(trimW)}] || {}).weekendNuits || []`).join() === nuitW, jI = A.db[T_JOU].id.length === nJ + 1 && journalComplet();
     depart(); await promesse(`annulerIntegrationWE(${eleveDe(dW)}, ${JSON.stringify(trimW)})`);
-    verifier(luI === '0,0,1,0' && integre && jI && lu() === '0,0,1,0' && J(`[...weDe(${eleveDe(dW)}).integre]`).length === 0 && A.db[T_JOU].id.length === nJ + 1 && journalComplet() && !A.erreurAffichee(),
-      'nuitées intégrées à la pension, puis intégration annulée : seul le journal est relu à chaque fois (avant : les quatre)', `${luI} · ${lu()} · ${integre} · ${A.erreurAffichee()}`);
+    verifier(luI === '1,1,1,1' && integre && jI && lu() === '1,1,1,1' && J(`[...weDe(${eleveDe(dW)}).integre]`).length === 0 && A.db[T_JOU].id.length === nJ + 1 && journalComplet() && !A.erreurAffichee(),
+      'nuitées intégrées à la pension, puis intégration annulée : les quatre tables de suivi sont relues à chaque fois (le journal est touché)', `${luI} · ${lu()} · ${integre} · ${A.erreurAffichee()}`);
     depart(); await promesse(`integrerWeekends([${eleveDe(dW)}], ${JSON.stringify(trimW)}, false).then(() => integrerWeekends([], ${JSON.stringify(trimW)}))`);
     await promesse(`majWeekend(${eleveDe(dW)}, c => { c.nuits.clear(); })`);
-    // maîtres au pair : « Classé sans suite » n'écrit dans aucune table de suivi ; « Recruté » corrige le régime (corrections et journal)
+    // maîtres au pair : « Classé sans suite » n'écrit dans aucune table de suivi (journal épargné) ; « Recruté » corrige le régime (corrections et journal : les quatre tables)
     const sansCand = !J('S.eleves.some(e => e[P.statut] !== NON_VENU && bool(e[COL_MAP.candidat]) === true && !estCategorie(e, "map"))');
     if (sansCand) I('window.__cm = [S.eleves.find(e => estInscrit(e) && !estCategorie(e, "map")), null]; window.__cm[1] = window.__cm[0][COL_MAP.candidat]; window.__cm[0][COL_MAP.candidat] = "Oui"');
     A.ouvrir('map'); await sleep(1000); I('S.mapFiltre = "tous"; vueMap()'); await sleep(200);
@@ -494,13 +496,13 @@ const fichier = (buf, nom) => ({ name: nom, size: buf.length, type: '', arrayBuf
     if (bS) { const idM = bS.dataset.mapSansSuite; depart(); bS.click(); await sleep(D + 300); const luS = lu();
       depart(); await clic(`[data-map-rouvrir="${idM}"]`, D + 300); const luR = lu(), regime0 = J(`S.eleves.find(e => e.id === ${idM})[COL.regime]`), nCor = J('S.corrections.length');
       depart(); await clic(`[data-map-recruter="${idM}"]`, D + 400);
-      verifier(luS === '0,0,0,0' && luR === '0,0,0,0' && lu() === '0,1,1,0' && J(`S.eleves.find(e => e.id === ${idM})[COL.regime]`) === J('regimeMAP()') && J('S.corrections.length') === nCor + 1 && journalComplet() && !A.erreurAffichee(),
-        'maître au pair : « Classé sans suite » et « Rouvrir » ne relisent aucune table de suivi, « Recruté » relit corrections et journal (avant : les quatre à chaque fois) ; le régime corrigé est affiché', `${luS} · ${luR} · ${lu()} · ${regime0} → ${J(`S.eleves.find(e => e.id === ${idM})[COL.regime]`)} · ${A.erreurAffichee()}`);
+      verifier(luS === '1,1,0,1' && luR === '1,1,0,1' && lu() === '1,1,1,1' && J(`S.eleves.find(e => e.id === ${idM})[COL.regime]`) === J('regimeMAP()') && J('S.corrections.length') === nCor + 1 && journalComplet() && !A.erreurAffichee(),
+        'maître au pair : « Classé sans suite » et « Rouvrir » ne relisent pas le journal (décisions, corrections et élèves hors démarche relus), « Recruté » relit les quatre tables (avant : les quatre à chaque fois) ; le régime corrigé est affiché', `${luS} · ${luR} · ${lu()} · ${regime0} → ${J(`S.eleves.find(e => e.id === ${idM})[COL.regime]`)} · ${A.erreurAffichee()}`);
       await promesse('annulerDerniere()'); await sleep(D); }
     else verifier(false, 'page des maîtres au pair : une candidature à classer', A.T('#vue').slice(0, 200));
     if (sansCand) I('window.__cm[0][COL_MAP.candidat] = window.__cm[1]');
     verifier(J('window.__memes()').length === 0, 'après ces enregistrements : même photo et même effectif que le calcul d’origine', J('window.__memes()').join(' '));
-    mesure('tables de suivi relues après chacun de ces enregistrements', 'avant : les quatre ; maintenant : le journal seul (bourse annuelle, verrouillage, déverrouillage, intégration des week-ends et son annulation), corrections et journal (date d’effet, mode de paiement, recrutement), aucune (candidature classée ou rouverte)');
+    mesure('tables de suivi relues après chacun de ces enregistrements', 'avant : les quatre ; maintenant : les quatre quand le journal est touché (bourse annuelle, verrouillage, déverrouillage, intégration des week-ends et son annulation, date d’effet, mode de paiement, recrutement), toutes sauf le journal sinon (candidature classée ou rouverte, décision FREGATA)');
   } catch (e) { verifier(false, 'P89 (pensions, week-ends, maîtres au pair) : le scénario va au bout', e && e.stack || e); }
 
   const erreurs = [...A.erreurs, ...B.erreurs].filter(x => !/Lecture incomplète|Journal des consultations|Table not found "Table_absente"/.test(x.msg));
