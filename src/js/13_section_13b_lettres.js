@@ -33,9 +33,12 @@ function texteRiche(doc, segs, x, y, w, { taille = 10.5, interligne = 1.38, poli
     lignes[lignes.length - 1].push(o); lw += wm;
   });
   const h = taille * 0.3528 * interligne;
-  // Les mots consécutifs de même style sont écrits d'un seul tenant (espacement natif, plus régulier)
+  // Les mots consécutifs de même style sont écrits d'un seul tenant (espacement natif, plus régulier) ; P120 (alpha 0.73.11) : un mot écrit avec
+  // la police complète (lettre inconnue des polices de base, police complète chargée) forme son propre morceau (avec l'espace qui le suit),
+  // mesuré et écrit avec elle
+  const complete = o => _policePDF.prete && BESOIN_POLICE_COMPLETE.test(pdfTexte(o.m));
   lignes.forEach(l => {
-    const runs = []; l.forEach(o => { const r = runs[runs.length - 1]; if (r && style(r) === style(o)) r.m += o.m; else runs.push({ ...o }); });
+    const runs = []; l.forEach(o => { const r = runs[runs.length - 1]; if (r && style(r) === style(o) && (o.m === ' ' || complete(r) === complete(o))) r.m += o.m; else runs.push({ ...o }); });
     // jsPDF ignore les espaces en début de texte : on les convertit en décalage
     let cx = x; runs.forEach((o, ri) => { doc.setFont(police, style(o)); doc.setFontSize(taille); const m = pdfTexte(o.m), lead = m.match(/^\s*/)[0];
       cx += doc.getTextWidth(lead) * (ri && runs[ri - 1].b && !o.b ? 1.6 : 1);   // après du gras, l'espace paraît plus étroit à l'écran : on l'élargit un peu

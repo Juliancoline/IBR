@@ -41,7 +41,7 @@ const S = {
   brut: [], fregata: [], decisions: new Map(), corrections: [], journal: [], anomalies: [], correctionsIllisibles: false, fStatut: 'a_traiter',
   fClasseF: '', fChamp: '', saisie: null, qModif: '', suiviOk: false, fregAttente: undefined, fregManquants: undefined, integrer: undefined,
   ongletJournal: 'courant', confArchive: false, mSel: new Set(), mMail: null, mBrouillon: null, mReglages: undefined, messagerie: null,
-  messagerieLigne: null,
+  messagerieLigne: null, webmailHotes: [],   // P126 (alpha 0.73.11) : hôtes de webmail autorisés (clé « webmail_hotes », module 10) ; vide : tout hôte https
   // Tarifs (module 11) : tarifs et leur ligne, ajustements, brouillon, onglet, confirmations
   tarifs: null, tarifsLigne: null, ajust: new Map(), brouillonTarifs: null, tarifsModifies: false, ongletTarifs: 'remises', confModule: undefined,
   ajuFormule: undefined, _periodesLues: undefined,

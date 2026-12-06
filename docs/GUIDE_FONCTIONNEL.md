@@ -1,6 +1,6 @@
 # Guide du widget Gestion des élèves (Interface Beau Regard)
 
-Version décrite : alpha 0.73 (publications d’essai 0.73.1 à 0.73.9) · mise à jour du 5 décembre 2026 · à tenir à jour à chaque version
+Version décrite : alpha 0.73 (publications d’essai 0.73.1 à 0.73.11) · mise à jour du 6 décembre 2026 · à tenir à jour à chaque version
 
 ## Table des matières
 
@@ -172,6 +172,7 @@ Version décrite : alpha 0.73 (publications d’essai 0.73.1 à 0.73.9) · mise 
   - [Ce qui a changé récemment (propositions P1 à P51)](#ce-qui-a-changé-récemment-propositions-p1-à-p51)
   - [Ce qui a changé récemment (propositions P52 à P75)](#ce-qui-a-changé-récemment-propositions-p52-à-p75)
   - [Ce qui a changé récemment (propositions P76 à P94)](#ce-qui-a-changé-récemment-propositions-p76-à-p94)
+  - [Ce qui a changé récemment (propositions P120 à P129)](#ce-qui-a-changé-récemment-propositions-p120-à-p129)
 - [21. Glossaire](#21-glossaire)
 - [22. Points à compléter par l’établissement ou l’auteur](#22-points-à-compléter-par-létablissement-ou-lauteur)
 
@@ -394,7 +395,7 @@ Le détail de ces écrans est au chapitre 12.
 6. **Saisir les règles d’accès.** Administration › Règles Grist donne, bloc par bloc, les règles à recopier dans les permissions avancées de Grist. Le propriétaire les saisit une seule fois. Tant qu’elles ne sont pas en place, seul le widget masque les pages : les données ne sont pas protégées dans Grist, et un bandeau rouge le rappelle sur l’accueil. Le cadre « Vérification automatique des règles installées » de cet onglet doit finir au vert.
 7. **Vérifier.** Dans Grist, « Voir en tant que » (permissions avancées) montre le document avec les droits d’une personne. Chaque personne peut aussi ouvrir « Mon accès », en bas de l’accueil, pour contrôler ce que son profil lui permet de voir.
 
-Le widget ne s’installe que par cette adresse. L’ancienne installation par copie de deux fichiers dans le « Custom Widget Builder » de Grist n’est plus proposée ni mise à jour. Le site juliancoline.github.io doit rester joignable depuis les postes : le widget y prend son code, ses outils (PDF, aperçu, Excel) et ses polices.
+Le widget ne s’installe que par cette adresse. L’ancienne installation par copie de deux fichiers dans le « Custom Widget Builder » de Grist n’est plus proposée ni mise à jour. Le site juliancoline.github.io doit rester joignable depuis les postes : le widget y prend son code, ses outils (PDF, aperçu, Excel) et ses polices. Saisissez l’adresse exactement ainsi (https://juliancoline.github.io/IBR/, ou …/IBR/index.html) : l’adresse …/IBR/dist/index.html sert aux essais sur un poste et ne doit pas être donnée à Grist.
 
 ## Le détail des premiers pas guidés
 
@@ -934,11 +935,11 @@ Dans un fichier PDF téléchargé sur votre ordinateur. Rien n’est écrit dans
 
 **Bon à savoir**
 
-- Les lettres qui n’existent pas dans l’alphabet latin courant (par exemple ł, ş, ğ, lettres cyrilliques) disparaissent du PDF. Vérifiez les noms concernés.
+- Les noms à lettres étrangères (par exemple ł, ř, ş, ğ, lettres grecques ou cyrilliques : « DVOŘÁK Michał ») sont écrits en entier. Pour cela, le widget télécharge une police complète (Noto Sans), publiée avec lui et vérifiée comme les autres outils, la première fois qu’un PDF en a besoin dans la session ; un PDF sans telle lettre n’en a pas besoin. Dans une lettre, un tel nom s’écrit sans empattement, au milieu d’un texte en Times. Si la police ne peut pas être téléchargée (réseau coupé), la lettre est écrite sous sa forme simple (« Michal ») et la barre d’état le signale (« nom adapté à la police du document »). Les écritures hors de ces alphabets (chinois, arabe…) sont retirées, et signalées de la même façon.
 - En cas de problème, le message « Édition du PDF impossible » s’affiche. Le bouton « CSV », quand il existe, donne les mêmes données dans un tableau.
 - Une fois téléchargé, le fichier n’est plus protégé par les droits du widget : rangez-le avec soin.
 - Les PDF sont fabriqués dans votre navigateur, puis téléchargés sur votre ordinateur. Pour cela, le widget charge un outil de fabrication de PDF publié avec lui (même site que le widget) et vérifie qu’il n’a pas été modifié. Si l’outil a été modifié, le navigateur le refuse et le message « Édition du PDF impossible » s’affiche.
-- Dans un fichier CSV, un texte qui commence par =, + ou @, ou par - suivi d’autre chose qu’un nombre, reçoit une apostrophe devant (« '+33 6 12 34 56 78 »). Sans elle, un tableur pourrait prendre ce texte pour une formule et l’exécuter : une famille pourrait ainsi glisser une formule dans un champ de son dossier. Les montants négatifs (« -12,50 ») restent tels quels. Si vous recopiez la valeur ailleurs, retirez l’apostrophe.
+- Dans un fichier CSV, un texte qui commence par =, + ou @, ou par - suivi d’autre chose qu’un nombre, reçoit une apostrophe devant (« '+44 20 7946 0958 »). Sans elle, un tableur pourrait prendre ce texte pour une formule et l’exécuter : une famille pourrait ainsi glisser une formule dans un champ de son dossier. Les montants négatifs (« -12,50 ») restent tels quels. Un numéro de téléphone français écrit « +33 6 12 34 56 78 » sort sous la forme « 06 12 34 56 78 », sans apostrophe ; un numéro étranger garde son « + » et l’apostrophe. Si vous recopiez la valeur ailleurs, retirez l’apostrophe.
 
 # 8. Élèves
 
@@ -1598,7 +1599,7 @@ Les fichiers sont téléchargés sur votre poste, sous le nom du tableau. Ils co
 **Bon à savoir**
 
 - Dans le PDF et le fichier Excel, une case cochée est notée « X ». Dans le CSV, elle est notée « Oui ».
-- Dans le CSV, une valeur qui commence par =, +, - ou @ reçoit une apostrophe devant (sauf un nombre, comme « -12,50 ») : c’est une protection contre les formules piégées (voir « Les documents PDF »). Le fichier Excel n’en met pas : il écrit toutes les valeurs comme du texte, jamais comme des formules.
+- Dans le CSV, une valeur qui commence par =, +, - ou @ reçoit une apostrophe devant (sauf un nombre, comme « -12,50 », et un numéro français « +33 … », écrit « 0… ») : c’est une protection contre les formules piégées (voir « Les documents PDF »). Le fichier Excel n’en met pas : il écrit toutes les valeurs comme du texte, jamais comme des formules.
 - Le PDF, le fichier Excel et le CSV sortent le même contenu : la classe de l’onglet affiché, sinon toutes les classes. Aucun export ne tient compte du filtre des lignes.
 - Des lignes et des colonnes vides, à remplir à la main, peuvent être ajoutées au PDF dans « Modèles de documents », modèle « Tableaux de travail ».
 - Si le fichier Excel ne peut pas être créé, un message propose d’utiliser le CSV.
@@ -1852,7 +1853,7 @@ Le domaine « Journal des modifications » en « Modification ».
 3. Dans la fenêtre « Signaler le changement », remplissez « À (séparer les adresses par des virgules) » et, si besoin, « Copie ».
 4. Relisez « Objet » et « Message ». Vous pouvez les modifier.
 5. Cochez « Mémoriser ces destinataires (pour toi seulement) et l’adresse du Bnum (pour tous) pour les prochains signalements » si ce sont toujours les mêmes.
-6. Dans « 1. Ouvrir le message prérempli », cliquez sur « Ouvrir dans Mél (Bnum) » ou sur « Ouvrir avec ma messagerie ». À côté du bouton du Bnum, le widget affiche le site qui va s’ouvrir (« → mel.din.developpement-durable.gouv.fr »).
+6. Dans « 1. Ouvrir le message prérempli », cliquez sur « Ouvrir dans Mél (Bnum) » ou sur « Ouvrir avec ma messagerie ». À côté du bouton du Bnum, le widget affiche le site qui va s’ouvrir (« → mel.din.developpement-durable.gouv.fr »). Avec le réglage de départ (« Court »), le message ouvert dans le Bnum ne contient ni le nom de l’élève ni le détail du changement : si les destinataires en ont besoin, cliquez sur « Copier le message complet » et collez-le dans le courriel.
 7. Dans votre messagerie, relisez puis envoyez le message.
 8. Revenez au widget et cliquez sur « Marquer comme signalé ».
 
@@ -1866,18 +1867,20 @@ Si le message s’ouvre mal :
 
 - Le widget n’envoie aucun courriel lui-même. Le message part de votre messagerie, sous votre nom.
 - « Marquer comme signalé » écrit la date et les destinataires sur les lignes du journal (colonne « Signalé »).
-- Les destinataires mémorisés, l’adresse de la messagerie et le mode d’affichage sont rangés dans la table « Parametres_generaux ».
+- Les destinataires mémorisés, l’adresse de la messagerie, le mode d’affichage, le contenu mis dans le lien du webmail et la liste des webmails autorisés sont rangés dans la table « Parametres_generaux ».
 
 **Bon à savoir**
 
-- Le message contient le nom de l’élève, sa classe, l’information changée, l’ancienne et la nouvelle valeur. Vérifiez les destinataires avant d’envoyer.
+- Le message affiché dans la fenêtre contient le nom de l’élève, sa classe, l’information changée, l’ancienne et la nouvelle valeur. Le message ouvert dans le webmail n’en contient que la classe (ou le nombre d’élèves et leurs classes), sauf si le réglage « Contenu mis dans le lien du webmail » est sur « Complet » ; « Ouvrir avec ma messagerie » prend toujours le message complet. Vérifiez les destinataires avant d’envoyer.
 - Si vous fermez la fenêtre sans cliquer sur « Marquer comme signalé », la ligne reste « non signalée », même si le courriel est parti.
 - L’adresse de la messagerie et les destinataires ne sont mémorisés qu’au clic sur « Marquer comme signalé », et seulement si la case « Mémoriser » est cochée. Le mode d’affichage, lui, est toujours retenu.
 - Les destinataires mémorisés sont propres à chaque personne. Tant que vous n’avez pas mémorisé les vôtres, le widget propose les anciens destinataires communs. L’adresse du Bnum, elle, vaut pour tout le monde.
 - L’adresse du Bnum doit commencer par « https:// ». Une autre adresse est ignorée : le widget garde l’adresse d’origine et écrit « adresse saisie refusée » à côté du bouton.
 - **Réglages de la messagerie.** En haut de la page, le bloc replié « Réglages de la messagerie (pour tous) » est montré aux profils qui modifient le journal, même si le journal est vide. Il règle le nom du webmail affiché sur le bouton, son adresse, le nombre d’adresses par courriel groupé du publipostage, la signature ajoutée à la fin des messages, et la case « Pas de webmail : ne proposer que la messagerie de l’ordinateur ». « Enregistrer ces réglages » vaut pour tout le monde. Dans ce guide, « Mél (Bnum) » et « Bnum » sont les noms de départ : votre écran porte le nom réglé. Le choix « Affichage » de la fenêtre n’est pas enregistré par ce bloc : il l’est par « Marquer comme signalé ».
+- **Contenu mis dans le lien du webmail.** Réglage du même bloc. « Court » (au départ) : le message ouvert dans le webmail dit seulement « Changement dans le dossier d’un élève de 2nde B : voir le journal des modifications du widget », sans nom ni détail ; le message complet reste affiché dans la fenêtre « Signaler le changement », avec le bouton « Copier le message complet » si vous voulez le coller dans le courriel. « Complet » : l’objet et le message entiers, comme avant. « Ouvrir avec ma messagerie » prend toujours le message complet. Les courriels du publipostage ne sont pas concernés.
+- **Webmails autorisés.** Liste réglée par l’administration, en bas du même bloc (un nom de site par ligne, par exemple webmail.exemple.fr ; vingt au plus). Elle ne s’enregistre qu’avec le domaine « Administration » en « Modification » (bouton « Enregistrer la liste des webmails autorisés ») ; les autres profils qui voient le bloc la lisent sans pouvoir la changer. Vide au départ : toute adresse https est acceptée, et un conseil invite l’administration à la remplir. Remplie : seuls ces webmails s’ouvrent ; pour tout autre site, les boutons du webmail sont grisés et un message explique pourquoi, dans « Signaler le changement » comme dans les courriels du publipostage. « Ma messagerie » reste possible. Le nom doit être exactement celui de la liste : « webmail.exemple.fr.autre-site.com » n’est pas « webmail.exemple.fr ».
 - Une adresse de destinataire mal formée est laissée hors du message ; la fenêtre la liste en rouge (« Adresse non reconnue, laissée hors du message »). La forme « Nom <adresse> », copiée d’une messagerie, est acceptée.
-- L’objet et le message passent dans l’adresse qui ouvre le webmail : c’est le seul moyen de préremplir le message. Cette adresse est chiffrée (https) et va directement au serveur de votre messagerie.
+- L’objet et le message passent dans l’adresse qui ouvre le webmail : c’est le seul moyen de préremplir le message. Cette adresse est chiffrée (https) et va directement au serveur de votre messagerie, mais elle peut rester dans l’historique du navigateur et dans les journaux de ce serveur : c’est pourquoi, au départ, elle ne contient qu’un message court (réglage « Contenu mis dans le lien du webmail »).
 - Il faut au moins un destinataire. Sinon le widget répond : « Indique au moins un destinataire. »
 - Si « Signalement impossible » s’affiche après « Marquer comme signalé », fermez la fenêtre et regardez la colonne « Signalé » : les lignes ont pu être marquées, seul l’enregistrement de vos réglages de messagerie a échoué.
 - À compléter : la liste des changements que l’établissement demande de signaler, et à qui.
@@ -2417,7 +2420,7 @@ Le message et les adresses sont transmis à votre messagerie dans le lien qui l�
 - L’objet et le texte se modifient dans le bloc « Courriel » de la page, pas dans cette fenêtre.
 - Dans un courriel groupé, les informations propres à chaque élève restent vides : un avertissement le signale.
 - La lettre PDF n’est pas jointe automatiquement.
-- L’adresse du webmail changée dans cette fenêtre est gardée jusqu’à la fin de votre session. Un profil qui modifie le journal peut l’enregistrer pour tous avec « Enregistrer cette adresse pour tous ». Elle doit commencer par « https:// » ; le site qui va s’ouvrir s’affiche à côté. Le nom du webmail, la signature et la taille des lots se règlent dans la page Modifications (« Réglages de la messagerie »). Si l’établissement a coché « Pas de webmail », seule « Ma messagerie » est proposée.
+- L’adresse du webmail changée dans cette fenêtre est gardée jusqu’à la fin de votre session. Un profil qui modifie le journal peut l’enregistrer pour tous avec « Enregistrer cette adresse pour tous ». Elle doit commencer par « https:// » ; le site qui va s’ouvrir s’affiche à côté. Si l’administration a rempli la liste des webmails autorisés, un site hors de la liste est refusé : les boutons « Ouvrir » restent grisés. Le nom du webmail, la signature et la taille des lots se règlent dans la page Modifications (« Réglages de la messagerie »). Si l’établissement a coché « Pas de webmail », seule « Ma messagerie » est proposée.
 - Une adresse de famille mal formée (par exemple avec « ?bcc= ») est marquée « adresse non valable » dans la liste. Elle n’entre dans aucun courriel, ni individuel ni groupé : corrigez-la dans le dossier.
 
 ## Candidatures des parents aux instances
@@ -4181,11 +4184,11 @@ Les données de santé se trouvent dans les colonnes médicales du formulaire, d
 
 ## Ce qui sort du document Grist
 
-- **Fichiers téléchargés.** PDF, CSV, Excel, sauvegardes et correspondance du formulaire sont enregistrés sur le poste de la personne. Ils ne sont plus protégés par les droits de Grist. Dans un CSV, une valeur qui commence par = + - ou @ reçoit une apostrophe devant (« '+33 6… ») pour qu’un tableur ne l’exécute pas comme une formule : c’est voulu, retire-la si tu recopies la valeur (par exemple dans FREGATA). L’export Excel n’en met pas.
-- **Courriels.** Le widget prépare les courriels et ouvre la messagerie du poste ou le webmail de l’établissement : le texte et les adresses passent dans le lien qui l’ouvre. Il n’envoie rien lui-même.
+- **Fichiers téléchargés.** PDF, CSV, Excel, sauvegardes et correspondance du formulaire sont enregistrés sur le poste de la personne. Ils ne sont plus protégés par les droits de Grist. Dans un CSV, une valeur qui commence par = + - ou @ reçoit une apostrophe devant (« '+44 20… ») pour qu’un tableur ne l’exécute pas comme une formule : c’est voulu, retire-la si tu recopies la valeur (par exemple dans FREGATA). Un numéro français « +33 6… » sort sous la forme « 06… », sans apostrophe. L’export Excel n’en met pas.
+- **Courriels.** Le widget prépare les courriels et ouvre la messagerie du poste ou le webmail de l’établissement : le texte et les adresses passent dans le lien qui l’ouvre. Il n’envoie rien lui-même. Ce lien peut rester dans l’historique du navigateur et dans les journaux du serveur de messagerie : pour un signalement de changement, le lien du webmail ne contient au départ qu’un message court, sans nom d’élève ni détail (réglage « Contenu mis dans le lien du webmail », page Modifications). Les courriels du publipostage contiennent le courrier destiné à la famille. Si l’administration a rempli la liste des webmails autorisés, aucun autre site de webmail ne peut s’ouvrir.
 - **Mémoire du navigateur.** Le navigateur garde l’adresse du compte de la personne, ses filtres, tris et onglets, et le dernier mode de recherche. Si la table des notes manque, il garde aussi les visites guidées déjà vues. Aucune donnée d’élève n’y est rangée.
-- **Outils chargés depuis Internet.** Pour fabriquer les PDF, afficher leur aperçu et produire les fichiers Excel, le widget charge des outils publiés avec lui, sur le même site que le widget (juliancoline.github.io), et vérifie leur empreinte avant de les utiliser. Les polices de caractères viennent du même endroit. La bibliothèque de liaison avec Grist vient de docs.getgrist.com, à chaque ouverture du widget. Ce site voit l’adresse IP du poste et l’heure. Ces chargements ne contiennent aucune donnée d’élève.
-- **Barrière du navigateur.** La page du widget (juliancoline.github.io/IBR) demande au navigateur de refuser tout autre site : aucun script venu d’ailleurs ne peut s’exécuter et aucune donnée ne peut être envoyée vers un autre site, même en cas d’erreur dans le widget. Cette barrière s’appelle « Content-Security-Policy ».
+- **Outils chargés depuis Internet.** Pour fabriquer les PDF, afficher leur aperçu et produire les fichiers Excel, le widget charge des outils publiés avec lui, sur le même site que le widget (juliancoline.github.io), et vérifie leur empreinte avant de les utiliser. Les polices de caractères viennent du même endroit, dont la police complète des PDF, téléchargée seulement quand un PDF contient un nom à lettres étrangères. La bibliothèque de liaison avec Grist vient de docs.getgrist.com, à chaque ouverture du widget ; elle n’a pas d’empreinte, et l’auteur du widget surveille ses changements. Ce site voit l’adresse IP du poste et l’heure. Ces chargements ne contiennent aucune donnée d’élève.
+- **Barrière du navigateur.** La page du widget (juliancoline.github.io/IBR) demande au navigateur de refuser tout autre site : aucun script venu d’ailleurs ne peut s’exécuter et aucune donnée ne peut être envoyée vers un autre site, même en cas d’erreur dans le widget. Cette barrière s’appelle « Content-Security-Policy ». Depuis l’alpha 0.73.11, elle n’accepte du site juliancoline.github.io que les deux dossiers du widget (IBR/dist et IBR/lib), et non plus tout le site.
 - **Liens sortants.** Un numéro de dossier ouvre le dossier sur le site de la démarche. Une pièce ouvre le document sur Fichiers. Un téléphone ou un courriel ouvre l’application correspondante du poste.
 
 ## À fixer par l’établissement
@@ -4367,7 +4370,7 @@ Cette liste résume, espace par espace, les changements visibles apportés par l
 - Le message de la barre d’état s’efface seul après quelques secondes (plus longtemps pour un message long). Le bandeau d’erreur se ferme avec « ✕ ».
 - « ← Retour » ramène à l’endroit quitté : la fiche d’un élève, la liste d’une classe, une fiche santé, un cahier, un plan, un tableau.
 - En consultation seule, le bandeau reste affiché sur les pages qui se redessinent ; les filtres du publipostage et les tuiles des plans restent utilisables.
-- Dans les PDF, une lettre que la police ne connaît pas est remplacée par sa forme simple (« Łukasz » devient « Lukasz ») et la barre d’état le signale.
+- Dans les PDF, une lettre que la police ne connaît pas est remplacée par sa forme simple (« Łukasz » devient « Lukasz ») et la barre d’état le signale. Depuis l’alpha 0.73.11, ces lettres sont écrites en entier (voir « Ce qui a changé récemment (propositions P120 à P129) ») ; la forme simple ne sert plus que si la police complète ne peut pas être téléchargée.
 
 **Accueil.** Les alertes qui empêchent de travailler (compte non déclaré, aucun élève lisible, synchronisation en échec, corrections illisibles, données non protégées) sont affichées en haut. La tuile FREGATA rappelle les sorties et arrivées à reporter.
 
@@ -4434,6 +4437,18 @@ Les propositions P76 à P94, publiées avec l’alpha 0.73.9, rendent le widget 
 - **Administration.** « Mon accès » et « Données et RGPD » demandent leurs tables en même temps.
 
 **Ce qui ne change pas.** « ↶ Annuler » et la corbeille reposent toujours sur l’état lu dans Grist juste avant l’écriture. L’ancien import FREGATA va toujours dans la corbeille. Ce que le widget garde pour aller plus vite est refait dès qu’une donnée change, et oublié au changement de profil ; rien de nouveau n’est gardé dans le navigateur.
+
+## Ce qui a changé récemment (propositions P120 à P129)
+
+Les propositions P120 à P129, publiées avec l’alpha 0.73.11, referment les points laissés ouverts après le lot de sécurité 5. Aucune règle Grist n’est à changer. Ce qu’il faut régler et contrôler est dans `docs/NOTE_VERSION_0.73.md` ; l’état de chaque proposition est dans `docs/PROPOSITIONS.md`.
+
+**PDF.** Les noms à lettres étrangères (latin étendu, grec, cyrillique : « DVOŘÁK Michał ») sont écrits en entier, dans tous les PDF. La police complète n’est téléchargée que si un PDF en a besoin ; un PDF sans telle lettre est le même qu’avant (chapitre 7, « Les documents PDF »).
+
+**CSV.** Un numéro de téléphone français « +33 6 12 34 56 78 » sort sous la forme « 06 12 34 56 78 », sans apostrophe. Un numéro étranger garde son apostrophe.
+
+**Modifications.** Dans « Signaler le changement », le message ouvert dans le webmail est court, sans nom d’élève ni détail ; le message complet reste dans la fenêtre, avec « Copier le message complet ». Le bloc « Réglages de la messagerie » a deux nouveaux réglages : « Contenu mis dans le lien du webmail » (« Court » au départ, ou « Complet ») et « Webmails autorisés » (liste vide au départ, réglée par l’administration). Liste remplie, un autre site de webmail ne s’ouvre pas, ni ici ni dans les courriels du publipostage (chapitre 11).
+
+**Ce qui ne change pas.** Les courriels du publipostage gardent leur message complet. Rien d’autre ne change à l’écran. La barrière de sécurité de la page est plus étroite (chapitre 19), sans effet visible.
 
 # 21. Glossaire
 
@@ -4533,6 +4548,7 @@ Cette liste reprend toutes les mentions « À compléter » du guide, chapitre p
 - Les personnes à prévenir par courriel quand une donnée change (agent comptable, autre service).
 - L’adresse de la messagerie de l’établissement, si ce n’est pas celle qui est proposée d’office.
 - La liste des changements que l’établissement demande de signaler, et à qui. *(section : Modifications : signaler un changement par courriel)*
+- Les sites de webmail à inscrire dans la liste des webmails autorisés, et si les destinataires des signalements ont accès au widget (sinon, le message court ne leur suffit pas). *(section : Modifications : signaler un changement par courriel)*
 
 **12. Secrétariat : dossier scolaire, examens, discipline et courriers**
 

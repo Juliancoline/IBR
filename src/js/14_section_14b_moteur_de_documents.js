@@ -342,18 +342,25 @@ const AVOIR_EXEMPLE = { Numero: 'AV-2026-000', Eleve: 'EXEMPLE Camille', Classe:
 async function lettreExemple(cle, d, telecharger) {
   await chargerJsPDF(); await chargerUneFois(chargerDiscipline).catch(() => {});
   if (!S.disc) throw new Error('paramètres du conseil de discipline non lisibles avec ton profil');
-  const garde = S.modeles.get(cle); S.modeles.set(cle, { ...(garde || {}), d });
   const faux = { id: -9999, [COL.dossier]: '-9999', [COL.nom]: 'EXEMPLE', [COL.prenom]: 'Camille', [COL.classe]: classesEx()[0], [COL.civilite]: 'Mme' };
-  S.eleves.push(faux);
-  try {
+  {
     const auj = new Date(), c = { dossier: '-9999', date: isoJ(new Date(auj.getTime() + 10 * 864e5)), heure: '09:00', dateLettre: isoJ(auj), numero: '000', classeLib: classesEx()[0],
       motifs: 'Exemple de motif : manquements répétés au règlement intérieur.', chapitres: ['Chapitre exemple : respect des personnes et des biens'], decision: { sanction: 'Exemple de sanction', date: isoJ(auj) } };
     const dest = { type: 'famille', nom: 'M. et Mme EXEMPLE', adresse: '1 rue de l’Exemple\n00000 VILLE', civ: 'M.' };
-    const doc = new window.jspdf.jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
-    if (cle === 'notification') { lettreNotification(doc, c, dest, 11); doc.addPage(); versoRecours(doc); } else lettreDiscipline(doc, c, dest, 10.5);
+    // P120 : fabriqué par pdfAvecPolice (une seconde fois, avec la police complète, si un texte en a besoin). L'élève fictif et les réglages
+    // affichés ne sont posés que pendant la fabrication, qui est synchrone (alpha 0.73.11) : jamais pendant le chargement de la police
+    const doc = await pdfAvecPolice(() => {
+      const garde = S.modeles.get(cle); S.modeles.set(cle, { ...(garde || {}), d });
+      S.eleves.push(faux);
+      try {
+        const doc = new window.jspdf.jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+        if (cle === 'notification') { lettreNotification(doc, c, dest, 11); doc.addPage(); versoRecours(doc); } else lettreDiscipline(doc, c, dest, 10.5);
+        return doc;
+      } finally { S.eleves.splice(S.eleves.indexOf(faux), 1); if (garde) S.modeles.set(cle, garde); else S.modeles.delete(cle); }
+    });
     if (telecharger) { doc.save(`Exemple_${cle}.pdf`); return null; }
     return { buffer: doc.output('arraybuffer'), pages: doc.internal.getNumberOfPages() };
-  } finally { S.eleves.splice(S.eleves.indexOf(faux), 1); if (garde) S.modeles.set(cle, garde); else S.modeles.delete(cle); }
+  }
 }
 // PDF d'exemple d'un document, avec les réglages affichés (même non enregistrés) : renvoie { buffer, pages }, ou le télécharge
 async function pdfExemple(cle, d, telecharger = false) {

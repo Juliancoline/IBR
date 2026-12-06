@@ -148,10 +148,14 @@ async function pdfConvocations(c, liste, nom) {
     if (!c.dossier) return erreur('Choisis d’abord l’élève.');
     if (!c.date || !c.heure) return erreur('Indique la date et l’heure du conseil.');
     etat('Préparation des convocations…'); await chargerJsPDF(); await chargerUneFois(chargerModeles);
-    const doc = new window.jspdf.jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
-    const essai = documentEssai();
-    liste.forEach((d, i) => {
-      if (i) doc.addPage(); lettreAjustee(doc, essai, [10.5, 10, 9.5, 9, 8.5, 8], (dc, t) => lettreDiscipline(dc, c, d, t));   // P93, P104
+    // P120 : fabriqué par pdfAvecPolice (une seconde fois, avec la police complète, si un texte en a besoin)
+    const doc = await pdfAvecPolice(() => {
+      const doc = new window.jspdf.jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+      const essai = documentEssai();
+      liste.forEach((d, i) => {
+        if (i) doc.addPage(); lettreAjustee(doc, essai, [10.5, 10, 9.5, 9, 8.5, 8], (dc, t) => lettreDiscipline(dc, c, d, t));   // P93, P104
+      });
+      return doc;
     });
     doc.save(`${nomDeFichier(nom)}.pdf`); etat(`${liste.length} convocation${liste.length > 1 ? 's' : ''} éditée${liste.length > 1 ? 's' : ''}`);
   } catch (err) { etat(''); erreur(`Édition impossible : ${err.message}`); }
@@ -236,11 +240,15 @@ async function pdfNotifications(c, liste, nom) {
     if (!(c.decision || {}).sanction) return erreur('Indique d’abord la sanction prononcée (partie « Décision du conseil »).');
     if (recoursIncomplet()) return erreur(MSG_RECOURS);
     etat('Préparation des notifications…'); await chargerJsPDF(); await chargerUneFois(chargerModeles);
-    const doc = new window.jspdf.jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
-    const essai = documentEssai();
-    liste.forEach((d, i) => {
-      if (i) doc.addPage(); lettreAjustee(doc, essai, [11, 10.5, 10, 9.5, 9, 8.5], (dc, t) => lettreNotification(dc, c, d, t));   // P93, P104
-      doc.addPage(); versoRecours(doc);
+    // P120 : fabriqué par pdfAvecPolice (une seconde fois, avec la police complète, si un texte en a besoin)
+    const doc = await pdfAvecPolice(() => {
+      const doc = new window.jspdf.jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+      const essai = documentEssai();
+      liste.forEach((d, i) => {
+        if (i) doc.addPage(); lettreAjustee(doc, essai, [11, 10.5, 10, 9.5, 9, 8.5], (dc, t) => lettreNotification(dc, c, d, t));   // P93, P104
+        doc.addPage(); versoRecours(doc);
+      });
+      return doc;
     });
     doc.save(`${nomDeFichier(nom)}.pdf`); etat('Notification éditée (recto : décision, verso : voies de recours)');
   } catch (err) { etat(''); erreur(`Édition impossible : ${err.message}`); }

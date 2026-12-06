@@ -553,59 +553,65 @@ function vueListeGenerale() {
 async function pdfListeGenerale(classes, F, G, total, dateListe = '') {
   try {
     etat('Préparation du PDF…'); await chargerJsPDF();
-    const doc = new window.jspdf.jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
-    const W = doc.internal.pageSize.getWidth(), H = doc.internal.pageSize.getHeight(), mx = 8, haut = 16, bas = H - 12;
-    const coul = { F: [168, 67, 107], G: [29, 111, 163] }, legende = legendeRegimes(classes.flatMap(g => g.l.map(x => x.regime)));
-    // Placement en colonnes : on cherche la plus grande hauteur de ligne qui fait tout tenir sur la page
-    const placer = (lh, nc) => {
-      const cap = Math.floor((bas - haut) / lh), cols = [[]]; let reste = cap;
-      for (const g of classes) {
-        let i = 0, suite = false;
-        while (i < g.l.length) {
-          if (reste < 3) { cols.push([]); reste = cap; }
-          const n = Math.min(g.l.length - i, reste - 2.2 < 1 ? 0 : Math.floor(reste - 2.2));
-          if (n <= 0) { cols.push([]); reste = cap; continue; }
-          cols[cols.length - 1].push({ g, de: i, a: i + n, suite }); reste -= n + 2.2 + 0.5; i += n; suite = true;
+    // P120 : fabriqué par pdfAvecPolice (une seconde fois, avec la police complète, si un texte en a besoin). Le titre (modèle relu de Grist) est
+    // lu avant : la fabrication reste synchrone, aucun autre PDF ne peut se glisser pendant qu'elle compte les lettres (relecture, alpha 0.73.11)
+    const titre = await titreModele('liste-classes', `${titreEtab()} · Élèves par classe ${anneeScolaire()}`);
+    const doc = await pdfAvecPolice(() => {
+      const doc = new window.jspdf.jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
+      const W = doc.internal.pageSize.getWidth(), H = doc.internal.pageSize.getHeight(), mx = 8, haut = 16, bas = H - 12;
+      const coul = { F: [168, 67, 107], G: [29, 111, 163] }, legende = legendeRegimes(classes.flatMap(g => g.l.map(x => x.regime)));
+      // Placement en colonnes : on cherche la plus grande hauteur de ligne qui fait tout tenir sur la page
+      const placer = (lh, nc) => {
+        const cap = Math.floor((bas - haut) / lh), cols = [[]]; let reste = cap;
+        for (const g of classes) {
+          let i = 0, suite = false;
+          while (i < g.l.length) {
+            if (reste < 3) { cols.push([]); reste = cap; }
+            const n = Math.min(g.l.length - i, reste - 2.2 < 1 ? 0 : Math.floor(reste - 2.2));
+            if (n <= 0) { cols.push([]); reste = cap; continue; }
+            cols[cols.length - 1].push({ g, de: i, a: i + n, suite }); reste -= n + 2.2 + 0.5; i += n; suite = true;
+          }
         }
-      }
-      return cols.length <= nc ? cols : null;
-    };
-    let lh = 4.2, nc = 5, cols = null;
-    for (; lh >= 2.3 && !cols; lh -= 0.1) for (nc = 5; nc <= 7 && !cols; nc++) cols = placer(lh, nc);
-    lh += 0.1;
-    if (!cols) { lh = 2.3; for (nc = 8; nc <= 40 && !cols; nc++) cols = placer(lh, nc); }   // très gros effectif : colonnes plus étroites plutôt qu'un échec
-    if (!cols) throw new Error('trop d’élèves pour une seule page');
-    nc = cols.length;
-    const cw = (W - 2 * mx) / Math.max(nc, 5), taille = Math.min(8.5, lh / 0.3528 * 0.82);
-    doc.setFont('helvetica', 'bold'); doc.setFontSize(12); doc.setTextColor(20);
-    doc.text(pdfTexte(await titreModele('liste-classes', `${titreEtab()} · Élèves par classe ${anneeScolaire()}`) + (dateListe ? ` · au ${dateListe}` : '')), mx, 9);
-    doc.setFont('helvetica', 'normal'); doc.setFontSize(8); doc.setTextColor(90);
-    doc.text(pdfTexte(`Filles ${F} · Garçons ${G} · Total ${total} · F fille (nom en rose), G garçon (nom en bleu) · ${legende.map(r => `${r.code} ${r.libelle}`).join(', ')}`), mx, 13);
-    cols.forEach((col, ci) => {
-      let y = haut; const x = mx + ci * cw;
-      col.forEach(({ g, de, a, suite }) => {
-        // couleurClasse peut rendre une forme courte (#abc) : elle est développée, le PDF attend trois octets
-        const c0 = couleurClasse(g.c), c = c0.length < 7 ? c0.replace(/^#(.)(.)(.).*$/, '#$1$1$2$2$3$3') : c0, rgb = rgbDe(c);
-        doc.setFillColor(...rgb); doc.rect(x, y, cw - 2.5, lh * 1.25, 'F');
-        doc.setTextColor(255); doc.setFont('helvetica', 'bold'); doc.setFontSize(taille);
-        doc.text(pdfTexte(`${courtClasse(g.c)}${suite ? ' (suite)' : ''}`), x + 1.2, y + lh * 0.95); doc.text(suite ? '' : String(g.l.length), x + cw - 4, y + lh * 0.95, { align: 'right' });
-        y += lh * 1.25 + lh * 0.95;   // sous le bandeau de la classe : ligne de base du premier élève
-        g.l.slice(de, a).forEach(xe => {
-          const sx = sexe(xe.e), code = codeRegime(xe.regime);
-          // lettre F ou G en gris foncé devant le nom : le sexe se lit aussi sans la couleur (impression noir et blanc, daltonisme)
-          const lettre = ({ F: 'F', G: 'G' })[sx] || '', dx = taille * 0.3528 * 0.95;
-          if (lettre) { doc.setFont('helvetica', 'bold'); doc.setTextColor(70, 70, 70); doc.text(lettre, x + 1, y); }
-          doc.setFont('helvetica', 'normal'); doc.setTextColor(...(coul[sx] || [40, 40, 40]));
-          const nom = doc.splitTextToSize(pdfTexte(`${maj(xe.e[COL.nom])} ${xe.e[COL.prenom] || ''}`), cw - 13 - dx)[0];
-          doc.text(nom, x + 1 + dx, y);
-          doc.setFont('helvetica', 'bold'); doc.setTextColor(...couleurRegimePDF(xe.regime)); doc.text(pdfTexte(code), x + cw - 4, y, { align: 'right' });
-          y += lh;
+        return cols.length <= nc ? cols : null;
+      };
+      let lh = 4.2, nc = 5, cols = null;
+      for (; lh >= 2.3 && !cols; lh -= 0.1) for (nc = 5; nc <= 7 && !cols; nc++) cols = placer(lh, nc);
+      lh += 0.1;
+      if (!cols) { lh = 2.3; for (nc = 8; nc <= 40 && !cols; nc++) cols = placer(lh, nc); }   // très gros effectif : colonnes plus étroites plutôt qu'un échec
+      if (!cols) throw new Error('trop d’élèves pour une seule page');
+      nc = cols.length;
+      const cw = (W - 2 * mx) / Math.max(nc, 5), taille = Math.min(8.5, lh / 0.3528 * 0.82);
+      doc.setFont('helvetica', 'bold'); doc.setFontSize(12); doc.setTextColor(20);
+      doc.text(pdfTexte(titre + (dateListe ? ` · au ${dateListe}` : '')), mx, 9);
+      doc.setFont('helvetica', 'normal'); doc.setFontSize(8); doc.setTextColor(90);
+      doc.text(pdfTexte(`Filles ${F} · Garçons ${G} · Total ${total} · F fille (nom en rose), G garçon (nom en bleu) · ${legende.map(r => `${r.code} ${r.libelle}`).join(', ')}`), mx, 13);
+      cols.forEach((col, ci) => {
+        let y = haut; const x = mx + ci * cw;
+        col.forEach(({ g, de, a, suite }) => {
+          // couleurClasse peut rendre une forme courte (#abc) : elle est développée, le PDF attend trois octets
+          const c0 = couleurClasse(g.c), c = c0.length < 7 ? c0.replace(/^#(.)(.)(.).*$/, '#$1$1$2$2$3$3') : c0, rgb = rgbDe(c);
+          doc.setFillColor(...rgb); doc.rect(x, y, cw - 2.5, lh * 1.25, 'F');
+          doc.setTextColor(255); doc.setFont('helvetica', 'bold'); doc.setFontSize(taille);
+          doc.text(pdfTexte(`${courtClasse(g.c)}${suite ? ' (suite)' : ''}`), x + 1.2, y + lh * 0.95); doc.text(suite ? '' : String(g.l.length), x + cw - 4, y + lh * 0.95, { align: 'right' });
+          y += lh * 1.25 + lh * 0.95;   // sous le bandeau de la classe : ligne de base du premier élève
+          g.l.slice(de, a).forEach(xe => {
+            const sx = sexe(xe.e), code = codeRegime(xe.regime);
+            // lettre F ou G en gris foncé devant le nom : le sexe se lit aussi sans la couleur (impression noir et blanc, daltonisme)
+            const lettre = ({ F: 'F', G: 'G' })[sx] || '', dx = taille * 0.3528 * 0.95;
+            if (lettre) { doc.setFont('helvetica', 'bold'); doc.setTextColor(70, 70, 70); doc.text(lettre, x + 1, y); }
+            doc.setFont('helvetica', 'normal'); doc.setTextColor(...(coul[sx] || [40, 40, 40]));
+            const nom = doc.splitTextToSize(pdfTexte(`${maj(xe.e[COL.nom])} ${xe.e[COL.prenom] || ''}`), cw - 13 - dx)[0];
+            doc.text(nom, x + 1 + dx, y);
+            doc.setFont('helvetica', 'bold'); doc.setTextColor(...couleurRegimePDF(xe.regime)); doc.text(pdfTexte(code), x + cw - 4, y, { align: 'right' });
+            y += lh;
+          });
+          y += lh * 0.5 - lh * 0.95 + lh;   // espace avant la classe suivante (y repart en haut de bandeau)
         });
-        y += lh * 0.5 - lh * 0.95 + lh;   // espace avant la classe suivante (y repart en haut de bandeau)
       });
+      doc.setFontSize(7); doc.setTextColor(120); doc.setFont('helvetica', 'normal');
+      doc.text(pdfTexte(`${dateListe ? `Liste au ${dateListe} · ` : ''}Actualisé le ${new Date().toLocaleDateString('fr-FR')}`), W - mx, H - 5, { align: 'right' });
+      return doc;
     });
-    doc.setFontSize(7); doc.setTextColor(120); doc.setFont('helvetica', 'normal');
-    doc.text(pdfTexte(`${dateListe ? `Liste au ${dateListe} · ` : ''}Actualisé le ${new Date().toLocaleDateString('fr-FR')}`), W - mx, H - 5, { align: 'right' });
     doc.save(`Liste_eleves_par_classe${dateListe ? `_${dateListe.replace(/\//g, '-')}` : ''}.pdf`); etat('PDF téléchargé');
   } catch (err) { etat(''); erreur(`Édition du PDF impossible : ${err.message}`); }
 }

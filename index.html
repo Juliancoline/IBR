@@ -1,11 +1,11 @@
 <!DOCTYPE html>
 <html lang="fr"><head><meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-eval' https://docs.getgrist.com/grist-plugin-api.js; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; connect-src 'self'; worker-src blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src https://juliancoline.github.io/IBR/dist/ https://juliancoline.github.io/IBR/lib/ 'unsafe-eval' https://docs.getgrist.com/grist-plugin-api.js; style-src https://juliancoline.github.io/IBR/lib/ 'unsafe-inline'; font-src https://juliancoline.github.io/IBR/lib/; img-src https://juliancoline.github.io/IBR/lib/ data: blob:; connect-src https://juliancoline.github.io/IBR/lib/; worker-src blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Gestion des élèves (Interface Beau Regard) · alpha 0.73.10</title>
+<title>Gestion des élèves (Interface Beau Regard) · alpha 0.73.11</title>
 <script src="https://docs.getgrist.com/grist-plugin-api.js"></script></head>
 <body>
-<!-- Corps de la page du widget : Gestion des élèves alpha 0.73.10 (Interface Beau Regard : sécurité renforcée, installation par URL) -->
+<!-- Corps de la page du widget : Gestion des élèves alpha 0.73.11 (Interface Beau Regard : sécurité renforcée, installation par URL) -->
 <style>
   /* ===================================================================
      Charte graphique v49 : inspirée du Système de design de l'État (DSFR),
@@ -15,15 +15,15 @@
      =================================================================== */
   /* Polices hébergées avec le widget (alpha 0.73.5) : dossier lib/polices/, copies de @gouvfr/dsfr 1.12.1 et @fontsource/albert-sans 5.1.0
      (licences à côté). Adresses relatives à la page ; construire.js les réécrit pour dist/index.html. */
-  @font-face { font-family: Marianne; font-weight: 300; font-display: swap; src: url(lib/polices/Marianne-Light.woff2) format("woff2"); }
-  @font-face { font-family: Marianne; font-weight: 400; font-display: swap; src: url(lib/polices/Marianne-Regular.woff2) format("woff2"); }
-  @font-face { font-family: Marianne; font-weight: 400; font-style: italic; font-display: swap; src: url(lib/polices/Marianne-Regular_Italic.woff2) format("woff2"); }
-  @font-face { font-family: Marianne; font-weight: 500; font-display: swap; src: url(lib/polices/Marianne-Medium.woff2) format("woff2"); }
-  @font-face { font-family: Marianne; font-weight: 700; font-display: swap; src: url(lib/polices/Marianne-Bold.woff2) format("woff2"); }
+  @font-face { font-family: Marianne; font-weight: 300; font-display: swap; src: url(https://juliancoline.github.io/IBR/lib/polices/Marianne-Light.woff2) format("woff2"); }
+  @font-face { font-family: Marianne; font-weight: 400; font-display: swap; src: url(https://juliancoline.github.io/IBR/lib/polices/Marianne-Regular.woff2) format("woff2"); }
+  @font-face { font-family: Marianne; font-weight: 400; font-style: italic; font-display: swap; src: url(https://juliancoline.github.io/IBR/lib/polices/Marianne-Regular_Italic.woff2) format("woff2"); }
+  @font-face { font-family: Marianne; font-weight: 500; font-display: swap; src: url(https://juliancoline.github.io/IBR/lib/polices/Marianne-Medium.woff2) format("woff2"); }
+  @font-face { font-family: Marianne; font-weight: 700; font-display: swap; src: url(https://juliancoline.github.io/IBR/lib/polices/Marianne-Bold.woff2) format("woff2"); }
   /* Albert Sans (alpha 0.66) : police de l'identité Interface Beau Regard, pour les titres ; licence SIL Open Font License */
-  @font-face { font-family: "Albert Sans"; font-weight: 500; font-display: swap; src: url(lib/polices/albert-sans-latin-500-normal.woff2) format("woff2"); }
-  @font-face { font-family: "Albert Sans"; font-weight: 600; font-display: swap; src: url(lib/polices/albert-sans-latin-600-normal.woff2) format("woff2"); }
-  @font-face { font-family: "Albert Sans"; font-weight: 800; font-display: swap; src: url(lib/polices/albert-sans-latin-800-normal.woff2) format("woff2"); }
+  @font-face { font-family: "Albert Sans"; font-weight: 500; font-display: swap; src: url(https://juliancoline.github.io/IBR/lib/polices/albert-sans-latin-500-normal.woff2) format("woff2"); }
+  @font-face { font-family: "Albert Sans"; font-weight: 600; font-display: swap; src: url(https://juliancoline.github.io/IBR/lib/polices/albert-sans-latin-600-normal.woff2) format("woff2"); }
+  @font-face { font-family: "Albert Sans"; font-weight: 800; font-display: swap; src: url(https://juliancoline.github.io/IBR/lib/polices/albert-sans-latin-800-normal.woff2) format("woff2"); }
   :root {
     /* Couleurs de la charte */
     --primaire: #000091; --primaire-survol: #1212ff; --primaire-actif: #2323ff;
@@ -90,6 +90,8 @@
   .bouton:disabled { background: var(--fond-champ); color: var(--desactive); box-shadow: none; cursor: not-allowed; opacity: 1; }
   .bouton.second:disabled, .bouton.danger:disabled { background: transparent; box-shadow: inset 0 0 0 1px var(--contour); }
   a.bouton { text-decoration: none; }
+  /* P126 (alpha 0.73.11) : bouton-lien vers un webmail refusé par la liste des webmails autorisés (sans adresse, grisé comme un bouton désactivé) */
+  a.bouton[aria-disabled="true"] { background: var(--fond-champ); color: var(--desactive); box-shadow: inset 0 0 0 1px var(--contour); cursor: not-allowed; }
   label.bouton { display: inline-flex; }
   .lien-bouton { border: 0; background: none; color: var(--primaire); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; padding: 0; margin-left: auto; font-size: 13px; }
   button.retirer { border: 0; background: none; color: var(--erreur); cursor: pointer; font-size: 12px; padding: 2px 6px; margin-left: auto; line-height: 1; }
@@ -1349,5 +1351,5 @@
   <div id="vue"><div class="vide">Chargement des données…</div></div>
 </div>
 
-<script src="dist/widget_eleves_JS.js?v=alpha-0.73.10"></script>
+<script src="https://juliancoline.github.io/IBR/dist/widget_eleves_JS.js?v=alpha-0.73.11"></script>
 </body></html>

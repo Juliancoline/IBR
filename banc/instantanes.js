@@ -16,7 +16,9 @@
 // photo ne dépend ni de leur ordre ni de la vitesse de la machine (attentes en temps simulé, voir attendre).
 // Usage : node banc/instantanes.js <sortie.json>                  écrit la photo (environ deux minutes sur quatre cœurs)
 //         node banc/instantanes.js --comparer <a.json> <b.json>    affiche chaque écart (clé, avant, après), puis « aucun écart » ou « N écart(s) » ;
-//                                                                  code de sortie 1 s'il y en a
+//                                                                  code de sortie 1 s'il y en a ; le numéro de version (« alpha N.N »,
+//                                                                  « alpha N.N.N », « vN.N », « ?v=alpha-N.N.N ») est remplacé par
+//                                                                  « <version> » des deux côtés avant de comparer (voir sansVersion)
 // Variables : INSTANTANES_JS=<autre dist/widget_eleves_JS.js> (photo d'une autre construction, sans toucher à dist/) ;
 //             INSTANTANES_PARALLELE=<n> (lots lancés à la fois, 4 au plus par défaut).
 // La photo (JSON) : « couverture » (lots, profils, étapes, pages par profil, fiches, exports, gestes, appels à Grist, messages, exceptions),
@@ -44,9 +46,17 @@ if (process.argv[2] === '--comparer') {
   console.log(ecarts.length ? `\n${ecarts.length} écart(s)` : '\naucun écart');
   process.exit(ecarts.length ? 1 : 0);
 }
+// Numéro de version ramené à « <version> » (alpha 0.73.11) : chaque nouvelle version change la barre, l'aide, la sauvegarde… sur des centaines
+// d'étapes, sans intérêt pour la comparaison. Fait ici, à la comparaison seulement : la photo garde le texte exact, et les anciennes photos restent
+// comparables aux nouvelles. Limite : un fichier rangé par sa seule empreinte (PDF : « document complet #… ») ne peut pas être normalisé ; aucun PDF
+// du widget ne porte le numéro de version aujourd'hui.
+// (déclaration de fonction : le bloc --comparer ci-dessus s'exécute avant les déclarations const)
+function sansVersion(s) { return s.replace(/\?v=alpha-\d+\.\d+(?:\.\d+)?\b/g, '?v=<version>').replace(/\balpha[ -]\d+\.\d+(?:\.\d+)?\b/g, '<version>').replace(/\bv\d+\.\d+(?:\.\d+)?\b/g, '<version>'); }
 function comparer(A, B) {
   const ecarts = [], CA = A.contenus || {}, CB = B.contenus || {};
   const ref = v => typeof v === 'string' && /^#[0-9a-f]{16}$/.test(v);
+  // contenus partagés normalisés à la demande (une fois chacun)
+  const cache = new Map(), contenuNormalise = (C, h) => { const k = (C === CA ? 'a' : 'b') + h; if (!cache.has(k)) cache.set(k, sansVersion(String(C[h] ?? ''))); return cache.get(k); };
   // deux textes rangés ligne à ligne (HTML coupé aux balises) : les lignes qui diffèrent, avec un peu de contexte
   const diffLignes = (ta, tb) => {
     const a = ta.split('\n'), b = tb.split('\n'); let i = 0; while (i < a.length && i < b.length && a[i] === b[i]) i++;
@@ -58,14 +68,16 @@ function comparer(A, B) {
     return L;
   };
   const marcher = (a, b, cle) => {
-    if (ref(a) && ref(b)) { if (a !== b) ecarts.push({ cle, lignes: diffLignes(CA[a] ?? '', CB[b] ?? '') }); return; }
+    if (ref(a) && ref(b)) { if (a !== b) { const ta = contenuNormalise(CA, a), tb = contenuNormalise(CB, b); if (ta !== tb) ecarts.push({ cle, lignes: diffLignes(ta, tb) }); } return; }
     if (ref(a)) a = CA[a]; if (ref(b)) b = CB[b];
+    if (typeof a === 'string') a = sansVersion(a); if (typeof b === 'string') b = sansVersion(b);
     if (a === b) return;
     if (a && b && typeof a === 'object' && typeof b === 'object' && Array.isArray(a) === Array.isArray(b)) {
       if (Array.isArray(a)) {
         // listes d'étapes [clé, contenu] : rapprochées par leur clé ; ordre comparé à part
         const paires = l => l.length && l.every(x => Array.isArray(x) && x.length === 2 && typeof x[0] === 'string');
-        if (paires(a) && paires(b) && new Set(a.map(x => x[0])).size === a.length && new Set(b.map(x => x[0])).size === b.length) {
+        if (paires(a) && paires(b) && new Set(a.map(x => sansVersion(x[0]))).size === a.length && new Set(b.map(x => sansVersion(x[0]))).size === b.length) {
+          a = a.map(([k, v]) => [sansVersion(k), v]); b = b.map(([k, v]) => [sansVersion(k), v]);
           const MA = new Map(a), MB = new Map(b);
           for (const [k, v] of a) { if (!MB.has(k)) ecarts.push({ cle: `${cle} › ${k}`, avant: v, apres: undefined }); else marcher(v, MB.get(k), `${cle} › ${k}`); }
           for (const [k, v] of b) if (!MA.has(k)) ecarts.push({ cle: `${cle} › ${k}`, avant: undefined, apres: v });

@@ -3,6 +3,10 @@ Bibliothèques et polices hébergées avec le widget (depuis l'alpha 0.73.5)
 
 Ce dossier est publié par GitHub Pages avec le widget (https://juliancoline.github.io/IBR/lib/).
 Le widget n'appelle plus cdnjs.cloudflare.com ni cdn.jsdelivr.net : il charge ces fichiers-ci.
+Depuis l'alpha 0.73.11 (P125), la Content-Security-Policy de index.html n'autorise plus tout le site
+juliancoline.github.io ('self') : seulement le dossier dist/ (le widget) et ce dossier lib/ pour les scripts,
+et ce seul dossier lib/ pour les fichiers lus par fetch, les polices, les styles et les images. Tout fichier
+que le widget doit charger se range donc ici (jamais ailleurs dans le dépôt), sinon le navigateur le refuse.
 
 Chaque fichier JavaScript est vérifié par le navigateur avant d'être exécuté : construire.js calcule son
 empreinte (sha384) et l'écrit dans dist/widget_eleves_JS.js (constante EMPREINTES_LIB). Un fichier modifié,
@@ -21,6 +25,7 @@ pdfjs/6.5.438/pdf.worker.min.js           pdfjs-dist@6.5.438 · legacy/build/pdf
 xlsx/0.18.5/xlsx.full.min.js              xlsx@0.18.5 · dist/xlsx.full.min.js                           Apache 2.0 (xlsx/0.18.5/LICENSE)
 polices/Marianne-*.woff2 (5 fichiers)     @gouvfr/dsfr@1.12.1 · dist/fonts/                             voir ci-dessous
 polices/albert-sans-latin-*-normal.woff2  @fontsource/albert-sans@5.1.0 · files/                        SIL OFL 1.1 (polices/LICENCE-Albert-Sans-OFL.txt)
+polices/noto-sans/2.015/NotoSans-*.ttf    Noto Sans 2.015 (projet Noto), réduite : voir ci-dessous      SIL OFL 1.1 (polices/noto-sans/2.015/LICENCE-OFL.txt)
 
 Empreintes des paquets (champ « integrity » du registre npm) :
   jspdf@4.2.1                   sha512-YyAXyvnmjTbR4bHQRLzex3CuINCDlQnBqoSYyjJwTP2x9jDLuKDzy7aKUl0hgx3uhcl7xzg32agn5vlie6HIlQ==
@@ -36,6 +41,44 @@ Police Marianne : le code du DSFR est sous licence MIT, « à l'exception de la 
 l'établissement n'en fait pas partie, retire les fichiers Marianne et les @font-face correspondants de
 src/widget.html : le widget retombe sur les polices du poste (prévu dans la feuille de style).
 
+Police complète des PDF (alpha 0.73.11, proposition P120) : lib/polices/noto-sans/2.015/
+-----------------------------------------------------------------------------------------
+Les polices de base des PDF (Helvetica, Times) ne connaissent que l'alphabet d'Europe de l'Ouest. Quand un texte d'un PDF contient une autre
+lettre (« DVOŘÁK Michał », « Ελένη », « Наталья »), le widget charge ces quatre fichiers (un par style : normal, gras, italique, gras italique),
+les vérifie par leur empreinte sha384 (EMPREINTES_LIB, calculée par construire.js, comme les bibliothèques) et les donne à jsPDF, qui n'intègre
+au PDF que les lettres utilisées (environ 25 Ko par style utilisé). Un PDF sans telle lettre ne charge rien. Si le chargement échoue, le PDF
+garde les formes simples (« Michal ») et la barre d'état le signale, comme avant.
+  Provenance : distribution officielle du projet Noto, Noto Sans version 2.015 (« 2.015;GOOG;NotoSans-Regular »), TTF sans hinting :
+    https://raw.githubusercontent.com/notofonts/notofonts.github.io/bfc31afe577504bc57290a92d067747a4331e3a3/fonts/NotoSans/unhinted/ttf/NotoSans-<style>.ttf
+    source : https://github.com/notofonts/latin-greek-cyrillic, étiquette NotoSans-v2.015 (commit c4a321e123e4d4ff315f57f4e0adf294fe3a95be)
+  Fichiers d'origine (sha256) :
+    NotoSans-Regular.ttf     f3961a9cde016d41a4879aecda1474d3a36d6bf54fa0e4643de029cc2248b0e8  (431 364 octets)
+    NotoSans-Bold.ttf        87cb2d84472a7d66da659ee47b6cdb9552326e8c128245231f191b6ac72529d9  (432 376 octets)
+    NotoSans-Italic.ttf      678288f868807d4d64a6f3b51466871d117d915780381ce9d0ed4b3bcbd06d37  (446 880 octets)
+    NotoSans-BoldItalic.ttf  3d367743f371f28671d2764e911a53d7c20ec9b6aa8791d059e7090389fc52a5  (441 936 octets)
+  Licence : SIL Open Font License 1.1, « Copyright 2022 The Noto Project Authors », sans nom de police réservé : une version réduite peut
+    garder son nom. Texte : polices/noto-sans/2.015/LICENCE-OFL.txt, copie de
+    https://raw.githubusercontent.com/notofonts/latin-greek-cyrillic/c4a321e123e4d4ff315f57f4e0adf294fe3a95be/OFL.txt
+    (sha256 cee9892f9f0cc8fe882c9e9537ee6a89621d86ee7ceaf70b02e2b2b1c25c061a). La licence voyage avec les fichiers (ce dossier).
+  Sous-ensemble : fait avec fontTools 4.69.1 (licence MIT ; « pip install fonttools==4.69.1 »), pour chaque style :
+    python -m fontTools.subset NotoSans-<style>.ttf --output-file=NotoSans-<style>.ttf \
+      --unicodes="U+0020-007E,U+00A0-00FF,U+0100-024F,U+0250-02FF,U+0300-036F,U+0370-03FF,U+0400-052F,U+1E00-1EFF,U+1F00-1FFF,U+2000-206F,U+20A0-20CF,U+2100-214F,U+2C60-2C7F,U+2DE0-2DFF,U+A640-A69F,U+A720-A7FF,U+FB00-FB06,U+FFFD" \
+      --layout-features='' --drop-tables+=GSUB,GPOS,GDEF --name-IDs='*' --name-languages='*' --notdef-outline
+    soit : latin de base et Latin-1, latin étendu A, B, C, D et additionnel, alphabet phonétique et lettres modificatives (ʼ), accents
+    combinants, grec et grec étendu, cyrillique et ses suppléments, ponctuation, monnaies, symboles de type lettre (№), ligatures latines,
+    caractère de remplacement. Les tables de mise en forme (GSUB, GPOS, GDEF) sont retirées : jsPDF ne s'en sert pas. Les noms (copyright,
+    version, licence) sont gardés. La commande donne les mêmes octets à chaque fois.
+  Fichiers obtenus (sha256 ; c'est ce que contrôle « npm run verifier ») :
+    NotoSans-Regular.ttf     b244a634902c1cd4d7a4d783436c6c2c764e6aa2aa1017b58a6e654c1edd3739  (178 640 octets, 2 314 caractères)
+    NotoSans-Bold.ttf        b732423ce6e06a2420e60b064deb2e6410b4309e716a9bd6cb4c5ba66cc205f6  (178 748 octets, 2 314 caractères)
+    NotoSans-Italic.ttf      98e49c5079135ee515608578df15ae9f1ed41a9692d859757ba6469fa9dfe81c  (191 344 octets, 2 313 caractères)
+    NotoSans-BoldItalic.ttf  5410a4b9ac6e51041eee6ed5320bf0ed3a639ed60ab15658276cbf76b781870f  (189 740 octets, 2 313 caractères)
+  Aspect : la police complète n'écrit que les textes qui en ont besoin (un nom, une cellule, un mot du texte enrichi), dans le style en cours ;
+    dans les lettres en Times, ces noms sont donc écrits en Noto Sans (sans empattement). Une Noto Serif pourrait être ajoutée plus tard, de la
+    même façon, dans un nouveau dossier.
+  Mettre à jour : refaire le sous-ensemble dans un NOUVEAU dossier (lib/polices/noto-sans/<version>/), avec la licence, changer les quatre chemins
+    de FICHIERS_POLICE_COMPLETE (module 14), noter ici les nouvelles empreintes, puis « node construire.js » et « npm run verifier ».
+
 Choix des versions (décembre 2026) :
 - jsPDF 4.2.1 corrige les failles publiées sur 2.5.1 (expression régulière qui fige l'onglet, décodeurs
   PNG, BMP et GIF). Il sait encore charger une image par une adresse web : le widget n'accepte que des
@@ -50,6 +93,15 @@ Choix des versions (décembre 2026) :
   lecture d'un classeur (XLSX.read / readFile) : le widget ne fait qu'écrire (book_new, aoa_to_sheet,
   book_append_sheet, writeFile) et n'importe aucun fichier Excel. Ne jamais ajouter de lecture de classeur
   avec cette version : passer d'abord à xlsx 0.20.3 ou plus récent (https://cdn.sheetjs.com).
+  Alpha 0.73.11 (P121) : cdn.sheetjs.com était encore injoignable depuis le poste de travail ; rien n'a changé.
+  Le jour du passage à 0.20.3 : télécharger https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz, noter son
+  empreinte sha512 ici (le paquet ne vient pas du registre npm), ranger package/dist/xlsx.full.min.js et
+  package/LICENSE dans lib/xlsx/0.20.3/, changer le chemin dans excelTableau (module 08) et dans ORIGINE de
+  banc/verifier_lib.js, mettre dans package.json « "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz" »
+  puis npm install, et adapter banc/verifier_lib.js : il compare aujourd'hui la version de package.json
+  (« 0.20.3 » attendu) à celle de node_modules ; pour un paquet donné par adresse, il faut comparer la version
+  lue dans node_modules/xlsx/package.json à celle du dossier de lib/. Enfin node construire.js, npm run verifier,
+  npm test (t25) et npm run test:navigateur, et ouvrir un export de chaque tableau de travail dans Excel et LibreOffice.
 
 Règle d'or : un fichier publié n'est jamais remplacé ni supprimé
 -----------------------------------------------------------------
@@ -61,7 +113,30 @@ Une mise à jour AJOUTE donc un nouveau dossier de version et garde l'ancien. «
 fichier de lib/ déjà publié sur la branche main ait disparu ou changé, et construire.js refuse une bibliothèque
 rangée hors d'un dossier de version. Un ancien dossier ne se retire que plus tard, quand plus aucun poste ne peut
 encore avoir l'ancien code en mémoire, et en adaptant ce contrôle.
-Les polices (lib/polices/) n'ont pas d'empreinte : elles peuvent rester à la même adresse.
+Les polices de l'écran (Marianne, Albert Sans, lib/polices/*.woff2) n'ont pas d'empreinte : elles peuvent rester à la même adresse. La police
+complète des PDF (lib/polices/noto-sans/<version>/), vérifiée par son empreinte, suit la même règle que les bibliothèques.
+
+Ménage futur des anciens dossiers de version (P128, alpha 0.73.11 : procédure seulement, rien n'est retiré)
+---------------------------------------------------------------------------------------------------------
+Depuis le retrait de l'installation de secours (alpha 0.73.6), le widget n'est installé que par son adresse :
+la page et le code viennent toujours de GitHub Pages, et seul un cache (navigateur, GitHub Pages) peut encore
+demander un ancien fichier, le temps qu'une ancienne page ou un ancien code restent en mémoire. Aujourd'hui,
+rien n'est retiré : les anciens dossiers coûtent peu (quelques Mo dans le dépôt, rien chez l'utilisateur, qui ne
+télécharge que ce que son code demande). Le jour où l'on fait le ménage :
+  1. ne retirer qu'un dossier de version que le code publié sur main ne demande plus (absent d'EMPREINTES_LIB
+     de dist/widget_eleves_JS.js sur main, et absent des url(lib/…) de index.html), et seulement quand sa
+     dernière version publiée qui le demandait date d'au moins un mois : le cache de GitHub Pages (une dizaine
+     de minutes) est vidé depuis longtemps, et un onglet de Grist resté ouvert avec l'ancien code (qui demanderait
+     l'ancien fichier au premier PDF) a forcément été rechargé ;
+  2. le retirer dans une version à part, notée dans docs/NOTE_VERSION_0.73.md, avec la liste des fichiers ;
+  3. adapter banc/verifier_lib.js : son contrôle « fichiers déjà publiés » refuse aujourd'hui tout fichier
+     .js, .woff2 ou .ttf de lib/ présent sur origin/main et absent du dépôt. Il faudra lui donner la liste
+     des fichiers retirés volontairement (par exemple une liste RETIRES dans verifier_lib.js, ou un fichier
+     lib/RETIRES.txt avec la date et la version), qu'il accepte de ne plus trouver, et faire vérifier que ces
+     fichiers ne sont plus demandés par le code construit (EMPREINTES_LIB) ni par index.html. Le contrôle
+     reste le même pour tous les autres fichiers ;
+  4. relancer node construire.js, npm run verifier, npm test et npm run test:navigateur.
+La règle d'or ci-dessus reste valable pour tous les fichiers qui ne sont pas dans cette liste.
 
 Mettre à jour une bibliothèque : « npm pack <paquet>@<version> », extraire, recopier le fichier (et la licence)
 dans un NOUVEAU dossier lib/<nom>/<nouvelle version>/, changer le chemin dans le code (chargerLib('…') ou

@@ -224,7 +224,7 @@ async function rendreApercuPP() {
   if (!apercuPossible()) { zone.innerHTML = '<p class="note">Aperçu en direct indisponible ici : « PDF » donne les courriers.</p>'; return; }
   zone.classList.add('calcul');
   try {
-    await chargerJsPDF(); const M = await modelePDF(c.cle), doc = docCourriers(c, [dst], M);
+    await chargerJsPDF(); const M = await modelePDF(c.cle), doc = await pdfAvecPolice(() => docCourriers(c, [dst], M));   // P120
     if (jeton !== _ppJeton) return;
     await pagesPDFDans(zone, doc.output('arraybuffer'), { max: 1, encore: () => jeton === _ppJeton, legende: () => dst.exemple ? 'Exemple' : `Courrier ${i + 1} sur ${dests.length}` });
   } catch (e) { if (jeton === _ppJeton) zone.innerHTML = `<p class="note">Aperçu impossible : ${esc(e.message)}.</p>`; }
@@ -234,7 +234,8 @@ async function pdfPublipostage(c, dests) {
   if (!dests.length) return erreur('Aucun destinataire sélectionné.');
   try {
     etat('Préparation des courriers…'); await chargerJsPDF(); const M = await modelePDF(c.cle);
-    docCourriers(c, dests, M).save(`${nomDeFichier(`${c.nom} ${dests.length > 1 ? `${dests.length} courriers` : dests[0].nom}`)}.pdf`);
+    (await pdfAvecPolice(() => docCourriers(c, dests, M))).save(   // P120 : refait avec la police complète si un texte en a besoin
+      `${nomDeFichier(`${c.nom} ${dests.length > 1 ? `${dests.length} courriers` : dests[0].nom}`)}.pdf`);
     etat(`${dests.length} courrier${dests.length > 1 ? 's' : ''} édité${dests.length > 1 ? 's' : ''}`);
   } catch (err) { etat(''); erreur(`Édition impossible : ${err.message}`); }
 }
@@ -493,21 +494,26 @@ function brancherMailsPubli(c, dests) {
   // groupé ne refont que les liens des lots (majLiensLots) ; l'outil ou l'adresse du webmail les refont tous (majLiens)
   const liensInd = $('#vue').querySelectorAll('[data-ppm-ind]'); let mails = liensInd.length ? mailsPrepares(c, dests) : [], vMails = versionDonnees();
   _mailsPP = null;   // les textes préparés ne servent qu'à cet affichage : rien n'est gardé au-delà (changement de profil, de sélection, de texte)
-  const majLiensLots = () => $('#vue').querySelectorAll('[data-ppm-lot]').forEach(a => { a.href = lien(($('#ppm-a') || {}).value || '', lots[Number(a.dataset.ppmLot)].join(','), $('#ppm-sujet').value, $('#ppm-corps').value); if (outil() === 'mailto') a.removeAttribute('target'); else a.target = '_blank'; });
+  // P126 (alpha 0.73.11) : avec une liste de webmails autorisés remplie (module 10), un hôte hors de la liste n'ouvre rien (boutons désactivés, message
+  // au clic) et son adresse ne s'enregistre pas ; la messagerie de l'ordinateur reste possible. Liste vide : comme avant.
+  const permis = () => outil() === 'mailto' || webmailAutorise($('#ppm-url').value);
+  const majLiensLots = () => $('#vue').querySelectorAll('[data-ppm-lot]').forEach(a => { poserLienWebmail(a, lien(($('#ppm-a') || {}).value || '', lots[Number(a.dataset.ppmLot)].join(','), $('#ppm-sujet').value, $('#ppm-corps').value), permis()); if (outil() === 'mailto') a.removeAttribute('target'); else a.target = '_blank'; });
   const majLiens = () => {
     if ($('#ppm-hote')) $('#ppm-hote').textContent = outil() === 'mailto' ? '' : hoteBnum($('#ppm-url').value);
-    if (garder) garder.hidden = outil() === 'mailto' || !urlBnumValide($('#ppm-url').value) || urlBnumValide($('#ppm-url').value) === urlBnumValide(m.url);
+    if (garder) garder.hidden = outil() === 'mailto' || !urlBnumValide($('#ppm-url').value) || urlBnumValide($('#ppm-url').value) === urlBnumValide(m.url) || !webmailAutorise($('#ppm-url').value);
     // si quelque chose a été lu, écrit ou reçu de Grist depuis (version des données, module 05), les textes sont refaits, comme ils l'étaient avant à chaque fois
     if (liensInd.length && versionDonnees() !== vMails) { mails = avecIndexTenu(() => dests.map(x => mailPubli(c, x))); vMails = versionDonnees(); }
-    liensInd.forEach(a => { const i = Number(a.dataset.ppmInd), x = dests[i], ml = mails[i]; a.href = lien(x.email, '', ml.sujet, ml.corps); if (outil() === 'mailto') a.removeAttribute('target'); else a.target = '_blank'; });
+    liensInd.forEach(a => { const i = Number(a.dataset.ppmInd), x = dests[i], ml = mails[i]; poserLienWebmail(a, lien(x.email, '', ml.sujet, ml.corps), permis()); if (outil() === 'mailto') a.removeAttribute('target'); else a.target = '_blank'; });
     majLiensLots();
   };
   ['#ppm-outil', '#ppm-url', '#ppm-sujet', '#ppm-corps', '#ppm-a'].forEach(id => { if ($(id)) $(id).addEventListener('input', () => { if (id === '#ppm-outil') S.ppOutil = $(id).value; if (id === '#ppm-url') S.ppUrl = $(id).value;
     if (id === '#ppm-sujet' || id === '#ppm-corps' || id === '#ppm-a') majLiensLots(); else majLiens(); }); });
-  if (garder) garder.addEventListener('click', async () => { const u = urlBnumValide($('#ppm-url').value); if (!u || !peutModifier('Journal')) return;
+  if (garder) garder.addEventListener('click', async () => { const u = urlBnumValide($('#ppm-url').value); if (!u || !peutModifier('Journal') || !webmailAutorise(u)) return;
     try { await enregistrerMessagerie({ ...m, url: u }); S.ppUrl = null; etat(`Adresse ${formesWebmail().du} enregistrée pour tous`); re(); } catch (err) { erreur('Enregistrement impossible (droits insuffisants ?) : ' + err.message); } });
   if ($('#ppm-outil')) $('#ppm-outil').addEventListener('change', () => { S.ppOutil = $('#ppm-outil').value; majLiens(); });
   majLiens();
+  // P126 : un bouton désactivé par la liste des webmails autorisés dit pourquoi, et l'envoi n'est pas noté « ouvert »
+  $('#vue').querySelectorAll('[data-ppm-ind], [data-ppm-lot]').forEach(a => a.addEventListener('click', ev => { if (a.getAttribute('aria-disabled') === 'true') { ev.preventDefault(); ev.stopImmediatePropagation(); erreur(refusWebmail($('#ppm-url').value)); } }));
   $('#vue').querySelectorAll('[data-ppm-ind]').forEach(a => a.addEventListener('click', () => { S.ppOuverts = S.ppOuverts || new Set(); S.ppOuverts.add(Number(a.dataset.ppmInd)); setTimeout(() => { const s = a.parentElement; if (s && !s.querySelector('.statut-pastille')) s.insertAdjacentHTML('beforeend', ' <span class="statut-pastille corrige">ouvert</span>'); }, 0); }));
   $('#vue').querySelectorAll('[data-ppm-copier-lot]').forEach(b => b.addEventListener('click', async () => {
     try { await navigator.clipboard.writeText(lots[Number(b.dataset.ppmCopierLot)].join(', ')); etat('Adresses copiées : colle-les dans le champ « Cci » du courriel'); } catch (e) { erreur('Copie impossible dans ce navigateur.'); }

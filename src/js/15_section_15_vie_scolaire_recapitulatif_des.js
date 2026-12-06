@@ -538,31 +538,37 @@ function vuePlan(qui) {
 async function pdfPlan(plan, occupants, resume) {
   try {
     etat('Préparation du PDF…'); await chargerJsPDF();
-    const doc = new window.jspdf.jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
-    const R = plan.rangees.filter(r => r.length), W = doc.internal.pageSize.getWidth(), H = doc.internal.pageSize.getHeight(), mx = 10, top = 24, hRang = (H - top - 18) / Math.max(1, R.length);
-    doc.setFont('helvetica', 'bold'); doc.setFontSize(15); doc.text(pdfTexte(await titreModele('plan-internat', `${plan.titre.toUpperCase()}`, { plan: plan.titre })), W / 2, 13, { align: 'center' });
-    doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5); doc.setTextColor(90); doc.text(pdfTexte(`${resume} · mis à jour le ${new Date().toLocaleDateString('fr-FR')}`), W / 2, 18.5, { align: 'center' });
-    const couleurs = { chambre: [252, 226, 226], lavabos: [178, 214, 240], toilettes: [178, 214, 240], douches: [178, 214, 240], lecture: [214, 238, 214], aed: [252, 246, 204], escalier: [255, 255, 255], couloir: [236, 236, 236], perso: [235, 228, 245] };
-    R.forEach((rang, r) => {
-      const w = (W - 2 * mx) / rang.length, y = top + r * hRang;
-      rang.forEach((c, i) => {
-        const x = mx + i * w;
-        doc.setFillColor(...(couleurs[c.t] || [255, 255, 255])); doc.setDrawColor(90); doc.setLineWidth(0.2); doc.rect(x, y, w, hRang, 'FD');
-        doc.setTextColor(20);
-        if (c.t !== 'chambre') { doc.setFont('helvetica', 'bold'); doc.setFontSize(7.5); doc.text(doc.splitTextToSize(pdfTexte(libCase(c)), w - 3), x + w / 2, y + hRang / 2, { align: 'center' }); return; }
-        const occ = occupants.get(cleChambre(c.nom)) || [];
-        doc.setFont('helvetica', 'bold'); doc.setFontSize(8.5); doc.text(pdfTexte(c.nom), x + w / 2, y + 5, { align: 'center' });
-        let yy = y + 10;
-        occ.forEach(e => {
-          doc.setFont('helvetica', 'bold'); doc.setFontSize(6.8);
-          const l1 = doc.splitTextToSize(pdfTexte(maj(e[COL.nom])), w - 3); doc.text(l1, x + 1.5, yy); yy += l1.length * 2.7;
-          doc.setFont('helvetica', 'normal');
-          const l2 = doc.splitTextToSize(pdfTexte(`${e[COL.prenom] || ''}${e[COL.prenom] ? ' - ' : ''}${courtClasse(e[COL.classe] || '')}`), w - 3); doc.text(l2, x + 1.5, yy); yy += l2.length * 2.7 + 1.6;
+    // P120 : fabriqué par pdfAvecPolice (une seconde fois, avec la police complète, si un texte en a besoin). Le titre (modèle relu de Grist) est
+    // lu avant : la fabrication reste synchrone, aucun autre PDF ne peut se glisser pendant qu'elle compte les lettres (relecture, alpha 0.73.11)
+    const titre = await titreModele('plan-internat', `${plan.titre.toUpperCase()}`, { plan: plan.titre });
+    const doc = await pdfAvecPolice(() => {
+      const doc = new window.jspdf.jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
+      const R = plan.rangees.filter(r => r.length), W = doc.internal.pageSize.getWidth(), H = doc.internal.pageSize.getHeight(), mx = 10, top = 24, hRang = (H - top - 18) / Math.max(1, R.length);
+      doc.setFont('helvetica', 'bold'); doc.setFontSize(15); doc.text(pdfTexte(titre), W / 2, 13, { align: 'center' });
+      doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5); doc.setTextColor(90); doc.text(pdfTexte(`${resume} · mis à jour le ${new Date().toLocaleDateString('fr-FR')}`), W / 2, 18.5, { align: 'center' });
+      const couleurs = { chambre: [252, 226, 226], lavabos: [178, 214, 240], toilettes: [178, 214, 240], douches: [178, 214, 240], lecture: [214, 238, 214], aed: [252, 246, 204], escalier: [255, 255, 255], couloir: [236, 236, 236], perso: [235, 228, 245] };
+      R.forEach((rang, r) => {
+        const w = (W - 2 * mx) / rang.length, y = top + r * hRang;
+        rang.forEach((c, i) => {
+          const x = mx + i * w;
+          doc.setFillColor(...(couleurs[c.t] || [255, 255, 255])); doc.setDrawColor(90); doc.setLineWidth(0.2); doc.rect(x, y, w, hRang, 'FD');
+          doc.setTextColor(20);
+          if (c.t !== 'chambre') { doc.setFont('helvetica', 'bold'); doc.setFontSize(7.5); doc.text(doc.splitTextToSize(pdfTexte(libCase(c)), w - 3), x + w / 2, y + hRang / 2, { align: 'center' }); return; }
+          const occ = occupants.get(cleChambre(c.nom)) || [];
+          doc.setFont('helvetica', 'bold'); doc.setFontSize(8.5); doc.text(pdfTexte(c.nom), x + w / 2, y + 5, { align: 'center' });
+          let yy = y + 10;
+          occ.forEach(e => {
+            doc.setFont('helvetica', 'bold'); doc.setFontSize(6.8);
+            const l1 = doc.splitTextToSize(pdfTexte(maj(e[COL.nom])), w - 3); doc.text(l1, x + 1.5, yy); yy += l1.length * 2.7;
+            doc.setFont('helvetica', 'normal');
+            const l2 = doc.splitTextToSize(pdfTexte(`${e[COL.prenom] || ''}${e[COL.prenom] ? ' - ' : ''}${courtClasse(e[COL.classe] || '')}`), w - 3); doc.text(l2, x + 1.5, yy); yy += l2.length * 2.7 + 1.6;
+          });
+          doc.setFont('helvetica', 'italic'); doc.setFontSize(7); doc.text(`${occ.length}/${c.lits} lits`, x + w / 2, y + hRang - 2.5, { align: 'center' });
         });
-        doc.setFont('helvetica', 'italic'); doc.setFontSize(7); doc.text(`${occ.length}/${c.lits} lits`, x + w / 2, y + hRang - 2.5, { align: 'center' });
       });
+      doc.setFontSize(7.5); doc.setTextColor(120); doc.setFont('helvetica', 'normal'); doc.text(pdfTexte(`${nomEtab() ? `${nomEtab()} · ` : ''}édité le ${new Date().toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })}`), mx, H - 6);
+      return doc;
     });
-    doc.setFontSize(7.5); doc.setTextColor(120); doc.setFont('helvetica', 'normal'); doc.text(pdfTexte(`${nomEtab() ? `${nomEtab()} · ` : ''}édité le ${new Date().toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })}`), mx, H - 6);
     doc.save(`${nomDeFichier(`Plan_${plan.titre}`)}.pdf`); etat('PDF téléchargé');
   } catch (err) { etat(''); erreur(`Édition du PDF impossible : ${err.message}`); }
 }

@@ -78,11 +78,19 @@ const hrefMailto = m => `mailto:${encodeURIComponent(m).replace(/%40/g, '@')}`;
 const lienMail = m => { if (vide(m)) return ''; const a = adresseMailSure(m); return a ? `<a href="${esc(hrefMailto(a))}">${esc(m)}</a>` : esc(m); };
 // Cellule de CSV : entre guillemets, guillemets doublés. Un texte qui commence par = + - @ (même après des espaces), par une tabulation ou un retour chariot
 // reçoit une apostrophe devant : le tableur ne le lit jamais comme une formule (alpha 0.73.5). Un nombre pur (« -12,50 », « -3 », « -1 234,50 € ») reste tel quel ;
-// un tiret seul (case sans valeur) aussi ; un téléphone « +33 … » est neutralisé (il s'affiche avec l'apostrophe).
+// un tiret seul (case sans valeur) aussi ; un téléphone « +33 … » est neutralisé (il s'affiche avec l'apostrophe) : texteCSV écrit d'abord un numéro
+// français sous sa forme nationale (P129, telNationalCSV ci-dessous), un numéro étranger garde son « + » et l'apostrophe.
 const NOMBRE_CSV = /^-?\d[\d \u00a0\u202f]*(?:[.,]\d+)?(?:[ \u00a0\u202f]?[€%])?$/;
 const celluleCSV = v => { let t = String(v ?? ''); if (/^(?:\s*[=+\-@]|[\t\r\n])/.test(t) && !NOMBRE_CSV.test(t.trim()) && t.trim() !== '-') t = `'${t}`; return `"${t.replace(/"/g, '""')}"`; };
-// Texte d'un fichier CSV : marque d'ordre UTF-8, point-virgule, fins de ligne Windows, chaque cellule par celluleCSV
-const texteCSV = (entetes, lignes) => '\ufeff' + [entetes, ...lignes].map(l => l.map(celluleCSV).join(';')).join('\r\n');
+// P129 (alpha 0.73.11) : dans un fichier CSV, un numéro français écrit « +33 … » sort sous sa forme nationale « 0… », qui ne commence plus par « + »
+// et n'a donc plus besoin de l'apostrophe. Seule une valeur qui est entièrement un numéro français est convertie : « +33 », un « (0) » facultatif,
+// puis exactement 9 chiffres dont le premier n'est pas 0, séparés au plus par une espace (insécable comprise), un point ou un tiret. Les séparateurs
+// sont gardés (« +33 6 12 34 56 78 » → « 06 12 34 56 78 », « +33612345678 » → « 0612345678 »). Tout le reste (numéro étranger, « +33 12 »,
+// formule…) passe tel quel à celluleCSV, qui n'est pas assouplie : il garde son apostrophe.
+const TEL_FR_CSV = /^\+33[ \u00a0\u202f.-]?(?:\(0\)[ \u00a0\u202f.-]?)?([1-9](?:[ \u00a0\u202f.-]?\d){8})$/;
+const telNationalCSV = v => { if (typeof v !== 'string') return v; const x = TEL_FR_CSV.exec(v.trim()); return x ? `0${x[1]}` : v; };
+// Texte d'un fichier CSV : marque d'ordre UTF-8, point-virgule, fins de ligne Windows, chaque cellule par celluleCSV (après telNationalCSV, P129)
+const texteCSV = (entetes, lignes) => '\ufeff' + [entetes, ...lignes].map(l => l.map(v => celluleCSV(telNationalCSV(v))).join(';')).join('\r\n');
 // Téléchargement d'un fichier fabriqué par le widget (sauvegarde, formulaire, CSV) : true s'il est parti, false si le navigateur l'a bloqué (message
 // affiché). texte : le contenu, ou une fonction qui le fabrique, appelée au moment du téléchargement (P98 : telechargerCSV, ci-dessous).
 function telechargerTexte(nom, texte, type = 'application/json') {

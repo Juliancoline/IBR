@@ -46,19 +46,70 @@ const webmailActif = (m = S.messagerie) => !(m && m.webmail === false);
 const domaineExemple = () => { const x = /^[^@\s]+@([a-z0-9-]+(?:\.[a-z0-9-]+)+)$/i.exec(String(S.moi || '').trim()); return x ? x[1].toLowerCase() : 'exemple.fr'; };
 const exempleAdresse = (avant = 'prenom.nom') => `${avant}@${domaineExemple()}`;
 // Hôte réellement ouvert, affiché à côté des boutons ; une adresse saisie refusée est signalée
-const hoteBnum = u => `→ ${new URL(urlBnum(u)).host}${String(u ?? '').trim() && !urlBnumValide(u) ? ' (adresse saisie refusée : il faut une adresse https://…)' : ''}`;
+// P126 : un hôte absent de la liste des webmails autorisés est signalé aussi (la liste vide n'ajoute rien : texte d'avant)
+const hoteBnum = u => `→ ${new URL(urlBnum(u)).host}${String(u ?? '').trim() && !urlBnumValide(u) ? ' (adresse saisie refusée : il faut une adresse https://…)' : ''}${webmailAutorise(u) ? '' : ' : absent de la liste des webmails autorisés, ouverture refusée'}`;
+// ----- P126 (alpha 0.73.11) : liste fermée des hôtes de webmail autorisés -----
+// Clé « webmail_hotes » de Parametres_generaux (liste JSON d'hôtes), à part de la clé « messagerie » : la règle Grist existante de cette table la
+// réserve à l'administration (toute clé autre que « messagerie » et les effectifs), alors que « messagerie » s'écrit avec le seul droit Journal. Une
+// personne qui n'a que le journal en modification peut changer l'adresse du webmail, mais pas ajouter son hôte à la liste. Elle se règle dans le bloc
+// « Réglages de la messagerie » (page Modifications), par qui a aussi l'administration en modification.
+// Liste vide ou absente (départ) : tout webmail https valide s'ouvre, comme avant. Liste remplie : seul un hôte de la liste s'ouvre (signalement,
+// publipostage), comparé à l'identique après mise en forme (minuscules, point final retiré, port gardé s'il n'est pas 443, nom accentué en xn--) ;
+// jamais « contient » ni « finit par » : « webmail.exemple.fr.pirate.com » n'est pas « webmail.exemple.fr ».
+// Hôte saisi (« Webmail.Exemple.fr. », « webmail.exemple.fr:8443 », ou une adresse https://… collée) : sa forme exacte, ou '' s'il n'est pas valable
+const hoteWebmailNormal = h => { let t = String(h ?? '').trim().toLowerCase(); if (!t || t.length > 260) return '';
+  if (/^https:\/\//.test(t)) { try { const x = new URL(t); if (x.username || x.password) return ''; t = x.host; } catch (e) { return ''; } }
+  const p = /^([^:/?#@\s\\]+?)\.?(?::(\d{1,5}))?$/.exec(t); if (!p) return '';
+  let x = null; try { x = new URL(`https://${p[1]}${p[2] ? `:${p[2]}` : ''}/`); } catch (e) { return ''; }
+  return /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$/.test(x.hostname) ? x.host : ''; };
+// Liste lue de Grist : une entrée illisible (ou un réglage illisible) est gardée sous une forme qui ne correspond à aucun hôte : rien ne s'ouvre
+// tant que l'administration ne l'a pas corrigée. Une table Parametres_generaux qui existe mais n'a pas pu être lue n'ouvre pas tout non plus
+// (chargerMessagerie, ci-dessous) : seule une liste réellement lue vide, ou une table absente (document pas encore installé), laisse tout passer.
+const listeHotesWebmail = v => { let L = null; try { L = JSON.parse(String(v ?? '') || '[]'); } catch (e) { L = null; }
+  if (!Array.isArray(L)) return ['(réglage illisible)'];
+  return [...new Set(L.map(h => hoteWebmailNormal(h) || `(illisible) ${String(h ?? '').slice(0, 60)}`))]; };
+// Hôte qui s'ouvrirait pour cette adresse (celle d'origine si l'adresse est refusée, comme urlBnum) ; true si la liste est vide ou le contient
+const hoteWebmailDe = u => hoteWebmailNormal(new URL(urlBnum(u)).host);
+const webmailAutorise = (u, L = S.webmailHotes) => !(Array.isArray(L) && L.length) || L.includes(hoteWebmailDe(u));
+const refusWebmail = u => `Le webmail ${hoteWebmailDe(u)} n’est pas dans la liste des webmails autorisés par l’administration (${S.webmailHotes.join(', ')}) : mets l’adresse d’un webmail de la liste, ou ouvre le message avec ta messagerie.`;
+// Bouton-lien vers le webmail : adresse posée, ou retirée (bouton grisé par aria-disabled, message au clic) quand la liste refuse l'hôte
+const poserLienWebmail = (a, href, ok) => { if (ok) { a.href = href; a.removeAttribute('aria-disabled'); } else { a.removeAttribute('href'); a.setAttribute('aria-disabled', 'true'); } };
+// ----- P127 (alpha 0.73.11) : contenu mis dans le lien du webmail d'un signalement -----
+// Réglage « lien » de la messagerie : « court » (départ : réglage absent) ou « complet ». Court : l'adresse qui ouvre le webmail ne porte qu'un objet
+// et un message sans nom d'élève ni détail du changement (redigerMailCourt) ; le message complet reste affiché dans la fenêtre, à copier. Complet :
+// objet et message entiers, comme avant. Ne vaut que pour le lien du webmail des signalements : « Ouvrir avec ma messagerie » (mailto, qui ne passe
+// ni par l'historique du navigateur ni par un serveur web) garde le message complet, et le publipostage ne change pas (son message est le courrier
+// destiné à la famille).
+const lienSignalementComplet = (m = S.messagerie) => !!(m && m.lien === 'complet');
+function redigerMailCourt(lignes) {
+  const n = new Set(lignes.map(r => r.Eleve).filter(Boolean)).size, cl = [...new Set(lignes.map(r => String(r.Classe || '').trim()).filter(Boolean))];
+  const phrase = n > 1 ? `Changement dans le dossier de ${n} élèves${cl.length ? ` (${cl.slice(0, 3).join(', ')}${cl.length > 3 ? '…' : ''})` : ''}`
+    : `Changement dans le dossier d’un élève${cl.length === 1 ? ` de ${cl[0]}` : ''}`;
+  return { sujet: `${nomEtab() ? `[${nomEtab()}] ` : ''}${phrase}`,
+    corps: `Bonjour,\n\n${phrase} : voir le journal des modifications du widget.\n\nCordialement,${signatureMessagerie() ? `\n${signatureMessagerie()}` : ''}` };
+}
 // Destinataires par défaut : propres à chaque personne (rangés sous son adresse de compte), plus communs à tous (alpha 0.73.5). Les anciens
 // destinataires communs ne servent plus que de point de départ, tant que la personne n'a pas mémorisé les siens (ou si son compte n'est pas
 // reconnu) : rien ne disparaît à la mise à jour ; chacun voit et corrige les destinataires avant d'ouvrir le message.
 const destinatairesDefaut = m => { const p = S.moi && m.parPersonne && typeof m.parPersonne === 'object' ? m.parPersonne[S.moi] : null;
   return p && typeof p === 'object' ? { a: String(p.a || ''), cc: String(p.cc || '') } : { a: String(m.a || ''), cc: String(m.cc || '') }; };
+// P126 (relecture, alpha 0.73.11) : le réglage et la liste sont préparés à part et posés dans S à la fin seulement, d'un coup : pendant la lecture,
+// S garde les valeurs précédentes (avant, la liste était vidée le temps de la relecture, et tout hôte passait). Lecture échouée (table présente
+// mais illisible, ou erreur) : la liste précédente est gardée si elle était remplie, sinon une liste qui ne correspond à aucun hôte est posée
+// (« (liste non lue) ») : rien ne s'ouvre sur le webmail jusqu'à la prochaine lecture réussie ; « Ouvrir avec ma messagerie » reste possible.
+// Le réglage « messagerie » lui-même retombe sur celui de départ en cas d'échec, comme avant.
 async function chargerMessagerie() {
-  S.messagerie = { ...MESSAGERIE_DEFAUT };
+  const m = { ...MESSAGERIE_DEFAUT }, avant = S.webmailHotes; let hotes = null;
   try {
-    const { ligne, valeur } = await paramLire('messagerie');
-    S.messagerieLigne = ligne; if (valeur) { try { const j = JSON.parse(valeur || '{}'); if (j && typeof j === 'object' && !Array.isArray(j)) Object.assign(S.messagerie, j); } catch (e) { /* ignoré */ } }
-    S.messagerie.url = urlBnum(S.messagerie.url);
-  } catch (e) { /* facultatif */ }
+    const { ligne, valeur, lignes, echec } = await paramLire('messagerie');
+    S.messagerieLigne = ligne; if (valeur) { try { const j = JSON.parse(valeur || '{}'); if (j && typeof j === 'object' && !Array.isArray(j)) Object.assign(m, j); } catch (e) { /* ignoré */ } }
+    m.url = urlBnum(m.url);
+    // P126 : la liste des webmails autorisés est dans la même table, déjà lue (aucune lecture de plus)
+    if (!echec) { const h = (lignes || []).find(r => r.Cle === 'webmail_hotes'); hotes = h ? listeHotesWebmail(h.Valeur) : []; }
+  } catch (e) { /* facultatif */ } finally {
+    S.messagerie = m;
+    S.webmailHotes = hotes || (Array.isArray(avant) && avant.length ? avant : ['(liste non lue)']);
+  }
 }
 async function enregistrerMessagerie(m) {
   await paramEcrire('messagerie', JSON.stringify(m), S.messagerieLigne);
@@ -105,6 +156,10 @@ function vueModifs() {
   const aSignaler = S.mMail ? toutes.filter(r => S.mMail.includes(r.id)) : [];
   const m = S.messagerie || MESSAGERIE_DEFAUT, W = formesWebmail(m), webmail = webmailActif(m);
   const brouillon = S.mMail ? (S.mBrouillon ||= { ...destinatairesDefaut(m), ...redigerMail(aSignaler) }) : null;
+  // P127 : objet et message courts du lien du webmail (réglage « court », celui de départ) ; null en « complet » ou sans webmail
+  const court = brouillon && webmail && !lienSignalementComplet(m) ? redigerMailCourt(aSignaler) : null;
+  // P126 : la liste des webmails autorisés se change avec l'administration en modification ; conseil tant qu'elle est vide
+  const hotesAdmin = peutModifier('Administration'), hotes = S.webmailHotes || [];
 
   $('#vue').innerHTML = `<div class="page" style="max-width:1300px">
     <h1>Modifications</h1>
@@ -114,6 +169,7 @@ function vueModifs() {
       <div class="chiffre"><b>${new Set((S.corrections || []).map(c => c.Dossier)).size}</b><span>élèves concernés</span></div>
       <div class="chiffre"><b>${courantes.filter(r => !r.Signale_le).length}</b><span>modifications en cours non signalées</span></div>
     </div>
+    ${peutModifier('Journal') && hotesAdmin && webmail && !hotes.length ? `<p class="motifs-cas" id="mail-hotes-conseil">Conseil pour l’administration : la liste des webmails autorisés est vide, donc les signalements et les courriels peuvent s’ouvrir sur n’importe quelle adresse https saisie. Remplis-la dans « Réglages de la messagerie » ci-dessous (webmail réglé aujourd’hui : ${esc(hoteWebmailDe(m.url))}).</p>` : ''}
     ${peutModifier('Journal') ? `<details id="mail-reglages" ${S.mReglages ? 'open' : ''} style="margin:0 0 12px"><summary class="note" style="margin:0;cursor:pointer">Réglages de la messagerie (pour tous)</summary>
       <div class="grille" style="grid-template-columns:1fr 1fr;margin-top:8px">
         <label class="champ"><div class="lbl">Nom du webmail (affiché sur le bouton)</div><input type="text" id="mail-nom" value="${esc(W.nom)}" maxlength="40" style="width:100%"></label>
@@ -122,8 +178,16 @@ function vueModifs() {
       <label class="champ" style="display:block;margin-top:8px"><div class="lbl">Signature (ajoutée à la fin de chaque message)</div>
         <textarea id="mail-signature" rows="3" maxlength="1000" style="width:100%;font:inherit;padding:6px 10px;border:1px solid var(--trait);border-radius:6px">${esc(signatureMessagerie(m))}</textarea></label>
       <label class="note" style="display:flex;gap:6px;align-items:center;margin:8px 0 0"><input type="checkbox" id="mail-sans-webmail" ${webmail ? '' : 'checked'}>Pas de webmail : ne proposer que la messagerie de l’ordinateur</label>
+      <label class="champ" style="display:block;margin-top:8px"><div class="lbl">Contenu mis dans le lien du webmail (signalement d’un changement)</div>
+        <select id="mail-lien"><option value="court" ${lienSignalementComplet(m) ? '' : 'selected'}>Court : ni nom d’élève ni détail du changement (conseillé)</option>
+          <option value="complet" ${lienSignalementComplet(m) ? 'selected' : ''}>Complet : l’objet et le message entiers</option></select></label>
+      <p class="note" style="margin:4px 0 0">Le lien qui ouvre le webmail peut rester dans l’historique du navigateur et dans les journaux du serveur de messagerie. En « court », le message complet reste affiché dans la fenêtre « Signaler », avec un bouton pour le copier. Les courriels du publipostage ne sont pas concernés.</p>
       <div class="actions" style="margin-top:8px"><button type="button" class="bouton second" id="mail-reglages-enregistrer">Enregistrer ces réglages</button>
-        <span class="note" style="margin:0">${webmail ? 'Servent au signalement d’un changement et aux courriels du publipostage.' : 'Décoche la case pour retrouver le bouton et l’adresse du webmail.'}</span></div></details>` : ''}
+        <span class="note" style="margin:0">${webmail ? 'Servent au signalement d’un changement et aux courriels du publipostage.' : 'Décoche la case pour retrouver le bouton et l’adresse du webmail.'}</span></div>
+      <label class="champ" style="display:block;margin-top:12px"><div class="lbl">Webmails autorisés (un nom d’hôte par ligne, par exemple webmail.exemple.fr) : réglés par l’administration</div>
+        <textarea id="mail-hotes" rows="2" maxlength="2000" ${hotesAdmin ? '' : 'readonly'} style="width:100%;font:inherit;padding:6px 10px;border:1px solid var(--trait);border-radius:6px">${esc(hotes.join('\n'))}</textarea></label>
+      <p class="note" style="margin:4px 0 0">${hotes.length ? 'Seuls ces webmails s’ouvrent, pour le signalement comme pour le publipostage, écrits exactement ainsi : tout autre hôte est refusé.' : 'Liste vide : toute adresse https est acceptée.'}${hotesAdmin ? '' : ' Seule l’administration peut changer cette liste.'}</p>
+      ${hotesAdmin ? '<div class="actions" style="margin-top:8px"><button type="button" class="bouton second" id="mail-hotes-enregistrer">Enregistrer la liste des webmails autorisés</button></div>' : ''}</details>` : ''}
     <div class="statuts" role="tablist">
       <button role="tab" data-journal="courant" aria-selected="${S.ongletJournal !== 'archives'}">Modifications en cours<span class="nb">${courantes.length}</span></button>
       <button role="tab" data-journal="archives" aria-selected="${S.ongletJournal === 'archives'}">Archives<span class="nb">${archivees.length}</span></button></div>
@@ -173,6 +237,8 @@ function vueModifs() {
             <select id="mail-mode"><option value="extwin" ${(m.mode || 'extwin') === 'extwin' ? 'selected' : ''}>Fenêtre de rédaction autonome</option>
               <option value="" ${(m.mode || 'extwin') === 'extwin' ? '' : 'selected'}>Page de rédaction simple</option></select></label>
           <label class="note" style="margin:0;display:flex;gap:6px;align-items:center" ${webmail ? '' : 'hidden'}>Adresse ${esc(W.du)} <input type="text" id="mail-url" value="${esc(m.url)}" style="width:220px"></label></div>
+        ${court ? `<div class="note" id="mail-court" style="margin:8px 0 0">Le lien ${esc(W.du)} ne contient qu’un message court, sans nom ni détail : objet « ${esc(court.sujet)} », message « ${esc(court.corps.split('\n\n')[1] || '')} ». Le message complet ci-dessus n’y est pas : copie-le pour l’ajouter si besoin. (« Ouvrir avec ma messagerie » prend le message complet.)
+          <div class="actions" style="margin-top:6px"><button class="bouton second petit" data-copier="corps">Copier le message complet</button></div></div>` : ''}
         <p class="note" ${webmail ? '' : 'hidden'}>Si la page de rédaction s’affiche mal ou sans bouton « Envoyer », essaie l’autre affichage, ou utilise l’étape de secours ci-dessous.</p>
         ${peutModifier('Journal') ? '<p class="note">Nom du webmail, signature, taille des courriels groupés, « Pas de webmail » : bloc « Réglages de la messagerie », en haut de la page (ferme d’abord cette fenêtre).</p>' : ''}</fieldset>
       <fieldset><legend>Secours : créer le mail à la main${webmail ? ` dans ${esc(W.le)}` : ''}</legend>
@@ -245,14 +311,28 @@ function vueModifs() {
       const brutLot = $('#mail-lot').value.trim(), lot = Number(brutLot), saisie = $('#mail-reglages-url').value.trim(), nom = $('#mail-nom').value.trim().slice(0, 40);
       if (!/^\d{1,3}$/.test(brutLot) || lot < 1 || lot > 500) return erreur('Adresses par courriel groupé : un nombre entier de 1 à 500.');
       if (saisie && !urlBnumValide(saisie)) return erreur('Adresse du webmail : il faut une adresse complète, qui commence par https://.');
+      // P126 : une nouvelle adresse doit être dans la liste des webmails autorisés (une adresse déjà enregistrée ne bloque pas les autres réglages)
+      if (saisie && urlBnumValide(saisie) !== urlBnumValide(m.url) && !webmailAutorise(saisie)) return erreur(`Adresse du webmail : ${refusWebmail(saisie)}`);
       erreur('');
       const avant = brouillon ? redigerMail(aSignaler).corps : '', r = { ...m, url: urlBnum(saisie || m.url), signature: $('#mail-signature').value.trim().slice(0, 1000), lot };
       if (nom && nom !== NOM_WEBMAIL_DEFAUT) r.nom = nom; else delete r.nom;
       if ($('#mail-sans-webmail').checked) r.webmail = false; else delete r.webmail;
+      if ($('#mail-lien').value === 'complet') r.lien = 'complet'; else delete r.lien;   // P127 : « court », le réglage de départ, n'est pas écrit
       try { await enregistrerMessagerie(r); } catch (err) { return erreur('Enregistrement impossible (droits insuffisants ?) : ' + err.message); }
       // le message pas encore retouché reprend la nouvelle signature ; un message déjà corrigé à la main est laissé tel quel
       if (brouillon && brouillon.corps === avant) brouillon.corps = redigerMail(aSignaler).corps;
       S.mReglages = true; vueModifs(); etat('Réglages de la messagerie enregistrés');
+    });
+    // P126 : liste des webmails autorisés, enregistrée à part (clé « webmail_hotes », réservée à l'administration par la règle de la table)
+    if ($('#mail-hotes-enregistrer')) $('#mail-hotes-enregistrer').addEventListener('click', async () => {
+      const brut = $('#mail-hotes').value.split(/[\n,;]+/).map(h => h.trim()).filter(Boolean), ko = brut.filter(h => !hoteWebmailNormal(h)), L = [...new Set(brut.map(hoteWebmailNormal).filter(Boolean))];
+      if (ko.length) return erreur(`Webmails autorisés : ${ko.map(h => `« ${h} »`).join(', ')} ${ko.length > 1 ? 'ne sont pas des noms' : 'n’est pas un nom'} d’hôte (par exemple webmail.exemple.fr).`);
+      if (L.length > 20) return erreur('Webmails autorisés : 20 au plus.');
+      erreur('');
+      try { await paramEcrire('webmail_hotes', JSON.stringify(L), null); await chargerMessagerie(); } catch (err) { return erreur('Enregistrement impossible (droits insuffisants ?) : ' + err.message); }
+      S.mReglages = true; vueModifs();
+      etat(L.length ? `Liste des webmails autorisés enregistrée (${L.length})` : 'Liste des webmails autorisés vidée : toute adresse https est de nouveau acceptée');
+      if (L.length && !webmailAutorise(S.messagerie.url)) erreur(`Attention : le webmail réglé (${hoteWebmailDe(S.messagerie.url)}) n’est pas dans la liste : il ne s’ouvrira plus. Change son adresse ou ajoute-le à la liste.`);
     });
   }
 
@@ -260,9 +340,10 @@ function vueModifs() {
     const fermer = () => { S.mMail = null; S.mBrouillon = null; vueModifs(); };
     $('#mail-fermer').addEventListener('click', fermer);
     const majLiens = () => {
-      const url = urlBnum($('#mail-url').value), refus = [...listeMailsSures(brouillon.a).ko, ...listeMailsSures(brouillon.cc).ko];
-      $('#mail-bnum').href = lienBnum({ url, mode: $('#mail-mode').value }, brouillon.a, brouillon.cc, brouillon.sujet, brouillon.corps);
-      $('#mail-bnum-accueil').href = url;
+      const url = urlBnum($('#mail-url').value), refus = [...listeMailsSures(brouillon.a).ko, ...listeMailsSures(brouillon.cc).ko], permis = webmailAutorise($('#mail-url').value);
+      // P127 : en « court », objet et message courts dans le lien du webmail ; P126 : bouton désactivé si la liste refuse l'hôte
+      poserLienWebmail($('#mail-bnum'), lienBnum({ url, mode: $('#mail-mode').value }, brouillon.a, brouillon.cc, court ? court.sujet : brouillon.sujet, court ? court.corps : brouillon.corps), permis);
+      poserLienWebmail($('#mail-bnum-accueil'), url, permis);
       $('#mail-mailto').href = lienMailto(brouillon.a, brouillon.cc, brouillon.sujet, brouillon.corps);
       // Une adresse refusée (http, javascript:…) est remplacée par celle d'origine : l'hôte ouvert est affiché
       $('#mail-hote').textContent = hoteBnum($('#mail-url').value);
@@ -279,7 +360,8 @@ function vueModifs() {
       const ids = S.mMail, qd = new Date().toISOString();
       // Réglage commun : l'affichage seul se mémorise d'office ; l'adresse du Bnum (contrôlée) et les destinataires seulement si « Mémoriser » est coché
       // (alpha 0.73.5) ; les destinataires sont rangés sous l'adresse de la personne (destinatairesDefaut), un compte non reconnu garde l'ancien réglage commun
-      const garder = $('#mail-defaut').checked, url = garder ? urlBnum($('#mail-url').value) : m.url, mode = $('#mail-mode').value;
+      // P126 : une adresse refusée par la liste des webmails autorisés n'est pas mémorisée (l'adresse enregistrée reste)
+      const garder = $('#mail-defaut').checked, url = garder && webmailAutorise($('#mail-url').value) ? urlBnum($('#mail-url').value) : m.url, mode = $('#mail-mode').value;
       const dest = { a: listeMailsSures(brouillon.a).ok.join(', '), cc: listeMailsSures(brouillon.cc).ok.join(', ') };
       const perso = garder && S.moi ? { parPersonne: { ...(m.parPersonne && typeof m.parPersonne === 'object' ? m.parPersonne : {}), [S.moi]: dest } } : garder ? dest : {};
       try {
@@ -298,7 +380,9 @@ function vueModifs() {
       erreur(avertissement);
       return true;
     };
+    $('#mail-bnum-accueil').addEventListener('click', ev => { if ($('#mail-bnum-accueil').getAttribute('aria-disabled') === 'true') { ev.preventDefault(); erreur(refusWebmail($('#mail-url').value)); } });
     ['#mail-bnum', '#mail-mailto'].forEach(id => $(id).addEventListener('click', ev => {
+      if ($(id).getAttribute('aria-disabled') === 'true') { ev.preventDefault(); erreur(refusWebmail($('#mail-url').value)); return; }   // P126
       if (!listeMailsSures(brouillon.a).ok.length) { ev.preventDefault(); erreur('Indique au moins un destinataire, avec une adresse valide.'); return; }
       erreur(''); etat('Message ouvert : relis-le, envoie-le, puis clique sur « Marquer comme signalé ».');
     }));

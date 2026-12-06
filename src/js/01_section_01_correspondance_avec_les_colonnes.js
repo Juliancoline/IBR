@@ -63,7 +63,7 @@ const titreEtab = () => (ETAB.titre || ETAB.nom || 'Gestion des élèves').toUpp
 // Nom de la mise à jour, affiché dans la barre et sur l'accueil (historique : document « Versions et tests »). Seule source du numéro (P95) :
 // construire.js le recopie dans l'en-tête de dist/widget_eleves_JS.js et dans le commentaire de tête de index.html (marque {VERSION_WIDGET}
 // de 00_en_tete.js et de src/widget.html), et s'arrête si README.md ou LISEZ-MOI.txt annoncent une autre série (alpha 0.73).
-const VERSION_WIDGET = 'alpha 0.73.10';
+const VERSION_WIDGET = 'alpha 0.73.11';
 // Identité « Interface Beau Regard » (alpha 0.65, espaces complétés en alpha 0.66) : une couleur de pastille par espace, le monogramme reste en bleu France
 const COULEURS_ESPACE = { accueil: '#6A6AF4', eleves: '#CF96A5', stats: '#868696', tableaux: '#A3876A', intendance: '#B5830A', viesco: '#00877A', secretariat: '#6B3D96', infirmerie: '#A3305A', admin: '#6A6AF4' };
 const SANS_OBJET = 'sans objet';

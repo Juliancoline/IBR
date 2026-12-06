@@ -1,7 +1,7 @@
 // Relevé des tests du banc : lance chaque test l'un après l'autre contre dist/ (sans reconstruire) et écrit un fichier JSON
 // (commande, code de sortie, vérifications réussies et en échec, dernières lignes). Sert de référence avant une correction du widget,
 // puis de comparaison après :
-//   node banc/releve_tests.js avant.json                    tous les tests (t1 à t37, singe court, nav : essai dans Chromium)
+//   node banc/releve_tests.js avant.json                    tous les tests (t1 à t38, singe court, nav : essai dans Chromium)
 //   node banc/releve_tests.js apres.json t9 t17              seulement ceux-là
 //   node banc/releve_tests.js --comparer avant.json apres.json    vérifications qui ont changé de résultat
 // Les sorties complètes sont gardées dans banc/resultats/releve/ (dossier ignoré par git).
@@ -13,7 +13,8 @@ const TESTS = [['t1', 'banc/t1_fumee.js'], ['t2', 'banc/t2_singe.js', '1', '300'
   ['t20', 'banc/t20_alpha069.js'], ['t21', 'banc/t21_alpha070.js'], ['t22', 'banc/t22_alpha071.js'], ['t23', 'banc/t23_alpha072.js'], ['t24', 'banc/t24_alpha073.js'], ['t25', 'banc/t25_bibliotheques.js'],
   ['t26', 'banc/t26_propositions_a.js'], ['t27', 'banc/t27_propositions_b.js'], ['t28', 'banc/t28_propositions_c.js'],
   ['t29', 'banc/t29_etablissements_a.js'], ['t30', 'banc/t30_etablissements_b.js'], ['t31', 'banc/t31_etablissements_c.js'], ['t32', 'banc/t32_etablissements_fin.js'],
-  ['t33', 'banc/t33_rapidite_a.js'], ['t34', 'banc/t34_rapidite_b.js'], ['t35', 'banc/t35_rapidite_c.js'], ['t36', 'banc/t36_rapidite_fin.js'], ['t37', 'banc/t37_reorganisation.js'], ['nav', 'banc/navigateur_csp.js']];
+  ['t33', 'banc/t33_rapidite_a.js'], ['t34', 'banc/t34_rapidite_b.js'], ['t35', 'banc/t35_rapidite_c.js'], ['t36', 'banc/t36_rapidite_fin.js'], ['t37', 'banc/t37_reorganisation.js'], ['t38', 'banc/t38_suites_lot5.js'],
+  ['nav', 'banc/navigateur_csp.js']];
 const DELAI = Number(process.env.DELAI || 420) * 1000;   // par test, en secondes (DELAI=600 node banc/releve_tests.js …)
 
 if (process.argv[2] === '--comparer') {

@@ -14,13 +14,21 @@ const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJA
   titre('Construction : empreintes et adresses');
   const emp = Object.fromEntries([...js.matchAll(/^ {2}'([\w./-]+)': '(sha384-[A-Za-z0-9+/=]+)',$/gm)].map(m => [m[1], m[2]]));
   const reel = f => 'sha384-' + crypto.createHash('sha384').update(fs.readFileSync(path.join(LIB, f))).digest('base64');
-  verifier(Object.keys(emp).length === 5 && Object.entries(emp).every(([f, e]) => fs.existsSync(path.join(LIB, f)) && reel(f) === e), `EMPREINTES_LIB : 5 fichiers, empreintes égales à celles des fichiers de lib/ (${Object.keys(emp).join(', ')})`);
+  // alpha 0.73.11 (P120) : aux 5 bibliothèques s'ajoutent les 4 fichiers de la police complète des PDF, eux aussi vérifiés par leur empreinte
+  const POLICE_PDF = ['NotoSans-Bold.ttf', 'NotoSans-BoldItalic.ttf', 'NotoSans-Italic.ttf', 'NotoSans-Regular.ttf'].map(f => `polices/noto-sans/2.015/${f}`);
+  verifier(Object.keys(emp).length === 9 && Object.keys(emp).filter(f => !/\.js$/.test(f)).sort().join() === POLICE_PDF.join() && Object.entries(emp).every(([f, e]) => fs.existsSync(path.join(LIB, f)) && reel(f) === e),
+    `EMPREINTES_LIB : 5 bibliothèques et les 4 fichiers de la police complète des PDF, empreintes égales à celles des fichiers de lib/ (${Object.keys(emp).join(', ')})`);
   const index = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8'), indexDist = fs.readFileSync(path.join(__dirname, '..', 'dist', 'index.html'), 'utf8');
   verifier(!/cdnjs\.cloudflare\.com|cdn\.jsdelivr\.net/.test(js + html + index + indexDist), 'ni cdnjs ni jsDelivr dans dist/ et index.html');
-  verifier(/url\(lib\/polices\/Marianne-Regular\.woff2\)/.test(index) && /url\(\.\.\/lib\/polices\/Marianne-Regular\.woff2\)/.test(indexDist) && /url\(lib\/polices\/Marianne-Regular\.woff2\)/.test(html) && !/url\(\s*["']?https?:/i.test(index + indexDist + html),
-    'polices : lib/ (index.html, src/widget.html), ../lib/ (dist/index.html), aucune adresse d’un autre site');
+  // alpha 0.73.11 (relecture de P125) : index.html désigne ses polices par l'adresse complète du dossier lib/ publié (…/IBR/lib/polices/…), pour
+  // rester utilisable si la page est ouverte à une adresse d'une autre casse ; toute autre adresse http(s) reste refusée, dans les trois fichiers
+  const LIB_PUBLIE = (/^const ADRESSE_PUBLIQUE_LIB = '(https:\/\/[^']+\/lib\/)';$/m.exec(js) || [])[1] || '§';
+  const policesIndex = [...index.matchAll(/url\(\s*["']?(https?:[^"')\s]+)/gi)].map(m => m[1]);
+  verifier(index.includes(`url(${LIB_PUBLIE}polices/Marianne-Regular.woff2)`) && /url\(\.\.\/lib\/polices\/Marianne-Regular\.woff2\)/.test(indexDist) && /url\(lib\/polices\/Marianne-Regular\.woff2\)/.test(html)
+    && policesIndex.length === 8 && policesIndex.every(u => u.startsWith(`${LIB_PUBLIE}polices/`)) && !/url\(\s*["']?https?:/i.test(indexDist + html),
+    'polices : lib/ publié (index.html, adresse complète), lib/ (src/widget.html), ../lib/ (dist/index.html), aucune adresse d’un autre site');
   verifier([...Object.keys(emp).map(f => path.dirname(f)), 'polices'].every(d => fs.readdirSync(path.join(LIB, d)).some(f => /^LICEN[CS]E/i.test(f))), 'une licence à côté de chaque bibliothèque et des polices');
-  verifier(Object.keys(emp).every(f => /^[\w-]+\/\d+\.\d+[\w.-]*\/[^/]+$/.test(f)), 'chaque bibliothèque rangée dans un dossier qui porte sa version (lib/<nom>/<version>/…)');
+  verifier(Object.keys(emp).every(f => (/\.js$/.test(f) ? /^[\w-]+\/\d+\.\d+[\w.-]*\/[^/]+$/ : /^polices\/[\w-]+\/\d+\.\d+[\w.-]*\/[^/]+$/).test(f)), 'chaque bibliothèque rangée dans un dossier qui porte sa version (lib/<nom>/<version>/…, police complète : lib/polices/<nom>/<version>/…)');
 
   const A = creer({ js, html, sortie: OUT }); await A.demarrer(); await sleep(500);
   const I = s => A.w.__W.evalInterne(s);

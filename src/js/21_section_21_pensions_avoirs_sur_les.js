@@ -264,43 +264,47 @@ async function pdfAvoirs(liste, { apercu = false, modeleForce = null } = {}) {
   liste = liste.filter(Boolean); if (!liste.length) return;
   try {
     if (!apercu) etat('Préparation des avoirs…'); await chargerJsPDF(); const M = modeleForce ? { ...modeleForce, commun: communModeles() } : await modelePDF('avoir');
-    const doc = new window.jspdf.jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' }), W = 210, mg = 18;
-    liste.forEach((a, i) => {
-      if (i) doc.addPage();
-      const vars = { ...varsModele(), numero: a.Numero || '', eleve: a.Eleve || '', classe: a.Classe || '', trimestre: a.Periode || '', lot: libelleLot(a.Lot || ''), tiers: a.Tiers || '',
-        montant: eur(nombre(a.Montant)), reliquat_bourse: nombre(a.Reliquat_bourse) ? eur(nombre(a.Reliquat_bourse)) : '',
-        reversement_bourse: nombre(a.Reversement_bourse) ? eur(nombre(a.Reversement_bourse)) : '', complement_pension: nombre(a.Complement_pension) ? eur(nombre(a.Complement_pension)) : '', facture: eur(nombre(a.Montant_facture)), du: eur(nombre(a.Montant_du)), motif: a.Motif || '',
-        bourse_facturee: a.Bourse_facturee ? eur(nombre(a.Bourse_facturee)) : '', bourse_recalculee: a.Bourse_recalculee ? eur(nombre(a.Bourse_recalculee)) : '' };
-      let y = enteteCourrier(doc, M);
-      doc.setFont('helvetica', 'bold'); doc.setFontSize(16); doc.setTextColor(...couleurModele(M)); doc.text(pdfTexte(nombre(a.Montant) ? remplirModele(M.titre || 'AVOIR N° {numero}', vars) : `RÉGULARISATION N° ${vars.numero}`), mg, y + 6); y += 14;
-      doc.setTextColor(20); doc.setFont('helvetica', 'normal'); doc.setFontSize(10);
-      const infos = [['Élève', `${vars.eleve}${vars.classe ? ` (${vars.classe})` : ''}`], ['Tiers payeur', vars.tiers], ['Trimestre', vars.trimestre], ['Facture d’origine', vars.lot],
-        ['Montant facturé', vars.facture],
-        ...(!vide(a.Bourse_recalculee) ? [['Bourse déduite sur la facture', eur(nombre(a.Bourse_facturee))], ['Bourse recalculée', eur(nombre(a.Bourse_recalculee))]] : []),
-        ['Montant dû', vars.du], ['Date', a.Cree_le ? dateHeure(a.Cree_le).slice(0, 10) : vars.date]];
-      doc.autoTable({ startY: y, margin: { left: mg, right: mg }, theme: 'plain', body: infos.map(([l, v]) => [pdfTexte(l), pdfTexte(v)]),
-        styles: { fontSize: 10, cellPadding: 1.6 }, columnStyles: { 0: { cellWidth: 45, fontStyle: 'bold', textColor: 80 } } });
-      y = doc.lastAutoTable.finalY + 6;
-      if (M.avant) { y = paragraphesPDF(doc, remplirModele(M.avant, vars), mg, y + 2, W - 2 * mg, { taille: 10 }); y += 4; }
-      if (nombre(a.Montant)) {
-        doc.setFillColor(238, 238, 248); doc.rect(mg, y, W - 2 * mg, 16, 'F');
-        doc.setFont('helvetica', 'bold'); doc.setFontSize(13); doc.setTextColor(20); doc.text(pdfTexte('Montant de l’avoir'), mg + 4, y + 10);
-        doc.text(pdfTexte(vars.montant), W - mg - 4, y + 10, { align: 'right' }); y += 20;
-      }
-      const EXPL = { Reliquat_bourse: ['reliquat', 'La bourse dépasse la pension due : le surplus de bourse est versé à la famille.'],
-        Reversement_bourse: ['reversement', 'Après le recalcul de la bourse, la famille a reçu trop de bourse : elle doit reverser cette somme.'],
-        Complement_pension: ['complement', 'Après le recalcul de la bourse, la pension due n’est plus couverte : ce complément est à facturer à la famille.'] };
-      Object.entries(EXPL).forEach(([c, [k, texte]]) => {
-        if (!nombre(a[c])) return;
-        doc.setFillColor(255, 244, 229); doc.rect(mg, y, W - 2 * mg, 14, 'F'); doc.setFont('helvetica', 'bold'); doc.setFontSize(11); doc.setTextColor(20);
-        doc.text(pdfTexte(LIB_REGUL[k]), mg + 4, y + 9); doc.text(pdfTexte(eur(nombre(a[c]))), W - mg - 4, y + 9, { align: 'right' }); y += 18;
-        doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5); doc.setTextColor(90);
-        y = paragraphesPDF(doc, texte, mg, y, W - 2 * mg, { taille: 8.5 }) + 2; doc.setTextColor(20);
+    // P120 : fabriqué par pdfAvecPolice (une seconde fois, avec la police complète, si un texte en a besoin)
+    const doc = await pdfAvecPolice(() => {
+      const doc = new window.jspdf.jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' }), W = 210, mg = 18;
+      liste.forEach((a, i) => {
+        if (i) doc.addPage();
+        const vars = { ...varsModele(), numero: a.Numero || '', eleve: a.Eleve || '', classe: a.Classe || '', trimestre: a.Periode || '', lot: libelleLot(a.Lot || ''), tiers: a.Tiers || '',
+          montant: eur(nombre(a.Montant)), reliquat_bourse: nombre(a.Reliquat_bourse) ? eur(nombre(a.Reliquat_bourse)) : '',
+          reversement_bourse: nombre(a.Reversement_bourse) ? eur(nombre(a.Reversement_bourse)) : '', complement_pension: nombre(a.Complement_pension) ? eur(nombre(a.Complement_pension)) : '', facture: eur(nombre(a.Montant_facture)), du: eur(nombre(a.Montant_du)), motif: a.Motif || '',
+          bourse_facturee: a.Bourse_facturee ? eur(nombre(a.Bourse_facturee)) : '', bourse_recalculee: a.Bourse_recalculee ? eur(nombre(a.Bourse_recalculee)) : '' };
+        let y = enteteCourrier(doc, M);
+        doc.setFont('helvetica', 'bold'); doc.setFontSize(16); doc.setTextColor(...couleurModele(M)); doc.text(pdfTexte(nombre(a.Montant) ? remplirModele(M.titre || 'AVOIR N° {numero}', vars) : `RÉGULARISATION N° ${vars.numero}`), mg, y + 6); y += 14;
+        doc.setTextColor(20); doc.setFont('helvetica', 'normal'); doc.setFontSize(10);
+        const infos = [['Élève', `${vars.eleve}${vars.classe ? ` (${vars.classe})` : ''}`], ['Tiers payeur', vars.tiers], ['Trimestre', vars.trimestre], ['Facture d’origine', vars.lot],
+          ['Montant facturé', vars.facture],
+          ...(!vide(a.Bourse_recalculee) ? [['Bourse déduite sur la facture', eur(nombre(a.Bourse_facturee))], ['Bourse recalculée', eur(nombre(a.Bourse_recalculee))]] : []),
+          ['Montant dû', vars.du], ['Date', a.Cree_le ? dateHeure(a.Cree_le).slice(0, 10) : vars.date]];
+        doc.autoTable({ startY: y, margin: { left: mg, right: mg }, theme: 'plain', body: infos.map(([l, v]) => [pdfTexte(l), pdfTexte(v)]),
+          styles: { fontSize: 10, cellPadding: 1.6 }, columnStyles: { 0: { cellWidth: 45, fontStyle: 'bold', textColor: 80 } } });
+        y = doc.lastAutoTable.finalY + 6;
+        if (M.avant) { y = paragraphesPDF(doc, remplirModele(M.avant, vars), mg, y + 2, W - 2 * mg, { taille: 10 }); y += 4; }
+        if (nombre(a.Montant)) {
+          doc.setFillColor(238, 238, 248); doc.rect(mg, y, W - 2 * mg, 16, 'F');
+          doc.setFont('helvetica', 'bold'); doc.setFontSize(13); doc.setTextColor(20); doc.text(pdfTexte('Montant de l’avoir'), mg + 4, y + 10);
+          doc.text(pdfTexte(vars.montant), W - mg - 4, y + 10, { align: 'right' }); y += 20;
+        }
+        const EXPL = { Reliquat_bourse: ['reliquat', 'La bourse dépasse la pension due : le surplus de bourse est versé à la famille.'],
+          Reversement_bourse: ['reversement', 'Après le recalcul de la bourse, la famille a reçu trop de bourse : elle doit reverser cette somme.'],
+          Complement_pension: ['complement', 'Après le recalcul de la bourse, la pension due n’est plus couverte : ce complément est à facturer à la famille.'] };
+        Object.entries(EXPL).forEach(([c, [k, texte]]) => {
+          if (!nombre(a[c])) return;
+          doc.setFillColor(255, 244, 229); doc.rect(mg, y, W - 2 * mg, 14, 'F'); doc.setFont('helvetica', 'bold'); doc.setFontSize(11); doc.setTextColor(20);
+          doc.text(pdfTexte(LIB_REGUL[k]), mg + 4, y + 9); doc.text(pdfTexte(eur(nombre(a[c]))), W - mg - 4, y + 9, { align: 'right' }); y += 18;
+          doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5); doc.setTextColor(90);
+          y = paragraphesPDF(doc, texte, mg, y, W - 2 * mg, { taille: 8.5 }) + 2; doc.setTextColor(20);
+        });
+        y += 4;
+        doc.setFont('helvetica', 'normal'); doc.setFontSize(10); y = paragraphesPDF(doc, `Motif : ${vars.motif}`, mg, y, W - 2 * mg, { taille: 10 }) + 6;
+        if (M.apres) y = paragraphesPDF(doc, remplirModele(M.apres, vars), mg, y + 4, W - 2 * mg, { taille: 10 });
+        piedCourrier(doc, M);
       });
-      y += 4;
-      doc.setFont('helvetica', 'normal'); doc.setFontSize(10); y = paragraphesPDF(doc, `Motif : ${vars.motif}`, mg, y, W - 2 * mg, { taille: 10 }) + 6;
-      if (M.apres) y = paragraphesPDF(doc, remplirModele(M.apres, vars), mg, y + 4, W - 2 * mg, { taille: 10 });
-      piedCourrier(doc, M);
+      return doc;
     });
     if (apercu) return { buffer: doc.output('arraybuffer'), pages: doc.internal.getNumberOfPages() };
     doc.save(`${nomDeFichier(liste.length === 1 ? `Avoir ${liste[0].Numero}` : `Avoirs ${liste.length}`)}.pdf`); etat(`${liste.length} avoir${liste.length > 1 ? 's' : ''} édité${liste.length > 1 ? 's' : ''}`);

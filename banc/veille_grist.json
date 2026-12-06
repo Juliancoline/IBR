@@ -1,0 +1,5 @@
+{
+  "adresse": "https://docs.getgrist.com/grist-plugin-api.js",
+  "explication": "Registre de banc/veille_grist.js (P123, alpha 0.73.11) : empreintes de la bibliothèque de Grist, chacune notée après la procédure de contrôle (docs/DOCUMENTATION_CODE.md, « Bibliothèque de Grist : veille et contrôle »). Le dernier relevé est la référence. Ne pas écrire à la main : node banc/veille_grist.js --noter.",
+  "releves": []
+}

@@ -1,4 +1,4 @@
-// Onglet JavaScript du widget : Gestion des élèves alpha 0.73.10 (Interface Beau Regard : sécurité renforcée, installation par URL)
+// Onglet JavaScript du widget : Gestion des élèves alpha 0.73.11 (Interface Beau Regard : sécurité renforcée, installation par URL)
 // Source du widget : table Demarche_<numéro>_champs de l'établissement (synchronisée depuis Démarche Numérique, jamais modifiée ici)
 // Niveau d'accès requis : « Accès complet » (pour créer et remplir les tableaux de travail)
 
@@ -67,7 +67,7 @@ const titreEtab = () => (ETAB.titre || ETAB.nom || 'Gestion des élèves').toUpp
 // Nom de la mise à jour, affiché dans la barre et sur l'accueil (historique : document « Versions et tests »). Seule source du numéro (P95) :
 // construire.js le recopie dans l'en-tête de dist/widget_eleves_JS.js et dans le commentaire de tête de index.html (marque {VERSION_WIDGET}
 // de 00_en_tete.js et de src/widget.html), et s'arrête si README.md ou LISEZ-MOI.txt annoncent une autre série (alpha 0.73).
-const VERSION_WIDGET = 'alpha 0.73.10';
+const VERSION_WIDGET = 'alpha 0.73.11';
 // Identité « Interface Beau Regard » (alpha 0.65, espaces complétés en alpha 0.66) : une couleur de pastille par espace, le monogramme reste en bleu France
 const COULEURS_ESPACE = { accueil: '#6A6AF4', eleves: '#CF96A5', stats: '#868696', tableaux: '#A3876A', intendance: '#B5830A', viesco: '#00877A', secretariat: '#6B3D96', infirmerie: '#A3305A', admin: '#6A6AF4' };
 const SANS_OBJET = 'sans objet';
@@ -274,11 +274,19 @@ const hrefMailto = m => `mailto:${encodeURIComponent(m).replace(/%40/g, '@')}`;
 const lienMail = m => { if (vide(m)) return ''; const a = adresseMailSure(m); return a ? `<a href="${esc(hrefMailto(a))}">${esc(m)}</a>` : esc(m); };
 // Cellule de CSV : entre guillemets, guillemets doublés. Un texte qui commence par = + - @ (même après des espaces), par une tabulation ou un retour chariot
 // reçoit une apostrophe devant : le tableur ne le lit jamais comme une formule (alpha 0.73.5). Un nombre pur (« -12,50 », « -3 », « -1 234,50 € ») reste tel quel ;
-// un tiret seul (case sans valeur) aussi ; un téléphone « +33 … » est neutralisé (il s'affiche avec l'apostrophe).
+// un tiret seul (case sans valeur) aussi ; un téléphone « +33 … » est neutralisé (il s'affiche avec l'apostrophe) : texteCSV écrit d'abord un numéro
+// français sous sa forme nationale (P129, telNationalCSV ci-dessous), un numéro étranger garde son « + » et l'apostrophe.
 const NOMBRE_CSV = /^-?\d[\d \u00a0\u202f]*(?:[.,]\d+)?(?:[ \u00a0\u202f]?[€%])?$/;
 const celluleCSV = v => { let t = String(v ?? ''); if (/^(?:\s*[=+\-@]|[\t\r\n])/.test(t) && !NOMBRE_CSV.test(t.trim()) && t.trim() !== '-') t = `'${t}`; return `"${t.replace(/"/g, '""')}"`; };
-// Texte d'un fichier CSV : marque d'ordre UTF-8, point-virgule, fins de ligne Windows, chaque cellule par celluleCSV
-const texteCSV = (entetes, lignes) => '\ufeff' + [entetes, ...lignes].map(l => l.map(celluleCSV).join(';')).join('\r\n');
+// P129 (alpha 0.73.11) : dans un fichier CSV, un numéro français écrit « +33 … » sort sous sa forme nationale « 0… », qui ne commence plus par « + »
+// et n'a donc plus besoin de l'apostrophe. Seule une valeur qui est entièrement un numéro français est convertie : « +33 », un « (0) » facultatif,
+// puis exactement 9 chiffres dont le premier n'est pas 0, séparés au plus par une espace (insécable comprise), un point ou un tiret. Les séparateurs
+// sont gardés (« +33 6 12 34 56 78 » → « 06 12 34 56 78 », « +33612345678 » → « 0612345678 »). Tout le reste (numéro étranger, « +33 12 »,
+// formule…) passe tel quel à celluleCSV, qui n'est pas assouplie : il garde son apostrophe.
+const TEL_FR_CSV = /^\+33[ \u00a0\u202f.-]?(?:\(0\)[ \u00a0\u202f.-]?)?([1-9](?:[ \u00a0\u202f.-]?\d){8})$/;
+const telNationalCSV = v => { if (typeof v !== 'string') return v; const x = TEL_FR_CSV.exec(v.trim()); return x ? `0${x[1]}` : v; };
+// Texte d'un fichier CSV : marque d'ordre UTF-8, point-virgule, fins de ligne Windows, chaque cellule par celluleCSV (après telNationalCSV, P129)
+const texteCSV = (entetes, lignes) => '\ufeff' + [entetes, ...lignes].map(l => l.map(v => celluleCSV(telNationalCSV(v))).join(';')).join('\r\n');
 // Téléchargement d'un fichier fabriqué par le widget (sauvegarde, formulaire, CSV) : true s'il est parti, false si le navigateur l'a bloqué (message
 // affiché). texte : le contenu, ou une fonction qui le fabrique, appelée au moment du téléchargement (P98 : telechargerCSV, ci-dessous).
 function telechargerTexte(nom, texte, type = 'application/json') {
@@ -646,7 +654,7 @@ const S = {
   brut: [], fregata: [], decisions: new Map(), corrections: [], journal: [], anomalies: [], correctionsIllisibles: false, fStatut: 'a_traiter',
   fClasseF: '', fChamp: '', saisie: null, qModif: '', suiviOk: false, fregAttente: undefined, fregManquants: undefined, integrer: undefined,
   ongletJournal: 'courant', confArchive: false, mSel: new Set(), mMail: null, mBrouillon: null, mReglages: undefined, messagerie: null,
-  messagerieLigne: null,
+  messagerieLigne: null, webmailHotes: [],   // P126 (alpha 0.73.11) : hôtes de webmail autorisés (clé « webmail_hotes », module 10) ; vide : tout hôte https
   // Tarifs (module 11) : tarifs et leur ligne, ajustements, brouillon, onglet, confirmations
   tarifs: null, tarifsLigne: null, ajust: new Map(), brouillonTarifs: null, tarifsModifies: false, ongletTarifs: 'remises', confModule: undefined,
   ajuFormule: undefined, _periodesLues: undefined,
@@ -2235,59 +2243,65 @@ function vueListeGenerale() {
 async function pdfListeGenerale(classes, F, G, total, dateListe = '') {
   try {
     etat('Préparation du PDF…'); await chargerJsPDF();
-    const doc = new window.jspdf.jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
-    const W = doc.internal.pageSize.getWidth(), H = doc.internal.pageSize.getHeight(), mx = 8, haut = 16, bas = H - 12;
-    const coul = { F: [168, 67, 107], G: [29, 111, 163] }, legende = legendeRegimes(classes.flatMap(g => g.l.map(x => x.regime)));
-    // Placement en colonnes : on cherche la plus grande hauteur de ligne qui fait tout tenir sur la page
-    const placer = (lh, nc) => {
-      const cap = Math.floor((bas - haut) / lh), cols = [[]]; let reste = cap;
-      for (const g of classes) {
-        let i = 0, suite = false;
-        while (i < g.l.length) {
-          if (reste < 3) { cols.push([]); reste = cap; }
-          const n = Math.min(g.l.length - i, reste - 2.2 < 1 ? 0 : Math.floor(reste - 2.2));
-          if (n <= 0) { cols.push([]); reste = cap; continue; }
-          cols[cols.length - 1].push({ g, de: i, a: i + n, suite }); reste -= n + 2.2 + 0.5; i += n; suite = true;
+    // P120 : fabriqué par pdfAvecPolice (une seconde fois, avec la police complète, si un texte en a besoin). Le titre (modèle relu de Grist) est
+    // lu avant : la fabrication reste synchrone, aucun autre PDF ne peut se glisser pendant qu'elle compte les lettres (relecture, alpha 0.73.11)
+    const titre = await titreModele('liste-classes', `${titreEtab()} · Élèves par classe ${anneeScolaire()}`);
+    const doc = await pdfAvecPolice(() => {
+      const doc = new window.jspdf.jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
+      const W = doc.internal.pageSize.getWidth(), H = doc.internal.pageSize.getHeight(), mx = 8, haut = 16, bas = H - 12;
+      const coul = { F: [168, 67, 107], G: [29, 111, 163] }, legende = legendeRegimes(classes.flatMap(g => g.l.map(x => x.regime)));
+      // Placement en colonnes : on cherche la plus grande hauteur de ligne qui fait tout tenir sur la page
+      const placer = (lh, nc) => {
+        const cap = Math.floor((bas - haut) / lh), cols = [[]]; let reste = cap;
+        for (const g of classes) {
+          let i = 0, suite = false;
+          while (i < g.l.length) {
+            if (reste < 3) { cols.push([]); reste = cap; }
+            const n = Math.min(g.l.length - i, reste - 2.2 < 1 ? 0 : Math.floor(reste - 2.2));
+            if (n <= 0) { cols.push([]); reste = cap; continue; }
+            cols[cols.length - 1].push({ g, de: i, a: i + n, suite }); reste -= n + 2.2 + 0.5; i += n; suite = true;
+          }
         }
-      }
-      return cols.length <= nc ? cols : null;
-    };
-    let lh = 4.2, nc = 5, cols = null;
-    for (; lh >= 2.3 && !cols; lh -= 0.1) for (nc = 5; nc <= 7 && !cols; nc++) cols = placer(lh, nc);
-    lh += 0.1;
-    if (!cols) { lh = 2.3; for (nc = 8; nc <= 40 && !cols; nc++) cols = placer(lh, nc); }   // très gros effectif : colonnes plus étroites plutôt qu'un échec
-    if (!cols) throw new Error('trop d’élèves pour une seule page');
-    nc = cols.length;
-    const cw = (W - 2 * mx) / Math.max(nc, 5), taille = Math.min(8.5, lh / 0.3528 * 0.82);
-    doc.setFont('helvetica', 'bold'); doc.setFontSize(12); doc.setTextColor(20);
-    doc.text(pdfTexte(await titreModele('liste-classes', `${titreEtab()} · Élèves par classe ${anneeScolaire()}`) + (dateListe ? ` · au ${dateListe}` : '')), mx, 9);
-    doc.setFont('helvetica', 'normal'); doc.setFontSize(8); doc.setTextColor(90);
-    doc.text(pdfTexte(`Filles ${F} · Garçons ${G} · Total ${total} · F fille (nom en rose), G garçon (nom en bleu) · ${legende.map(r => `${r.code} ${r.libelle}`).join(', ')}`), mx, 13);
-    cols.forEach((col, ci) => {
-      let y = haut; const x = mx + ci * cw;
-      col.forEach(({ g, de, a, suite }) => {
-        // couleurClasse peut rendre une forme courte (#abc) : elle est développée, le PDF attend trois octets
-        const c0 = couleurClasse(g.c), c = c0.length < 7 ? c0.replace(/^#(.)(.)(.).*$/, '#$1$1$2$2$3$3') : c0, rgb = rgbDe(c);
-        doc.setFillColor(...rgb); doc.rect(x, y, cw - 2.5, lh * 1.25, 'F');
-        doc.setTextColor(255); doc.setFont('helvetica', 'bold'); doc.setFontSize(taille);
-        doc.text(pdfTexte(`${courtClasse(g.c)}${suite ? ' (suite)' : ''}`), x + 1.2, y + lh * 0.95); doc.text(suite ? '' : String(g.l.length), x + cw - 4, y + lh * 0.95, { align: 'right' });
-        y += lh * 1.25 + lh * 0.95;   // sous le bandeau de la classe : ligne de base du premier élève
-        g.l.slice(de, a).forEach(xe => {
-          const sx = sexe(xe.e), code = codeRegime(xe.regime);
-          // lettre F ou G en gris foncé devant le nom : le sexe se lit aussi sans la couleur (impression noir et blanc, daltonisme)
-          const lettre = ({ F: 'F', G: 'G' })[sx] || '', dx = taille * 0.3528 * 0.95;
-          if (lettre) { doc.setFont('helvetica', 'bold'); doc.setTextColor(70, 70, 70); doc.text(lettre, x + 1, y); }
-          doc.setFont('helvetica', 'normal'); doc.setTextColor(...(coul[sx] || [40, 40, 40]));
-          const nom = doc.splitTextToSize(pdfTexte(`${maj(xe.e[COL.nom])} ${xe.e[COL.prenom] || ''}`), cw - 13 - dx)[0];
-          doc.text(nom, x + 1 + dx, y);
-          doc.setFont('helvetica', 'bold'); doc.setTextColor(...couleurRegimePDF(xe.regime)); doc.text(pdfTexte(code), x + cw - 4, y, { align: 'right' });
-          y += lh;
+        return cols.length <= nc ? cols : null;
+      };
+      let lh = 4.2, nc = 5, cols = null;
+      for (; lh >= 2.3 && !cols; lh -= 0.1) for (nc = 5; nc <= 7 && !cols; nc++) cols = placer(lh, nc);
+      lh += 0.1;
+      if (!cols) { lh = 2.3; for (nc = 8; nc <= 40 && !cols; nc++) cols = placer(lh, nc); }   // très gros effectif : colonnes plus étroites plutôt qu'un échec
+      if (!cols) throw new Error('trop d’élèves pour une seule page');
+      nc = cols.length;
+      const cw = (W - 2 * mx) / Math.max(nc, 5), taille = Math.min(8.5, lh / 0.3528 * 0.82);
+      doc.setFont('helvetica', 'bold'); doc.setFontSize(12); doc.setTextColor(20);
+      doc.text(pdfTexte(titre + (dateListe ? ` · au ${dateListe}` : '')), mx, 9);
+      doc.setFont('helvetica', 'normal'); doc.setFontSize(8); doc.setTextColor(90);
+      doc.text(pdfTexte(`Filles ${F} · Garçons ${G} · Total ${total} · F fille (nom en rose), G garçon (nom en bleu) · ${legende.map(r => `${r.code} ${r.libelle}`).join(', ')}`), mx, 13);
+      cols.forEach((col, ci) => {
+        let y = haut; const x = mx + ci * cw;
+        col.forEach(({ g, de, a, suite }) => {
+          // couleurClasse peut rendre une forme courte (#abc) : elle est développée, le PDF attend trois octets
+          const c0 = couleurClasse(g.c), c = c0.length < 7 ? c0.replace(/^#(.)(.)(.).*$/, '#$1$1$2$2$3$3') : c0, rgb = rgbDe(c);
+          doc.setFillColor(...rgb); doc.rect(x, y, cw - 2.5, lh * 1.25, 'F');
+          doc.setTextColor(255); doc.setFont('helvetica', 'bold'); doc.setFontSize(taille);
+          doc.text(pdfTexte(`${courtClasse(g.c)}${suite ? ' (suite)' : ''}`), x + 1.2, y + lh * 0.95); doc.text(suite ? '' : String(g.l.length), x + cw - 4, y + lh * 0.95, { align: 'right' });
+          y += lh * 1.25 + lh * 0.95;   // sous le bandeau de la classe : ligne de base du premier élève
+          g.l.slice(de, a).forEach(xe => {
+            const sx = sexe(xe.e), code = codeRegime(xe.regime);
+            // lettre F ou G en gris foncé devant le nom : le sexe se lit aussi sans la couleur (impression noir et blanc, daltonisme)
+            const lettre = ({ F: 'F', G: 'G' })[sx] || '', dx = taille * 0.3528 * 0.95;
+            if (lettre) { doc.setFont('helvetica', 'bold'); doc.setTextColor(70, 70, 70); doc.text(lettre, x + 1, y); }
+            doc.setFont('helvetica', 'normal'); doc.setTextColor(...(coul[sx] || [40, 40, 40]));
+            const nom = doc.splitTextToSize(pdfTexte(`${maj(xe.e[COL.nom])} ${xe.e[COL.prenom] || ''}`), cw - 13 - dx)[0];
+            doc.text(nom, x + 1 + dx, y);
+            doc.setFont('helvetica', 'bold'); doc.setTextColor(...couleurRegimePDF(xe.regime)); doc.text(pdfTexte(code), x + cw - 4, y, { align: 'right' });
+            y += lh;
+          });
+          y += lh * 0.5 - lh * 0.95 + lh;   // espace avant la classe suivante (y repart en haut de bandeau)
         });
-        y += lh * 0.5 - lh * 0.95 + lh;   // espace avant la classe suivante (y repart en haut de bandeau)
       });
+      doc.setFontSize(7); doc.setTextColor(120); doc.setFont('helvetica', 'normal');
+      doc.text(pdfTexte(`${dateListe ? `Liste au ${dateListe} · ` : ''}Actualisé le ${new Date().toLocaleDateString('fr-FR')}`), W - mx, H - 5, { align: 'right' });
+      return doc;
     });
-    doc.setFontSize(7); doc.setTextColor(120); doc.setFont('helvetica', 'normal');
-    doc.text(pdfTexte(`${dateListe ? `Liste au ${dateListe} · ` : ''}Actualisé le ${new Date().toLocaleDateString('fr-FR')}`), W - mx, H - 5, { align: 'right' });
     doc.save(`Liste_eleves_par_classe${dateListe ? `_${dateListe.replace(/\//g, '-')}` : ''}.pdf`); etat('PDF téléchargé');
   } catch (err) { etat(''); erreur(`Édition du PDF impossible : ${err.message}`); }
 }
@@ -4140,19 +4154,70 @@ const webmailActif = (m = S.messagerie) => !(m && m.webmail === false);
 const domaineExemple = () => { const x = /^[^@\s]+@([a-z0-9-]+(?:\.[a-z0-9-]+)+)$/i.exec(String(S.moi || '').trim()); return x ? x[1].toLowerCase() : 'exemple.fr'; };
 const exempleAdresse = (avant = 'prenom.nom') => `${avant}@${domaineExemple()}`;
 // Hôte réellement ouvert, affiché à côté des boutons ; une adresse saisie refusée est signalée
-const hoteBnum = u => `→ ${new URL(urlBnum(u)).host}${String(u ?? '').trim() && !urlBnumValide(u) ? ' (adresse saisie refusée : il faut une adresse https://…)' : ''}`;
+// P126 : un hôte absent de la liste des webmails autorisés est signalé aussi (la liste vide n'ajoute rien : texte d'avant)
+const hoteBnum = u => `→ ${new URL(urlBnum(u)).host}${String(u ?? '').trim() && !urlBnumValide(u) ? ' (adresse saisie refusée : il faut une adresse https://…)' : ''}${webmailAutorise(u) ? '' : ' : absent de la liste des webmails autorisés, ouverture refusée'}`;
+// ----- P126 (alpha 0.73.11) : liste fermée des hôtes de webmail autorisés -----
+// Clé « webmail_hotes » de Parametres_generaux (liste JSON d'hôtes), à part de la clé « messagerie » : la règle Grist existante de cette table la
+// réserve à l'administration (toute clé autre que « messagerie » et les effectifs), alors que « messagerie » s'écrit avec le seul droit Journal. Une
+// personne qui n'a que le journal en modification peut changer l'adresse du webmail, mais pas ajouter son hôte à la liste. Elle se règle dans le bloc
+// « Réglages de la messagerie » (page Modifications), par qui a aussi l'administration en modification.
+// Liste vide ou absente (départ) : tout webmail https valide s'ouvre, comme avant. Liste remplie : seul un hôte de la liste s'ouvre (signalement,
+// publipostage), comparé à l'identique après mise en forme (minuscules, point final retiré, port gardé s'il n'est pas 443, nom accentué en xn--) ;
+// jamais « contient » ni « finit par » : « webmail.exemple.fr.pirate.com » n'est pas « webmail.exemple.fr ».
+// Hôte saisi (« Webmail.Exemple.fr. », « webmail.exemple.fr:8443 », ou une adresse https://… collée) : sa forme exacte, ou '' s'il n'est pas valable
+const hoteWebmailNormal = h => { let t = String(h ?? '').trim().toLowerCase(); if (!t || t.length > 260) return '';
+  if (/^https:\/\//.test(t)) { try { const x = new URL(t); if (x.username || x.password) return ''; t = x.host; } catch (e) { return ''; } }
+  const p = /^([^:/?#@\s\\]+?)\.?(?::(\d{1,5}))?$/.exec(t); if (!p) return '';
+  let x = null; try { x = new URL(`https://${p[1]}${p[2] ? `:${p[2]}` : ''}/`); } catch (e) { return ''; }
+  return /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$/.test(x.hostname) ? x.host : ''; };
+// Liste lue de Grist : une entrée illisible (ou un réglage illisible) est gardée sous une forme qui ne correspond à aucun hôte : rien ne s'ouvre
+// tant que l'administration ne l'a pas corrigée. Une table Parametres_generaux qui existe mais n'a pas pu être lue n'ouvre pas tout non plus
+// (chargerMessagerie, ci-dessous) : seule une liste réellement lue vide, ou une table absente (document pas encore installé), laisse tout passer.
+const listeHotesWebmail = v => { let L = null; try { L = JSON.parse(String(v ?? '') || '[]'); } catch (e) { L = null; }
+  if (!Array.isArray(L)) return ['(réglage illisible)'];
+  return [...new Set(L.map(h => hoteWebmailNormal(h) || `(illisible) ${String(h ?? '').slice(0, 60)}`))]; };
+// Hôte qui s'ouvrirait pour cette adresse (celle d'origine si l'adresse est refusée, comme urlBnum) ; true si la liste est vide ou le contient
+const hoteWebmailDe = u => hoteWebmailNormal(new URL(urlBnum(u)).host);
+const webmailAutorise = (u, L = S.webmailHotes) => !(Array.isArray(L) && L.length) || L.includes(hoteWebmailDe(u));
+const refusWebmail = u => `Le webmail ${hoteWebmailDe(u)} n’est pas dans la liste des webmails autorisés par l’administration (${S.webmailHotes.join(', ')}) : mets l’adresse d’un webmail de la liste, ou ouvre le message avec ta messagerie.`;
+// Bouton-lien vers le webmail : adresse posée, ou retirée (bouton grisé par aria-disabled, message au clic) quand la liste refuse l'hôte
+const poserLienWebmail = (a, href, ok) => { if (ok) { a.href = href; a.removeAttribute('aria-disabled'); } else { a.removeAttribute('href'); a.setAttribute('aria-disabled', 'true'); } };
+// ----- P127 (alpha 0.73.11) : contenu mis dans le lien du webmail d'un signalement -----
+// Réglage « lien » de la messagerie : « court » (départ : réglage absent) ou « complet ». Court : l'adresse qui ouvre le webmail ne porte qu'un objet
+// et un message sans nom d'élève ni détail du changement (redigerMailCourt) ; le message complet reste affiché dans la fenêtre, à copier. Complet :
+// objet et message entiers, comme avant. Ne vaut que pour le lien du webmail des signalements : « Ouvrir avec ma messagerie » (mailto, qui ne passe
+// ni par l'historique du navigateur ni par un serveur web) garde le message complet, et le publipostage ne change pas (son message est le courrier
+// destiné à la famille).
+const lienSignalementComplet = (m = S.messagerie) => !!(m && m.lien === 'complet');
+function redigerMailCourt(lignes) {
+  const n = new Set(lignes.map(r => r.Eleve).filter(Boolean)).size, cl = [...new Set(lignes.map(r => String(r.Classe || '').trim()).filter(Boolean))];
+  const phrase = n > 1 ? `Changement dans le dossier de ${n} élèves${cl.length ? ` (${cl.slice(0, 3).join(', ')}${cl.length > 3 ? '…' : ''})` : ''}`
+    : `Changement dans le dossier d’un élève${cl.length === 1 ? ` de ${cl[0]}` : ''}`;
+  return { sujet: `${nomEtab() ? `[${nomEtab()}] ` : ''}${phrase}`,
+    corps: `Bonjour,\n\n${phrase} : voir le journal des modifications du widget.\n\nCordialement,${signatureMessagerie() ? `\n${signatureMessagerie()}` : ''}` };
+}
 // Destinataires par défaut : propres à chaque personne (rangés sous son adresse de compte), plus communs à tous (alpha 0.73.5). Les anciens
 // destinataires communs ne servent plus que de point de départ, tant que la personne n'a pas mémorisé les siens (ou si son compte n'est pas
 // reconnu) : rien ne disparaît à la mise à jour ; chacun voit et corrige les destinataires avant d'ouvrir le message.
 const destinatairesDefaut = m => { const p = S.moi && m.parPersonne && typeof m.parPersonne === 'object' ? m.parPersonne[S.moi] : null;
   return p && typeof p === 'object' ? { a: String(p.a || ''), cc: String(p.cc || '') } : { a: String(m.a || ''), cc: String(m.cc || '') }; };
+// P126 (relecture, alpha 0.73.11) : le réglage et la liste sont préparés à part et posés dans S à la fin seulement, d'un coup : pendant la lecture,
+// S garde les valeurs précédentes (avant, la liste était vidée le temps de la relecture, et tout hôte passait). Lecture échouée (table présente
+// mais illisible, ou erreur) : la liste précédente est gardée si elle était remplie, sinon une liste qui ne correspond à aucun hôte est posée
+// (« (liste non lue) ») : rien ne s'ouvre sur le webmail jusqu'à la prochaine lecture réussie ; « Ouvrir avec ma messagerie » reste possible.
+// Le réglage « messagerie » lui-même retombe sur celui de départ en cas d'échec, comme avant.
 async function chargerMessagerie() {
-  S.messagerie = { ...MESSAGERIE_DEFAUT };
+  const m = { ...MESSAGERIE_DEFAUT }, avant = S.webmailHotes; let hotes = null;
   try {
-    const { ligne, valeur } = await paramLire('messagerie');
-    S.messagerieLigne = ligne; if (valeur) { try { const j = JSON.parse(valeur || '{}'); if (j && typeof j === 'object' && !Array.isArray(j)) Object.assign(S.messagerie, j); } catch (e) { /* ignoré */ } }
-    S.messagerie.url = urlBnum(S.messagerie.url);
-  } catch (e) { /* facultatif */ }
+    const { ligne, valeur, lignes, echec } = await paramLire('messagerie');
+    S.messagerieLigne = ligne; if (valeur) { try { const j = JSON.parse(valeur || '{}'); if (j && typeof j === 'object' && !Array.isArray(j)) Object.assign(m, j); } catch (e) { /* ignoré */ } }
+    m.url = urlBnum(m.url);
+    // P126 : la liste des webmails autorisés est dans la même table, déjà lue (aucune lecture de plus)
+    if (!echec) { const h = (lignes || []).find(r => r.Cle === 'webmail_hotes'); hotes = h ? listeHotesWebmail(h.Valeur) : []; }
+  } catch (e) { /* facultatif */ } finally {
+    S.messagerie = m;
+    S.webmailHotes = hotes || (Array.isArray(avant) && avant.length ? avant : ['(liste non lue)']);
+  }
 }
 async function enregistrerMessagerie(m) {
   await paramEcrire('messagerie', JSON.stringify(m), S.messagerieLigne);
@@ -4199,6 +4264,10 @@ function vueModifs() {
   const aSignaler = S.mMail ? toutes.filter(r => S.mMail.includes(r.id)) : [];
   const m = S.messagerie || MESSAGERIE_DEFAUT, W = formesWebmail(m), webmail = webmailActif(m);
   const brouillon = S.mMail ? (S.mBrouillon ||= { ...destinatairesDefaut(m), ...redigerMail(aSignaler) }) : null;
+  // P127 : objet et message courts du lien du webmail (réglage « court », celui de départ) ; null en « complet » ou sans webmail
+  const court = brouillon && webmail && !lienSignalementComplet(m) ? redigerMailCourt(aSignaler) : null;
+  // P126 : la liste des webmails autorisés se change avec l'administration en modification ; conseil tant qu'elle est vide
+  const hotesAdmin = peutModifier('Administration'), hotes = S.webmailHotes || [];
 
   $('#vue').innerHTML = `<div class="page" style="max-width:1300px">
     <h1>Modifications</h1>
@@ -4208,6 +4277,7 @@ function vueModifs() {
       <div class="chiffre"><b>${new Set((S.corrections || []).map(c => c.Dossier)).size}</b><span>élèves concernés</span></div>
       <div class="chiffre"><b>${courantes.filter(r => !r.Signale_le).length}</b><span>modifications en cours non signalées</span></div>
     </div>
+    ${peutModifier('Journal') && hotesAdmin && webmail && !hotes.length ? `<p class="motifs-cas" id="mail-hotes-conseil">Conseil pour l’administration : la liste des webmails autorisés est vide, donc les signalements et les courriels peuvent s’ouvrir sur n’importe quelle adresse https saisie. Remplis-la dans « Réglages de la messagerie » ci-dessous (webmail réglé aujourd’hui : ${esc(hoteWebmailDe(m.url))}).</p>` : ''}
     ${peutModifier('Journal') ? `<details id="mail-reglages" ${S.mReglages ? 'open' : ''} style="margin:0 0 12px"><summary class="note" style="margin:0;cursor:pointer">Réglages de la messagerie (pour tous)</summary>
       <div class="grille" style="grid-template-columns:1fr 1fr;margin-top:8px">
         <label class="champ"><div class="lbl">Nom du webmail (affiché sur le bouton)</div><input type="text" id="mail-nom" value="${esc(W.nom)}" maxlength="40" style="width:100%"></label>
@@ -4216,8 +4286,16 @@ function vueModifs() {
       <label class="champ" style="display:block;margin-top:8px"><div class="lbl">Signature (ajoutée à la fin de chaque message)</div>
         <textarea id="mail-signature" rows="3" maxlength="1000" style="width:100%;font:inherit;padding:6px 10px;border:1px solid var(--trait);border-radius:6px">${esc(signatureMessagerie(m))}</textarea></label>
       <label class="note" style="display:flex;gap:6px;align-items:center;margin:8px 0 0"><input type="checkbox" id="mail-sans-webmail" ${webmail ? '' : 'checked'}>Pas de webmail : ne proposer que la messagerie de l’ordinateur</label>
+      <label class="champ" style="display:block;margin-top:8px"><div class="lbl">Contenu mis dans le lien du webmail (signalement d’un changement)</div>
+        <select id="mail-lien"><option value="court" ${lienSignalementComplet(m) ? '' : 'selected'}>Court : ni nom d’élève ni détail du changement (conseillé)</option>
+          <option value="complet" ${lienSignalementComplet(m) ? 'selected' : ''}>Complet : l’objet et le message entiers</option></select></label>
+      <p class="note" style="margin:4px 0 0">Le lien qui ouvre le webmail peut rester dans l’historique du navigateur et dans les journaux du serveur de messagerie. En « court », le message complet reste affiché dans la fenêtre « Signaler », avec un bouton pour le copier. Les courriels du publipostage ne sont pas concernés.</p>
       <div class="actions" style="margin-top:8px"><button type="button" class="bouton second" id="mail-reglages-enregistrer">Enregistrer ces réglages</button>
-        <span class="note" style="margin:0">${webmail ? 'Servent au signalement d’un changement et aux courriels du publipostage.' : 'Décoche la case pour retrouver le bouton et l’adresse du webmail.'}</span></div></details>` : ''}
+        <span class="note" style="margin:0">${webmail ? 'Servent au signalement d’un changement et aux courriels du publipostage.' : 'Décoche la case pour retrouver le bouton et l’adresse du webmail.'}</span></div>
+      <label class="champ" style="display:block;margin-top:12px"><div class="lbl">Webmails autorisés (un nom d’hôte par ligne, par exemple webmail.exemple.fr) : réglés par l’administration</div>
+        <textarea id="mail-hotes" rows="2" maxlength="2000" ${hotesAdmin ? '' : 'readonly'} style="width:100%;font:inherit;padding:6px 10px;border:1px solid var(--trait);border-radius:6px">${esc(hotes.join('\n'))}</textarea></label>
+      <p class="note" style="margin:4px 0 0">${hotes.length ? 'Seuls ces webmails s’ouvrent, pour le signalement comme pour le publipostage, écrits exactement ainsi : tout autre hôte est refusé.' : 'Liste vide : toute adresse https est acceptée.'}${hotesAdmin ? '' : ' Seule l’administration peut changer cette liste.'}</p>
+      ${hotesAdmin ? '<div class="actions" style="margin-top:8px"><button type="button" class="bouton second" id="mail-hotes-enregistrer">Enregistrer la liste des webmails autorisés</button></div>' : ''}</details>` : ''}
     <div class="statuts" role="tablist">
       <button role="tab" data-journal="courant" aria-selected="${S.ongletJournal !== 'archives'}">Modifications en cours<span class="nb">${courantes.length}</span></button>
       <button role="tab" data-journal="archives" aria-selected="${S.ongletJournal === 'archives'}">Archives<span class="nb">${archivees.length}</span></button></div>
@@ -4267,6 +4345,8 @@ function vueModifs() {
             <select id="mail-mode"><option value="extwin" ${(m.mode || 'extwin') === 'extwin' ? 'selected' : ''}>Fenêtre de rédaction autonome</option>
               <option value="" ${(m.mode || 'extwin') === 'extwin' ? '' : 'selected'}>Page de rédaction simple</option></select></label>
           <label class="note" style="margin:0;display:flex;gap:6px;align-items:center" ${webmail ? '' : 'hidden'}>Adresse ${esc(W.du)} <input type="text" id="mail-url" value="${esc(m.url)}" style="width:220px"></label></div>
+        ${court ? `<div class="note" id="mail-court" style="margin:8px 0 0">Le lien ${esc(W.du)} ne contient qu’un message court, sans nom ni détail : objet « ${esc(court.sujet)} », message « ${esc(court.corps.split('\n\n')[1] || '')} ». Le message complet ci-dessus n’y est pas : copie-le pour l’ajouter si besoin. (« Ouvrir avec ma messagerie » prend le message complet.)
+          <div class="actions" style="margin-top:6px"><button class="bouton second petit" data-copier="corps">Copier le message complet</button></div></div>` : ''}
         <p class="note" ${webmail ? '' : 'hidden'}>Si la page de rédaction s’affiche mal ou sans bouton « Envoyer », essaie l’autre affichage, ou utilise l’étape de secours ci-dessous.</p>
         ${peutModifier('Journal') ? '<p class="note">Nom du webmail, signature, taille des courriels groupés, « Pas de webmail » : bloc « Réglages de la messagerie », en haut de la page (ferme d’abord cette fenêtre).</p>' : ''}</fieldset>
       <fieldset><legend>Secours : créer le mail à la main${webmail ? ` dans ${esc(W.le)}` : ''}</legend>
@@ -4339,14 +4419,28 @@ function vueModifs() {
       const brutLot = $('#mail-lot').value.trim(), lot = Number(brutLot), saisie = $('#mail-reglages-url').value.trim(), nom = $('#mail-nom').value.trim().slice(0, 40);
       if (!/^\d{1,3}$/.test(brutLot) || lot < 1 || lot > 500) return erreur('Adresses par courriel groupé : un nombre entier de 1 à 500.');
       if (saisie && !urlBnumValide(saisie)) return erreur('Adresse du webmail : il faut une adresse complète, qui commence par https://.');
+      // P126 : une nouvelle adresse doit être dans la liste des webmails autorisés (une adresse déjà enregistrée ne bloque pas les autres réglages)
+      if (saisie && urlBnumValide(saisie) !== urlBnumValide(m.url) && !webmailAutorise(saisie)) return erreur(`Adresse du webmail : ${refusWebmail(saisie)}`);
       erreur('');
       const avant = brouillon ? redigerMail(aSignaler).corps : '', r = { ...m, url: urlBnum(saisie || m.url), signature: $('#mail-signature').value.trim().slice(0, 1000), lot };
       if (nom && nom !== NOM_WEBMAIL_DEFAUT) r.nom = nom; else delete r.nom;
       if ($('#mail-sans-webmail').checked) r.webmail = false; else delete r.webmail;
+      if ($('#mail-lien').value === 'complet') r.lien = 'complet'; else delete r.lien;   // P127 : « court », le réglage de départ, n'est pas écrit
       try { await enregistrerMessagerie(r); } catch (err) { return erreur('Enregistrement impossible (droits insuffisants ?) : ' + err.message); }
       // le message pas encore retouché reprend la nouvelle signature ; un message déjà corrigé à la main est laissé tel quel
       if (brouillon && brouillon.corps === avant) brouillon.corps = redigerMail(aSignaler).corps;
       S.mReglages = true; vueModifs(); etat('Réglages de la messagerie enregistrés');
+    });
+    // P126 : liste des webmails autorisés, enregistrée à part (clé « webmail_hotes », réservée à l'administration par la règle de la table)
+    if ($('#mail-hotes-enregistrer')) $('#mail-hotes-enregistrer').addEventListener('click', async () => {
+      const brut = $('#mail-hotes').value.split(/[\n,;]+/).map(h => h.trim()).filter(Boolean), ko = brut.filter(h => !hoteWebmailNormal(h)), L = [...new Set(brut.map(hoteWebmailNormal).filter(Boolean))];
+      if (ko.length) return erreur(`Webmails autorisés : ${ko.map(h => `« ${h} »`).join(', ')} ${ko.length > 1 ? 'ne sont pas des noms' : 'n’est pas un nom'} d’hôte (par exemple webmail.exemple.fr).`);
+      if (L.length > 20) return erreur('Webmails autorisés : 20 au plus.');
+      erreur('');
+      try { await paramEcrire('webmail_hotes', JSON.stringify(L), null); await chargerMessagerie(); } catch (err) { return erreur('Enregistrement impossible (droits insuffisants ?) : ' + err.message); }
+      S.mReglages = true; vueModifs();
+      etat(L.length ? `Liste des webmails autorisés enregistrée (${L.length})` : 'Liste des webmails autorisés vidée : toute adresse https est de nouveau acceptée');
+      if (L.length && !webmailAutorise(S.messagerie.url)) erreur(`Attention : le webmail réglé (${hoteWebmailDe(S.messagerie.url)}) n’est pas dans la liste : il ne s’ouvrira plus. Change son adresse ou ajoute-le à la liste.`);
     });
   }
 
@@ -4354,9 +4448,10 @@ function vueModifs() {
     const fermer = () => { S.mMail = null; S.mBrouillon = null; vueModifs(); };
     $('#mail-fermer').addEventListener('click', fermer);
     const majLiens = () => {
-      const url = urlBnum($('#mail-url').value), refus = [...listeMailsSures(brouillon.a).ko, ...listeMailsSures(brouillon.cc).ko];
-      $('#mail-bnum').href = lienBnum({ url, mode: $('#mail-mode').value }, brouillon.a, brouillon.cc, brouillon.sujet, brouillon.corps);
-      $('#mail-bnum-accueil').href = url;
+      const url = urlBnum($('#mail-url').value), refus = [...listeMailsSures(brouillon.a).ko, ...listeMailsSures(brouillon.cc).ko], permis = webmailAutorise($('#mail-url').value);
+      // P127 : en « court », objet et message courts dans le lien du webmail ; P126 : bouton désactivé si la liste refuse l'hôte
+      poserLienWebmail($('#mail-bnum'), lienBnum({ url, mode: $('#mail-mode').value }, brouillon.a, brouillon.cc, court ? court.sujet : brouillon.sujet, court ? court.corps : brouillon.corps), permis);
+      poserLienWebmail($('#mail-bnum-accueil'), url, permis);
       $('#mail-mailto').href = lienMailto(brouillon.a, brouillon.cc, brouillon.sujet, brouillon.corps);
       // Une adresse refusée (http, javascript:…) est remplacée par celle d'origine : l'hôte ouvert est affiché
       $('#mail-hote').textContent = hoteBnum($('#mail-url').value);
@@ -4373,7 +4468,8 @@ function vueModifs() {
       const ids = S.mMail, qd = new Date().toISOString();
       // Réglage commun : l'affichage seul se mémorise d'office ; l'adresse du Bnum (contrôlée) et les destinataires seulement si « Mémoriser » est coché
       // (alpha 0.73.5) ; les destinataires sont rangés sous l'adresse de la personne (destinatairesDefaut), un compte non reconnu garde l'ancien réglage commun
-      const garder = $('#mail-defaut').checked, url = garder ? urlBnum($('#mail-url').value) : m.url, mode = $('#mail-mode').value;
+      // P126 : une adresse refusée par la liste des webmails autorisés n'est pas mémorisée (l'adresse enregistrée reste)
+      const garder = $('#mail-defaut').checked, url = garder && webmailAutorise($('#mail-url').value) ? urlBnum($('#mail-url').value) : m.url, mode = $('#mail-mode').value;
       const dest = { a: listeMailsSures(brouillon.a).ok.join(', '), cc: listeMailsSures(brouillon.cc).ok.join(', ') };
       const perso = garder && S.moi ? { parPersonne: { ...(m.parPersonne && typeof m.parPersonne === 'object' ? m.parPersonne : {}), [S.moi]: dest } } : garder ? dest : {};
       try {
@@ -4392,7 +4488,9 @@ function vueModifs() {
       erreur(avertissement);
       return true;
     };
+    $('#mail-bnum-accueil').addEventListener('click', ev => { if ($('#mail-bnum-accueil').getAttribute('aria-disabled') === 'true') { ev.preventDefault(); erreur(refusWebmail($('#mail-url').value)); } });
     ['#mail-bnum', '#mail-mailto'].forEach(id => $(id).addEventListener('click', ev => {
+      if ($(id).getAttribute('aria-disabled') === 'true') { ev.preventDefault(); erreur(refusWebmail($('#mail-url').value)); return; }   // P126
       if (!listeMailsSures(brouillon.a).ok.length) { ev.preventDefault(); erreur('Indique au moins un destinataire, avec une adresse valide.'); return; }
       erreur(''); etat('Message ouvert : relis-le, envoie-le, puis clique sur « Marquer comme signalé ».');
     }));
@@ -6117,9 +6215,12 @@ function texteRiche(doc, segs, x, y, w, { taille = 10.5, interligne = 1.38, poli
     lignes[lignes.length - 1].push(o); lw += wm;
   });
   const h = taille * 0.3528 * interligne;
-  // Les mots consécutifs de même style sont écrits d'un seul tenant (espacement natif, plus régulier)
+  // Les mots consécutifs de même style sont écrits d'un seul tenant (espacement natif, plus régulier) ; P120 (alpha 0.73.11) : un mot écrit avec
+  // la police complète (lettre inconnue des polices de base, police complète chargée) forme son propre morceau (avec l'espace qui le suit),
+  // mesuré et écrit avec elle
+  const complete = o => _policePDF.prete && BESOIN_POLICE_COMPLETE.test(pdfTexte(o.m));
   lignes.forEach(l => {
-    const runs = []; l.forEach(o => { const r = runs[runs.length - 1]; if (r && style(r) === style(o)) r.m += o.m; else runs.push({ ...o }); });
+    const runs = []; l.forEach(o => { const r = runs[runs.length - 1]; if (r && style(r) === style(o) && (o.m === ' ' || complete(r) === complete(o))) r.m += o.m; else runs.push({ ...o }); });
     // jsPDF ignore les espaces en début de texte : on les convertit en décalage
     let cx = x; runs.forEach((o, ri) => { doc.setFont(police, style(o)); doc.setFontSize(taille); const m = pdfTexte(o.m), lead = m.match(/^\s*/)[0];
       cx += doc.getTextWidth(lead) * (ri && runs[ri - 1].b && !o.b ? 1.6 : 1);   // après du gras, l'espace paraît plus étroit à l'écran : on l'élargit un peu
@@ -6138,12 +6239,18 @@ function texteRiche(doc, segs, x, y, w, { taille = 10.5, interligne = 1.38, poli
 // GitHub Pages : même fichier, même empreinte.
 // Chaque bibliothèque est rangée dans un dossier qui porte sa version (lib/jspdf/4.2.1/…) et un fichier publié n'est jamais remplacé ni
 // supprimé : une page ou un code restés en cache avec d'anciennes empreintes trouve toujours ses fichiers (npm run verifier le contrôle).
+// P125 (alpha 0.73.11) : construire.js tire aussi de cette adresse la Content-Security-Policy de index.html (dossiers dist/ et lib/ du widget) :
+// un établissement qui publie le widget à une autre adresse la change ici, et seulement ici.
 const ADRESSE_PUBLIQUE_LIB = 'https://juliancoline.github.io/IBR/lib/';
 const EMPREINTES_LIB = { // empreintes calculées par construire.js sur les fichiers de lib/
   'jspdf-autotable/5.0.9/jspdf.plugin.autotable.min.js': 'sha384-A77YsHWitrPuAj8E0AuB033EXzymUxIajnWKPzrrzqFoYYSCEpFennDUjMG2R1L3',
   'jspdf/4.2.1/jspdf.umd.min.js': 'sha384-qovJwSBbRDPP5cEjCp8S0UP66wrvnjaa60XMOGzTNanrThcrGfXfnZkvgY8N1KT3',
   'pdfjs/6.5.438/pdf.min.js': 'sha384-8Nzt4NtLKsO5Ksqwrdc+JzLh0297H8590bi0lcBPKcMRxReio/DNZsRsiBMZydqe',
   'pdfjs/6.5.438/pdf.worker.min.js': 'sha384-h2OX4gf3I6e1sZFfB/7wpAKzqaygzUba1e7GWT5x1gZqWrNDRIrSERQHlEFPSfu+',
+  'polices/noto-sans/2.015/NotoSans-Bold.ttf': 'sha384-w1YbczN+oMxYlWM8LivPJFpEKdBrO5a4nsvS3IJkoJTRK4yhzwu+Fbork4IEmtIx',
+  'polices/noto-sans/2.015/NotoSans-BoldItalic.ttf': 'sha384-t7Upx8Du0LkjOvcMRGJQeoVQp8lXrWJq6uouFbLHuKwuGqp6Mfho06z+sJ45nDrn',
+  'polices/noto-sans/2.015/NotoSans-Italic.ttf': 'sha384-WfQ/qJw4U2MjLwutdH1Qx7t+ARkzxNpIvp//En9I4dif7wLi7N58150iF6dlsr/B',
+  'polices/noto-sans/2.015/NotoSans-Regular.ttf': 'sha384-ES8F2eiPS0nUHxCJTV6KwzYAWuZHBPjdqVCQTa6zVfUPokmFTGcrY1srCYecI8Ax',
   'xlsx/0.18.5/xlsx.full.min.js': 'sha384-vtjasyidUo0kW94K5MXDXntzOJpQgBKXmE7e2Ga4LG0skTTLeBi97eFAXsqewJjw',
 };
 const ADRESSE_LIB = (() => { try { const s = document.currentScript && document.currentScript.src; if (s && /^https?:/i.test(s)) return new URL('../lib/', s).href; } catch (e) { /* adresse illisible */ } return ADRESSE_PUBLIQUE_LIB; })();
@@ -6175,6 +6282,81 @@ async function chargerJsPDF() {
   if (!window.jspdf.jsPDF.API.autoTable) await chargerLib('jspdf-autotable/5.0.9/jspdf.plugin.autotable.min.js');
   // jsPDF va chercher par une requête toute « image » qui n'est pas une donnée encodée (adresse web) : neutralisé (constat 68)
   const A = window.jspdf.jsPDF.API; A.loadFile = A.loadImageFile = () => undefined;
+  // P120 : chaque document créé passe ses textes par brancherPoliceComplete (sans effet tant que la police complète n'est pas chargée)
+  if (!A.events.some(e => e[1] === brancherPoliceComplete)) A.events.push(['initialized', brancherPoliceComplete]);
+}
+// ----- P120 (alpha 0.73.11) : police complète des PDF, pour les lettres que les polices de base de jsPDF ne savent pas écrire -----
+// Les polices de base (Helvetica, Times) ne connaissent que l'alphabet d'Europe de l'Ouest : « DVOŘÁK Michał », « Ελένη », « Наталья » y
+// perdaient des lettres (P46 : forme simple et avertissement). La police complète est une Noto Sans réduite aux alphabets latin (étendu), grec
+// et cyrillique, en quatre styles (normal, gras, italique, gras italique : ceux que les PDF utilisent), rangée dans lib/polices/noto-sans/2.015/
+// et vérifiée par son empreinte comme les bibliothèques (fichierLibVerifie, EMPREINTES_LIB).
+// Elle n'est chargée que si un PDF en a besoin : chaque PDF est d'abord fabriqué comme avant (pdfAvecPolice) ; si un de ses textes contenait
+// une lettre inconnue des polices de base, la police complète est chargée (une fois par session) et le PDF est fabriqué une seconde fois avec
+// elle. Un PDF sans telle lettre est donc fabriqué une seule fois, identique à celui d'avant, sans aucune requête de plus. Si la police ne peut
+// pas être chargée (réseau, empreinte différente), on garde le premier PDF : formes simples et avertissement dans la barre d'état, comme avant.
+// Une fois la police chargée, pdfTexte garde les lettres qu'elle connaît, et chaque texte (ligne, cellule, mot du texte enrichi) qui en contient
+// est écrit avec elle, dans le style en cours ; les autres textes restent dans la police du document (Helvetica ou Times), sans changement.
+const POLICE_COMPLETE = 'NotoSans';
+const FICHIERS_POLICE_COMPLETE = {   // chemins écrits en entier : construire.js en calcule l'empreinte
+  normal: () => fichierLibVerifie('polices/noto-sans/2.015/NotoSans-Regular.ttf'),
+  bold: () => fichierLibVerifie('polices/noto-sans/2.015/NotoSans-Bold.ttf'),
+  italic: () => fichierLibVerifie('polices/noto-sans/2.015/NotoSans-Italic.ttf'),
+  bolditalic: () => fichierLibVerifie('polices/noto-sans/2.015/NotoSans-BoldItalic.ttf'),
+};
+const _policePDF = { prete: false, fichiers: null, couverts: null, enCours: null };
+let _pdfBesoinPolice = 0;   // nombre de textes qui ont demandé une lettre inconnue des polices de base (police complète pas encore chargée)
+// texte qui demande la police complète : un caractère hors des polices de base (les signes typographiques qu'elles ont restent dans la police du document)
+const BESOIN_POLICE_COMPLETE = /[^\x00-\xFF€•’‘“”…—–]/;
+const policeCompleteCouvre = ch => !!_policePDF.couverts && _policePDF.couverts.has(ch.codePointAt(0));
+// Charge les quatre styles (une seule fois par session ; un échec pourra être retenté au PDF suivant) ; rend true si la police est prête
+function chargerPolicePDF({ delai = 30000 } = {}) {
+  if (_policePDF.prete) return Promise.resolve(true);
+  if (_policePDF.enCours) return _policePDF.enCours;
+  const binaire = b => { const o = new Uint8Array(b); let t = ''; for (let i = 0; i < o.length; i += 8192) t += String.fromCharCode.apply(null, o.subarray(i, i + 8192)); return t; };
+  const p = (async () => {
+    let minuterie = null;
+    try {
+      const styles = Object.keys(FICHIERS_POLICE_COMPLETE);
+      const lus = await Promise.race([Promise.all(styles.map(async s => binaire(await (await FICHIERS_POLICE_COMPLETE[s]()).arrayBuffer()))),
+        new Promise((_, ko) => { minuterie = setTimeout(() => ko(new Error('police complète inaccessible (délai dépassé)')), delai); })]);
+      // lettres connues des quatre styles : lues dans la table des caractères de chaque fichier (un fichier illisible fait échouer le chargement)
+      let couverts = null;
+      lus.forEach(t => { const o = new Uint8Array(t.length); for (let i = 0; i < t.length; i++) o[i] = t.charCodeAt(i);
+        const c = new Set(Object.keys(window.jspdf.jsPDF.API.TTFFont.open(o).cmap.unicode.codeMap).map(Number)); couverts = couverts ? new Set([...couverts].filter(x => c.has(x))) : c; });
+      if (!couverts || couverts.size < 1000) throw new Error('police complète illisible');
+      Object.assign(_policePDF, { fichiers: Object.fromEntries(styles.map((s, i) => [s, lus[i]])), couverts, prete: true });
+      return true;
+    } catch (e) { return false; } finally { clearTimeout(minuterie); _policePDF.enCours = null; }
+  })();
+  _policePDF.enCours = p; return p;
+}
+// Branché sur chaque document jsPDF (événement « initialized ») : un texte qui contient une lettre de la police complète est mesuré, coupé et
+// écrit avec elle (même style que la police en cours), puis la police du document est remise. Sans police complète chargée : aucun effet.
+function brancherPoliceComplete() {
+  const doc = this, orig = {}, enregistres = new Set();
+  const besoin = t => Array.isArray(t) ? t.some(x => typeof x === 'string' && BESOIN_POLICE_COMPLETE.test(x)) : typeof t === 'string' && BESOIN_POLICE_COMPLETE.test(t);
+  const avec = (t, f) => {
+    if (!_policePDF.prete || !besoin(t)) return f();
+    const p = doc.getFont(); if (p.fontName === POLICE_COMPLETE) return f();
+    const st = _policePDF.fichiers[p.fontStyle] ? p.fontStyle : 'normal';
+    if (!enregistres.has(st)) { doc.addFileToVFS(`${POLICE_COMPLETE}-${st}.ttf`, _policePDF.fichiers[st]); doc.addFont(`${POLICE_COMPLETE}-${st}.ttf`, POLICE_COMPLETE, st, 'Identity-H'); enregistres.add(st); }
+    doc.setFont(POLICE_COMPLETE, st);
+    try { return f(); } finally { doc.setFont(p.fontName, p.fontStyle); }
+  };
+  ['text', 'getTextWidth', 'splitTextToSize'].forEach(n => { orig[n] = doc[n]; doc[n] = function (t, ...a) { return avec(t, () => orig[n].call(this, t, ...a)); }; });
+  // largeur demandée pour une police précise (options.font, appel interne de jsPDF) : laissée telle quelle
+  orig.getStringUnitWidth = doc.getStringUnitWidth;
+  doc.getStringUnitWidth = function (t, o) { return o && o.font ? orig.getStringUnitWidth.call(this, t, o) : avec(t, () => orig.getStringUnitWidth.call(this, t, o)); };
+}
+// Fabrique un PDF (fabriquer() rend le document, sans l'enregistrer) ; refait avec la police complète si un de ses textes en a besoin (voir plus haut).
+// fabriquer ne doit rien écrire dans Grist ni rien changer d'autre que le document : il peut être appelé deux fois.
+async function pdfAvecPolice(fabriquer) {
+  const n = _pdfBesoinPolice, doc = await fabriquer();
+  if (_pdfBesoinPolice === n || _policePDF.prete) return doc;
+  clearTimeout(_pdfAdaptesMinuteur);   // l'avertissement « nom adapté » attend : la police complète va peut-être écrire ces lettres
+  if (!await chargerPolicePDF()) { _pdfAdaptesMinuteur = setTimeout(signalerAdaptationsPDF, 500); return doc; }   // secours : le premier PDF, et l'avertissement
+  _pdfAdaptes.clear();
+  return fabriquer();
 }
 // Les polices standard du PDF ne connaissent que l'alphabet latin : on remplace les caractères spéciaux
 // P46 : une lettre que la police ne connaît pas (ł, ı, ş, ğ, č, ő…) n'est plus effacée en silence : elle est écrite sous sa forme simple
@@ -6192,13 +6374,17 @@ function signalerAdaptationsPDF() {
 }
 function adapterLettresPDF(t) {
   if (!/[^\x00-\xFF€•]/.test(t)) return t;
+  const complete = _policePDF.prete;   // P120 : police complète chargée : ses lettres sont gardées (lettres et accents réunis : forme NFC)
+  if (complete) t = t.normalize('NFC');
   return t.replace(/[^\s]*[^\x00-\xFF€•\s][^\s]*/gu, mot => {
-    const adapte = mot.replace(/[^\x00-\xFF€•]/gu, lettreSimple);
+    const adapte = mot.replace(/[^\x00-\xFF€•]/gu, ch => complete && policeCompleteCouvre(ch) ? ch : lettreSimple(ch));
     // seul un mot qui contient une lettre inconnue de la police est signalé (pas un pictogramme retiré)
-    if (/\p{L}/u.test(mot.replace(/[\x00-\xFF]/g, ''))) { _pdfAdaptes.set(mot, adapte); clearTimeout(_pdfAdaptesMinuteur); _pdfAdaptesMinuteur = setTimeout(signalerAdaptationsPDF, 500); }
+    if (/\p{L}/u.test(mot.replace(/[\x00-\xFF]/g, '').replace(/./gu, ch => complete && policeCompleteCouvre(ch) ? '' : ch))) {
+      if (!complete) _pdfBesoinPolice++;   // P120 : la police complète saurait peut-être l'écrire (pdfAvecPolice)
+      _pdfAdaptes.set(mot, adapte); clearTimeout(_pdfAdaptesMinuteur); _pdfAdaptesMinuteur = setTimeout(signalerAdaptationsPDF, 500); }
     return adapte; });
 }
-const pdfTexte = v => adapterLettresPDF(pdfTexteBrut(v)).replace(PDF_HORS_POLICE, '');
+const pdfTexte = v => { const t = adapterLettresPDF(pdfTexteBrut(v)); return _policePDF.prete ? t.replace(PDF_HORS_POLICE, ch => (policeCompleteCouvre(ch) ? ch : '')) : t.replace(PDF_HORS_POLICE, ''); };
 const pdfTexteBrut = v => String(v ?? '').replace(/œ/g, 'oe').replace(/Œ/g, 'OE').replace(/[’‘]/g, "'").replace(/[“”]/g, '"').replace(/…/g, '...').replace(/—/g, '-').replace(/[   ]/g, ' ').replace(/[−–]/g, '-').replace(/→/g, '>').replace(/[✓]/g, 'Oui').replace(/[✗]/g, 'Non')
   .replace(/🔒\s?/g, '');
 const PDF_HORS_POLICE = /[^\x09\x0A\x0D\x20-\x7E\xA0-\xFF€’‘“”…—•]/g;   // ce qui reste hors de la police est retiré
@@ -6241,124 +6427,129 @@ async function exporterPDF({ modele = '', nom, titre, sousTitre = '', entetes, l
     if ((M.options || {}).annotations === 'non') annotations = null;
     const R = miseEnPage(M, { paysage, compact, bordsNets, pageParSection });
     const coul = couleurModele(M), avecEntete = M.entete ? M.entete === 'oui' : !!C.enteteTableaux;
-    const doc = new window.jspdf.jsPDF({ orientation: R.paysage ? 'landscape' : 'portrait', unit: 'mm', format: 'a4' });
-    const W = doc.internal.pageSize.getWidth(), H = doc.internal.pageSize.getHeight(), m = R.marge, fz = R.fz, haut0 = m + 6, bas = Math.max(14, m + 4);
-    const edite = remplirModele(C.piedTableaux || COMMUN_DEFAUT.piedTableaux, vars).replace(/^\s*·\s*/, '');
-    const piedDePage = (n, total) => { doc.setFont('helvetica', 'normal'); doc.setFontSize(7.5); doc.setTextColor(120); doc.text(pdfTexte(edite), m, H - 6);
-      if (R.numerotation !== 'aucune') doc.text(R.numerotation === 'total' ? `Page ${n} sur ${total}` : `Page ${n}`, W - m, H - 6, { align: 'right' }); };
-    let haut = 0;
-    if (avecEntete) {
-      // En-tête de l'établissement à droite : logo, sinon nom et adresse
-      const lg = logosCourrier(C).entete;
-      if (lg && lg.data) { const h = 14, w = Math.min(36, h * (lg.w / lg.h || 1.5)); try { doc.addImage(lg.data, W - m - w, 5, w, h); haut = 8; } catch (e) { /* image illisible */ } }
-      else { doc.setFont('helvetica', 'bold'); doc.setFontSize(8.5); doc.setTextColor(40); doc.text(pdfTexte(C.etablissement), W - m, 9, { align: 'right' });
-        doc.setFont('helvetica', 'normal'); doc.setFontSize(7); doc.setTextColor(110); String(C.adresse || '').split('\n').slice(0, 3).forEach((l, i) => doc.text(pdfTexte(l), W - m, 12.5 + i * 3, { align: 'right' })); haut = 6; }
-    }
-    doc.setFont('helvetica', 'bold'); doc.setFontSize(14 * fz); doc.setTextColor(20);
-    const lt = doc.splitTextToSize(pdfTexte(titre), W - 2 * m - 4 - (avecEntete ? 50 : 0)); doc.text(lt, m + 2, m + 4 + haut / 2); haut += (lt.length - 1) * 5.5 * fz;
-    doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5 * fz); doc.setTextColor(90);
-    const sous = doc.splitTextToSize(pdfTexte(sousTitre), W - 2 * m - 4); doc.text(sous, m + 2, m + 10 + haut);
-    let y = m + 12 + haut + sous.length * 3.6 * fz;
-    if (M.avant) { doc.setTextColor(30); y = paragraphesPDF(doc, remplirModele(M.avant, vars), m + 2, y + 3, W - 2 * m - 4, { taille: 9.5 * fz }); y += 1; }
-    if (avantTableau) { avantTableau.dessin(doc, m, y, W - 2 * m, avantTableau.hauteur); y += avantTableau.hauteur + 10; }
-    let secs = sections || [{ entetes, lignes, pied, droite, largeurs }];
-    if (R.coupure) secs = secs.flatMap(decouperParGroupe);
-    // Dimensions des lignes (taille du texte, hauteur des lignes, style des tableaux)
-    const fs = (compact ? 7.6 : 7.2) * fz, pad = MEP_RETRAIT[R.lignes] ?? 1.4, minH = R.lignes === 'ecriture' ? 9 : 0;
-    const STY = { zebre: { lineColor: [217, 224, 220], lineWidth: 0.1, alterne: true }, grille: { lineColor: [120, 120, 120], lineWidth: 0.2 }, lignes: { lineColor: [255, 255, 255], lineWidth: 0, traits: true } }[R.style] || { lineColor: [217, 224, 220], lineWidth: 0.1, alterne: true };
-    const hLigne = (f, p) => f * 0.3528 * 1.2 + 2 * p;
-    const estimer = sc => (sc.titre ? 7 : 0) + hLigne(fs, pad) + sc.lignes.length * Math.max(minH, sc.hauteur || 0, hLigne(fs, pad)) + (sc.pied ? hLigne(fs, pad) : 0) + 4;
-    const nouvellePage = () => { doc.addPage(); y = haut0; };
-    const titreSection = (sc, x) => { doc.setFont('helvetica', 'bold'); doc.setFontSize((compact ? 9.5 : 10.5) * fz); doc.setTextColor(...coul); doc.text(pdfTexte(sc.titre), x + 2, y + 4); };
-    // Un tableau, dans toute la largeur ou dans une colonne (x, largeur) ; renvoie le bas du tableau
-    const tableau = (sc, x, larg, y0, uneLigne = false) => {
-      const dr = sc.droite || [], lg0 = sc.largeurs || {}, tot = Object.values(lg0).reduce((a, b) => a + b, 0);
-      // largeurs fixées par le document : réduites si elles dépassent la colonne
-      const k = tot > larg ? larg / tot : 1, lg = Object.fromEntries(Object.entries(lg0).map(([i, w]) => [i, w * k]));
-      const fixe = sc.entetes.length && sc.entetes.every((_, i) => lg[i] > 0) ? sc.entetes.reduce((t, _, i) => t + lg[i], 0) : 0;
-      doc.autoTable({
-        ...(fixe && fixe <= larg ? { tableWidth: fixe } : {}),
-        head: [sc.entetes.map(pdfTexte)], body: sc.lignes.map(l => l.map(pdfTexte)), foot: sc.pied ? [sc.pied.map(pdfTexte)] : undefined,
-        startY: y0, margin: { left: x, right: W - x - larg, bottom: bas, top: haut0 }, showFoot: 'lastPage', rowPageBreak: uneLigne ? 'avoid' : 'auto',
-        styles: { fontSize: fs, cellPadding: pad, overflow: uneLigne ? 'ellipsize' : 'linebreak', lineColor: STY.lineColor, lineWidth: STY.lineWidth, textColor: 30 },
-        headStyles: { fillColor: coul, textColor: 255, fontStyle: 'bold' }, footStyles: { fillColor: [238, 238, 238], textColor: 20, fontStyle: 'bold' },
-        alternateRowStyles: STY.alterne ? { fillColor: [246, 246, 246] } : {},
-        bodyStyles: sc.hauteur || minH ? { minCellHeight: Math.max(sc.hauteur || 0, minH), valign: 'middle' } : {},
-        columnStyles: Object.fromEntries([...dr.map(i => [i, { halign: 'right' }]), ...Object.entries(lg).map(([i, w]) => [i, { cellWidth: w, ...(dr.includes(Number(i)) ? { halign: 'right' } : {}) }])]),
-        // Case grisée (ex. mercredi soir pour les élèves qui rentrent chez eux)
-        didParseCell: d => { try { if (d.section === 'body' && sc.griser && sc.griser(d.row.index, d.column.index)) d.cell.styles.fillColor = [190, 190, 190]; } catch (e) { /* ignoré */ } },
-        didDrawCell: d => {
-          // Barre proportionnelle (PDF des statistiques)
-          if (d.section === 'body' && sc.barres && d.column.index === sc.barres.col) {
-            const v = sc.barres.valeurs[d.row.index] || 0; doc.setFillColor(...coul); doc.rect(d.cell.x + 1, d.cell.y + 1.2, Math.max(0.3, (d.cell.width - 2) * v), d.cell.height - 2.4, 'F');
+    // P120 : le document est fabriqué par pdfAvecPolice (une seconde fois, avec la police complète, si un texte en a besoin)
+    const doc = await pdfAvecPolice(() => {
+      const doc = new window.jspdf.jsPDF({ orientation: R.paysage ? 'landscape' : 'portrait', unit: 'mm', format: 'a4' });
+      const W = doc.internal.pageSize.getWidth(), H = doc.internal.pageSize.getHeight(), m = R.marge, fz = R.fz, haut0 = m + 6, bas = Math.max(14, m + 4);
+      const edite = remplirModele(C.piedTableaux || COMMUN_DEFAUT.piedTableaux, vars).replace(/^\s*·\s*/, '');
+      const piedDePage = (n, total) => { doc.setFont('helvetica', 'normal'); doc.setFontSize(7.5); doc.setTextColor(120); doc.text(pdfTexte(edite), m, H - 6);
+        if (R.numerotation !== 'aucune') doc.text(R.numerotation === 'total' ? `Page ${n} sur ${total}` : `Page ${n}`, W - m, H - 6, { align: 'right' }); };
+      let haut = 0;
+      if (avecEntete) {
+        // En-tête de l'établissement à droite : logo, sinon nom et adresse
+        const lg = logosCourrier(C).entete;
+        if (lg && lg.data) { const h = 14, w = Math.min(36, h * (lg.w / lg.h || 1.5)); try { doc.addImage(lg.data, W - m - w, 5, w, h); haut = 8; } catch (e) { /* image illisible */ } }
+        else { doc.setFont('helvetica', 'bold'); doc.setFontSize(8.5); doc.setTextColor(40); doc.text(pdfTexte(C.etablissement), W - m, 9, { align: 'right' });
+          doc.setFont('helvetica', 'normal'); doc.setFontSize(7); doc.setTextColor(110); String(C.adresse || '').split('\n').slice(0, 3).forEach((l, i) => doc.text(pdfTexte(l), W - m, 12.5 + i * 3, { align: 'right' })); haut = 6; }
+      }
+      doc.setFont('helvetica', 'bold'); doc.setFontSize(14 * fz); doc.setTextColor(20);
+      const lt = doc.splitTextToSize(pdfTexte(titre), W - 2 * m - 4 - (avecEntete ? 50 : 0)); doc.text(lt, m + 2, m + 4 + haut / 2); haut += (lt.length - 1) * 5.5 * fz;
+      doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5 * fz); doc.setTextColor(90);
+      const sous = doc.splitTextToSize(pdfTexte(sousTitre), W - 2 * m - 4); doc.text(sous, m + 2, m + 10 + haut);
+      let y = m + 12 + haut + sous.length * 3.6 * fz;
+      if (M.avant) { doc.setTextColor(30); y = paragraphesPDF(doc, remplirModele(M.avant, vars), m + 2, y + 3, W - 2 * m - 4, { taille: 9.5 * fz }); y += 1; }
+      if (avantTableau) { avantTableau.dessin(doc, m, y, W - 2 * m, avantTableau.hauteur); y += avantTableau.hauteur + 10; }
+      let secs = sections || [{ entetes, lignes, pied, droite, largeurs }];
+      if (R.coupure) secs = secs.flatMap(decouperParGroupe);
+      // Dimensions des lignes (taille du texte, hauteur des lignes, style des tableaux)
+      const fs = (compact ? 7.6 : 7.2) * fz, pad = MEP_RETRAIT[R.lignes] ?? 1.4, minH = R.lignes === 'ecriture' ? 9 : 0;
+      const STY = { zebre: { lineColor: [217, 224, 220], lineWidth: 0.1, alterne: true }, grille: { lineColor: [120, 120, 120], lineWidth: 0.2 }, lignes: { lineColor: [255, 255, 255], lineWidth: 0, traits: true } }[R.style] || { lineColor: [217, 224, 220], lineWidth: 0.1, alterne: true };
+      const hLigne = (f, p) => f * 0.3528 * 1.2 + 2 * p;
+      const estimer = sc => (sc.titre ? 7 : 0) + hLigne(fs, pad) + sc.lignes.length * Math.max(minH, sc.hauteur || 0, hLigne(fs, pad)) + (sc.pied ? hLigne(fs, pad) : 0) + 4;
+      const nouvellePage = () => { doc.addPage(); y = haut0; };
+      const titreSection = (sc, x) => { doc.setFont('helvetica', 'bold'); doc.setFontSize((compact ? 9.5 : 10.5) * fz); doc.setTextColor(...coul); doc.text(pdfTexte(sc.titre), x + 2, y + 4); };
+      // Un tableau, dans toute la largeur ou dans une colonne (x, largeur) ; renvoie le bas du tableau
+      const tableau = (sc, x, larg, y0, uneLigne = false) => {
+        const dr = sc.droite || [], lg0 = sc.largeurs || {}, tot = Object.values(lg0).reduce((a, b) => a + b, 0);
+        // largeurs fixées par le document : réduites si elles dépassent la colonne
+        const k = tot > larg ? larg / tot : 1, lg = Object.fromEntries(Object.entries(lg0).map(([i, w]) => [i, w * k]));
+        const fixe = sc.entetes.length && sc.entetes.every((_, i) => lg[i] > 0) ? sc.entetes.reduce((t, _, i) => t + lg[i], 0) : 0;
+        doc.autoTable({
+          ...(fixe && fixe <= larg ? { tableWidth: fixe } : {}),
+          head: [sc.entetes.map(pdfTexte)], body: sc.lignes.map(l => l.map(pdfTexte)), foot: sc.pied ? [sc.pied.map(pdfTexte)] : undefined,
+          startY: y0, margin: { left: x, right: W - x - larg, bottom: bas, top: haut0 }, showFoot: 'lastPage', rowPageBreak: uneLigne ? 'avoid' : 'auto',
+          styles: { fontSize: fs, cellPadding: pad, overflow: uneLigne ? 'ellipsize' : 'linebreak', lineColor: STY.lineColor, lineWidth: STY.lineWidth, textColor: 30 },
+          headStyles: { fillColor: coul, textColor: 255, fontStyle: 'bold' }, footStyles: { fillColor: [238, 238, 238], textColor: 20, fontStyle: 'bold' },
+          alternateRowStyles: STY.alterne ? { fillColor: [246, 246, 246] } : {},
+          bodyStyles: sc.hauteur || minH ? { minCellHeight: Math.max(sc.hauteur || 0, minH), valign: 'middle' } : {},
+          columnStyles: Object.fromEntries([...dr.map(i => [i, { halign: 'right' }]), ...Object.entries(lg).map(([i, w]) => [i, { cellWidth: w, ...(dr.includes(Number(i)) ? { halign: 'right' } : {}) }])]),
+          // Case grisée (ex. mercredi soir pour les élèves qui rentrent chez eux)
+          didParseCell: d => { try { if (d.section === 'body' && sc.griser && sc.griser(d.row.index, d.column.index)) d.cell.styles.fillColor = [190, 190, 190]; } catch (e) { /* ignoré */ } },
+          didDrawCell: d => {
+            // Barre proportionnelle (PDF des statistiques)
+            if (d.section === 'body' && sc.barres && d.column.index === sc.barres.col) {
+              const v = sc.barres.valeurs[d.row.index] || 0; doc.setFillColor(...coul); doc.rect(d.cell.x + 1, d.cell.y + 1.2, Math.max(0.3, (d.cell.width - 2) * v), d.cell.height - 2.4, 'F');
+            }
+            // Style « traits horizontaux » : un trait sous chaque ligne
+            if (STY.traits && d.section === 'body') { doc.setDrawColor(190, 190, 190); doc.setLineWidth(0.15); doc.line(d.cell.x, d.cell.y + d.cell.height, d.cell.x + d.cell.width, d.cell.y + d.cell.height); }
+            // Séparateur entre chambres (épais) ou entre classes (léger)
+            if (d.section !== 'body' || !sc.separer || d.row.index === 0) return;
+            try { if (sc.separer(d.row.index) === sc.separer(d.row.index - 1)) return; } catch (e) { return; }
+            doc.setDrawColor(...(sc.fort ? [20, 20, 20] : [110, 130, 120])); doc.setLineWidth(sc.fort ? 0.8 : 0.5); doc.line(d.cell.x, d.cell.y, d.cell.x + d.cell.width, d.cell.y);
+          },
+        });
+        return doc.lastAutoTable.finalY;
+      };
+      const espace = compact ? 7 : 9;
+      const N = R.parPage === 'suite' ? 0 : Math.max(1, Number(R.parPage) || 1) + (R.colonnes === 2 && Number(R.parPage) % 2 ? 1 : 0);
+      const coupe = i => N && i > 0 && i % N === 0;
+      let i = 0;
+      while (i < secs.length) {
+        const sc = secs[i], sc2 = secs[i + 1];
+        const premierApresDessin = i === 0 && avantTableau && N === 1;
+        // Deux colonnes : les éléments vont par paires, côte à côte, si la paire tient sur une page
+        if (R.colonnes === 2 && sc2 && !sc.nouvellePage && !sc2.nouvellePage) {
+          const larg = (W - 2 * m - 8) / 2, h = Math.max(estimer(sc), estimer(sc2));
+          if (h <= H - haut0 - bas - 2) {
+            if (coupe(i) || premierApresDessin || y + h > H - bas) nouvellePage();
+            const p0 = doc.internal.getCurrentPageInfo().pageNumber, y0 = y;
+            const colonne = (s, x) => { doc.setPage(p0); y = y0; if (s.titre) titreSection(s, x); let f = tableau(s, x, larg, y0 + (s.titre ? 6 : 0), true);
+              if (s.note) { doc.setFont('helvetica', 'italic'); doc.setFontSize(7 * fz); doc.setTextColor(100); const l = doc.splitTextToSize(pdfTexte(s.note), larg - 4); doc.text(l, x + 2, f + 4); f += 2 + l.length * 3.2; }
+              return f; };
+            const f1 = colonne(sc, m), f2 = colonne(sc2, m + larg + 8);
+            y = Math.max(f1, f2) + espace;
+            i += 2; continue;
           }
-          // Style « traits horizontaux » : un trait sous chaque ligne
-          if (STY.traits && d.section === 'body') { doc.setDrawColor(190, 190, 190); doc.setLineWidth(0.15); doc.line(d.cell.x, d.cell.y + d.cell.height, d.cell.x + d.cell.width, d.cell.y + d.cell.height); }
-          // Séparateur entre chambres (épais) ou entre classes (léger)
-          if (d.section !== 'body' || !sc.separer || d.row.index === 0) return;
-          try { if (sc.separer(d.row.index) === sc.separer(d.row.index - 1)) return; } catch (e) { return; }
-          doc.setDrawColor(...(sc.fort ? [20, 20, 20] : [110, 130, 120])); doc.setLineWidth(sc.fort ? 0.8 : 0.5); doc.line(d.cell.x, d.cell.y, d.cell.x + d.cell.width, d.cell.y);
-        },
-      });
-      return doc.lastAutoTable.finalY;
-    };
-    const espace = compact ? 7 : 9;
-    const N = R.parPage === 'suite' ? 0 : Math.max(1, Number(R.parPage) || 1) + (R.colonnes === 2 && Number(R.parPage) % 2 ? 1 : 0);
-    const coupe = i => N && i > 0 && i % N === 0;
-    let i = 0;
-    while (i < secs.length) {
-      const sc = secs[i], sc2 = secs[i + 1];
-      const premierApresDessin = i === 0 && avantTableau && N === 1;
-      // Deux colonnes : les éléments vont par paires, côte à côte, si la paire tient sur une page
-      if (R.colonnes === 2 && sc2 && !sc.nouvellePage && !sc2.nouvellePage) {
-        const larg = (W - 2 * m - 8) / 2, h = Math.max(estimer(sc), estimer(sc2));
-        if (h <= H - haut0 - bas - 2) {
-          if (coupe(i) || premierApresDessin || y + h > H - bas) nouvellePage();
-          const p0 = doc.internal.getCurrentPageInfo().pageNumber, y0 = y;
-          const colonne = (s, x) => { doc.setPage(p0); y = y0; if (s.titre) titreSection(s, x); let f = tableau(s, x, larg, y0 + (s.titre ? 6 : 0), true);
-            if (s.note) { doc.setFont('helvetica', 'italic'); doc.setFontSize(7 * fz); doc.setTextColor(100); const l = doc.splitTextToSize(pdfTexte(s.note), larg - 4); doc.text(l, x + 2, f + 4); f += 2 + l.length * 3.2; }
-            return f; };
-          const f1 = colonne(sc, m), f2 = colonne(sc2, m + larg + 8);
-          y = Math.max(f1, f2) + espace;
-          i += 2; continue;
         }
+        if (sc.nouvellePage ? y > haut0 + 24 : coupe(i) || premierApresDessin) nouvellePage();
+        if (sc.titre) {
+          if (y > H - (compact ? 30 : 40)) nouvellePage();
+          titreSection(sc, m); y += compact ? 6 : 7;
+        }
+        y = tableau(sc, m, W - 2 * m, y) + (compact ? 4 : 9);
+        if (sc.note) { doc.setFont('helvetica', 'italic'); doc.setFontSize(7.5 * fz); doc.setTextColor(100); doc.text(pdfTexte(sc.note), m + 2, y + 1); y += 5; }
+        if (compact) y += 3;
+        i += 1;
       }
-      if (sc.nouvellePage ? y > haut0 + 24 : coupe(i) || premierApresDessin) nouvellePage();
-      if (sc.titre) {
-        if (y > H - (compact ? 30 : 40)) nouvellePage();
-        titreSection(sc, m); y += compact ? 6 : 7;
+      if (M.apres) {
+        const txt = remplirModele(M.apres, vars), n = txt.split('\n').length;
+        if (y + n * 5 * fz > H - bas - 2) nouvellePage();
+        doc.setTextColor(30); paragraphesPDF(doc, txt, m + 2, y + 3, W - 2 * m - 4, { taille: 9.5 * fz });
       }
-      y = tableau(sc, m, W - 2 * m, y) + (compact ? 4 : 9);
-      if (sc.note) { doc.setFont('helvetica', 'italic'); doc.setFontSize(7.5 * fz); doc.setTextColor(100); doc.text(pdfTexte(sc.note), m + 2, y + 1); y += 5; }
-      if (compact) y += 3;
-      i += 1;
-    }
-    if (M.apres) {
-      const txt = remplirModele(M.apres, vars), n = txt.split('\n').length;
-      if (y + n * 5 * fz > H - bas - 2) nouvellePage();
-      doc.setTextColor(30); paragraphesPDF(doc, txt, m + 2, y + 3, W - 2 * m - 4, { taille: 9.5 * fz });
-    }
-    if (annotations) {
-      // Feuille d'annotations des surveillants : une grande case par soir, avec la date à compléter
-      doc.addPage();
-      const mx = m, top = 24, gap = 6;
-      doc.setFont('helvetica', 'bold'); doc.setFontSize(14); doc.setTextColor(20); doc.text(pdfTexte(`${titre} · annotations des surveillants`), mx + 2, 14);
-      doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.setTextColor(90); doc.text(pdfTexte('Surveillant(s) : ______________________________________________'), mx + 2, 20);
-      const cw = (W - 2 * mx - gap) / 2, chh = (H - top - 16 - gap) / 2;
-      annotations.forEach((j, k) => {
-        const x = mx + (k % 2) * (cw + gap), yy0 = top + Math.floor(k / 2) * (chh + gap);
-        doc.setDrawColor(60); doc.setLineWidth(0.4); doc.rect(x, yy0, cw, chh);
-        doc.setFillColor(...coul); doc.rect(x, yy0, cw, 9, 'F');
-        doc.setTextColor(255); doc.setFont('helvetica', 'bold'); doc.setFontSize(11); doc.text(pdfTexte(j), x + 3, yy0 + 6.2);
-        const lj = doc.getTextWidth(pdfTexte(j));
-        doc.setFont('helvetica', 'normal'); doc.setFontSize(10); doc.text('le ____ / ____ / ________', x + 6 + lj, yy0 + 6.2);
-        doc.setDrawColor(215); doc.setLineWidth(0.1);
-        for (let yy = yy0 + 17; yy < yy0 + chh - 3; yy += 7) doc.line(x + 3, yy, x + cw - 3, yy);
-      });
-    }
-    // Pied de page et numéros, une fois toutes les pages connues (« Page 2 sur 5 »)
+      if (annotations) {
+        // Feuille d'annotations des surveillants : une grande case par soir, avec la date à compléter
+        doc.addPage();
+        const mx = m, top = 24, gap = 6;
+        doc.setFont('helvetica', 'bold'); doc.setFontSize(14); doc.setTextColor(20); doc.text(pdfTexte(`${titre} · annotations des surveillants`), mx + 2, 14);
+        doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.setTextColor(90); doc.text(pdfTexte('Surveillant(s) : ______________________________________________'), mx + 2, 20);
+        const cw = (W - 2 * mx - gap) / 2, chh = (H - top - 16 - gap) / 2;
+        annotations.forEach((j, k) => {
+          const x = mx + (k % 2) * (cw + gap), yy0 = top + Math.floor(k / 2) * (chh + gap);
+          doc.setDrawColor(60); doc.setLineWidth(0.4); doc.rect(x, yy0, cw, chh);
+          doc.setFillColor(...coul); doc.rect(x, yy0, cw, 9, 'F');
+          doc.setTextColor(255); doc.setFont('helvetica', 'bold'); doc.setFontSize(11); doc.text(pdfTexte(j), x + 3, yy0 + 6.2);
+          const lj = doc.getTextWidth(pdfTexte(j));
+          doc.setFont('helvetica', 'normal'); doc.setFontSize(10); doc.text('le ____ / ____ / ________', x + 6 + lj, yy0 + 6.2);
+          doc.setDrawColor(215); doc.setLineWidth(0.1);
+          for (let yy = yy0 + 17; yy < yy0 + chh - 3; yy += 7) doc.line(x + 3, yy, x + cw - 3, yy);
+        });
+      }
+      // Pied de page et numéros, une fois toutes les pages connues (« Page 2 sur 5 »)
+      const total = doc.internal.getNumberOfPages();
+      for (let p = 1; p <= total; p++) { doc.setPage(p); piedDePage(p, total); }
+      return doc;
+    });
     const total = doc.internal.getNumberOfPages();
-    for (let p = 1; p <= total; p++) { doc.setPage(p); piedDePage(p, total); }
     if (apercu) return { buffer: doc.output('arraybuffer'), pages: total };
     doc.save(`${nomDeFichier(nom)}.pdf`);
     etat('PDF téléchargé');
@@ -6708,18 +6899,25 @@ const AVOIR_EXEMPLE = { Numero: 'AV-2026-000', Eleve: 'EXEMPLE Camille', Classe:
 async function lettreExemple(cle, d, telecharger) {
   await chargerJsPDF(); await chargerUneFois(chargerDiscipline).catch(() => {});
   if (!S.disc) throw new Error('paramètres du conseil de discipline non lisibles avec ton profil');
-  const garde = S.modeles.get(cle); S.modeles.set(cle, { ...(garde || {}), d });
   const faux = { id: -9999, [COL.dossier]: '-9999', [COL.nom]: 'EXEMPLE', [COL.prenom]: 'Camille', [COL.classe]: classesEx()[0], [COL.civilite]: 'Mme' };
-  S.eleves.push(faux);
-  try {
+  {
     const auj = new Date(), c = { dossier: '-9999', date: isoJ(new Date(auj.getTime() + 10 * 864e5)), heure: '09:00', dateLettre: isoJ(auj), numero: '000', classeLib: classesEx()[0],
       motifs: 'Exemple de motif : manquements répétés au règlement intérieur.', chapitres: ['Chapitre exemple : respect des personnes et des biens'], decision: { sanction: 'Exemple de sanction', date: isoJ(auj) } };
     const dest = { type: 'famille', nom: 'M. et Mme EXEMPLE', adresse: '1 rue de l’Exemple\n00000 VILLE', civ: 'M.' };
-    const doc = new window.jspdf.jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
-    if (cle === 'notification') { lettreNotification(doc, c, dest, 11); doc.addPage(); versoRecours(doc); } else lettreDiscipline(doc, c, dest, 10.5);
+    // P120 : fabriqué par pdfAvecPolice (une seconde fois, avec la police complète, si un texte en a besoin). L'élève fictif et les réglages
+    // affichés ne sont posés que pendant la fabrication, qui est synchrone (alpha 0.73.11) : jamais pendant le chargement de la police
+    const doc = await pdfAvecPolice(() => {
+      const garde = S.modeles.get(cle); S.modeles.set(cle, { ...(garde || {}), d });
+      S.eleves.push(faux);
+      try {
+        const doc = new window.jspdf.jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+        if (cle === 'notification') { lettreNotification(doc, c, dest, 11); doc.addPage(); versoRecours(doc); } else lettreDiscipline(doc, c, dest, 10.5);
+        return doc;
+      } finally { S.eleves.splice(S.eleves.indexOf(faux), 1); if (garde) S.modeles.set(cle, garde); else S.modeles.delete(cle); }
+    });
     if (telecharger) { doc.save(`Exemple_${cle}.pdf`); return null; }
     return { buffer: doc.output('arraybuffer'), pages: doc.internal.getNumberOfPages() };
-  } finally { S.eleves.splice(S.eleves.indexOf(faux), 1); if (garde) S.modeles.set(cle, garde); else S.modeles.delete(cle); }
+  }
 }
 // PDF d'exemple d'un document, avec les réglages affichés (même non enregistrés) : renvoie { buffer, pages }, ou le télécharge
 async function pdfExemple(cle, d, telecharger = false) {
@@ -7303,31 +7501,37 @@ function vuePlan(qui) {
 async function pdfPlan(plan, occupants, resume) {
   try {
     etat('Préparation du PDF…'); await chargerJsPDF();
-    const doc = new window.jspdf.jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
-    const R = plan.rangees.filter(r => r.length), W = doc.internal.pageSize.getWidth(), H = doc.internal.pageSize.getHeight(), mx = 10, top = 24, hRang = (H - top - 18) / Math.max(1, R.length);
-    doc.setFont('helvetica', 'bold'); doc.setFontSize(15); doc.text(pdfTexte(await titreModele('plan-internat', `${plan.titre.toUpperCase()}`, { plan: plan.titre })), W / 2, 13, { align: 'center' });
-    doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5); doc.setTextColor(90); doc.text(pdfTexte(`${resume} · mis à jour le ${new Date().toLocaleDateString('fr-FR')}`), W / 2, 18.5, { align: 'center' });
-    const couleurs = { chambre: [252, 226, 226], lavabos: [178, 214, 240], toilettes: [178, 214, 240], douches: [178, 214, 240], lecture: [214, 238, 214], aed: [252, 246, 204], escalier: [255, 255, 255], couloir: [236, 236, 236], perso: [235, 228, 245] };
-    R.forEach((rang, r) => {
-      const w = (W - 2 * mx) / rang.length, y = top + r * hRang;
-      rang.forEach((c, i) => {
-        const x = mx + i * w;
-        doc.setFillColor(...(couleurs[c.t] || [255, 255, 255])); doc.setDrawColor(90); doc.setLineWidth(0.2); doc.rect(x, y, w, hRang, 'FD');
-        doc.setTextColor(20);
-        if (c.t !== 'chambre') { doc.setFont('helvetica', 'bold'); doc.setFontSize(7.5); doc.text(doc.splitTextToSize(pdfTexte(libCase(c)), w - 3), x + w / 2, y + hRang / 2, { align: 'center' }); return; }
-        const occ = occupants.get(cleChambre(c.nom)) || [];
-        doc.setFont('helvetica', 'bold'); doc.setFontSize(8.5); doc.text(pdfTexte(c.nom), x + w / 2, y + 5, { align: 'center' });
-        let yy = y + 10;
-        occ.forEach(e => {
-          doc.setFont('helvetica', 'bold'); doc.setFontSize(6.8);
-          const l1 = doc.splitTextToSize(pdfTexte(maj(e[COL.nom])), w - 3); doc.text(l1, x + 1.5, yy); yy += l1.length * 2.7;
-          doc.setFont('helvetica', 'normal');
-          const l2 = doc.splitTextToSize(pdfTexte(`${e[COL.prenom] || ''}${e[COL.prenom] ? ' - ' : ''}${courtClasse(e[COL.classe] || '')}`), w - 3); doc.text(l2, x + 1.5, yy); yy += l2.length * 2.7 + 1.6;
+    // P120 : fabriqué par pdfAvecPolice (une seconde fois, avec la police complète, si un texte en a besoin). Le titre (modèle relu de Grist) est
+    // lu avant : la fabrication reste synchrone, aucun autre PDF ne peut se glisser pendant qu'elle compte les lettres (relecture, alpha 0.73.11)
+    const titre = await titreModele('plan-internat', `${plan.titre.toUpperCase()}`, { plan: plan.titre });
+    const doc = await pdfAvecPolice(() => {
+      const doc = new window.jspdf.jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
+      const R = plan.rangees.filter(r => r.length), W = doc.internal.pageSize.getWidth(), H = doc.internal.pageSize.getHeight(), mx = 10, top = 24, hRang = (H - top - 18) / Math.max(1, R.length);
+      doc.setFont('helvetica', 'bold'); doc.setFontSize(15); doc.text(pdfTexte(titre), W / 2, 13, { align: 'center' });
+      doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5); doc.setTextColor(90); doc.text(pdfTexte(`${resume} · mis à jour le ${new Date().toLocaleDateString('fr-FR')}`), W / 2, 18.5, { align: 'center' });
+      const couleurs = { chambre: [252, 226, 226], lavabos: [178, 214, 240], toilettes: [178, 214, 240], douches: [178, 214, 240], lecture: [214, 238, 214], aed: [252, 246, 204], escalier: [255, 255, 255], couloir: [236, 236, 236], perso: [235, 228, 245] };
+      R.forEach((rang, r) => {
+        const w = (W - 2 * mx) / rang.length, y = top + r * hRang;
+        rang.forEach((c, i) => {
+          const x = mx + i * w;
+          doc.setFillColor(...(couleurs[c.t] || [255, 255, 255])); doc.setDrawColor(90); doc.setLineWidth(0.2); doc.rect(x, y, w, hRang, 'FD');
+          doc.setTextColor(20);
+          if (c.t !== 'chambre') { doc.setFont('helvetica', 'bold'); doc.setFontSize(7.5); doc.text(doc.splitTextToSize(pdfTexte(libCase(c)), w - 3), x + w / 2, y + hRang / 2, { align: 'center' }); return; }
+          const occ = occupants.get(cleChambre(c.nom)) || [];
+          doc.setFont('helvetica', 'bold'); doc.setFontSize(8.5); doc.text(pdfTexte(c.nom), x + w / 2, y + 5, { align: 'center' });
+          let yy = y + 10;
+          occ.forEach(e => {
+            doc.setFont('helvetica', 'bold'); doc.setFontSize(6.8);
+            const l1 = doc.splitTextToSize(pdfTexte(maj(e[COL.nom])), w - 3); doc.text(l1, x + 1.5, yy); yy += l1.length * 2.7;
+            doc.setFont('helvetica', 'normal');
+            const l2 = doc.splitTextToSize(pdfTexte(`${e[COL.prenom] || ''}${e[COL.prenom] ? ' - ' : ''}${courtClasse(e[COL.classe] || '')}`), w - 3); doc.text(l2, x + 1.5, yy); yy += l2.length * 2.7 + 1.6;
+          });
+          doc.setFont('helvetica', 'italic'); doc.setFontSize(7); doc.text(`${occ.length}/${c.lits} lits`, x + w / 2, y + hRang - 2.5, { align: 'center' });
         });
-        doc.setFont('helvetica', 'italic'); doc.setFontSize(7); doc.text(`${occ.length}/${c.lits} lits`, x + w / 2, y + hRang - 2.5, { align: 'center' });
       });
+      doc.setFontSize(7.5); doc.setTextColor(120); doc.setFont('helvetica', 'normal'); doc.text(pdfTexte(`${nomEtab() ? `${nomEtab()} · ` : ''}édité le ${new Date().toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })}`), mx, H - 6);
+      return doc;
     });
-    doc.setFontSize(7.5); doc.setTextColor(120); doc.setFont('helvetica', 'normal'); doc.text(pdfTexte(`${nomEtab() ? `${nomEtab()} · ` : ''}édité le ${new Date().toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })}`), mx, H - 6);
     doc.save(`${nomDeFichier(`Plan_${plan.titre}`)}.pdf`); etat('PDF téléchargé');
   } catch (err) { etat(''); erreur(`Édition du PDF impossible : ${err.message}`); }
 }
@@ -7924,7 +8128,9 @@ const peutModifier = d => niveau(d) === 'Modification';
 function erreurSi(domaine, msg) { if (niveau(domaine) !== 'Aucun') erreur(msg); }
 
 // ----- Paramètres : chaque service a sa table (TABLE_PARAM) ; « Compléter l'installation » y range les réglages d'un document antérieur à l'alpha 0.73 -----
-const TABLE_PARAM = { annee: T_PGEN, formulaire: T_PGEN, classes: T_PGEN, regimes: T_PGEN, etablissement: T_PGEN, options: T_PGEN, sauvegarde: T_PGEN, tarifs: 'Pension_parametres', effectifs_historiques: T_PGEN, messagerie: T_PGEN, plans_internat: T_PVS, plans_icones: T_PVS, effectifs_octobre_classes: T_PGEN, vie_scolaire: T_PVS, services_notes: T_PGEN, discipline: 'Parametres_secretariat' };
+// P126 (alpha 0.73.11) : « webmail_hotes » (hôtes de webmail autorisés, module 10) est une clé de plus de Parametres_generaux, à part de « messagerie » :
+// la règle existante de cette table la réserve à l'administration (toute clé autre que « messagerie » et les effectifs), sans règle nouvelle.
+const TABLE_PARAM = { annee: T_PGEN, formulaire: T_PGEN, classes: T_PGEN, regimes: T_PGEN, etablissement: T_PGEN, options: T_PGEN, sauvegarde: T_PGEN, tarifs: 'Pension_parametres', effectifs_historiques: T_PGEN, messagerie: T_PGEN, webmail_hotes: T_PGEN, plans_internat: T_PVS, plans_icones: T_PVS, effectifs_octobre_classes: T_PGEN, vie_scolaire: T_PVS, services_notes: T_PGEN, discipline: 'Parametres_secretariat' };
 // ----- P67 : service des notes de chaque profil (notes entre services, module 26) -----
 // Dans l'ordre : le réglage « Service des notes » du profil (Administration › Profils et droits, enregistré dans Parametres_generaux, clé
 // « services_notes » : { nom du profil : service }), puis le service des huit profils de départ (SERVICES_DU_PROFIL, inchangé), puis, pour un
@@ -7943,13 +8149,15 @@ function servicesNotesDuProfil(profil, droits) { const r = serviceNotesRegle(pro
 // Un réglage n'est lu que dans sa table : depuis l'alpha 0.73, plus aucun secours dans Pension_parametres (cette table s'écrit avec le seul droit
 // Intendance, elle ne doit pas pouvoir fournir l'année, la correspondance, les effectifs d'octobre ou les réglages du secrétariat). Un document
 // plus ancien retrouve ses réglages après « Compléter l'installation », qui les déplace dans leur table (preparerDocument).
+// echec (alpha 0.73.11) : true si la table existe mais n'a pas pu être lue (lignes est alors vide sans que la table le soit) ; les autres appelants
+// l'ignorent, comme avant. chargerMessagerie (module 10) s'en sert : une liste de webmails autorisés non lue ne vaut pas une liste vide.
 async function paramLire(cle) {
   const tables = await listerTables(), cible = TABLE_PARAM[cle];
-  let lignes = [];
-  const chercher = async t => { if (!tables.includes(t)) return null; try { lignes = enLignes(await grist.docApi.fetchTable(t)); return lignes.find(r => r.Cle === cle) || null; } catch (e) { return null; } };
+  let lignes = [], echec = false;
+  const chercher = async t => { if (!tables.includes(t)) return null; try { lignes = enLignes(await grist.docApi.fetchTable(t)); return lignes.find(r => r.Cle === cle) || null; } catch (e) { echec = true; return null; } };
   const l = await chercher(cible);
-  if (l) return { ligne: l, valeur: l.Valeur, lignes };
-  return { ligne: null, valeur: null, lignes };
+  if (l) return { ligne: l, valeur: l.Valeur, lignes, echec };
+  return { ligne: null, valeur: null, lignes, echec };
 }
 async function assurerTableParam(t) {
   if (!(await structureModifiable())) return;
@@ -9161,10 +9369,14 @@ async function pdfConvocations(c, liste, nom) {
     if (!c.dossier) return erreur('Choisis d’abord l’élève.');
     if (!c.date || !c.heure) return erreur('Indique la date et l’heure du conseil.');
     etat('Préparation des convocations…'); await chargerJsPDF(); await chargerUneFois(chargerModeles);
-    const doc = new window.jspdf.jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
-    const essai = documentEssai();
-    liste.forEach((d, i) => {
-      if (i) doc.addPage(); lettreAjustee(doc, essai, [10.5, 10, 9.5, 9, 8.5, 8], (dc, t) => lettreDiscipline(dc, c, d, t));   // P93, P104
+    // P120 : fabriqué par pdfAvecPolice (une seconde fois, avec la police complète, si un texte en a besoin)
+    const doc = await pdfAvecPolice(() => {
+      const doc = new window.jspdf.jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+      const essai = documentEssai();
+      liste.forEach((d, i) => {
+        if (i) doc.addPage(); lettreAjustee(doc, essai, [10.5, 10, 9.5, 9, 8.5, 8], (dc, t) => lettreDiscipline(dc, c, d, t));   // P93, P104
+      });
+      return doc;
     });
     doc.save(`${nomDeFichier(nom)}.pdf`); etat(`${liste.length} convocation${liste.length > 1 ? 's' : ''} éditée${liste.length > 1 ? 's' : ''}`);
   } catch (err) { etat(''); erreur(`Édition impossible : ${err.message}`); }
@@ -9249,11 +9461,15 @@ async function pdfNotifications(c, liste, nom) {
     if (!(c.decision || {}).sanction) return erreur('Indique d’abord la sanction prononcée (partie « Décision du conseil »).');
     if (recoursIncomplet()) return erreur(MSG_RECOURS);
     etat('Préparation des notifications…'); await chargerJsPDF(); await chargerUneFois(chargerModeles);
-    const doc = new window.jspdf.jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
-    const essai = documentEssai();
-    liste.forEach((d, i) => {
-      if (i) doc.addPage(); lettreAjustee(doc, essai, [11, 10.5, 10, 9.5, 9, 8.5], (dc, t) => lettreNotification(dc, c, d, t));   // P93, P104
-      doc.addPage(); versoRecours(doc);
+    // P120 : fabriqué par pdfAvecPolice (une seconde fois, avec la police complète, si un texte en a besoin)
+    const doc = await pdfAvecPolice(() => {
+      const doc = new window.jspdf.jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+      const essai = documentEssai();
+      liste.forEach((d, i) => {
+        if (i) doc.addPage(); lettreAjustee(doc, essai, [11, 10.5, 10, 9.5, 9, 8.5], (dc, t) => lettreNotification(dc, c, d, t));   // P93, P104
+        doc.addPage(); versoRecours(doc);
+      });
+      return doc;
     });
     doc.save(`${nomDeFichier(nom)}.pdf`); etat('Notification éditée (recto : décision, verso : voies de recours)');
   } catch (err) { etat(''); erreur(`Édition impossible : ${err.message}`); }
@@ -11107,43 +11323,47 @@ async function pdfAvoirs(liste, { apercu = false, modeleForce = null } = {}) {
   liste = liste.filter(Boolean); if (!liste.length) return;
   try {
     if (!apercu) etat('Préparation des avoirs…'); await chargerJsPDF(); const M = modeleForce ? { ...modeleForce, commun: communModeles() } : await modelePDF('avoir');
-    const doc = new window.jspdf.jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' }), W = 210, mg = 18;
-    liste.forEach((a, i) => {
-      if (i) doc.addPage();
-      const vars = { ...varsModele(), numero: a.Numero || '', eleve: a.Eleve || '', classe: a.Classe || '', trimestre: a.Periode || '', lot: libelleLot(a.Lot || ''), tiers: a.Tiers || '',
-        montant: eur(nombre(a.Montant)), reliquat_bourse: nombre(a.Reliquat_bourse) ? eur(nombre(a.Reliquat_bourse)) : '',
-        reversement_bourse: nombre(a.Reversement_bourse) ? eur(nombre(a.Reversement_bourse)) : '', complement_pension: nombre(a.Complement_pension) ? eur(nombre(a.Complement_pension)) : '', facture: eur(nombre(a.Montant_facture)), du: eur(nombre(a.Montant_du)), motif: a.Motif || '',
-        bourse_facturee: a.Bourse_facturee ? eur(nombre(a.Bourse_facturee)) : '', bourse_recalculee: a.Bourse_recalculee ? eur(nombre(a.Bourse_recalculee)) : '' };
-      let y = enteteCourrier(doc, M);
-      doc.setFont('helvetica', 'bold'); doc.setFontSize(16); doc.setTextColor(...couleurModele(M)); doc.text(pdfTexte(nombre(a.Montant) ? remplirModele(M.titre || 'AVOIR N° {numero}', vars) : `RÉGULARISATION N° ${vars.numero}`), mg, y + 6); y += 14;
-      doc.setTextColor(20); doc.setFont('helvetica', 'normal'); doc.setFontSize(10);
-      const infos = [['Élève', `${vars.eleve}${vars.classe ? ` (${vars.classe})` : ''}`], ['Tiers payeur', vars.tiers], ['Trimestre', vars.trimestre], ['Facture d’origine', vars.lot],
-        ['Montant facturé', vars.facture],
-        ...(!vide(a.Bourse_recalculee) ? [['Bourse déduite sur la facture', eur(nombre(a.Bourse_facturee))], ['Bourse recalculée', eur(nombre(a.Bourse_recalculee))]] : []),
-        ['Montant dû', vars.du], ['Date', a.Cree_le ? dateHeure(a.Cree_le).slice(0, 10) : vars.date]];
-      doc.autoTable({ startY: y, margin: { left: mg, right: mg }, theme: 'plain', body: infos.map(([l, v]) => [pdfTexte(l), pdfTexte(v)]),
-        styles: { fontSize: 10, cellPadding: 1.6 }, columnStyles: { 0: { cellWidth: 45, fontStyle: 'bold', textColor: 80 } } });
-      y = doc.lastAutoTable.finalY + 6;
-      if (M.avant) { y = paragraphesPDF(doc, remplirModele(M.avant, vars), mg, y + 2, W - 2 * mg, { taille: 10 }); y += 4; }
-      if (nombre(a.Montant)) {
-        doc.setFillColor(238, 238, 248); doc.rect(mg, y, W - 2 * mg, 16, 'F');
-        doc.setFont('helvetica', 'bold'); doc.setFontSize(13); doc.setTextColor(20); doc.text(pdfTexte('Montant de l’avoir'), mg + 4, y + 10);
-        doc.text(pdfTexte(vars.montant), W - mg - 4, y + 10, { align: 'right' }); y += 20;
-      }
-      const EXPL = { Reliquat_bourse: ['reliquat', 'La bourse dépasse la pension due : le surplus de bourse est versé à la famille.'],
-        Reversement_bourse: ['reversement', 'Après le recalcul de la bourse, la famille a reçu trop de bourse : elle doit reverser cette somme.'],
-        Complement_pension: ['complement', 'Après le recalcul de la bourse, la pension due n’est plus couverte : ce complément est à facturer à la famille.'] };
-      Object.entries(EXPL).forEach(([c, [k, texte]]) => {
-        if (!nombre(a[c])) return;
-        doc.setFillColor(255, 244, 229); doc.rect(mg, y, W - 2 * mg, 14, 'F'); doc.setFont('helvetica', 'bold'); doc.setFontSize(11); doc.setTextColor(20);
-        doc.text(pdfTexte(LIB_REGUL[k]), mg + 4, y + 9); doc.text(pdfTexte(eur(nombre(a[c]))), W - mg - 4, y + 9, { align: 'right' }); y += 18;
-        doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5); doc.setTextColor(90);
-        y = paragraphesPDF(doc, texte, mg, y, W - 2 * mg, { taille: 8.5 }) + 2; doc.setTextColor(20);
+    // P120 : fabriqué par pdfAvecPolice (une seconde fois, avec la police complète, si un texte en a besoin)
+    const doc = await pdfAvecPolice(() => {
+      const doc = new window.jspdf.jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' }), W = 210, mg = 18;
+      liste.forEach((a, i) => {
+        if (i) doc.addPage();
+        const vars = { ...varsModele(), numero: a.Numero || '', eleve: a.Eleve || '', classe: a.Classe || '', trimestre: a.Periode || '', lot: libelleLot(a.Lot || ''), tiers: a.Tiers || '',
+          montant: eur(nombre(a.Montant)), reliquat_bourse: nombre(a.Reliquat_bourse) ? eur(nombre(a.Reliquat_bourse)) : '',
+          reversement_bourse: nombre(a.Reversement_bourse) ? eur(nombre(a.Reversement_bourse)) : '', complement_pension: nombre(a.Complement_pension) ? eur(nombre(a.Complement_pension)) : '', facture: eur(nombre(a.Montant_facture)), du: eur(nombre(a.Montant_du)), motif: a.Motif || '',
+          bourse_facturee: a.Bourse_facturee ? eur(nombre(a.Bourse_facturee)) : '', bourse_recalculee: a.Bourse_recalculee ? eur(nombre(a.Bourse_recalculee)) : '' };
+        let y = enteteCourrier(doc, M);
+        doc.setFont('helvetica', 'bold'); doc.setFontSize(16); doc.setTextColor(...couleurModele(M)); doc.text(pdfTexte(nombre(a.Montant) ? remplirModele(M.titre || 'AVOIR N° {numero}', vars) : `RÉGULARISATION N° ${vars.numero}`), mg, y + 6); y += 14;
+        doc.setTextColor(20); doc.setFont('helvetica', 'normal'); doc.setFontSize(10);
+        const infos = [['Élève', `${vars.eleve}${vars.classe ? ` (${vars.classe})` : ''}`], ['Tiers payeur', vars.tiers], ['Trimestre', vars.trimestre], ['Facture d’origine', vars.lot],
+          ['Montant facturé', vars.facture],
+          ...(!vide(a.Bourse_recalculee) ? [['Bourse déduite sur la facture', eur(nombre(a.Bourse_facturee))], ['Bourse recalculée', eur(nombre(a.Bourse_recalculee))]] : []),
+          ['Montant dû', vars.du], ['Date', a.Cree_le ? dateHeure(a.Cree_le).slice(0, 10) : vars.date]];
+        doc.autoTable({ startY: y, margin: { left: mg, right: mg }, theme: 'plain', body: infos.map(([l, v]) => [pdfTexte(l), pdfTexte(v)]),
+          styles: { fontSize: 10, cellPadding: 1.6 }, columnStyles: { 0: { cellWidth: 45, fontStyle: 'bold', textColor: 80 } } });
+        y = doc.lastAutoTable.finalY + 6;
+        if (M.avant) { y = paragraphesPDF(doc, remplirModele(M.avant, vars), mg, y + 2, W - 2 * mg, { taille: 10 }); y += 4; }
+        if (nombre(a.Montant)) {
+          doc.setFillColor(238, 238, 248); doc.rect(mg, y, W - 2 * mg, 16, 'F');
+          doc.setFont('helvetica', 'bold'); doc.setFontSize(13); doc.setTextColor(20); doc.text(pdfTexte('Montant de l’avoir'), mg + 4, y + 10);
+          doc.text(pdfTexte(vars.montant), W - mg - 4, y + 10, { align: 'right' }); y += 20;
+        }
+        const EXPL = { Reliquat_bourse: ['reliquat', 'La bourse dépasse la pension due : le surplus de bourse est versé à la famille.'],
+          Reversement_bourse: ['reversement', 'Après le recalcul de la bourse, la famille a reçu trop de bourse : elle doit reverser cette somme.'],
+          Complement_pension: ['complement', 'Après le recalcul de la bourse, la pension due n’est plus couverte : ce complément est à facturer à la famille.'] };
+        Object.entries(EXPL).forEach(([c, [k, texte]]) => {
+          if (!nombre(a[c])) return;
+          doc.setFillColor(255, 244, 229); doc.rect(mg, y, W - 2 * mg, 14, 'F'); doc.setFont('helvetica', 'bold'); doc.setFontSize(11); doc.setTextColor(20);
+          doc.text(pdfTexte(LIB_REGUL[k]), mg + 4, y + 9); doc.text(pdfTexte(eur(nombre(a[c]))), W - mg - 4, y + 9, { align: 'right' }); y += 18;
+          doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5); doc.setTextColor(90);
+          y = paragraphesPDF(doc, texte, mg, y, W - 2 * mg, { taille: 8.5 }) + 2; doc.setTextColor(20);
+        });
+        y += 4;
+        doc.setFont('helvetica', 'normal'); doc.setFontSize(10); y = paragraphesPDF(doc, `Motif : ${vars.motif}`, mg, y, W - 2 * mg, { taille: 10 }) + 6;
+        if (M.apres) y = paragraphesPDF(doc, remplirModele(M.apres, vars), mg, y + 4, W - 2 * mg, { taille: 10 });
+        piedCourrier(doc, M);
       });
-      y += 4;
-      doc.setFont('helvetica', 'normal'); doc.setFontSize(10); y = paragraphesPDF(doc, `Motif : ${vars.motif}`, mg, y, W - 2 * mg, { taille: 10 }) + 6;
-      if (M.apres) y = paragraphesPDF(doc, remplirModele(M.apres, vars), mg, y + 4, W - 2 * mg, { taille: 10 });
-      piedCourrier(doc, M);
+      return doc;
     });
     if (apercu) return { buffer: doc.output('arraybuffer'), pages: doc.internal.getNumberOfPages() };
     doc.save(`${nomDeFichier(liste.length === 1 ? `Avoir ${liste[0].Numero}` : `Avoirs ${liste.length}`)}.pdf`); etat(`${liste.length} avoir${liste.length > 1 ? 's' : ''} édité${liste.length > 1 ? 's' : ''}`);
@@ -11660,7 +11880,7 @@ async function rendreApercuPP() {
   if (!apercuPossible()) { zone.innerHTML = '<p class="note">Aperçu en direct indisponible ici : « PDF » donne les courriers.</p>'; return; }
   zone.classList.add('calcul');
   try {
-    await chargerJsPDF(); const M = await modelePDF(c.cle), doc = docCourriers(c, [dst], M);
+    await chargerJsPDF(); const M = await modelePDF(c.cle), doc = await pdfAvecPolice(() => docCourriers(c, [dst], M));   // P120
     if (jeton !== _ppJeton) return;
     await pagesPDFDans(zone, doc.output('arraybuffer'), { max: 1, encore: () => jeton === _ppJeton, legende: () => dst.exemple ? 'Exemple' : `Courrier ${i + 1} sur ${dests.length}` });
   } catch (e) { if (jeton === _ppJeton) zone.innerHTML = `<p class="note">Aperçu impossible : ${esc(e.message)}.</p>`; }
@@ -11670,7 +11890,8 @@ async function pdfPublipostage(c, dests) {
   if (!dests.length) return erreur('Aucun destinataire sélectionné.');
   try {
     etat('Préparation des courriers…'); await chargerJsPDF(); const M = await modelePDF(c.cle);
-    docCourriers(c, dests, M).save(`${nomDeFichier(`${c.nom} ${dests.length > 1 ? `${dests.length} courriers` : dests[0].nom}`)}.pdf`);
+    (await pdfAvecPolice(() => docCourriers(c, dests, M))).save(   // P120 : refait avec la police complète si un texte en a besoin
+      `${nomDeFichier(`${c.nom} ${dests.length > 1 ? `${dests.length} courriers` : dests[0].nom}`)}.pdf`);
     etat(`${dests.length} courrier${dests.length > 1 ? 's' : ''} édité${dests.length > 1 ? 's' : ''}`);
   } catch (err) { etat(''); erreur(`Édition impossible : ${err.message}`); }
 }
@@ -11929,21 +12150,26 @@ function brancherMailsPubli(c, dests) {
   // groupé ne refont que les liens des lots (majLiensLots) ; l'outil ou l'adresse du webmail les refont tous (majLiens)
   const liensInd = $('#vue').querySelectorAll('[data-ppm-ind]'); let mails = liensInd.length ? mailsPrepares(c, dests) : [], vMails = versionDonnees();
   _mailsPP = null;   // les textes préparés ne servent qu'à cet affichage : rien n'est gardé au-delà (changement de profil, de sélection, de texte)
-  const majLiensLots = () => $('#vue').querySelectorAll('[data-ppm-lot]').forEach(a => { a.href = lien(($('#ppm-a') || {}).value || '', lots[Number(a.dataset.ppmLot)].join(','), $('#ppm-sujet').value, $('#ppm-corps').value); if (outil() === 'mailto') a.removeAttribute('target'); else a.target = '_blank'; });
+  // P126 (alpha 0.73.11) : avec une liste de webmails autorisés remplie (module 10), un hôte hors de la liste n'ouvre rien (boutons désactivés, message
+  // au clic) et son adresse ne s'enregistre pas ; la messagerie de l'ordinateur reste possible. Liste vide : comme avant.
+  const permis = () => outil() === 'mailto' || webmailAutorise($('#ppm-url').value);
+  const majLiensLots = () => $('#vue').querySelectorAll('[data-ppm-lot]').forEach(a => { poserLienWebmail(a, lien(($('#ppm-a') || {}).value || '', lots[Number(a.dataset.ppmLot)].join(','), $('#ppm-sujet').value, $('#ppm-corps').value), permis()); if (outil() === 'mailto') a.removeAttribute('target'); else a.target = '_blank'; });
   const majLiens = () => {
     if ($('#ppm-hote')) $('#ppm-hote').textContent = outil() === 'mailto' ? '' : hoteBnum($('#ppm-url').value);
-    if (garder) garder.hidden = outil() === 'mailto' || !urlBnumValide($('#ppm-url').value) || urlBnumValide($('#ppm-url').value) === urlBnumValide(m.url);
+    if (garder) garder.hidden = outil() === 'mailto' || !urlBnumValide($('#ppm-url').value) || urlBnumValide($('#ppm-url').value) === urlBnumValide(m.url) || !webmailAutorise($('#ppm-url').value);
     // si quelque chose a été lu, écrit ou reçu de Grist depuis (version des données, module 05), les textes sont refaits, comme ils l'étaient avant à chaque fois
     if (liensInd.length && versionDonnees() !== vMails) { mails = avecIndexTenu(() => dests.map(x => mailPubli(c, x))); vMails = versionDonnees(); }
-    liensInd.forEach(a => { const i = Number(a.dataset.ppmInd), x = dests[i], ml = mails[i]; a.href = lien(x.email, '', ml.sujet, ml.corps); if (outil() === 'mailto') a.removeAttribute('target'); else a.target = '_blank'; });
+    liensInd.forEach(a => { const i = Number(a.dataset.ppmInd), x = dests[i], ml = mails[i]; poserLienWebmail(a, lien(x.email, '', ml.sujet, ml.corps), permis()); if (outil() === 'mailto') a.removeAttribute('target'); else a.target = '_blank'; });
     majLiensLots();
   };
   ['#ppm-outil', '#ppm-url', '#ppm-sujet', '#ppm-corps', '#ppm-a'].forEach(id => { if ($(id)) $(id).addEventListener('input', () => { if (id === '#ppm-outil') S.ppOutil = $(id).value; if (id === '#ppm-url') S.ppUrl = $(id).value;
     if (id === '#ppm-sujet' || id === '#ppm-corps' || id === '#ppm-a') majLiensLots(); else majLiens(); }); });
-  if (garder) garder.addEventListener('click', async () => { const u = urlBnumValide($('#ppm-url').value); if (!u || !peutModifier('Journal')) return;
+  if (garder) garder.addEventListener('click', async () => { const u = urlBnumValide($('#ppm-url').value); if (!u || !peutModifier('Journal') || !webmailAutorise(u)) return;
     try { await enregistrerMessagerie({ ...m, url: u }); S.ppUrl = null; etat(`Adresse ${formesWebmail().du} enregistrée pour tous`); re(); } catch (err) { erreur('Enregistrement impossible (droits insuffisants ?) : ' + err.message); } });
   if ($('#ppm-outil')) $('#ppm-outil').addEventListener('change', () => { S.ppOutil = $('#ppm-outil').value; majLiens(); });
   majLiens();
+  // P126 : un bouton désactivé par la liste des webmails autorisés dit pourquoi, et l'envoi n'est pas noté « ouvert »
+  $('#vue').querySelectorAll('[data-ppm-ind], [data-ppm-lot]').forEach(a => a.addEventListener('click', ev => { if (a.getAttribute('aria-disabled') === 'true') { ev.preventDefault(); ev.stopImmediatePropagation(); erreur(refusWebmail($('#ppm-url').value)); } }));
   $('#vue').querySelectorAll('[data-ppm-ind]').forEach(a => a.addEventListener('click', () => { S.ppOuverts = S.ppOuverts || new Set(); S.ppOuverts.add(Number(a.dataset.ppmInd)); setTimeout(() => { const s = a.parentElement; if (s && !s.querySelector('.statut-pastille')) s.insertAdjacentHTML('beforeend', ' <span class="statut-pastille corrige">ouvert</span>'); }, 0); }));
   $('#vue').querySelectorAll('[data-ppm-copier-lot]').forEach(b => b.addEventListener('click', async () => {
     try { await navigator.clipboard.writeText(lots[Number(b.dataset.ppmCopierLot)].join(', ')); etat('Adresses copiées : colle-les dans le champ « Cci » du courriel'); } catch (e) { erreur('Copie impossible dans ce navigateur.'); }

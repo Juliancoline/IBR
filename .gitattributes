@@ -2,3 +2,4 @@
 # car construire.js calcule leurs empreintes sha384 que le navigateur vérifie
 lib/**/*.js -text -diff
 lib/**/*.woff2 binary
+lib/**/*.ttf binary

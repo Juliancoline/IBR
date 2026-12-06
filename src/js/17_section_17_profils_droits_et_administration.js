@@ -48,7 +48,9 @@ const peutModifier = d => niveau(d) === 'Modification';
 function erreurSi(domaine, msg) { if (niveau(domaine) !== 'Aucun') erreur(msg); }
 
 // ----- Paramètres : chaque service a sa table (TABLE_PARAM) ; « Compléter l'installation » y range les réglages d'un document antérieur à l'alpha 0.73 -----
-const TABLE_PARAM = { annee: T_PGEN, formulaire: T_PGEN, classes: T_PGEN, regimes: T_PGEN, etablissement: T_PGEN, options: T_PGEN, sauvegarde: T_PGEN, tarifs: 'Pension_parametres', effectifs_historiques: T_PGEN, messagerie: T_PGEN, plans_internat: T_PVS, plans_icones: T_PVS, effectifs_octobre_classes: T_PGEN, vie_scolaire: T_PVS, services_notes: T_PGEN, discipline: 'Parametres_secretariat' };
+// P126 (alpha 0.73.11) : « webmail_hotes » (hôtes de webmail autorisés, module 10) est une clé de plus de Parametres_generaux, à part de « messagerie » :
+// la règle existante de cette table la réserve à l'administration (toute clé autre que « messagerie » et les effectifs), sans règle nouvelle.
+const TABLE_PARAM = { annee: T_PGEN, formulaire: T_PGEN, classes: T_PGEN, regimes: T_PGEN, etablissement: T_PGEN, options: T_PGEN, sauvegarde: T_PGEN, tarifs: 'Pension_parametres', effectifs_historiques: T_PGEN, messagerie: T_PGEN, webmail_hotes: T_PGEN, plans_internat: T_PVS, plans_icones: T_PVS, effectifs_octobre_classes: T_PGEN, vie_scolaire: T_PVS, services_notes: T_PGEN, discipline: 'Parametres_secretariat' };
 // ----- P67 : service des notes de chaque profil (notes entre services, module 26) -----
 // Dans l'ordre : le réglage « Service des notes » du profil (Administration › Profils et droits, enregistré dans Parametres_generaux, clé
 // « services_notes » : { nom du profil : service }), puis le service des huit profils de départ (SERVICES_DU_PROFIL, inchangé), puis, pour un
@@ -67,13 +69,15 @@ function servicesNotesDuProfil(profil, droits) { const r = serviceNotesRegle(pro
 // Un réglage n'est lu que dans sa table : depuis l'alpha 0.73, plus aucun secours dans Pension_parametres (cette table s'écrit avec le seul droit
 // Intendance, elle ne doit pas pouvoir fournir l'année, la correspondance, les effectifs d'octobre ou les réglages du secrétariat). Un document
 // plus ancien retrouve ses réglages après « Compléter l'installation », qui les déplace dans leur table (preparerDocument).
+// echec (alpha 0.73.11) : true si la table existe mais n'a pas pu être lue (lignes est alors vide sans que la table le soit) ; les autres appelants
+// l'ignorent, comme avant. chargerMessagerie (module 10) s'en sert : une liste de webmails autorisés non lue ne vaut pas une liste vide.
 async function paramLire(cle) {
   const tables = await listerTables(), cible = TABLE_PARAM[cle];
-  let lignes = [];
-  const chercher = async t => { if (!tables.includes(t)) return null; try { lignes = enLignes(await grist.docApi.fetchTable(t)); return lignes.find(r => r.Cle === cle) || null; } catch (e) { return null; } };
+  let lignes = [], echec = false;
+  const chercher = async t => { if (!tables.includes(t)) return null; try { lignes = enLignes(await grist.docApi.fetchTable(t)); return lignes.find(r => r.Cle === cle) || null; } catch (e) { echec = true; return null; } };
   const l = await chercher(cible);
-  if (l) return { ligne: l, valeur: l.Valeur, lignes };
-  return { ligne: null, valeur: null, lignes };
+  if (l) return { ligne: l, valeur: l.Valeur, lignes, echec };
+  return { ligne: null, valeur: null, lignes, echec };
 }
 async function assurerTableParam(t) {
   if (!(await structureModifiable())) return;

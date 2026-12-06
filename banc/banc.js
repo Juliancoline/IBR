@@ -164,6 +164,19 @@ function creer({ js, html, utilisateur = { email: 'proprietaire@educagri.fr', no
     }, 0);
     return ajoutTete.call(this, el);
   };
+  // Fichiers de lib/ lus par fetch (police complète des PDF, P120, alpha 0.73.11 ; jsdom n'a pas de fetch) : comme le navigateur, le banc compare
+  // l'empreinte demandée (integrity) à celle du fichier ; adresse hors de lib/ ou empreinte fausse : la requête échoue. Chaque demande est notée
+  // dans env.bibliotheques (fetch: true).
+  w.fetch = async (url, o = {}) => {
+    const u = new URL(String(url), w.location.href), chemin = (/\/lib\/([\w./-]+)$/.exec(u.pathname) || [])[1];
+    const note = { src: u.href, chemin, integrite: o.integrity || '', fetch: true, ok: false }; bibliotheques.push(note);
+    await sleep(0);
+    if (!chemin || chemin.includes('..')) { note.erreur = 'adresse hors de lib/'; throw new w.TypeError('Failed to fetch'); }
+    let contenu; try { contenu = lireLib(chemin); } catch (e) { note.erreur = 'fichier absent'; return { ok: false, status: 404 }; }
+    if (o.integrity && o.integrity !== 'sha384-' + crypto.createHash('sha384').update(contenu).digest('base64')) { note.erreur = 'empreinte différente'; throw new w.TypeError('Failed to fetch'); }
+    note.ok = true; const octets = () => contenu.buffer.slice(contenu.byteOffset, contenu.byteOffset + contenu.byteLength);
+    return { ok: true, status: 200, arrayBuffer: async () => octets(), blob: async () => ({ size: contenu.length, arrayBuffer: async () => octets() }) };
+  };
   const blobs = new Map();
   w.URL.createObjectURL = b => { const u = 'blob:' + blobs.size; blobs.set(u, b); return u; }; w.URL.revokeObjectURL = () => {};
   const clicOrig = w.HTMLElement.prototype.click; w.HTMLAnchorElement.prototype.click = function () { if (!this.download && this.target !== '_blank') return clicOrig.call(this); if (this.download) { const b = blobs.get(this.href); fichiers.push({ nom: this.download, type: 'csv', blob: b }); } else if (this.target === '_blank') fichiers.push({ nom: this.href, type: 'lien' }); };
