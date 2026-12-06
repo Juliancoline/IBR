@@ -145,7 +145,7 @@ Le document compte 141 propositions : 51 pour les utilisateurs, 24 pour la soupl
 | P119 | Déclarer une page à un seul endroit | Code | grand | Réalisée (0.73.10) |
 | P120 | PDF : une police complète, hébergée dans lib/, pour les noms étrangers | Suites du lot 5 | moyen | Réalisée en partie (0.73.6) |
 | P121 | Excel : passer SheetJS à la version 0.20.3 | Suites du lot 5 | petit | À faire |
-| P122 | Police Marianne : vérifier le droit de l'utiliser | Suites du lot 5 | petit | À faire |
+| P122 | Police Marianne : vérifier le droit de l'utiliser | Suites du lot 5 | petit | Décidé : police gardée (6 décembre 2026) |
 | P123 | Bibliothèque de Grist chargée sans empreinte | Suites du lot 5 | moyen | À faire |
 | P124 | Protéger aussi l'installation de secours, et interdire d'afficher le widget ailleurs | Suites du lot 5 | grand | Sans objet en partie (0.73.6) |
 | P125 | Content-Security-Policy : limiter « 'self' » aux dossiers du widget | Suites du lot 5 | petit | À faire |
@@ -2143,7 +2143,9 @@ Ces points sont restés ouverts après le lot 5 de sécurité. Ils ne sont pas d
 
 ### P122. Police Marianne : vérifier le droit de l'utiliser
 
-- [ ] À faire
+- [x] Décidé le 6 décembre 2026
+
+**Décision du propriétaire (6 décembre 2026) : la police Marianne est gardée.** Les cinq fichiers de `lib/polices/` et leurs `@font-face` restent en place ; rien n'est changé dans le code. Un autre établissement qui reprendrait le widget devra vérifier lui-même qu'il a le droit d'utiliser Marianne (conditions de `lib/polices/CGU-DSFR.md`) ; sinon, il retire les cinq fichiers et leurs `@font-face`, et le texte courant prend les polices du poste.
 
 **Constat.** La police Marianne est maintenant publiée avec le widget dans `lib/polices/`, donc redistribuée par juliancoline.github.io. Ses conditions d'utilisation (`lib/polices/CGU-DSFR.md`) réservent la typographie de la marque de l'État aux « Entités Autorisées » (services de l'État, opérateurs…). Un lycée agricole public y a sans doute droit ; un autre établissement qui réutiliserait le widget, peut-être pas.
 

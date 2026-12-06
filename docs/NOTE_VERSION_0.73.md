@@ -589,7 +589,7 @@ Cette publication ferme les dernières portes de sortie des données. Le widget 
 - Il n’a pas la barrière « Content-Security-Policy » : c’est Grist qui fabrique sa page. Préférez l’installation par l’adresse.
 - Si vous ne recollez pas, l’ancien code continue de marcher, mais avec les anciens outils chargés chez cdnjs.
 
-**Une décision à prendre : la police Marianne.** Ses conditions d’utilisation (`lib/polices/CGU-DSFR.md`) la réservent aux services de l’État et à leurs opérateurs. En la publiant avec le widget, on la redistribue. Vérifiez que l’établissement y a droit. Sinon, il faut retirer ses cinq fichiers : le widget prend alors les polices du poste. Les titres, en Albert Sans (licence libre), ne changent pas.
+**Une décision à prendre : la police Marianne.** Ses conditions d’utilisation (`lib/polices/CGU-DSFR.md`) la réservent aux services de l’État et à leurs opérateurs. En la publiant avec le widget, on la redistribue. Vérifiez que l’établissement y a droit. Sinon, il faut retirer ses cinq fichiers : le widget prend alors les polices du poste. Les titres, en Albert Sans (licence libre), ne changent pas. *(Décidé le 6 décembre 2026 : la police Marianne est gardée.)*
 
 **Pour la personne qui fait évoluer le code** : lancez une fois `npm install` sur votre poste (les versions des outils ont changé dans `package.json`). Ne modifiez jamais à la main un fichier de `lib/` : suivez `lib/LISEZ-MOI.txt`, puis relancez `node construire.js`.
 
