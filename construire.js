@@ -18,8 +18,32 @@ const echec = m => { console.error(`Construction impossible : ${m}`); process.ex
 const modules = fs.readdirSync(srcJs).filter(f => /^\d{2}_.*\.js$/.test(f)).sort();
 let js = modules.map(f => fs.readFileSync(path.join(srcJs, f), 'utf8')).join('');
 try { new Function(js); } catch (e) { console.error('Erreur de syntaxe dans les sources :', e.message); process.exit(1); }
-const version = (/Gestion des élèves (v\d+(?:\.\d+)?|alpha \d+\.\d+(?:\.\d+)?)/.exec(js) || [])[1] || '?';
 let html = fs.readFileSync(path.join(ici, 'src', 'widget.html'), 'utf8');
+
+// ----- Numéro de version (P95) : une seule source, la constante VERSION_WIDGET du module 01 -----
+// La première ligne de 00_en_tete.js et celle de src/widget.html portent la marque {VERSION_WIDGET}, remplacée ici par le numéro dans dist/ et
+// index.html. La construction s'arrête si une autre mention « Gestion des élèves <version> » des sources ne concorde pas, ou si README.md ou
+// LISEZ-MOI.txt annoncent une autre série (« alpha 0.73 » pour « alpha 0.73.9 »).
+const MARQUE_VERSION = '{VERSION_WIDGET}', FORME_VERSION = 'v\\d+(?:\\.\\d+)?|alpha \\d+\\.\\d+(?:\\.\\d+)?';
+const declarees = [...js.matchAll(/^const VERSION_WIDGET = '([^'\n]*)';/gm)].map(m => m[1]);
+if (declarees.length !== 1) echec('la constante VERSION_WIDGET doit être déclarée une fois et une seule, en début de ligne (module 01)');
+const version = declarees[0];
+if (!new RegExp(`^(?:${FORME_VERSION})$`).test(version)) echec(`VERSION_WIDGET vaut « ${version} » : forme attendue « alpha 0.73.9 » (ou « v50.8 »)`);
+const avecVersion = (t, nom) => {
+  const l = t.split('\n');
+  if (!l[0].includes(`Gestion des élèves ${MARQUE_VERSION} (`)) echec(`la première ligne de ${nom} doit porter « Gestion des élèves ${MARQUE_VERSION} (… » : le numéro ne s'écrit que dans VERSION_WIDGET (module 01)`);
+  l[0] = l[0].replace(MARQUE_VERSION, version); return l.join('\n');
+};
+js = avecVersion(js, 'src/js/00_en_tete.js'); html = avecVersion(html, 'src/widget.html');
+for (const [nom, t] of [['src/js', js], ['src/widget.html', html]]) {
+  const autre = [...t.matchAll(new RegExp(`Gestion des élèves (${FORME_VERSION})`, 'g'))].find(m => m[1] !== version);
+  if (autre) echec(`${nom} cite « ${autre[0]} » alors que VERSION_WIDGET vaut « ${version} » : les sources ne concordent pas`);
+}
+const serie = v => v.replace(/^(alpha \d+\.\d+)\.\d+$/, '$1').replace(/^(v\d+)\.\d+$/, '$1');
+for (const f of ['README.md', 'LISEZ-MOI.txt']) {
+  const premiere = fs.readFileSync(path.join(ici, f), 'utf8').split('\n')[0], m = new RegExp(`\\b(${FORME_VERSION})\\b`).exec(premiere);
+  if (!m || serie(m[1]) !== serie(version)) echec(`la première ligne de ${f} annonce « ${m ? m[1] : 'aucune version'} » au lieu de la série « ${serie(version)} » (VERSION_WIDGET « ${version} ») : mets-la à jour`);
+}
 
 // ----- Bibliothèques de lib/ : présence, licence, empreinte -----
 const licence = dossier => fs.existsSync(dossier) && fs.readdirSync(dossier).some(f => /^LICEN[CS]E/i.test(f));

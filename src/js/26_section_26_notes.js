@@ -1,5 +1,5 @@
 // =====================================================================
-// 27. Notes entre services (alpha 0.69) — panneau à droite, ouvert depuis l'accueil ou la barre
+// 26. Notes entre services (alpha 0.69) — panneau à droite, ouvert depuis l'accueil ou la barre
 // =====================================================================
 // N'importe qui écrit une note et choisit le service à qui elle est adressée. Les personnes rattachées à ce service voient un compteur
 // (barre et accueil) tant qu'elles ne l'ont pas ouverte. Une note supprimée va dans la corbeille des notes, d'où elle se restaure.
@@ -13,7 +13,6 @@ const SERVICES_DU_PROFIL = { 'Secrétariat': ['secretariat'], Intendance: ['inte
   Administrateur: ['administration'], Enseignant: ['enseignants'] };
 const libServiceNote = k => (SERVICES_NOTES.find(s => s[0] === k) || [k, k])[1];
 const couleurServiceNote = k => (SERVICES_NOTES.find(s => s[0] === k) || [0, 0, '#666'])[2];
-const lireJSON = (t, defaut) => { try { const v = JSON.parse(t || ''); return v ?? defaut; } catch (e) { return defaut; } };
 const auteurCourt = a => String(a || '').replace(/\s*\(.*$/, '').trim() || 'Quelqu’un';
 // Auteur d'une note : la colonne Auteur peut être choisie librement à la création (une valeur envoyée remplace la formule), seule l'adresse (Email,
 // vérifiée par les règles) fait foi. Elle s'affiche donc toujours, précédée du nom seulement si Auteur porte bien cette adresse.
@@ -21,16 +20,13 @@ const auteurNote = r => { const em = String(r.Email || '').trim(), a = String(r.
   const nom = a.endsWith(` (${em})`) ? auteurCourt(a) : ''; return nom && nom !== 'Quelqu’un' ? `${nom} (${em})` : em; };
 // Tout profil qui voit les élèves peut réécrire une ligne de Notes_services dans Grist : une cellule abîmée (Lu_par, services suivis, préférences
 // des visites) ne doit vider le panneau de personne. Liste de textes relue d'une cellule JSON ; autre chose qu'une liste : null.
-const listeNotes = t => { const v = lireJSON(t, []); return Array.isArray(v) ? v.filter(x => typeof x === 'string' || typeof x === 'number').map(String) : null; };
+const listeNotes = t => textesDeListe(lireJSON(t, []));   // P110 : textesDeListe, module 02
 
 async function assurerTableNotes() {
   if (!(await structureModifiable())) return;
   const tables = await listerTables(); if (tables.includes(T_NOTES)) return;
-  await appliquerActions([['AddTable', T_NOTES, [col('Le', 'DateTime:Europe/Paris'), col('Auteur'), col('Email'), col('Service'), col('Texte'), col('Dossier'), col('Lu_par'), col('Supprime_le'), col('Supprime_par')]]],
-    { sansAnnulation: true, sansCorbeille: true });
-  for (const d of [['ModifyColumn', T_NOTES, 'Le', { formula: 'NOW()', recalcWhen: 0 }], ['ModifyColumn', T_NOTES, 'Auteur', { formula: FORMULE_AUTEUR, recalcWhen: 0 }], ['ModifyColumn', T_NOTES, 'Email', { formula: 'user.Email', recalcWhen: 0 }]]) {
-    try { await appliquerActions([d], { sansAnnulation: true, sansCorbeille: true }); } catch (e) { /* ignoré */ }
-  }
+  await creerTableSuivie(T_NOTES, [colSaisie('Le', 'DateTime:Europe/Paris'), colSaisie('Auteur'), colSaisie('Email'), colSaisie('Service'), colSaisie('Texte'), colSaisie('Dossier'), colSaisie('Lu_par'), colSaisie('Supprime_le'), colSaisie('Supprime_par')],
+    { declencheurs: [...DECL_CREE_LE_AUTEUR, ['Email', 'user.Email']], quand: 0, opts: { sansAnnulation: true, sansCorbeille: true } });
 }
 async function chargerNotes() {
   try {
@@ -48,7 +44,7 @@ async function chargerNotes() {
 // Qui suis-je pour les notes : mes services (choisis, sinon ceux de mon profil), notes non lues qui me sont adressées
 const moiNotes = () => S.moi || '';
 const mesServicesNotes = () => { const a = (S.notesAbos || new Map()).get(moiNotes()); if (a && Array.isArray(a.services)) return a.services;
-  // P67 : réglage « Service des notes » du profil, sinon service du profil de départ, sinon service déduit des droits (servicesNotesDuProfil, module 18)
+  // P67 : réglage « Service des notes » du profil, sinon service du profil de départ, sinon service déduit des droits (servicesNotesDuProfil, module 17)
   const p = servicesNotesDuProfil(S.profil, S.droits); return p.length ? p : (S.proprio || !S.profilsActifs ? ['administration'] : []); };
 const pourMoi = n => n.service === 'tous' || mesServicesNotes().includes(n.service);
 const nonLue = n => !n.supprimeLe && n.email !== moiNotes() && pourMoi(n) && !n.lu.includes(moiNotes());
@@ -124,8 +120,7 @@ function dessinerNotes(premiere = false) {
   const N = S.notes || [], moi = moiNotes(), corb = N.filter(n => n.supprimeLe), vivantes = N.filter(n => !n.supprimeLe);
   const filtres = [['moi', 'Pour moi', vivantes.filter(pourMoi)], ['toutes', 'Toutes', vivantes], ['envoyees', 'Envoyées', vivantes.filter(n => n.email === moi)], ['corbeille', 'Corbeille', corb]];
   const L = (filtres.find(f => f[0] === P.filtre) || filtres[0])[2], nl = notesNonLues().length;
-  const eleveDe = d => (d ? S.eleves.find(e => String(e[COL.dossier]) === String(d)) : null);
-  const ligne = n => { const e = eleveDe(n.dossier), lue = !nonLue(n), ouverte = P.ouverte === n.id, conf = P.confirmer === n.id;
+  const ligne = n => { const e = n.dossier ? eleveDossier(n.dossier) : null, lue = !nonLue(n), ouverte = P.ouverte === n.id, conf = P.confirmer === n.id;
     if (conf) return `<li class="note-item confirmer"><div class="note-corps"><strong>${n.supprimeLe ? 'Supprimer définitivement cette note ?' : 'Mettre cette note à la corbeille ?'}</strong>
       <span class="annexe-meta">${n.supprimeLe ? 'Elle ne pourra plus être restaurée depuis les notes.' : 'Elle se restaure depuis l’onglet « Corbeille ».'}</span>
       <div class="annexe-actions"><button type="button" class="bouton danger petit" data-note-oui="${n.id}">${n.supprimeLe ? 'Supprimer définitivement' : 'Mettre à la corbeille'}</button><button type="button" class="bouton second petit" data-note-non>Garder</button></div></div></li>`;

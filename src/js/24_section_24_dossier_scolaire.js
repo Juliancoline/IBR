@@ -1,5 +1,5 @@
 // =====================================================================
-// 25. Secrétariat : dossier scolaire (alpha 0.63)
+// 24. Secrétariat : dossier scolaire (alpha 0.63)
 // =====================================================================
 // Le dossier d'inscription papier est numérisé et rangé sur Fichiers : le widget ne garde que le lien de partage de chaque pièce,
 // son état (reçue, à vérifier, non conforme, manquante, non concernée), sa date de validité et une note.
@@ -15,7 +15,6 @@ const libelleEtat = s => (ETATS_PIECE.find(x => x[0] === (s || '')) || ETATS_PIE
 // La colonne Statut peut être réécrite dans Grist : seul un état de la liste est repris (il devient une classe CSS des gommettes), sinon « à traiter »
 const ETATS_CONNUS = new Set(ETATS_PIECE.map(x => x[0]));
 const statutSur = s => (ETATS_CONNUS.has(s) ? s : '');
-const libelleDe = (liste, k) => (liste.find(x => x[0] === k) || [k, k])[1];
 const CONDITIONS_PIECE = [['vehicule', 'élèves véhiculés'], ['interne', 'internes'], ['demi', 'demi-pensionnaires'], ['prelevement', 'familles prélevées'], ['mineur', 'élèves mineurs'],
   ['majeur', 'élèves majeurs'], ['nouveau', 'nouveaux inscrits'], ['boursier', 'boursiers'], ['apprenti', 'apprentis']];
 const COULEURS_RUBRIQUE = ['#6B3D96', '#B5830A', '#A3305A', '#00877A', '#716043', '#0e7490', '#6A6AF4', '#000091', '#4b5563'];
@@ -75,7 +74,7 @@ function copieDsc(L = []) {
   return C;
 }
 // P89 : rend la table telle que Grist vient de la donner (ou null) : majDonneesExamen (section Examens), qui la relit juste avant d'écrire, la
-// transmet comme état d'avant (opts.avant, module 21) au lieu de la faire lire une seconde fois.
+// transmet comme état d'avant (opts.avant, module 20) au lieu de la faire lire une seconde fois.
 // P86 : chaque lecture est posée en une fois, à son arrivée (ordreLectures, module 02) : S.dsc, S.dscAnnexes, la liste des pièces et les dates
 // d'examen sont remplacés ensemble, jamais remplis par deux lectures à la fois (une pièce annexe y était alors rangée deux fois). Jusque-là, la
 // copie précédente reste en place (la toute première lecture pose une copie vide à son départ). Lecture échouée ou table absente : copie vide,
@@ -99,11 +98,7 @@ async function chargerDossierScolaire() {
 async function assurerTableDossier() {
   if (!(await structureModifiable())) return;
   const tables = await listerTables(); if (tables.includes(T_DSC)) return;
-  await appliquerActions([['AddTable', T_DSC, [...COLS_DSC.map(c => col(c)), col('Modifie_le', 'DateTime:Europe/Paris'), col('Modifie_par'), col('Eleve')]]]);
-  for (const d of [['ModifyColumn', T_DSC, 'Modifie_le', { formula: 'NOW()', recalcWhen: 2 }], ['ModifyColumn', T_DSC, 'Modifie_par', { formula: FORMULE_AUTEUR, recalcWhen: 2 }]]) {
-    try { await appliquerActions([d]); } catch (e) { /* ignoré */ }
-  }
-  await colonneEleveCalculee(T_DSC);
+  await creerTableSuivie(T_DSC, [...COLS_DSC.map(c => colSaisie(c)), colSaisie('Modifie_le', 'DateTime:Europe/Paris'), colSaisie('Modifie_par'), colSaisie('Eleve')], { declencheurs: DECL_MODIFIE, eleve: true });
 }
 // P86 : après l'écriture d'UNE ligne (pièce, annexe, données d'examen, dates limites), la copie en mémoire reçoit ce qui vient d'être envoyé et
 // le numéro de ligne rendu par Grist, au lieu de relire toute la table après chaque écriture. La table est relue comme avant :
@@ -175,7 +170,7 @@ function majLocaleDsc(action, retour) {
 // P86 : à appeler juste avant de choisir entre créer, modifier et retirer une ligne d'après la copie en mémoire (pièce, dates limites d'examen).
 // La table est relue quand la copie ne le sera pas après l'écriture (mise à jour locale possible : auteur appris pour ce compte), ne l'a pas
 // été depuis une écriture précédente, ou vient d'une lecture échouée (copie vide, douteuse). Sinon rien n'est lu ici : la table est relue après
-// chaque écriture, comme avant. Rend la table telle que Grist vient de la donner (état d'avant à transmettre, opts.avant du module 21), ou null
+// chaque écriture, comme avant. Rend la table telle que Grist vient de la donner (état d'avant à transmettre, opts.avant du module 20), ou null
 // quand rien n'avait à être lu ou que la table est absente. Une lecture restée sans réponse alors que la table existe (demande perdue, table
 // illisible) arrête l'enregistrement : écrire d'après une copie vide créerait une seconde ligne pour la même pièce, ou une seconde ligne de dates
 // limites (lireDscPourEcrire ; arreterSansLecture, module 02).
@@ -205,13 +200,11 @@ async function apresEcritureDsc(action, reponse, seule = true) {
 // La ligne « _referentiel » est lisible par tous et peut être réécrite dans Grist par tout service qui complète le dossier : la liste relue est
 // reconstruite champ par champ, dans la forme qu'enregistrerRefDossier écrit (couleur #hex, service de la liste, textes et listes de textes).
 // Fonction pure ; null : pas de liste enregistrée (la liste type sert alors).
-const texteDsc = v => (typeof v === 'string' ? v : typeof v === 'number' && Number.isFinite(v) ? String(v) : '');
-const listeDsc = v => (Array.isArray(v) ? v.map(texteDsc).filter(Boolean) : []);
+const listeDsc = v => (Array.isArray(v) ? v.map(texteRelu).filter(Boolean) : []);
 function nettoyerRefDossier(R) {
-  const objet = x => !!x && typeof x === 'object' && !Array.isArray(x);
-  if (!objet(R) || !Array.isArray(R.pieces) || !Array.isArray(R.rubriques)) return null;
-  return { rubriques: R.rubriques.filter(objet).map(r => ({ id: texteDsc(r.id), nom: texteDsc(r.nom), couleur: couleurSure(r.couleur, '#666'), service: SERVICES_DOSSIER.some(s => s[0] === r.service) ? r.service : 'secretariat' })),
-    pieces: R.pieces.filter(objet).map(p => ({ id: texteDsc(p.id), nom: texteDsc(p.nom), court: texteDsc(p.court), rubrique: texteDsc(p.rubrique), validite: !!p.validite,
+  if (!estDicoJSON(R) || !Array.isArray(R.pieces) || !Array.isArray(R.rubriques)) return null;
+  return { rubriques: R.rubriques.filter(estDicoJSON).map(r => ({ id: texteRelu(r.id), nom: texteRelu(r.nom), couleur: couleurSure(r.couleur, '#666'), service: SERVICES_DOSSIER.some(s => s[0] === r.service) ? r.service : 'secretariat' })),
+    pieces: R.pieces.filter(estDicoJSON).map(p => ({ id: texteRelu(p.id), nom: texteRelu(p.nom), court: texteRelu(p.court), rubrique: texteRelu(p.rubrique), validite: !!p.validite,
       conditions: listeDsc(p.conditions), classes: listeDsc(p.classes), regimes: listeDsc(p.regimes) })) };
 }
 function refDossierDe(sauve) {
@@ -309,8 +302,6 @@ async function reprendreAnciennes() {
 }
 
 // ----- Gommettes : une pastille ronde par pièce, cliquable -----
-const isoDeFr = s => { const d = dmy(s); return d ? isoJ(d) : ''; };
-const frDeIso = s => (/^\d{4}-\d{2}-\d{2}$/.test(s || '') ? s.split('-').reverse().join('/') : '');
 function gommette(e, p, s, { edition = false, petite = false } = {}) {
   const eff = etatEffectif(s), cls = `gommette g-${eff || 'vide'}${s.expire ? ' g-expire' : s.bientot ? ' g-bientot' : ''}${s.lien ? ' g-lien' : ''}${s.note ? ' g-note' : ''}${s.auto ? ' g-auto' : ''}${petite ? ' petite' : ''}`;
   const attrs = `data-dsc-e="${idSur(e.id)}" data-dsc-p="${esc(p.id)}"`, sym = `<span class="g-sym" aria-hidden="true">${SYMBOLE_ETAT[eff] || ''}</span>`;
@@ -594,7 +585,7 @@ function vueDossier() {
       <button class="bouton" id="dsc-reprendre">Ranger ces pièces dans le dossier</button></div>` : ''}`;
   if (onglet === 'reglages') { $('#vue').innerHTML = `<div class="page page-dossier" style="max-width:1250px">${tete}${bandeaux}${reglagesDossier()}</div>`; brancherDossierCommun(); brancherReglagesDossier(); return; }
   // Élèves visibles, classes en intercalaires
-  const ins = trierEleves((S.eleves || []).filter(estInscrit)), classes = [...new Set(ins.map(e => e[COL.classe]).filter(Boolean))].sort(triClasses);
+  const ins = trierEleves((S.eleves || []).filter(estInscrit)), classes = classesPresentes(ins);
   if (S.dscClasse === undefined || (S.dscClasse && !classes.includes(S.dscClasse))) S.dscClasse = classes[0] || '';
   const pieces = R.pieces.filter(p => peutVoirServiceDsc(servicePiece(R, p))), filtreRub = S.dscRubriques || [];
   const affichees = pieces.filter(p => !filtreRub.length || filtreRub.includes(p.rubrique));
@@ -663,7 +654,7 @@ function vueDossier() {
   v.querySelectorAll('[data-dsc-mode]').forEach(b => b.addEventListener('click', () => { S.dscMode = b.dataset.dscMode; vueDossier(); }));
   v.querySelectorAll('[data-fiche-dsc]').forEach(b => b.addEventListener('click', () => ouvrirFiche(Number(b.dataset.ficheDsc), 'dossier')));
   $('#dsc-pdf').addEventListener('click', () => pdfManquants(L));
-  $('#dsc-csv').addEventListener('click', () => telechargerCSV(`Dossier scolaire ${S.dscClasse ? courtClasse(S.dscClasse) : 'toutes classes'}`.replace(/[^\p{L}\d]+/gu, '_'),
+  $('#dsc-csv').addEventListener('click', () => telechargerCSV(nomDeFichier(`Dossier scolaire ${S.dscClasse ? courtClasse(S.dscClasse) : 'toutes classes'}`),
     ['Classe', 'Nom', 'Prénom', ...ordrees.map(p => p.nom), 'Pièces reçues'], L.map(e => [courtClasse(e[COL.classe] || ''), maj(e[COL.nom]), e[COL.prenom] || '',
       ...ordrees.map(p => { const s = etatPiece(e, p); return `${libelleEtat(etatEffectif(s))}${s.validite ? ` (${s.validite})` : ''}`; }), `${bil.get(e.id).ok}/${bil.get(e.id).total}`])));
   if (S.dscFocus) { const l = v.querySelector(`[data-dsc-ligne="${idSur(S.dscFocus)}"]`); if (l) try { l.scrollIntoView({ block: 'center' }); } catch (e) { /* ignoré */ } }
@@ -745,4 +736,3 @@ function brancherReglagesDossier() {
     catch (err) { erreur('Enregistrement impossible (droits insuffisants ?) : ' + err.message); }
   });
 }
-vueDossier = avecProfil(vueDossier);

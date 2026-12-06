@@ -1,5 +1,5 @@
 // =====================================================================
-// 15. Export PDF (jsPDF chargé à la demande depuis le dossier lib/ du widget)
+// 14. Export PDF (jsPDF chargé à la demande depuis le dossier lib/ du widget)
 // =====================================================================
 // Bibliothèques (alpha 0.73.5) : copies des paquets npm rangées dans le dossier lib/ du dépôt et publiées avec le widget ; plus aucune
 // requête vers cdnjs ni jsDelivr. Chaque fichier est vérifié par le navigateur avec son empreinte sha384 (EMPREINTES_LIB), calculée par
@@ -48,7 +48,7 @@ async function chargerJsPDF() {
 const LETTRES_SIMPLES = { 'ł': 'l', 'Ł': 'L', 'ı': 'i', 'İ': 'I', 'đ': 'd', 'Đ': 'D', 'ħ': 'h', 'Ħ': 'H', 'ŧ': 't', 'Ŧ': 'T', 'ŋ': 'n', 'Ŋ': 'N', 'ĸ': 'k', 'ə': 'e', 'Ə': 'E',
   'ĳ': 'ij', 'Ĳ': 'IJ', 'ŀ': 'l', 'Ŀ': 'L', 'ſ': 's', 'ẞ': 'SS', 'ƒ': 'f' };
 const lettreSimple = ch => { if (LETTRES_SIMPLES[ch] !== undefined) return LETTRES_SIMPLES[ch];
-  const d = ch.normalize('NFD').replace(/[̀-ͯ]/g, ''); return d !== ch && /^[\x20-\x7E\xA0-\xFF]+$/.test(d) ? d : ''; };
+  const d = ch.normalize('NFD').replace(/[\u0300-\u036f]/g, ''); return d !== ch && /^[\x20-\x7E\xA0-\xFF]+$/.test(d) ? d : ''; };
 const _pdfAdaptes = new Map(); let _pdfAdaptesMinuteur = null;
 function signalerAdaptationsPDF() {
   if (!_pdfAdaptes.size || !$('#etat')) return;
@@ -225,7 +225,7 @@ async function exporterPDF({ modele = '', nom, titre, sousTitre = '', entetes, l
     const total = doc.internal.getNumberOfPages();
     for (let p = 1; p <= total; p++) { doc.setPage(p); piedDePage(p, total); }
     if (apercu) return { buffer: doc.output('arraybuffer'), pages: total };
-    doc.save(`${nom.replace(/[^\p{L}\d]+/gu, '_')}.pdf`);
+    doc.save(`${nomDeFichier(nom)}.pdf`);
     etat('PDF téléchargé');
   } catch (err) { if (apercu) throw err; etat(''); erreur(`Édition du PDF impossible : ${err.message}. Tu peux utiliser l’export CSV.`); }
 }

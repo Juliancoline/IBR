@@ -1,5 +1,5 @@
 // =====================================================================
-// 26. Secrétariat : examens (alpha 0.68) — inscription aux examens et aménagements d'épreuve
+// 25. Secrétariat : examens (alpha 0.68) — inscription aux examens et aménagements d'épreuve
 // =====================================================================
 // Tout est rangé dans la table Dossier_scolaire (mêmes règles Grist, rien à ajouter) :
 //   « examen:fiche »         scan de la fiche d'inscription signée (service secrétariat)
@@ -74,8 +74,6 @@ const trouverPiece = (R, id, re) => R.pieces.find(p => p.id === id) || R.pieces.
 const piecesExamen = () => { const R = refDossier();
   return { identite: trouverPiece(R, 'identite', /identit|\bCNI\b|passeport|carte nationale/i), jdc: trouverPiece(R, 'jdc', /\bJDC\b|JAPD|journ[ée]e (de )?(d[ée]fense|d.appel)|d[ée]fense et citoyennet/i),
     fiche: PIECES_EXAMEN[0], eps: PIECES_EXAMEN[1] }; };
-const pluriel = (n, un, plusieurs) => `${n} ${n > 1 ? plusieurs : un}`;
-const optionsEleve = e => OPTIONS.filter(([k]) => String(e[COL.options] || '').includes(k)).map(([, l]) => l);
 function bilanExamen(e, PX = piecesExamen()) {
   const st = p => (p ? etatPiece(e, p) : null), disp = dispenseEPS(e);
   const id = st(PX.identite), jdc = st(PX.jdc), fiche = st(PX.fiche), eps = disp ? st(PX.eps) : null;
@@ -148,7 +146,7 @@ function vueInscriptionsExamens() {
     S.dscOrdre = L.map(([e]) => e.id);
     const g = (e, p, s) => (p && s ? gommette(e, p, s, { edition: peutPiece(servicePiece(refDossier(), p)) }) : '<span class="note" style="margin:0">–</span>');
     corps = `<div class="exa-tete-classe" style="--c:${esc(couleurClasse(c))}"><div><span class="classe-pastille" style="--c:${esc(couleurClasse(c))}">${esc(courtClasse(c))}</span> <strong>${esc(examenDeClasse(c))}</strong>
-        <span class="note" style="margin:0 0 0 6px">${pluriel(x.n, 'candidat', 'candidats')}</span></div><label class="note" style="margin:0;display:flex;gap:8px;align-items:center">Date limite d’inscription ${champLimite(c)}</label></div>
+        <span class="note" style="margin:0 0 0 6px">${pl(x.n, 'candidat', 'candidats')}</span></div><label class="note" style="margin:0;display:flex;gap:8px;align-items:center">Date limite d’inscription ${champLimite(c)}</label></div>
       <div class="chiffres">${[['dossier complet', 'dossiers complets', x.complets], ['pièce d’identité reçue', 'pièces d’identité reçues', x.identite], ['attestation JDC reçue', 'attestations JDC reçues', x.jdc], ['fiche signée reçue', 'fiches signées reçues', x.fiches], ['dispense d’EPS', 'dispenses d’EPS', x.dispenses], ...(voitBesoins() ? [['élève avec aménagement', 'élèves avec aménagement', x.amenagements]] : [])]
         .map(([u, p, n]) => `<div class="chiffre"><b>${n}</b><span>${esc(n > 1 ? p : u)}</span></div>`).join('')}</div>
       ${alertePieces}
@@ -179,7 +177,7 @@ function vueInscriptionsExamens() {
   v.querySelectorAll('[data-exa-ajout-piece]').forEach(b => b.addEventListener('click', async () => {
     try { await ajouterPieceDossier(b.dataset.exaAjoutPiece); etat('Pièce ajoutée à la liste du dossier scolaire'); vueExamens(); } catch (err) { erreur('Ajout impossible (droits insuffisants ?) : ' + err.message); } }));
   v.querySelectorAll('[data-exa-dispense]').forEach(cb => cb.addEventListener('change', async () => {
-    const e = S.eleves.find(x => x.id === Number(cb.dataset.exaDispense));
+    const e = eleveParId(cb.dataset.exaDispense);
     try { await majDispense(e, cb.checked ? { ...(donneesExamen(e, 'examen:eps')), dispense: true } : null); etat(`Dispense d’EPS ${cb.checked ? 'indiquée' : 'retirée'} : ${e[COL.prenom] || ''} ${maj(e[COL.nom])}`); vueExamens(); }
     catch (err) { cb.checked = !cb.checked; erreur('Enregistrement impossible (droits insuffisants ?) : ' + err.message); } }));
   v.querySelectorAll('[data-fiche-el]').forEach(b => b.addEventListener('click', () => ouvrirFiche(Number(b.dataset.ficheEl), 'scolarite')));
@@ -191,7 +189,7 @@ function vueInscriptionsExamens() {
     b.disp ? `${libDispense(b.disp)} · certificat : ${etatTxt(b.eps)}` : 'non', !b.am ? NON_COMMUNIQUE : b.am.map(a => `${libStatutAm(a.statut)} : ${(a.mesures || []).join(', ') || 'à préciser'}`).join(' ; '), etatTxt(b.fiche), b.complet ? 'complet' : b.manque.map(nomCourtPiece).join(', ')];
   const ENT = ['Élève', 'Né(e) le', 'Pièce d’identité', 'JDC', 'Langue vivante', 'Options', 'Dispense d’EPS', 'Aménagements', 'Fiche signée', 'Manque'];
   const classesSortie = c ? [c] : CL;
-  $('#exa-csv').addEventListener('click', () => telechargerCSV(c ? `Examens_${courtClasse(c)}`.replace(/[^\p{L}\d]+/gu, '_') : 'Examens_inscriptions', ['Classe', 'Examen', 'Date limite', ...ENT],
+  $('#exa-csv').addEventListener('click', () => telechargerCSV(c ? nomDeFichier(`Examens_${courtClasse(c)}`) : 'Examens_inscriptions', ['Classe', 'Examen', 'Date limite', ...ENT],
     classesSortie.flatMap(cl => ST[cl].B.map(([e, b]) => [courtClasse(cl), examenDeClasse(cl), dateLimiteExamen(cl), ...ligneE(e, b)]))));
   $('#exa-pdf').addEventListener('click', () => exporterPDF({ modele: c ? 'examens-classe' : 'examens-recapitulatif', nom: c ? `Examens ${courtClasse(c)}` : 'Examens recapitulatif', paysage: true,
     titre: c ? `Inscription aux examens · ${courtClasse(c)}` : 'Inscription aux examens · récapitulatif',
@@ -218,7 +216,7 @@ const mesuresConnues = () => [...new Set([...MESURES_AMENAGEMENT, ...tousAmenage
 const dispositifsDe = e => { if (!voitBesoins()) return []; const s = sante(e); return [s.pap && 'PAP', s.pps && 'PPS', s.pai && 'PAI', bool(e[COL.amenagement]) === true && 'demande à l’inscription'].filter(Boolean); };
 function vueAmenagementsExamens() {
   const peut = peutModifier('Dossier_scolaire'), filtre = S.amStatut || '', CL = classesExamen();
-  const ins = trierEleves(S.eleves.filter(estInscrit)), classes = [...new Set(ins.map(e => e[COL.classe]).filter(Boolean))].sort(triClasses);
+  const ins = trierEleves(S.eleves.filter(estInscrit)), classes = classesPresentes(ins);
   if (S.amClasse && !classes.includes(S.amClasse)) S.amClasse = '';
   const examensSeuls = S.amExamens ?? CL.length > 0;
   const base = ins.filter(e => (!S.amClasse || e[COL.classe] === S.amClasse) && (!examensSeuls || !CL.length || CL.includes(e[COL.classe])));
@@ -272,7 +270,7 @@ function vueAmenagementsExamens() {
       <span style="flex:1"></span><button class="bouton second" id="am-csv">CSV</button><button class="bouton second" id="am-pdf">PDF</button></div>
     ${corps}</div>`;
   brancherOngletsExamens();
-  const v = $('#vue'), eleve = id => S.eleves.find(x => x.id === Number(id)), re = () => vueExamens();
+  const v = $('#vue'), re = () => vueExamens();
   $('#am-classe').addEventListener('change', ev => { S.amClasse = ev.target.value; re(); });
   if ($('#am-examens-seuls')) $('#am-examens-seuls').addEventListener('change', ev => { S.amExamens = ev.target.checked; re(); });
   v.querySelectorAll('[data-am-filtre]').forEach(b => b.addEventListener('click', () => { S.amStatut = S.amStatut === b.dataset.amFiltre ? '' : b.dataset.amFiltre; re(); }));
@@ -289,7 +287,7 @@ function vueAmenagementsExamens() {
       lignes: tri.map(({ e, a }) => [`${maj(e[COL.nom])} ${e[COL.prenom] || ''}`, courtClasse(e[COL.classe] || ''), libOrigineAm(a.origine), a.examen || '', (a.mesures || []).join(', '), libStatutAm(a.statut), a.dateDecision || '']) }] }));
   v.querySelectorAll('[data-am-suppr]').forEach(b => b.addEventListener('click', async () => {
     if (!b.dataset.conf) { b.dataset.conf = '1'; b.textContent = 'Confirmer ?'; return; }
-    const [id, k] = separer(b.dataset.amSuppr), e = eleve(id);
+    const [id, k] = separer(b.dataset.amSuppr), e = eleveParId(id);
     try { await majAmenagements(e, L => { const j = L.findIndex(a => cleAm(a) === k); if (j < 0) throw amIntrouvable(); L.splice(j, 1); }); etat(`Aménagement retiré : ${e[COL.prenom] || ''} ${maj(e[COL.nom])} (« ↶ Annuler » pour le rétablir)`); re(); }
     catch (err) { erreur(err.conflit ? 'Rien n’a été retiré : ' + err.message : 'Action impossible (droits insuffisants ?) : ' + err.message); if (err.conflit) re(); }
   }));
@@ -299,7 +297,7 @@ function vueAmenagementsExamens() {
   v.querySelectorAll('[data-am-seg] [data-v]').forEach(b => b.addEventListener('click', () => { b.closest('[data-am-seg]').querySelectorAll('[data-v]').forEach(x => x.setAttribute('aria-checked', x === b)); }));
   $('#am-annuler').addEventListener('click', () => { S.amEdit = null; re(); });
   $('#am-enregistrer').addEventListener('click', async () => {
-    const e = S.amEdit.eid ? eleve(S.amEdit.eid) : null, err = $('#am-erreur'), dire = m => { err.textContent = m; err.hidden = false; };
+    const e = S.amEdit.eid ? eleveParId(S.amEdit.eid) : null, err = $('#am-erreur'), dire = m => { err.textContent = m; err.hidden = false; };
     if (!e) return dire('Choisis l’élève concerné.');
     const seg = k => (v.querySelector(`[data-am-seg="${k}"] [aria-checked="true"]`) || {}).dataset?.v || '';
     const autres = $('#am-autres').value.split(',').map(x => x.trim()).filter(Boolean);

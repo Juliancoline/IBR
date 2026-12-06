@@ -1,5 +1,5 @@
 // =====================================================================
-// 14. Données d'intendance par élève (tiers payeur, échéances, mandat, RIB) — l'import du tableau annexe est retiré en alpha 0.61 :
+// 13. Données d'intendance par élève (tiers payeur, échéances, mandat, RIB) — l'import du tableau annexe est retiré en alpha 0.61 :
 //     le mode de paiement vient désormais de la démarche (question « mode de paiement »), de FREGATA ou d'une saisie
 // =====================================================================
 const T_INT = 'Intendance_eleves';
@@ -7,9 +7,8 @@ const T_INT = 'Intendance_eleves';
 // (Démarche Numérique + corrections). Cette table ne garde que ce qui est propre à l'intendance, et le numéro du responsable tiers payeur.
 const COLS_INT = ['Dossier', 'Tiers_responsable', 'Echeances', 'Garant', 'Lien_engagement', 'Mandat', 'Lien_mandat', 'RIB', 'Lien_RIB', 'Commentaire', 'Lien_commentaire',
   'Alerte_ignoree', 'IBAN', 'BIC', 'Banque', 'Bureau', 'Reglement', 'Importe_le'];
-const COLS_INT_OBSOLETES = ['Tiers_lien', 'Tiers_nom', 'Tiers_prenom', 'Tiers_adresse', 'Tiers_cp_ville', 'Tiers_tel', 'Tiers_mail', 'Cas_particulier', 'Date_entree', 'Date_sortie', 'Regime_intendance'];
 // Colonne « Eleve » calculée par Grist à partir de la base élèves (lisibilité des tables, sans copie)
-// (P55 : la table porte le repère « <numéro> » tant que le numéro de démarche n'est pas lu ; appliquerAnnee, module 21, y met le vrai nom)
+// (P55 : la table porte le repère « <numéro> » tant que le numéro de démarche n'est pas lu ; appliquerAnnee, module 20, y met le vrai nom)
 let FORMULE_ELEVE = 'r = Demarche_<numéro>_champs.lookupOne(dossier_number=$Dossier)\nreturn ((r.nom_de_famille_de_l_eleve or "").upper() + " " + (r.prenom_de_l_eleve or "")).strip()';
 // P54 : la formule cite les colonnes réellement reliées au nom, au prénom et au numéro de dossier (Administration › Formulaire) au moment où
 // la colonne est créée. Seul un identifiant de colonne Grist (lettres, chiffres, « _ ») entre dans la formule ; sinon le nom d'origine reste.
@@ -36,7 +35,7 @@ async function assurerTableIntendance() {
   if (!(await structureModifiable())) return;
   const tables = await listerTables();
   if (!tables.includes(T_INT)) {
-    await appliquerActions([['AddTable', T_INT, [...COLS_INT.map(c => col(c)), col('Eleve')]]]);
+    await appliquerActions([['AddTable', T_INT, [...COLS_INT.map(c => colSaisie(c)), colSaisie('Eleve')]]]);
   } else {
     const cols = await grist.docApi.fetchTable(T_INT);
     const manquantes = COLS_INT.filter(c => !(c in cols));
@@ -45,6 +44,19 @@ async function assurerTableIntendance() {
     if (!('Eleve' in cols)) await appliquerActions([['AddColumn', T_INT, 'Eleve', { type: 'Text', isFormula: false }]]);
   }
   await colonneEleveCalculee(T_INT);
+}
+// P105 : création d'une table du widget, toujours dans le même ordre : la table et ses colonnes, puis ses formules de déclenchement, posées une à
+// une (une erreur est ignorée, ou notée dans la console avec signaler), puis la colonne « Eleve » mise en formule si demandé. declencheurs :
+// [[colonne, formule]] ; quand : recalcWhen de Grist (2 : à chaque modification de la ligne, 0 : à sa création seulement) ; opts : options
+// d'appliquerActions, passées à chaque appel (notes entre services : ni annulation ni corbeille). L'appelant vérifie avant que la table manque.
+const DECL_MODIFIE = [['Modifie_le', 'NOW()'], ['Modifie_par', FORMULE_AUTEUR]], DECL_CREE_LE_AUTEUR = [['Le', 'NOW()'], ['Auteur', FORMULE_AUTEUR]];
+async function creerTableSuivie(table, colonnes, { declencheurs = [], quand = 2, eleve = false, opts, signaler = false } = {}) {
+  const options = opts ? [opts] : [];
+  await appliquerActions([['AddTable', table, colonnes]], ...options);
+  for (const [colonne, formula] of declencheurs) {
+    try { await appliquerActions([['ModifyColumn', table, colonne, { formula, recalcWhen: quand }]], ...options); } catch (e) { if (signaler) console.warn(e); }   // sinon ignorée
+  }
+  if (eleve) await colonneEleveCalculee(table);
 }
 async function colonneEleveCalculee(table, forcer = false) {
   // numéro de démarche inconnu : la formule citerait une table qui n'existe pas, rien n'est lu ni écrit (P55)
@@ -83,6 +95,29 @@ function tiersDe(e) {
     lien: `${e[r.lien] || 'Responsable'} · responsable n°${k}`, tel: e[r.tel], email: e[r.email], adresse: adr(e[r.adresse]).label || '', ...banc };
 }
 
+// ----- Réponses du formulaire pour l'intendance (alpha 0.72 ; P117 : venues du module 28) -----
+// Destinataire des factures (« Responsable légal 1 », « La mère », « L'élève ») : tiers payeur par défaut, tant que l'intendance n'en a pas choisi un
+function payeurForm(e) {
+  const t = norm(texteForm(e[COL_F('payeur')])).trim(); if (!t) return null;
+  if (/eleve|lui meme|elle meme/.test(t)) return 'eleve';
+  const existe = n => !(vide(e[RESP(n).nom]) && vide(e[RESP(n).prenom]));
+  const m = /\b([123])\b/.exec(t); if (m && existe(Number(m[1]))) return m[1];
+  for (const n of [1, 2, 3]) { const l = norm(texteForm(e[RESP(n).lien])).trim(); if (l && existe(n) && new RegExp(`\\b${l.replace(/[^a-z ]/g, '')}\\b`).test(t)) return String(n); }
+  return null;
+}
+// RIB déposé avec le formulaire : repris pour le tiers payeur tant que l'intendance n'a pas saisi le sien
+const ribForm = (e, k) => texteForm(e[COLS_BANCAIRES[{ titulaire: 0, iban: 1, bic: 2, banque: 3 }[k]]]).trim();
+
+// =====================================================================
+// Migration « Unifier les données » (regroupée ici en alpha 0.73.10, P107 ; en deux temps depuis l'alpha 0.73, lot 3) : documents issus
+// d'une ancienne version du widget, qui recopiait dans la table d'intendance les coordonnées du tiers payeur et d'autres données (les onze
+// colonnes de COLS_INT_OBSOLETES). Pensions › « Unifier les données » les rattache à la base élèves, puis retire ces colonnes.
+// Ce bloc ne sert qu'à cette migration : à retirer, avec le bandeau et les boutons « Unifier les données » de vuePension (module 12,
+// S.pUnifier, #p-unifier…), quand plus aucun document n'aura ces colonnes.
+// =====================================================================
+const COLS_INT_OBSOLETES = ['Tiers_lien', 'Tiers_nom', 'Tiers_prenom', 'Tiers_adresse', 'Tiers_cp_ville', 'Tiers_tel', 'Tiers_mail', 'Cas_particulier', 'Date_entree', 'Date_sortie', 'Regime_intendance'];
+// Données en double d'une version précédente (coordonnées du tiers copiées dans la table d'intendance)
+const intendanceEnDouble = () => [...S.intendance.values()].some(r => COLS_INT_OBSOLETES.some(c => !vide(r[c])));
 // Rattache un tiers payeur venu d'un tableau à un responsable existant, sinon l'ajoute dans un emplacement libre.
 // Les coordonnées manquantes dans la base sont complétées ; les coordonnées différentes sont signalées (remplacées seulement sur demande).
 // Deux adresses sont jugées identiques si elles ont les mêmes numéros (voie, code postal), malgré les abréviations (« CHE », « Chemin »…)
@@ -120,11 +155,6 @@ function rattacherTiers(e, t, remplacer = false) {
   });
   return { k: String(k), changes, ecarts, ajout };
 }
-
-
-
-// Données en double d'une version précédente (coordonnées du tiers copiées dans la table d'intendance)
-const intendanceEnDouble = () => [...S.intendance.values()].some(r => COLS_INT_OBSOLETES.some(c => !vide(r[c])));
 // Le retrait des colonnes efface leur contenu hors corbeille : appliquerActions l'exige sauvegardé (colonnesSauvegardees, module 02)
 async function supprimerColonnesObsoletes() {
   const cols = await grist.docApi.fetchTable(T_INT);
@@ -141,12 +171,12 @@ const valeurObsolete = v => typeof v === 'number' && v > 1e8 ? new Date(v * 1000
 function planUnification() {
   const jour = new Date().toLocaleDateString('fr-FR');
   const lignes = [...S.intendance.values()].filter(I => COLS_INT_OBSOLETES.some(c => !vide(I[c]))).map(I => {
-    const e = S.eleves.find(x => String(x[COL.dossier]) === String(I.Dossier)) || null, aTiers = COLS_INT_OBSOLETES.some(c => /^Tiers_/.test(c) && !vide(I[c]));
+    const e = eleveDossier(I.Dossier), aTiers = COLS_INT_OBSOLETES.some(c => /^Tiers_/.test(c) && !vide(I[c]));
     const rat = e ? rattacherTiers(e, { lien: I.Tiers_lien, nom: I.Tiers_nom, prenom: I.Tiers_prenom, adresse: [I.Tiers_adresse, I.Tiers_cp_ville].filter(Boolean).join(' '), tel: I.Tiers_tel, mail: I.Tiers_mail }) : null;
     const tiersRepris = !aTiers || !!(rat && rat.k && !rat.ecarts.length);
     const garder = COLS_INT_OBSOLETES.filter(c => !vide(I[c]) && (!/^Tiers_/.test(c) || !tiersRepris));
     const motif = !aTiers ? '' : !e ? 'élève introuvable dans la base' : !rat.k ? (rat.ecarts[0] || 'tiers payeur sans nom') : rat.ecarts.length ? `coordonnées différentes de la base (${rat.ecarts.join(' ; ')})` : '';
-    return { I, e, rat, aTiers, tiersRepris, garder, motif, nom: e ? `${maj(e[COL.nom])} ${e[COL.prenom] || ''}`.trim() : String(I.Eleve || `dossier ${I.Dossier}`),
+    return { I, e, rat, aTiers, tiersRepris, garder, motif, nom: e ? nomPrenomEleve(e) : String(I.Eleve || `dossier ${I.Dossier}`),
       note: garder.length ? `Repris de l’ancienne intendance (unification du ${jour}) : ${garder.map(c => `${LIB_INT_OBSOLETES[c]} : ${valeurObsolete(I[c])}`).join(' ; ')}` : '' };
   });
   return { lignes, repris: lignes.filter(x => x.aTiers && x.tiersRepris), nonRepris: lignes.filter(x => x.motif), autres: lignes.filter(x => x.garder.some(c => !/^Tiers_/.test(c))) };
@@ -178,3 +208,4 @@ async function unifierIntendance() {
     etat(`Données unifiées : les tiers payeurs pointent désormais vers les responsables de la base élèves${P.nonRepris.length + P.autres.length ? ' ; le reste est recopié dans le commentaire de l’intendance' : ''}`); vuePension();
   } catch (err) { etat(''); erreur('Unification impossible : ' + err.message); }
 }
+// ===== Fin du bloc de migration « Unifier les données » (P107) =====

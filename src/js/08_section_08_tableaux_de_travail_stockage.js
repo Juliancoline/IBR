@@ -1,31 +1,27 @@
 // =====================================================================
 // 8. Tableaux de travail : stockage dans deux tables Grist
 // =====================================================================
-const enLignes = t => (t.id || []).map((id, i) => Object.fromEntries(Object.keys(t).map(k => [k, t[k][i]])));
-const cle = (tid, dossier, col) => `${tid}|${dossier}|${col}`;
+const cleValeurTableau = (tid, dossier, col) => `${tid}|${dossier}|${col}`;
 
 // La cellule Config peut être réécrite à la main dans Grist (tout profil qui modifie les tableaux) : ce qui en est relu est ramené à la forme
 // que le widget écrit lui-même (couleur #hex, identifiants de colonnes et de sources sans caractère spécial, listes de chaînes, types connus) ;
 // une configuration illisible ou d'un autre type donne un tableau vide au lieu de bloquer la page pour tout le monde
 const RE_ID_COLONNE = /^[A-Za-z0-9_-]{1,40}$/, RE_ID_SOURCE = /^[A-Za-z0-9_-]{1,80}$/;
-const objetConf = v => !!v && typeof v === 'object' && !Array.isArray(v);
-const texteConf = v => (typeof v === 'string' ? v : typeof v === 'number' && Number.isFinite(v) ? String(v) : '');
-const chainesConf = v => (Array.isArray(v) ? v.filter(x => typeof x === 'string' || (typeof x === 'number' && Number.isFinite(x))).map(String) : []);
 function normaliserConfigTableau(conf) {
-  if (!objetConf(conf)) conf = {};
-  const P = objetConf(conf.partage) ? conf.partage : {}, pr = conf.proprietaire;
-  return { sources: chainesConf(conf.sources).filter(s => RE_ID_SOURCE.test(s) && !(s in Object.prototype)),   // « constructor »… : jamais un nom d'information
-    colonnes: (Array.isArray(conf.colonnes) ? conf.colonnes : []).filter(c => objetConf(c) && typeof c.id === 'string' && RE_ID_COLONNE.test(c.id))
-      .map(c => ({ id: c.id, nom: texteConf(c.nom), type: typeof c.type === 'string' && Object.prototype.hasOwnProperty.call(TYPES, c.type) ? c.type : 'texte', choix: texteConf(c.choix) })),
-    classes: chainesConf(conf.classes), regimes: chainesConf(conf.regimes), cible: conf.cible === 'eleves' ? 'eleves' : 'classes', eleves: chainesConf(conf.eleves), dossier: typeof conf.dossier === 'string' ? conf.dossier : '',
+  if (!estDicoJSON(conf)) conf = {};
+  const P = estDicoJSON(conf.partage) ? conf.partage : {}, pr = conf.proprietaire;
+  return { sources: textesRelus(conf.sources).filter(s => RE_ID_SOURCE.test(s) && !(s in Object.prototype)),   // « constructor »… : jamais un nom d'information
+    colonnes: (Array.isArray(conf.colonnes) ? conf.colonnes : []).filter(c => estDicoJSON(c) && typeof c.id === 'string' && RE_ID_COLONNE.test(c.id))
+      .map(c => ({ id: c.id, nom: texteRelu(c.nom), type: typeof c.type === 'string' && Object.prototype.hasOwnProperty.call(TYPES, c.type) ? c.type : 'texte', choix: texteRelu(c.choix) })),
+    classes: textesRelus(conf.classes), regimes: textesRelus(conf.regimes), cible: conf.cible === 'eleves' ? 'eleves' : 'classes', eleves: textesRelus(conf.eleves), dossier: typeof conf.dossier === 'string' ? conf.dossier : '',
     // propriétaire illisible : gardé « inconnu » plutôt qu'absent, pour que le partage reste réservé à l'administration
-    proprietaire: !pr ? null : objetConf(pr) ? { email: texteConf(pr.email), profil: texteConf(pr.profil) } : { email: '', profil: '' },
-    partage: { mode: P.mode === 'profils' ? 'profils' : 'tous', lecture: chainesConf(P.lecture), modification: chainesConf(P.modification) }, couleur: couleurSure(conf.couleur) };
+    proprietaire: !pr ? null : estDicoJSON(pr) ? { email: texteRelu(pr.email), profil: texteRelu(pr.profil) } : { email: '', profil: '' },
+    partage: { mode: P.mode === 'profils' ? 'profils' : 'tous', lecture: textesRelus(P.lecture), modification: textesRelus(P.modification) }, couleur: couleurSure(conf.couleur) };
 }
 function normaliserDossiersTab(conf) {
-  const c = objetConf(conf) ? conf : {};
+  const c = estDicoJSON(conf) ? conf : {};
   return { liste: Array.isArray(c.liste) ? c.liste.filter(d => typeof d === 'string' && d) : [],
-    couleurs: Object.fromEntries(Object.entries(objetConf(c.couleurs) ? c.couleurs : {}).map(([d, v]) => [d, couleurSure(v)]).filter(([, v]) => v)) };
+    couleurs: Object.fromEntries(Object.entries(estDicoJSON(c.couleurs) ? c.couleurs : {}).map(([d, v]) => [d, couleurSure(v)]).filter(([, v]) => v)) };
 }
 
 async function chargerTableaux() {
@@ -33,13 +29,13 @@ async function chargerTableaux() {
     const tables = await listerTables();
     S.tablesPretes = tables.includes(T_TAB) && tables.includes(T_VAL);
     if (!S.tablesPretes) { S.dossiersTab = { rowId: null, liste: [], couleurs: {} }; S.tableaux = S.tableaux || []; return; }
-    const lignes = enLignes(await grist.docApi.fetchTable(T_TAB)).map(r => { let conf = {}; try { conf = JSON.parse(r.Config || '{}'); } catch (e) { /* config illisible */ } return [r, objetConf(conf) ? conf : {}]; });
+    const lignes = enLignes(await grist.docApi.fetchTable(T_TAB)).map(r => { let conf = {}; try { conf = JSON.parse(r.Config || '{}'); } catch (e) { /* config illisible */ } return [r, estDicoJSON(conf) ? conf : {}]; });
     // une ligne réservée range la liste des dossiers (alpha 0.62)
     const d = lignes.find(([, c]) => c.type === 'dossiers');
     S.dossiersTab = { rowId: d ? d[0].id : null, ...normaliserDossiersTab(d ? d[1] : null) };
     S.tableaux = lignes.filter(([, c]) => c.type !== 'dossiers').map(([r, conf]) => ({ id: r.id, nom: String(r.Nom || 'Sans titre'), modifie: r.Modifie_le, ...normaliserConfigTableau(conf) }))
       .sort((a, b) => String(b.modifie).localeCompare(String(a.modifie)));
-    S.valeurs = new Map(enLignes(await grist.docApi.fetchTable(T_VAL)).map(r => [cle(r.Tableau, r.Dossier, r.Colonne), { rowId: r.id, valeur: r.Valeur }]));
+    S.valeurs = new Map(enLignes(await grist.docApi.fetchTable(T_VAL)).map(r => [cleValeurTableau(r.Tableau, r.Dossier, r.Colonne), { rowId: r.id, valeur: r.Valeur }]));
     S.valeursLuesLe = Date.now();
   } catch (e) { erreurSi('Tableaux', 'Lecture des tableaux impossible : vérifie que le widget a le niveau « Accès complet au document ». ' + e.message); }
 }
@@ -71,11 +67,11 @@ async function relireValeursTableau() {
   const jeton = S.tabSaisies || 0;
   let lignes; try { lignes = enLignes(await grist.docApi.fetchTable(T_VAL)); } catch (e) { return false; }
   if (!ouvert() || S.tabEnCours || (S.tabSaisies || 0) !== jeton) return false;
-  S.valeurs = new Map(lignes.map(r => [cle(r.Tableau, r.Dossier, r.Colonne), { rowId: r.id, valeur: r.Valeur }])); S.valeursLuesLe = Date.now();
+  S.valeurs = new Map(lignes.map(r => [cleValeurTableau(r.Tableau, r.Dossier, r.Colonne), { rowId: r.id, valeur: r.Valeur }])); S.valeursLuesLe = Date.now();
   let n = 0;
   $('#tab-corps').querySelectorAll('td.t').forEach(td => {
     const el = td.querySelector('input, select'); if (!el || el === document.activeElement || el.getAttribute('aria-invalid') === 'true') return;
-    const v = String((S.valeurs.get(cle(id, td.dataset.dossier, td.dataset.col)) || {}).valeur ?? '');
+    const v = String((S.valeurs.get(cleValeurTableau(id, td.dataset.dossier, td.dataset.col)) || {}).valeur ?? '');
     if (el.type === 'checkbox') { if (el.checked !== !!v) { el.checked = !!v; n++; } return; }
     if (el.value === v) return;
     if (el.tagName === 'SELECT' && v && ![...el.options].some(o => o.value === v)) el.add(new Option(v, v));
@@ -88,11 +84,11 @@ async function relireValeursTableau() {
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') relireValeursTableau(); });
 
 // Les enregistrements d'une même cellule passent dans une file pour éviter les doublons
-// P89 : la valeur d'avant (pour « ↶ Annuler ») reste lue dans Grist par executerSuivi (module 21), ce qui télécharge la table des valeurs à chaque
+// P89 : la valeur d'avant (pour « ↶ Annuler ») reste lue dans Grist par executerSuivi (module 20), ce qui télécharge la table des valeurs à chaque
 // case modifiée. S.valeurs n'est pas transmise à sa place : elle peut dater d'une minute (saisie d'une autre personne, P36), et « ↶ Annuler »
 // remettrait alors la valeur vue à l'écran au lieu de celle réellement remplacée. Grist ne permet pas au widget de ne lire que quelques lignes.
 function enregistrerValeur(tid, dossier, col, valeur) {
-  const k = cle(tid, dossier, col);
+  const k = cleValeurTableau(tid, dossier, col);
   S.tabSaisies = (S.tabSaisies || 0) + 1; S.tabEnCours = (S.tabEnCours || 0) + 1;   // P36 : pas de relecture des valeurs pendant un enregistrement
   const suite = (S.file.get(k) || Promise.resolve()).then(async () => {
     etat('Enregistrement…');
@@ -258,8 +254,8 @@ const sourceProposee = s => !s.prot || voitProtege(s.prot), sourceVue = id => !!
 function vueEditeur() {
   const B = S.brouillon;
   if (!B) return aller('tableaux');
-  const classes = [...new Set(S.eleves.map(e => e[COL.classe]).filter(Boolean))].sort(triClasses);
-  const regimes = [...new Set(S.eleves.map(e => e[COL.regime]).filter(Boolean))].sort();
+  const classes = classesPresentes(S.eleves);
+  const regimes = regimesPresents(S.eleves);
   const groupes = [...new Set(SOURCES.filter(sourceProposee).map(s => s.groupe))];
   // alpha 0.73 (lot 3) : colonnes enregistrées que le brouillon n'a plus, avec le nombre de valeurs saisies qui partiront à l'enregistrement
   const retirees = colonnesRetirees(B), nbVal = B.id ? [...S.valeurs.entries()].filter(([k, v]) => k.startsWith(`${B.id}|`) && !vide(v.valeur)).length : 0;
@@ -395,11 +391,11 @@ async function enregistrerTableau() {
       const frais = enLignes(await grist.docApi.fetchTable(T_TAB)).find(r => r.id === B.id);
       if (!frais) throw new Error('ce tableau a été supprimé entre-temps par une autre personne (il est peut-être dans la corbeille).');
       let conf = {}; try { conf = JSON.parse(frais.Config || '{}'); } catch (e) { /* config illisible */ }
-      const colsGrist = normaliserConfigTableau(objetConf(conf) ? conf : {}).colonnes, gardees = new Set(B.colonnes.map(c => c.id));
+      const colsGrist = normaliserConfigTableau(estDicoJSON(conf) ? conf : {}).colonnes, gardees = new Set(B.colonnes.map(c => c.id));
       const retirees = colsGrist.filter(c => !gardees.has(c.id));
       const valeurs = enLignes(await grist.docApi.fetchTable(T_VAL)).filter(r => Number(r.Tableau) === B.id && retirees.some(c => c.id === String(r.Colonne)));
       // P36 : la date change aussi à la première saisie de valeurs ; « modifié par une autre personne » seulement si le nom ou la composition ont changé
-      const pleines = valeurs.filter(r => !vide(r.Valeur)), autre = !!(B.modifie && frais.Modifie_le !== B.modifie && (B.signature === undefined || signatureTableau(frais.Nom, objetConf(conf) ? conf : {}) !== B.signature));
+      const pleines = valeurs.filter(r => !vide(r.Valeur)), autre = !!(B.modifie && frais.Modifie_le !== B.modifie && (B.signature === undefined || signatureTableau(frais.Nom, estDicoJSON(conf) ? conf : {}) !== B.signature));
       const signe = `${autre ? frais.Modifie_le : ''}|${retirees.map(c => c.id).join(',')}|${pleines.length}`;
       if ((autre || pleines.length) && B.confirme !== signe) {
         B.confirme = signe;
@@ -445,7 +441,7 @@ async function majElevesTableau(t, liste) {
 }
 
 // ----- Tableaux de travail : feuilles par classe (comme les onglets d'un classeur), PDF et Excel -----
-const valeurTravail = (t, e, c) => { const v = (S.valeurs.get(cle(t.id, e[COL.dossier], c.id)) || {}).valeur ?? ''; return c.type === 'case' ? (v ? 'X' : '') : v; };
+const valeurTravail = (t, e, c) => { const v = (S.valeurs.get(cleValeurTableau(t.id, e[COL.dossier], c.id)) || {}).valeur ?? ''; return c.type === 'case' ? (v ? 'X' : '') : v; };
 function feuillesTableau(t) {
   const L = lignesTableau(t), classes = [...new Set(L.map(e => e[COL.classe] || 'Sans classe'))].sort(triClasses);
   return classes.map(c => [c, L.filter(e => (e[COL.classe] || 'Sans classe') === c)]);
@@ -489,7 +485,7 @@ async function excelTableau(t) {
       ws['!autofilter'] = { ref: ws['!ref'] }; window.XLSX.utils.book_append_sheet(wb, ws, nomFeuille(nom)); };
     if (feuilles.length > 1) ajouter('Toutes les classes', feuilles.flatMap(([, l]) => l).map(ligne));
     feuilles.forEach(([c, l]) => ajouter(courtClasse(c), l.map(ligne)));
-    window.XLSX.writeFile(wb, `${nom.replace(/[^\p{L}\d]+/gu, '_')}.xlsx`);
+    window.XLSX.writeFile(wb, `${nomDeFichier(nom)}.xlsx`);
     etat(`Classeur téléchargé : ${feuille ? `la classe affichée (${courtClasse(feuille)})` : `${feuilles.length} onglet${feuilles.length > 1 ? 's' : ''} de classe`}`);
   } catch (err) { etat(''); erreur(`Création du fichier Excel impossible : ${err.message}. Tu peux utiliser le CSV.`); }
 }
@@ -581,7 +577,7 @@ async function vueTableau() {
 }
 
 function celluleTravail(t, c, e) {
-  const v = (S.valeurs.get(cle(t.id, e[COL.dossier], c.id)) || {}).valeur ?? '';
+  const v = (S.valeurs.get(cleValeurTableau(t.id, e[COL.dossier], c.id)) || {}).valeur ?? '';
   const attrs = `data-col="${esc(c.id)}" data-dossier="${esc(e[COL.dossier])}"`;
   const lab = `aria-label="${esc(c.nom)}, ${esc(e[COL.prenom])} ${esc(maj(e[COL.nom]))}"${S.tabEditable === false ? ' disabled' : ''}`;
   if (c.type === 'case') return `<td class="t" ${attrs}><input type="checkbox" ${v ? 'checked' : ''} ${lab}></td>`;
@@ -598,14 +594,33 @@ function remplirCorps(t) {
   const q = norm(S.qTab).trim();
   const sources = t.sources.filter(sourceVue);
   const lignes = lignesTableau(t).filter(e => (!S.tabFeuille || (e[COL.classe] || 'Sans classe') === S.tabFeuille) && (!q || norm(sources.map(id => SOURCE[id].get(e)).join(' ') + ' ' +
-    t.colonnes.map(c => (S.valeurs.get(cle(t.id, e[COL.dossier], c.id)) || {}).valeur || '').join(' ')).includes(q)));
+    t.colonnes.map(c => (S.valeurs.get(cleValeurTableau(t.id, e[COL.dossier], c.id)) || {}).valeur || '').join(' ')).includes(q)));
   $('#tab-compteur').textContent = `${lignes.length} élève${lignes.length > 1 ? 's' : ''}`;
   $('#tab-corps').innerHTML = lignes.map(e => `<tr>${sources.map(id => `<td class="s">${esc(SOURCE[id].get(e))}</td>`).join('')}${t.colonnes.map(c => celluleTravail(t, c, e)).join('')}</tr>`).join('')
     || `<tr><td colspan="${sources.length + t.colonnes.length}" class="vide">Aucun élève.</td></tr>`;
 }
 
-// Même fichier que les autres CSV (telechargerCSV, module 10 : cellules neutralisées, alpha 0.73.5) ; mêmes lignes et mêmes valeurs que le PDF et Excel (P26)
+// Même fichier que les autres CSV (telechargerCSV, module 02 : cellules neutralisées, alpha 0.73.5) ; nom de fichier : sa propre règle, gardée (P98) ; mêmes lignes et mêmes valeurs que le PDF et Excel (P26)
 function exporterCSV(t) {
   const { entetes, ligne, feuilles, nom } = preparerExportTableau(t);
   telechargerCSV(nom.replace(/[\\/:*?"<>|]/g, '_'), entetes, feuilles.flatMap(([, l]) => l).map(ligne));
+}
+
+// ----- Réponses du formulaire proposées comme colonnes (alpha 0.72 ; P117 : venu du module 28, appelé par appliquerFormulaire) -----
+// Tableaux de travail : toute information lue (sauf santé et banque) peut devenir une colonne ; celles déjà proposées par le widget ne sont pas doublées.
+// Besoins particuliers et situation familiale : colonne marquée de sa famille (prot), proposée et affichée aux seuls profils qui la lisent (sourceVue)
+const COUVERT_TAB = new Set(['nom', 'prenom', 'civilite', 'naissance', 'nationalite', 'dossier', 'classe', 'regime', 'inscription', 'lv', 'options', 'etabOrigine', 'etabOrigine2', 'classeOrigine', 'tel', 'email',
+  'r1_nom', 'r1_prenom', 'r1_civilite', 'r1_lien', 'r1_tel', 'r1_email', 'r2_nom', 'r2_prenom', 'r2_civilite', 'r2_tel', 'r2_email', 'pap', 'pai', 'pps', 'amenagement', ...['sortieSansCours', 'sortieMercredi', 'photos', 'image'].map(cleFormAut), 'vehicule', 'alesa', 'bourse']);
+const GROUPE_TAB = { eleve: 'Identité', scolarite: 'Scolarité', resp1: 'Responsable 1', resp2: 'Responsable 2', resp3: 'Responsable 3', sante: 'Besoins particuliers', intendance: 'Intendance', viesco: 'Vie scolaire', secretariat: 'Secrétariat' };
+function majSourcesForm() {
+  for (let i = SOURCES.length - 1; i >= 0; i--) if (SOURCES[i].libre || SOURCES[i].form) { delete SOURCE[SOURCES[i].id]; SOURCES.splice(i, 1); }
+  // P64 : un champ propre à certains formulaires (adhésion à l'association des élèves, demande de bourse papier) n'est proposé que si son
+  // information est reliée à une question ; retiré sinon, puis remis à sa place d'origine quand elle l'est de nouveau
+  SOURCES_SI.forEach(s => { const i = SOURCES.indexOf(s), voulu = infoPresente(s.si);
+    if (i >= 0 && !voulu) { SOURCES.splice(i, 1); delete SOURCE[s.id]; }
+    else if (i < 0 && voulu) { let k = -1; SOURCES.forEach((x, j) => { const r = RANG_SOURCE.get(x.id); if (r !== undefined && r < RANG_SOURCE.get(s.id)) k = j; }); SOURCES.splice(k + 1, 0, s); SOURCE[s.id] = s; } });
+  infosFormulaire().filter(i => !i.ajoutee && partageable(i) && !COUVERT_TAB.has(i.cle) && infoPresente(i.cle)).forEach(i => {
+    const s = { groupe: GROUPE_TAB[i.groupe] || 'Formulaire', id: `f_${i.cle}`, label: libInfo(i), get: e => texteInfo(i, e[i.interne]), form: true, ...(i.prot ? { prot: i.prot } : {}) }; SOURCES.push(s); SOURCE[s.id] = s; });
+  libresForm().map(x => ({ ...x, prot: protLibre(x) })).filter(partageable).forEach(x => { const s = { groupe: 'Formulaire', id: `libre_${x.id}`, label: x.libelle, get: e => texteInfo({ cle: '', type: x.type || 'texte' }, e[internInfo(x.id)]), libre: true, ...(x.prot ? { prot: x.prot } : {}) };
+    SOURCES.push(s); SOURCE[s.id] = s; });
 }

@@ -1,12 +1,13 @@
 // =====================================================================
-// 30. Premiers pas guidés (alpha 0.72)
+// 29. Premiers pas guidés (alpha 0.72)
 // Tant que les élèves ne sont pas reconnus (aucun dossier reçu, ou formulaire de la démarche pas encore relié), le menu est caché :
 // un écran pas à pas accompagne la mise en place, une étape à la fois (dossiers, tables du widget, établissement, année scolaire,
 // formulaire). Les élèves reconnus, « Ouvrir le widget » fait apparaître le menu ; la suite (classes, régimes, tarifs, utilisateurs,
 // règles Grist) reste proposée sur l'accueil et dans Administration › Liste de mise en place.
 // P21 : « Premiers pas » ne désigne plus que cet écran ; la visite guidée s'appelle « Découverte de l'interface ».
 // =====================================================================
-const PAGES_PREMIERS_PAS = new Set(['premiers', 'aide', 'admin', 'acces']);
+// Pages qui s'ouvrent pendant les premiers pas (registre des pages, module 04 : premiers pas, aide, administration, « Mon accès »)
+const PAGES_PREMIERS_PAS = new Set(PAGES_DU_WIDGET.filter(x => x.premiersPas).map(x => x.p));
 // La table reçue ressemble aux réponses d'une démarche (colonne du numéro de dossier)
 const sourceDemarche = () => { const r = (S.source || [])[0]; return !!r && ('dossier_number' in r || (S.colDossierReel || COL.dossier) in r); };
 // Élèves reconnus : des dossiers reçus et les quatre informations essentielles reliées (enregistrées, ou retrouvées par le nom des colonnes)
@@ -78,9 +79,9 @@ async function corpsEtapePP(cle, ok) {
     <p class="note">Rien n’est écrit dans le code : tout ce que tu règles est enregistré dans les tables du document, et se modifie ensuite dans l’Administration.</p>`;
   if (cle === 'source') {
     if (ok.source) { const sy = typeof etatSynchro === 'function' ? etatSynchro() : null;
-      return `<p class="pp-reussi">✓ ${plF(nbDos, 'dossier')} reçu${nbDos > 1 ? 's' : ''}${NUM_DEMARCHE ? ` de la table <code>${esc(tableDS())}</code> (démarche n°${esc(NUM_DEMARCHE)})` : ''}.</p>
+      return `<p class="pp-reussi">✓ ${pl(nbDos, 'dossier')} reçu${nbDos > 1 ? 's' : ''}${NUM_DEMARCHE ? ` de la table <code>${esc(tableDS())}</code> (démarche n°${esc(NUM_DEMARCHE)})` : ''}.</p>
         ${sy && sy.le ? `<p class="note">Dernière synchronisation : ${esc(sy.le.toLocaleString('fr-FR', { dateStyle: 'long', timeStyle: 'short' }))}.</p>` : ''}`; }
-    return `${nbDos ? `<p class="motifs-cas">Le widget reçoit ${plF(nbDos, 'ligne')} qui ne ressemblent pas aux réponses d’une démarche : sa table source n’est pas la bonne.</p>` : '<p class="motifs-cas">Le widget ne reçoit encore aucun dossier.</p>'}
+    return `${nbDos ? `<p class="motifs-cas">Le widget reçoit ${pl(nbDos, 'ligne')} qui ne ressemblent pas aux réponses d’une démarche : sa table source n’est pas la bonne.</p>` : '<p class="motifs-cas">Le widget ne reçoit encore aucun dossier.</p>'}
       <ol class="etapes"><li>Clique sur le widget, puis ouvre le panneau de droite de Grist, onglet « Données source » (ou « Données de la vue »).</li>
         <li>Choisis la table <strong>${esc(tableDS())}</strong>${S.syncMeta ? '' : ' (la table « …_champs » remplie par la synchronisation)'}.</li>
         <li>Règle le niveau d’accès du widget sur <strong>« Accès complet au document »</strong>.</li>
@@ -106,11 +107,11 @@ async function corpsEtapePP(cle, ok) {
       <p style="margin-top:12px"><button type="button" class="bouton" id="pp-annee-ok">Enregistrer${ok.annee ? '' : ' et continuer'}</button></p>`; }
   if (cle === 'formulaire') {
     const html = await ongletFormulaire();
-    return `${ok.formulaire ? `<p class="pp-reussi">✓ Les élèves sont reconnus : ${plF((S.eleves || []).length, 'élève')}.</p>` : ''}
+    return `${ok.formulaire ? `<p class="pp-reussi">✓ Les élèves sont reconnus : ${pl((S.eleves || []).length, 'élève')}.</p>` : ''}
       <p>Chaque établissement construit son formulaire à sa façon : le widget a lu ses questions et propose une correspondance. <strong>Vérifie au moins les quatre informations essentielles</strong>, puis enregistre ; le reste se complète plus tard (Administration › Formulaire).</p>${html}`;
   }
   if (cle === 'fin') { const classes = new Set((S.eleves || []).map(e => e[COL.classe]).filter(Boolean)).size;
-    return `<p class="pp-reussi pp-grand">✓ ${plF((S.eleves || []).length, 'élève')} reconnu${(S.eleves || []).length > 1 ? 's' : ''}, dans ${plF(classes, 'classe')}.</p>
+    return `<p class="pp-reussi pp-grand">✓ ${pl((S.eleves || []).length, 'élève')} reconnu${(S.eleves || []).length > 1 ? 's' : ''}, dans ${pl(classes, 'classe')}.</p>
       <p>Le widget est prêt. Quelques réglages restent à faire quand tu veux : ils sont rappelés sur l’accueil et rangés dans Administration › Liste de mise en place.</p>
       <ul class="pp-liste">${ok.etablissement ? '' : '<li>renseigner l’établissement (étape 4) ;</li>'}${ok.annee ? '' : '<li>régler l’année scolaire (étape 5) ;</li>'}<li>valider les classes et les régimes (libellés courts, internat, facturation) ;</li><li>saisir le calendrier et les tarifs ;</li><li>déclarer les utilisateurs et leurs profils ;</li><li>protéger les données dans les règles de Grist.</li></ul>
       <p style="margin-top:14px"><button type="button" class="bouton" id="pp-ouvrir">Ouvrir le widget</button></p>`; }
@@ -123,26 +124,26 @@ function brancherPremiersPas(cle, ok) {
   if ($('#pp-prec')) $('#pp-prec').addEventListener('click', () => aller_(ETAPES_PP[i - 1].cle));
   if ($('#pp-suiv')) $('#pp-suiv').addEventListener('click', () => { if (cle === 'bienvenue') S.ppCommence = true; aller_(ETAPES_PP[i + 1].cle); });
   if ($('#pp-admin')) $('#pp-admin').addEventListener('click', () => { S.adminOnglet = 'demarrage'; aller('admin'); });
-  // P20 : la réponse de Grist devient la liste des dossiers, par le même chemin que le chargement habituel (recevoirDossiers, module 11), puis l'écran
+  // P20 : la réponse de Grist devient la liste des dossiers, par le même chemin que le chargement habituel (recevoirDossiers, module 30), puis l'écran
   // est redessiné et le résultat est dit. Sans réponse (table source non choisie, accès non accordé), la liste déjà reçue est gardée.
   if ($('#pp-verifier')) $('#pp-verifier').addEventListener('click', async ev => {
     const b = ev.currentTarget; b.disabled = true; let recus = null;
     if (typeof grist.fetchSelectedTable === 'function') { try { recus = lignesRecues(await grist.fetchSelectedTable({ format: 'rows' })); } catch (e) { recus = null; } }
     if (recus) recevoirDossiers(recus);
     const n = (S.source || []).length;
-    etat(n ? `${plF(n, 'dossier')} reçu${n > 1 ? 's' : ''}` : 'Toujours aucun dossier reçu');
+    etat(n ? `${pl(n, 'dossier')} reçu${n > 1 ? 's' : ''}` : 'Toujours aucun dossier reçu');
     vuePremiersPas();
   });
   if ($('#pp-installer')) $('#pp-installer').addEventListener('click', async () => {
     const email = $('#pp-email').value.trim();
-    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return erreur('Indique l’adresse de ton compte Grist.');
+    if (!ADRESSE_UTILISATEUR.test(email)) return erreur('Indique l’adresse de ton compte Grist.');
     try { etat('Création des tables…'); S.installation = true; await preparerDocument(email); S.installation = false; S.proprio = undefined;
       await chargerProfil(); await chargerAnnee(); appliquerAnnee(); recalculer(); erreur(''); etat('Tables du widget créées'); }
     catch (err) { S.installation = false; etat(''); return erreur('Création impossible : il faut être propriétaire du document Grist. ' + err.message); }
     aller_('etablissement');
   });
   if ($('#pp-etab-ok')) $('#pp-etab-ok').addEventListener('click', async () => {
-    const maj = lireFormulaireEtab(); if (!maj || !(await ecrireEtab(maj))) return;   // même lecture et même enregistrement que la liste de mise en place (module 21)
+    const maj = lireFormulaireEtab(); if (!maj || !(await ecrireEtab(maj))) return;   // même lecture et même enregistrement que la liste de mise en place (module 17 bis)
     erreur(''); recalculer(); etat('Établissement enregistré'); aller_('annee');
   });
   if ($('#pp-annee-ok')) $('#pp-annee-ok').addEventListener('click', async () => {

@@ -56,7 +56,7 @@ function adrJSON(rue, cp, ville, ancien) {
 const ADRESSE_COLS = new Set([COL.adresse, RESP(1).adresse, RESP(2).adresse, RESP(3).adresse]);
 const adresseEleve = e => { const a = adr(e[COL.adresse]); return a.label ? a : adr(e[RESP(1).adresse]); };
 const etab = e => String(e[COL.etabOrigine] || e[COL.etabOrigine2] || '').replace(/\s*\([0-9A-Z]{7,8}\)\s*$/, '').trim();
-// alpha 0.73.3 : famille protégée « besoins » (voitBesoins, module 29) : rien pour un profil qui ne la lit pas
+// alpha 0.73.3 : famille protégée « besoins » (voitBesoins, module 28) : rien pour un profil qui ne la lit pas
 const bep = e => voitBesoins() && (bool(e[COL.pap]) || bool(e[COL.pai]) || bool(e[COL.pps]));   // colonne refusée : absente, donc pas de mention (besoinsLus pour les comptes)
 const nomResp = (e, n) => { const r = RESP(n); return [e[r.prenom], maj(e[r.nom])].filter(x => !vide(x)).join(' '); };
 
@@ -83,6 +83,20 @@ const NOMBRE_CSV = /^-?\d[\d \u00a0\u202f]*(?:[.,]\d+)?(?:[ \u00a0\u202f]?[€%]
 const celluleCSV = v => { let t = String(v ?? ''); if (/^(?:\s*[=+\-@]|[\t\r\n])/.test(t) && !NOMBRE_CSV.test(t.trim()) && t.trim() !== '-') t = `'${t}`; return `"${t.replace(/"/g, '""')}"`; };
 // Texte d'un fichier CSV : marque d'ordre UTF-8, point-virgule, fins de ligne Windows, chaque cellule par celluleCSV
 const texteCSV = (entetes, lignes) => '\ufeff' + [entetes, ...lignes].map(l => l.map(celluleCSV).join(';')).join('\r\n');
+// Téléchargement d'un fichier fabriqué par le widget (sauvegarde, formulaire, CSV) : true s'il est parti, false si le navigateur l'a bloqué (message
+// affiché). texte : le contenu, ou une fonction qui le fabrique, appelée au moment du téléchargement (P98 : telechargerCSV, ci-dessous).
+function telechargerTexte(nom, texte, type = 'application/json') {
+  try {
+    const url = URL.createObjectURL(new Blob([typeof texte === 'function' ? texte() : texte], { type })); const a = document.createElement('a'); a.href = url; a.download = nom;
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 2000); return true;
+  } catch (e) { erreur('Le téléchargement est bloqué par le navigateur dans ce widget. ' + e.message); return false; }
+}
+// Tous les CSV du widget passent par texteCSV : cellules commençant par = + - @ neutralisées (alpha 0.73.5). P98 : appuyé sur telechargerTexte (même
+// fichier, même message si le navigateur bloque) ; ne rend rien, comme avant. Le nom est donné sans « .csv ».
+function telechargerCSV(nom, entetes, lignes) { telechargerTexte(`${nom}.csv`, () => texteCSV(entetes, lignes), 'text/csv;charset=utf-8'); }
+// Nom de fichier : lettres et chiffres gardés, tout le reste devient « _ » (P112 : la règle était recopiée à chaque export PDF, CSV ou Excel).
+// Le CSV des tableaux de travail garde sa propre règle (exporterCSV, module 08 : seuls \ / : * ? " < > | sont remplacés).
+const nomDeFichier = s => s.replace(/[^\p{L}\d]+/gu, '_');
 // ----- Accès à Grist -----
 // La liste des tables est demandée une seule fois pour une rafale d'appels (démarrage, enregistrement) : elle est gardée 10 secondes
 // et oubliée dès qu'une table est créée. Sous permissions avancées, Grist ne liste PAS les tables masquées au profil connecté.
@@ -146,7 +160,7 @@ function etat(msg) {
 const eleveDossier = d => S.eleves.find(e => String(e[COL.dossier]) === String(d)) || null;
 function choixElevesHTML(p, k, eleves, { quoi = 'à la liste', titre = 'Élèves choisis' } = {}) {
   const L = (eleves || []).map(d => [String(d), eleveDossier(d)]).sort((a, b) => (a[1] && b[1] ? triClasses(a[1][COL.classe], b[1][COL.classe]) || String(a[1][COL.nom]).localeCompare(String(b[1][COL.nom]), 'fr') : a[1] ? -1 : 1));
-  const classesIns = [...new Set(S.eleves.filter(estInscrit).map(e => e[COL.classe]).filter(Boolean))].sort(triClasses);
+  const classesIns = classesPresentes(S.eleves.filter(estInscrit));
   const nom = e => `${e[COL.prenom] || ''} ${maj(e[COL.nom])}`.trim();
   return `<h4>${esc(titre)} (${L.length})</h4>
     <div class="module-eleves">${L.map(([d, e]) => `<span class="puce-eleve${e && !estInscrit(e) ? ' sorti' : ''}">${e ? `<strong>${esc(maj(e[COL.nom]))}</strong>&nbsp;${esc(e[COL.prenom] || '')} <span class="note" style="margin:0">${esc(courtClasse(e[COL.classe] || ''))}${estInscrit(e) ? '' : ' · plus inscrit'}</span>` : `dossier ${esc(d)} <span class="note" style="margin:0">introuvable</span>`}<button type="button" class="retirer" data-${p}-retirer="${k}|${esc(d)}" aria-label="Retirer ${e ? esc(nom(e)) : 'cet élève'}">✕</button></span>`).join('') || '<span class="note" style="margin:0">Aucun élève pour l’instant : cherche-les ci-dessous.</span>'}</div>
@@ -175,3 +189,57 @@ function brancherChoixEleves(racine, p, lire, ecrire) {
     inp.addEventListener('keydown', ev => { if (ev.key === 'Enter') { ev.preventDefault(); const L = trouves(); if (L[0]) ajouter(k, [L[0][COL.dossier]]); } if (ev.key === 'Escape') { inp.value = ''; res.hidden = true; } });
   });
 }
+
+// ----- Outils communs (P112 : rangés ici depuis les modules qui s'en servaient ; P110 : une seule copie de chaque petite opération) -----
+// Les noms déclarés plus loin qu'ils emploient (S, REF_CLASSES, EFFECTIFS, OPTIONS, triClasses…) ne sont lus qu'à l'appel, jamais au chargement.
+// Textes
+// Recherche sans accents ni majuscules (aide, maîtres au pair, modèles de documents, publipostage). P110 : c'est norm, avec une seule différence,
+// gardée : une valeur absente (null, undefined) donne le texte « null » ou « undefined », et non un texte vide.
+const sansAccents = t => norm(String(t));
+// Lettres seules, en majuscules et sans accents : comparaison de noms (FREGATA, tiers payeurs, adresses)
+const lettres = s => norm(s).toUpperCase().replace(/[^A-Z]/g, '');
+// Pluriel : « 1 élève », « 3 élèves » ; motPl pour un pluriel qui ne prend pas seulement un « s » (P110 : pl, pluriel et plF réunis)
+const pl = (n, mot, motPl = `${mot}s`) => `${n} ${n > 1 ? motPl : mot}`;
+// « NOM Prénom » d'un élève (journal des modifications, avoirs, lettres ; P111)
+const nomPrenomEleve = e => `${maj(e[COL.nom])} ${e[COL.prenom] || ''}`.trim();
+// Nombres : arrondi au centime, montant en euros, nombre lu dans une valeur enregistrée (0 si illisible), copie d'un objet JSON
+const r2 = n => Math.round((Number(n) + Number.EPSILON) * 100) / 100;
+const eur = n => `${r2(n || 0).toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €`;
+const nombre = v => { const x = parseFloat(String(v ?? '').replace(/\s|\u00a0|€/g, '').replace(',', '.')); return isNaN(x) ? 0 : x; };
+const cloner = o => JSON.parse(JSON.stringify(o));
+// Couleur « #rrggbb » → [rouge, vert, bleu] (PDF ; P110)
+const rgbDe = c => [1, 3, 5].map(k => parseInt(c.slice(k, k + 2), 16));
+// Dates
+// Le jour d'un instant (maintenant par défaut), à minuit en temps universel
+const aujourdhuiUTC = (a = new Date()) => new Date(Date.UTC(a.getFullYear(), a.getMonth(), a.getDate()));
+// Mois de l'année scolaire, d'août à juillet (effectifs, statistiques, modèles de documents)
+const MOIS_SCOLAIRES = ['Août', 'Septembre', 'Octobre', 'Novembre', 'Décembre', 'Janvier', 'Février', 'Mars', 'Avril', 'Mai', 'Juin', 'Juillet'];
+// Date et heure courtes : valeur de Grist (secondes, ou texte de date) ; vide : ''
+const dateHeure = v => { if (vide(v)) return ''; const d = typeof v === 'number' ? new Date(v * 1000) : new Date(v); return isNaN(d) ? String(v) : d.toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }); };
+// Date et heure d'une saisie (une date, ou rien) : comme dateHeure, et « date de saisie inconnue » quand il n'y en a pas (P112)
+const dateSaisie = d => (d ? dateHeure(d) : 'date de saisie inconnue');
+// Jour « aaaa-mm-jj » d'une date ; passage de « jj/mm/aaaa » à « aaaa-mm-jj » (champ de date) et retour
+const isoJ = d => d.toISOString().slice(0, 10);
+const isoDeFr = s => { const d = dmy(s); return d ? isoJ(d) : ''; };
+const frDeIso = s => (/^\d{4}-\d{2}-\d{2}$/.test(s || '') ? s.split('-').reverse().join('/') : '');
+// Valeurs JSON relues de Grist : texte JSON (défaut si vide ou illisible), objet simple, liste de textes
+const lireJSON = (t, defaut) => { try { const v = JSON.parse(t || ''); return v ?? defaut; } catch (e) { return defaut; } };
+const estDicoJSON = o => !!o && typeof o === 'object' && !Array.isArray(o);   // un objet JSON (ni liste, ni texte, ni null)
+// Liste de textes (et de nombres, rendus en texte) ; autre chose qu'une liste : null (P110 : listeNotes, nomsVisites et reperesSurs s'en servent)
+const textesDeListe = v => (Array.isArray(v) ? v.filter(x => typeof x === 'string' || typeof x === 'number').map(String) : null);
+// Texte relu d'un JSON écrit par le widget : un texte, ou un nombre fini rendu en texte ; autre chose : ''. Liste de tels textes ; autre chose
+// qu'une liste : aucune (P110 : texteConf et chainesConf du module 08, texteDsc du module 24 et listeRef du module 20 réunis)
+const texteRelu = v => (typeof v === 'string' ? v : typeof v === 'number' && Number.isFinite(v) ? String(v) : '');
+const textesRelus = v => (Array.isArray(v) ? v.filter(x => typeof x === 'string' || (typeof x === 'number' && Number.isFinite(x))).map(String) : []);
+// Table lue dans Grist (colonnes) → lignes { id, colonne: valeur… }
+const enLignes = t => (t.id || []).map((id, i) => Object.fromEntries(Object.keys(t).map(k => [k, t[k][i]])));
+// Élèves et classes : nom court d'une classe, libellé d'une liste [clé, libellé], options suivies, élève d'après sa ligne Grist,
+// classes et régimes présents dans une liste d'élèves (triés)
+const courtClasse = c => ((REF_CLASSES && REF_CLASSES.get(c)) || {}).court || ((EFFECTIFS.find(x => x[0] === c) || [])[1] ?? c);
+const libelleDe = (liste, k) => (liste.find(x => x[0] === k) || [k, k])[1];
+const optionsEleve = e => OPTIONS.filter(([k]) => String(e[COL.options] || '').includes(k)).map(([, l]) => l);
+const eleveParId = id => S.eleves.find(e => e.id === Number(id));
+const classesPresentes = L => [...new Set(L.map(e => e[COL.classe]).filter(Boolean))].sort(triClasses);
+const regimesPresents = L => [...new Set(L.map(e => e[COL.regime]).filter(Boolean))].sort();
+// Lien vers un document joint : seulement une adresse http(s), sinon ''
+const lienSur = u => /^https?:\/\//i.test(String(u || '').trim()) ? String(u).trim() : '';

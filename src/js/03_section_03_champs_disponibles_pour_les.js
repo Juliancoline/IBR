@@ -8,7 +8,7 @@ const besoinOuiNon = (e, k) => (besoinLu(k) ? ouiNon(e[COL[k]]) : NON_COMMUNIQUE
 // ne changent pas : les tableaux de travail déjà enregistrés les relisent tels quels.
 const AUT_TABLEAUX = { sortie: colAut('sortieSansCours'), mercredi: colAut('sortieMercredi'), photo: colAut('photos'), image: colAut('image') };
 // Dernier élément facultatif (P64) : clé d'une information du formulaire (Administration › Formulaire) ; le champ n'est proposé que si elle est
-// reliée à une question (majSourcesForm, module 29). Sans dossier lu, tout reste proposé, comme avant.
+// reliée à une question (majSourcesForm, module 08). Sans dossier lu, tout reste proposé, comme avant.
 const SOURCES = [
   ['Identité', 'nom', 'Nom', e => maj(e[COL.nom])],
   ['Identité', 'prenom', 'Prénom', e => e[COL.prenom]],
@@ -57,7 +57,7 @@ const SOURCES = [
   ['Suivi et pensions', 'boursier', 'Boursier', e => e[P.boursier] || ''],
   ['Suivi et pensions', 'paiement', 'Mode de paiement (saisi)', e => e[P.paiement] || ''],
   ['Suivi et pensions', 'sexe', 'Fille / garçon', e => ({ F: 'Fille', G: 'Garçon' })[sexe(e)] || ''],
-].map(([groupe, id, label, get, prot, si]) => ({ groupe, id, label, get, ...(prot ? { prot } : {}), ...(si ? { si } : {}) }));   // prot : famille protégée (voitProtege, module 29)
+].map(([groupe, id, label, get, prot, si]) => ({ groupe, id, label, get, ...(prot ? { prot } : {}), ...(si ? { si } : {}) }));   // prot : famille protégée (voitProtege, module 28)
 const SOURCE = Object.fromEntries(SOURCES.map(s => [s.id, s]));
 // Champs soumis à une information du formulaire (si) et rang de chaque champ dans la liste d'origine, pour les retirer et les remettre à leur place
 const RANG_SOURCE = new Map(SOURCES.map((s, i) => [s.id, i])), SOURCES_SI = SOURCES.filter(s => s.si);

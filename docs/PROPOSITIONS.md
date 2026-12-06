@@ -1,12 +1,12 @@
 # Interface Beau Regard : améliorations proposées
 
-Version examinée : alpha 0.73 · 2 décembre 2026 · état mis à jour pour l'alpha 0.73.9 (5 décembre 2026)
+Version examinée : alpha 0.73 · 2 décembre 2026 · état mis à jour pour l'alpha 0.73.10 (6 décembre 2026)
 
 ## Comment lire ce document
 
 Ce document rassemble des **propositions** issues d'une relecture du code du widget « Gestion des élèves ». C'est un menu dans lequel l'auteur choisit. Pour retenir une proposition, il suffit de cocher sa case « À faire » (remplacer `[ ]` par `[x]`).
 
-**État au 5 décembre 2026 (alpha 0.73.9).** Les propositions P1 à P51 (première partie) sont réalisées : 45 en alpha 0.73.6, et 6 l'étaient déjà depuis l'alpha 0.73.2 (lot 3 : P3, P7, P10, P16, P42, et l'essentiel de P43). Leur case est cochée, et une ligne sous chaque titre dit ce qui a été fait et l'écart éventuel avec la proposition. Quelques points restent à décider ou à vérifier hors du code : le seuil de la purge (P3), l'adresse du site des inscriptions (P1), l'affichage sur téléphone (P14), la règle des numéros d'avoir (P40), l'information de l'intendance (P41), la police complète des PDF (P46, suite en P120). Les propositions P52 à P75 (deuxième partie : souplesse pour d'autres établissements) sont réalisées en alpha 0.73.8, P57 en partie seulement (le reste de son constat était dépassé). Chaque réglage ajouté part de la valeur qui était écrite dans le code : l'établissement pilote garde les mêmes calculs et les mêmes textes, et aucune table, colonne ni règle d'accès Grist n'est ajoutée. Plusieurs propositions sont réalisées avec un écart ou une limite, noté sous leur titre : P54, P58, P63, P64, P66, P68, P72. Quatre points « à compléter » restent ouverts, faute d'information dans le dépôt : la façon dont la synchronisation donne le numéro de démarche (P55), le webmail des autres établissements (P63), les variantes de l'export FREGATA (P70), l'emplacement du cahier des charges et du document « Versions et tests » (P74). Trois points sont à décider ou à vérifier par l'établissement : les voies de recours du pilote (P58), la limite d'options qui bloque désormais (P66), le rangement des règles « qui est concerné » (P64). La liste des nouveaux réglages, avec l'endroit où ils se règlent et leur valeur de départ, est dans `docs/NOTE_VERSION_0.73.md` (section 0.73.8). Les propositions P76 à P94 (troisième partie : rapidité) sont traitées en alpha 0.73.9, sans changement de comportement : même affichage, mêmes textes, mêmes écritures dans Grist, mêmes droits, et aucune table, colonne ni règle d'accès Grist ajoutée. Quatorze sont réalisées (P76, P77, P78, P80, P81, P83 à P88, P90, P91, P93). Quatre le sont avec une réserve, notée sous leur titre : P79 (la lecture du profil au démarrage n'est pas modifiée), P89 (l'état d'avant d'une écriture n'est jamais pris dans la mémoire du widget : « ↶ Annuler » repose toujours sur ce que Grist vient de donner ; des quatre tables de suivi, seul le journal n'est plus relu après chaque enregistrement), P92 (pas d'indicateur « modifié »), P94 (pas de regroupement par image affichée, qui aurait laissé un instant des boutons actifs en consultation seule). P82 n'est pas réalisée : son constat était dépassé depuis l'alpha 0.73.2, et supprimer la copie de l'ancien import FREGATA dans la corbeille est une décision du propriétaire. Les quelques écarts visibles (recherches qui filtrent une fois la frappe posée, un seul « ↶ Annuler » pour les effectifs d'octobre, saisies d'une autre personne vues un peu plus tard dans trois listes) sont décrits dans `docs/NOTE_VERSION_0.73.md` (section 0.73.9). Un point est à relire par le propriétaire : la relecture des notes entre services ne fait plus recalculer les chiffres gardés (P87). Quatre constats faits pendant ce travail sont notés en septième partie (P138 à P141). Les parties 4 et 5 (P95 à P129) ne sont pas réalisées, sauf P98 et P120 (en partie). Le retrait de l'installation de secours (alpha 0.73.6) rend P124 et P128 en partie sans objet. La colonne « État » du tableau récapitulatif résume tout cela.
+**État au 6 décembre 2026 (alpha 0.73.10).** Les propositions P1 à P51 (première partie) sont réalisées : 45 en alpha 0.73.6, et 6 l'étaient déjà depuis l'alpha 0.73.2 (lot 3 : P3, P7, P10, P16, P42, et l'essentiel de P43). Leur case est cochée, et une ligne sous chaque titre dit ce qui a été fait et l'écart éventuel avec la proposition. Quelques points restent à décider ou à vérifier hors du code : le seuil de la purge (P3), l'adresse du site des inscriptions (P1), l'affichage sur téléphone (P14), la règle des numéros d'avoir (P40), l'information de l'intendance (P41), la police complète des PDF (P46, suite en P120). Les propositions P52 à P75 (deuxième partie : souplesse pour d'autres établissements) sont réalisées en alpha 0.73.8, P57 en partie seulement (le reste de son constat était dépassé). Chaque réglage ajouté part de la valeur qui était écrite dans le code : l'établissement pilote garde les mêmes calculs et les mêmes textes, et aucune table, colonne ni règle d'accès Grist n'est ajoutée. Plusieurs propositions sont réalisées avec un écart ou une limite, noté sous leur titre : P54, P58, P63, P64, P66, P68, P72. Quatre points « à compléter » restent ouverts, faute d'information dans le dépôt : la façon dont la synchronisation donne le numéro de démarche (P55), le webmail des autres établissements (P63), les variantes de l'export FREGATA (P70), l'emplacement du cahier des charges et du document « Versions et tests » (P74). Trois points sont à décider ou à vérifier par l'établissement : les voies de recours du pilote (P58), la limite d'options qui bloque désormais (P66), le rangement des règles « qui est concerné » (P64). La liste des nouveaux réglages, avec l'endroit où ils se règlent et leur valeur de départ, est dans `docs/NOTE_VERSION_0.73.md` (section 0.73.8). Les propositions P76 à P94 (troisième partie : rapidité) sont traitées en alpha 0.73.9, sans changement de comportement : même affichage, mêmes textes, mêmes écritures dans Grist, mêmes droits, et aucune table, colonne ni règle d'accès Grist ajoutée. Quatorze sont réalisées (P76, P77, P78, P80, P81, P83 à P88, P90, P91, P93). Quatre le sont avec une réserve, notée sous leur titre : P79 (la lecture du profil au démarrage n'est pas modifiée), P89 (l'état d'avant d'une écriture n'est jamais pris dans la mémoire du widget : « ↶ Annuler » repose toujours sur ce que Grist vient de donner ; des quatre tables de suivi, seul le journal n'est plus relu après chaque enregistrement), P92 (pas d'indicateur « modifié »), P94 (pas de regroupement par image affichée, qui aurait laissé un instant des boutons actifs en consultation seule). P82 n'est pas réalisée : son constat était dépassé depuis l'alpha 0.73.2, et supprimer la copie de l'ancien import FREGATA dans la corbeille est une décision du propriétaire. Les quelques écarts visibles (recherches qui filtrent une fois la frappe posée, un seul « ↶ Annuler » pour les effectifs d'octobre, saisies d'une autre personne vues un peu plus tard dans trois listes) sont décrits dans `docs/NOTE_VERSION_0.73.md` (section 0.73.9). Un point est à relire par le propriétaire : la relecture des notes entre services ne fait plus recalculer les chiffres gardés (P87). Quatre constats faits pendant ce travail sont notés en septième partie (P138 à P141). Les propositions P95 à P119 (quatrième partie : réorganisation du code) sont traitées pour l'alpha 0.73.10, elles aussi sans changement de comportement : mêmes écrans à la lettre, mêmes textes, mêmes écritures dans Grist dans le même ordre, mêmes fichiers exportés (noms et contenus), mêmes droits, même nombre de lectures ; une photographie complète du comportement, prise avant et après, ne montre aucun écart. Le code passe de 31 à 40 fichiers (modules « bis » et « ter » : graphiques, logos, aide, corrections et suivi, lettres, moteur de documents, réglages de l'administration, infirmerie, application du profil), avec un registre des pages, un registre des tables et un objet d'état déclaré en entier. Dix-sept sont réalisées entièrement ; P99 l'est au minimum qu'elle prévoyait ; P97, P101, P110 et P117 le sont en partie, et P98, P100 et P103 avec une réserve, chaque fois parce que la suite changerait le comportement. Les décisions qui restent au propriétaire sont rassemblées dans `docs/NOTE_VERSION_0.73.md` (section 0.73.10) : repère « aujourd'hui » des effectifs (P100), source unique de l'année des titres (P101), nom du CSV des tableaux de travail (P98), règle de « ma ligne d'utilisateur » (P110), listes `COUVERT_TAB` et `COUVERT_COURRIER` (P117), un seul tracé du mot « interface » (P103), et six points de P97 (ancien réglage `colonnes` de l'année, deux colonnes de `Candidatures`, renvoi du plan temporaire, secours des trimestres des week-ends, délégués cochés d'office, réglage « recours » par défaut). La cinquième partie (P120 à P129) n'est pas réalisée, sauf P120 (en partie). Le retrait de l'installation de secours (alpha 0.73.6) rend P124 et P128 en partie sans objet. La colonne « État » du tableau récapitulatif résume tout cela.
 
 Les propositions sont rangées en quatre parties : ce qui change la vie des utilisateurs, ce qui rend le widget utilisable par d'autres établissements que Beauregard, ce qui le rend plus rapide, et ce qui rend le code plus facile à faire évoluer. Dans chaque partie, les plus rentables (beaucoup de bénéfice pour peu de travail) viennent en premier. Chaque proposition est numérotée (P1, P2…) pour qu'on puisse en parler, et donne :
 
@@ -118,31 +118,31 @@ Le document compte 141 propositions : 51 pour les utilisateurs, 24 pour la soupl
 | P92 | Formulaire : correspondance recalculée plusieurs fois par affichage | Rapidité | moyen | Réalisée (0.73.9), sans indicateur « modifié » |
 | P93 | Courriers : la taille du texte cherchée par essais coûteux | Rapidité | moyen | Réalisée (0.73.9) |
 | P94 | Surveillance de la page relancée à chaque petite modification | Rapidité | moyen | Réalisée (0.73.9), sans regroupement par image |
-| P95 | Numéro de version écrit à cinq endroits | Code | petit | À faire |
-| P96 | Petits restes à nettoyer dans le module 01 | Code | petit | À faire |
-| P97 | Code mort et petites incohérences dans l'administration, la vie scolaire et le secrétariat | Code | petit | À faire |
-| P98 | Fabrication des fichiers CSV écrite deux fois | Code | petit | Réalisée en partie (0.73.5) |
-| P99 | Le PDF des statistiques repose sur un collecteur global | Code | petit | À faire |
-| P100 | L'effectif de fin de mois est calculé à deux endroits | Code | petit | À faire |
-| P101 | Année scolaire des titres recalculée à la main, à partir de deux sources | Code | petit | À faire |
-| P102 | Noms qui se recouvrent : P et col | Code | petit | À faire |
-| P103 | Sortir les dessins des logos du module d'état | Code | petit | À faire |
-| P104 | Lettres PDF : en-tête, pied et ajustement de taille recopiés | Code | petit | À faire |
-| P105 | Création des tables de suivi recopiée cinq fois | Code | petit | À faire |
-| P106 | Pensions : ordre des lots et petits doublons de noms | Code | petit | À faire |
-| P107 | Module 13 : nom trompeur et ancienne migration à isoler | Code | petit | À faire |
-| P108 | Déclarer toutes les informations d'état au même endroit | Code | moyen | À faire |
-| P109 | Séparer l'accueil et l'aide | Code | petit | À faire |
-| P110 | Réunir les petites copies d'une même opération | Code | moyen | À faire |
-| P111 | Lignes du journal écrites à la main une dizaine de fois | Code | moyen | À faire |
-| P112 | Ranger les outils communs dans le module des utilitaires | Code | moyen | À faire |
-| P113 | Un registre unique des tables du widget | Code | moyen | À faire |
-| P114 | Module 09 fourre-tout : FREGATA, moteur de correction et formulaire de fiche | Code | moyen | À faire |
-| P115 | Scinder le module 19 (maîtres au pair, candidatures, infirmerie) | Code | moyen | À faire |
-| P116 | Scinder le module 22 (modèles de documents) | Code | moyen | À faire |
-| P117 | Fin du module 28 : usages dispersés | Code | moyen | À faire |
-| P118 | Module 20 fourre-tout ; page Administration répartie sur trois modules | Code | grand | À faire |
-| P119 | Déclarer une page à un seul endroit | Code | grand | À faire |
+| P95 | Numéro de version écrit à cinq endroits | Code | petit | Réalisée (0.73.10) |
+| P96 | Petits restes à nettoyer dans le module 01 | Code | petit | Réalisée (0.73.10) |
+| P97 | Code mort et petites incohérences dans l'administration, la vie scolaire et le secrétariat | Code | petit | Réalisée en partie (0.73.10), décisions à prendre |
+| P98 | Fabrication des fichiers CSV écrite deux fois | Code | petit | Réalisée (0.73.10), nom du CSV des tableaux à décider |
+| P99 | Le PDF des statistiques repose sur un collecteur global | Code | petit | Réalisée au minimum (0.73.10) |
+| P100 | L'effectif de fin de mois est calculé à deux endroits | Code | petit | Réalisée (0.73.10), repère « aujourd’hui » à décider |
+| P101 | Année scolaire des titres recalculée à la main, à partir de deux sources | Code | petit | Réalisée en partie (0.73.10), source unique à décider |
+| P102 | Noms qui se recouvrent : P et col | Code | petit | Réalisée (0.73.10) |
+| P103 | Sortir les dessins des logos du module d'état | Code | petit | Réalisée (0.73.10), deux tracés gardés |
+| P104 | Lettres PDF : en-tête, pied et ajustement de taille recopiés | Code | petit | Réalisée (0.73.10) |
+| P105 | Création des tables de suivi recopiée cinq fois | Code | petit | Réalisée (0.73.10) |
+| P106 | Pensions : ordre des lots et petits doublons de noms | Code | petit | Réalisée (0.73.10) |
+| P107 | Module 13 : nom trompeur et ancienne migration à isoler | Code | petit | Réalisée (0.73.10) |
+| P108 | Déclarer toutes les informations d'état au même endroit | Code | moyen | Réalisée (0.73.10) |
+| P109 | Séparer l'accueil et l'aide | Code | petit | Réalisée (0.73.10) |
+| P110 | Réunir les petites copies d'une même opération | Code | moyen | Réalisée en partie (0.73.10), une décision à prendre |
+| P111 | Lignes du journal écrites à la main une dizaine de fois | Code | moyen | Réalisée (0.73.10) |
+| P112 | Ranger les outils communs dans le module des utilitaires | Code | moyen | Réalisée (0.73.10) |
+| P113 | Un registre unique des tables du widget | Code | moyen | Réalisée (0.73.10) |
+| P114 | Module 09 fourre-tout : FREGATA, moteur de correction et formulaire de fiche | Code | moyen | Réalisée (0.73.10) |
+| P115 | Scinder le module 19 (maîtres au pair, candidatures, infirmerie) | Code | moyen | Réalisée (0.73.10) |
+| P116 | Scinder le module 22 (modèles de documents) | Code | moyen | Réalisée (0.73.10) |
+| P117 | Fin du module 28 : usages dispersés | Code | moyen | Réalisée en partie (0.73.10), deux listes gardées |
+| P118 | Module 20 fourre-tout ; page Administration répartie sur trois modules | Code | grand | Réalisée (0.73.10) |
+| P119 | Déclarer une page à un seul endroit | Code | grand | Réalisée (0.73.10) |
 | P120 | PDF : une police complète, hébergée dans lib/, pour les noms étrangers | Suites du lot 5 | moyen | Réalisée en partie (0.73.6) |
 | P121 | Excel : passer SheetJS à la version 0.20.3 | Suites du lot 5 | petit | À faire |
 | P122 | Police Marianne : vérifier le droit de l'utiliser | Suites du lot 5 | petit | À faire |
@@ -1705,7 +1705,9 @@ Par ailleurs, les pages des week-ends, d'un plan de classe et d'un plan temporai
 
 ### P95. Numéro de version écrit à cinq endroits
 
-- [ ] À faire
+- [x] À faire
+
+**Réalisé en alpha 0.73.10.** Le numéro ne s'écrit plus qu'à un endroit, la constante `VERSION_WIDGET` du module 01. La première ligne de `00_en_tete.js` et le commentaire de tête de `src/widget.html` portent la marque `{VERSION_WIDGET}`, que `construire.js` remplace par le numéro dans `dist/` et `index.html`. La construction s'arrête si la constante manque ou est déclarée deux fois, si une autre mention « Gestion des élèves <version> » des sources ne concorde pas, ou si la première ligne de `README.md` ou de `LISEZ-MOI.txt` annonce une autre série (« alpha 0.73 »). Écart avec la proposition : ces deux fichiers gardent leur titre écrit à la main, mais seulement pour la série (à changer à l'alpha 0.74, pas à chaque publication d'essai). `banc/fichiers.js` signale la marque ; aucun test ne lisait la version ailleurs.
 
 **Constat.** La version figure dans la première ligne du module 00, dans la constante de version du module 01, dans le commentaire de `src/widget.html`, dans le titre de `README.md` et dans `LISEZ-MOI.txt`. Le script d'assemblage la lit dans le module 00 pour son message, sans vérifier que les autres concordent. Aujourd'hui, ces cinq endroits disent encore « alpha 0.72 ».
 
@@ -1719,7 +1721,9 @@ Par ailleurs, les pages des week-ends, d'un plan de classe et d'un plan temporai
 
 ### P96. Petits restes à nettoyer dans le module 01
 
-- [ ] À faire
+- [x] À faire
+
+**Réalisé en alpha 0.73.10.** Les deux commentaires orphelins de la liste des régimes connus sont retirés, et un commentaire dit que cette liste et `REGIME_MAP` ne servent que de secours tant qu'aucun régime n'est enregistré. Les fichiers 11 à 30 sont renommés pour que leur numéro de section égale leur rang (`11_section_11_…` à `30_section_30_connexion_a_grist.js`), les sous-sections du module 20 passent de « 21.x » à « 20.x », et les renvois « module N » des commentaires suivent le rang. `construire.js` n'a pas changé (même ordre de tri) ; `decouper.js` redonne les noms de `src/js`.
 
 **Constat.** La ligne de la liste des régimes connus porte deux commentaires orphelins (« date d'effet d'une simple correction de saisie », « une entrée en formation après cette date ») qui décrivaient des constantes disparues. Cette liste et le régime « Maître au pair » ne servent plus que de secours quand aucun régime n'est enregistré, sans que ce soit dit. Les fichiers 27, 29 et 30 portent des numéros de section (28, 30, 11) qui ne concordent plus avec leur rang.
 
@@ -1733,7 +1737,9 @@ Par ailleurs, les pages des week-ends, d'un plan de classe et d'un plan temporai
 
 ### P97. Code mort et petites incohérences dans l'administration, la vie scolaire et le secrétariat
 
-- [ ] À faire
+- [x] À faire
+
+**Réalisé en partie en alpha 0.73.10.** Le code mort est retiré : les informations `S.identifieSansEcriture`, `S.etapesDemarrage` et `S.plansAvant`, la liste vide `ANCIENNES_CLES_PARAM` (et le titre de section devenu faux), le filtre toujours vrai de `normaliserPlan`, le paramètre inutilisé de `nomInvite` et celui de `brancherReperes`, l'entrée « courrier » de `iconeDoc` ; la ligne du README sur `demarrerNotes` est corrigée (module 26). Le type de règle « autoriser » est gardé : le constat était inexact, il sert à la règle des colonnes d'archivage et de signalement du journal. Le reste changerait le comportement et attend une décision du propriétaire : l'ancien réglage `colonnes` de l'année, encore enregistré ; les deux colonnes de `Candidatures` jamais écrites ; le renvoi de la page d'un plan temporaire vers les cahiers ; la valeur de secours des trimestres dans la page des week-ends ; la condition toujours vraie qui coche les délégués d'office (`destinataires`) ; la valeur par défaut du réglage « recours ».
 
 **Constat.** Plusieurs restes ne servent plus ou se trompent discrètement :
 - administration : deux informations d'état écrites mais jamais lues ; un troisième type de règle (« autoriser ») traité mais jamais employé ; une lecture de secours d'anciens réglages devenue inutile depuis l'alpha 0.73, sous un titre de section désormais faux ; un ancien réglage de l'année encore enregistré ;
@@ -1751,9 +1757,9 @@ Par ailleurs, les pages des week-ends, d'un plan de classe et d'un plan temporai
 
 ### P98. Fabrication des fichiers CSV écrite deux fois
 
-- [ ] À faire
+- [x] À faire
 
-**Réalisé en partie depuis l'alpha 0.73.5.** Le CSV des tableaux de travail passe par l'outil commun (`telechargerCSV`, module 10), pour que ses cellules soient neutralisées. Reste à faire : appuyer `telechargerCSV` sur `telechargerTexte` (module 20) et n'avoir qu'une règle de nom de fichier.
+**Réalisé en alpha 0.73.10, avec une réserve.** `telechargerCSV` est appuyée sur `telechargerTexte` (les deux au module 02 : même nom, même type, même message si le navigateur bloque), et `telechargerTexte` accepte une fonction qui fabrique le texte, appelée dans son `try`. Tous les CSV passent par `celluleCSV` et `texteCSV`. Un seul outil nettoie les noms de fichiers, `nomDeFichier` (quinze copies réunies), pour tous les exports sauf le CSV des tableaux de travail : sa règle (seuls `\ / : * ? " < > |` remplacés) est gardée, car l'aligner changerait le nom du fichier (« Essai: tableau » donne « Essai_ tableau.csv », il donnerait « Essai_tableau.csv » comme l'export Excel). Décision à prendre : aligner ce CSV sur l'Excel (il faudrait adapter la référence de `t24`). (Premier temps en alpha 0.73.5 : le CSV des tableaux de travail passait déjà par `telechargerCSV`, pour que ses cellules soient neutralisées.)
 
 **Constat.** Le module des tableaux de travail fabrique ses fichiers CSV lui-même (même séparateur, même marque d'encodage, même téléchargement) au lieu d'utiliser l'outil commun du module 10, avec une autre règle pour nettoyer le nom du fichier. L'outil commun répète lui-même la mécanique de téléchargement d'un autre outil du module 20.
 
@@ -1767,7 +1773,9 @@ Par ailleurs, les pages des week-ends, d'un plan de classe et d'un plan temporai
 
 ### P99. Le PDF des statistiques repose sur un collecteur global
 
-- [ ] À faire
+- [x] À faire
+
+**Réalisé en alpha 0.73.10, au minimum prévu.** Le collecteur global `S._graphes` est remplacé par une variable du module des graphiques, `_graphesNotes` (module 02 bis), ouverte seulement pendant `collecterGraphes(dessin)` et refermée dans un `finally`, même si le dessin échoue : les graphiques d'autres pages ne peuvent plus s'y ajouter. La page des statistiques dessine ses thèmes dans `collecterGraphes` : mêmes graphiques, dans le même ordre, PDF identique. La version complète (la page construit elle-même la liste de ses graphiques) n'est pas faite : elle demanderait que `statsFormHTML` rende des données au lieu de HTML.
 
 **Constat.** Pour préparer le PDF des statistiques, les fonctions de graphique ajoutent leurs données à une liste globale que la page des statistiques ouvre puis referme. Si une erreur survient entre les deux, les graphiques d'autres pages (infirmerie, formulaire) s'y ajoutent sans bruit.
 
@@ -1781,7 +1789,9 @@ Par ailleurs, les pages des week-ends, d'un plan de classe et d'un plan temporai
 
 ### P100. L'effectif de fin de mois est calculé à deux endroits
 
-- [ ] À faire
+- [x] À faire
+
+**Réalisé en alpha 0.73.10, avec une réserve.** Une seule fonction parcourt les douze mois, `effectifsDesMois(auj, repere)` (module 06) ; le tableau des effectifs et l'effectif pluriannuel l'utilisent (`effectifsMensuelsEnCours`, module 07), avec le même nombre de calculs dans le même ordre ; l'ancien et le nouveau calcul ont été comparés à 33 120 instants dans cinq fuseaux horaires. Chaque page garde son repère « aujourd'hui » : le tableau compare les mois à minuit en temps universel du jour local, l'effectif pluriannuel à l'instant présent. Les réunir changerait l'affichage autour de minuit (68 instants sur l'année à Paris, 368 en Guadeloupe, 484 à Nouméa) : décision à prendre (se caler sur le tableau des effectifs ; il faudrait alors adapter la référence de `t33`).
 
 **Constat.** Le tableau des effectifs et l'onglet d'octobre parcourent chacun les douze mois scolaires, avec deux façons de prendre « aujourd'hui » (minuit en temps universel d'un côté, heure locale de l'autre). Un écart reste possible autour de minuit et en fin de mois.
 
@@ -1795,7 +1805,9 @@ Par ailleurs, les pages des week-ends, d'un plan de classe et d'un plan temporai
 
 ### P101. Année scolaire des titres recalculée à la main, à partir de deux sources
 
-- [ ] À faire
+- [x] À faire
+
+**Réalisé en partie en alpha 0.73.10.** Les six recalculs à la main de l'année des titres de l'intendance passent par deux outils, `anneeDebutTarifs()` (« 2026 ») et `anneeTarifs()` (« 2026-2027 ») (module 11), y compris la numérotation des avoirs (`anneeAvoir` supprimée ; les numéros « AV-2026-… » ne changent pas). Les titres fondés sur la date de rentrée (PDF des tarifs, champ `{annee_scolaire}`, accueil, effectif et son PDF, onglets d'octobre et pluriannuel) passent par `anneeScolaire()`, rangée au module 01 à côté de `DATE_RENTREE`. Les deux sources (début de la première période des tarifs, date de rentrée) sont gardées : n'en garder qu'une changerait un titre quand le calendrier des tarifs ne commence pas l'année de la rentrée. Décision à prendre : laquelle fait foi.
 
 **Constat.** Le texte « 2026-2027 » des titres de l'intendance est recomposé à la main à partir de la date de début du premier trimestre, dans six endroits (pensions, bilan, PDF des lots, avoirs, tarifs, numérotation des avoirs), alors que le PDF des tarifs se fonde sur la date de rentrée. Les deux sources peuvent donner deux années différentes.
 
@@ -1809,7 +1821,9 @@ Par ailleurs, les pages des week-ends, d'un plan de classe et d'un plan temporai
 
 ### P102. Noms qui se recouvrent : P et col
 
-- [ ] À faire
+- [x] À faire
+
+**Réalisé en alpha 0.73.10.** La fonction commune `col` s'appelle `colSaisie` (et non « colTexte » : elle peut aussi décrire une colonne d'un autre type), dans tous ses appels ; les variables locales `col` et la propriété `col` des changements ne bougent pas. Dans le module formulaire, la correspondance s'appelle `corresp` (renommage fait jeton par jeton, sans toucher aux textes ni aux commentaires). Les autres `P` locaux, hors du module formulaire, restent.
 
 **Constat.** Le nom « P » désigne à la fois une constante commune (colonnes internes de suivi : statut, date de sortie…) et, dans presque toutes les fonctions du module formulaire, la correspondance du formulaire. De même, « col » est à la fois une fonction commune et plusieurs variables locales du même module. Un ajout futur peut lire la mauvaise variable sans erreur visible.
 
@@ -1823,7 +1837,9 @@ Par ailleurs, les pages des week-ends, d'un plan de classe et d'un plan temporai
 
 ### P103. Sortir les dessins des logos du module d'état
 
-- [ ] À faire
+- [x] À faire
+
+**Réalisé en alpha 0.73.10.** Les tracés et les fonctions des logos sont dans un module à part, placé juste avant le module d'état (module 03 bis, `03_section_03b_logos_interface_beau_regard.js`) ; le module 04 passe d'environ 71 à 42 Ko. Le mot « interface » reste dessiné deux fois (logo de l'accueil, logo d'un espace) : les réunir changerait le dessin. Décision à prendre, si l'on veut un seul tracé.
 
 **Constat.** Le module qui porte l'état et toute la navigation pèse 71 Ko, dont une soixantaine pour les tracés des logos (onze lignes de 2 600 à 7 300 caractères). Elles gênent la lecture, les recherches et les comparaisons de versions. Le mot « interface » y est dessiné deux fois.
 
@@ -1837,7 +1853,9 @@ Par ailleurs, les pages des week-ends, d'un plan de classe et d'un plan temporai
 
 ### P104. Lettres PDF : en-tête, pied et ajustement de taille recopiés
 
-- [ ] À faire
+- [x] À faire
+
+**Réalisé en alpha 0.73.10.** Trois fonctions, rangées dans le moteur de documents (module 14 bis) : `logoEnteteLettre` (logo d'en-tête), `piedLettre` (logos du pied, lignes centrées, liens en bleu) et `lettreAjustee` (plus grande taille de texte qui tient sur une page, avec `tailleQuiTient` et `documentEssai` venus du conseil de discipline). Elles servent aux convocations, aux notifications, au publipostage et à l'en-tête et au pied des courriers. Les lettres sont identiques.
 
 **Constat.** Le dessin du pied des lettres (logos à gauche et à droite, lignes centrées, liens en bleu) est écrit trois fois, dont une copie dans le corps même de la convocation ; le logo d'en-tête aussi. La boucle qui réduit la taille du texte pour tenir sur une page (taille de départ, pas d'un demi-point, essai, limite de hauteur) est recopiée trois fois.
 
@@ -1851,7 +1869,9 @@ Par ailleurs, les pages des week-ends, d'un plan de classe et d'un plan temporai
 
 ### P105. Création des tables de suivi recopiée cinq fois
 
-- [ ] À faire
+- [x] À faire
+
+**Réalisé en alpha 0.73.10.** Une seule fonction, `creerTableSuivie` (module 13, avec `DECL_MODIFIE` et `DECL_CREE_LE_AUTEUR`), fait les mêmes actions dans le même ordre (création, chaque formule de date et d'auteur dans son propre appel, colonne « Élève »). Elle remplace quinze créations, au-delà des cinq citées : réglages, connexions, candidatures, fiche santé, carnet de l'infirmerie, notes entre services, dossier scolaire, modèles, avoirs, lots verrouillés, vie scolaire, week-ends, séances du conseil. Les créations groupées (FREGATA et suivi, tarifs, corbeille et consultations) restent à part : elles créent plusieurs tables en un appel, et l'ordre des actions changerait.
 
 **Constat.** Le même enchaînement (créer la table, ajouter les colonnes de date et d'auteur calculées par Grist, puis la colonne « Élève ») est recopié trois fois pour les candidatures et l'infirmerie, une fois pour les notes entre services et une fois pour les réglages.
 
@@ -1865,7 +1885,9 @@ Par ailleurs, les pages des week-ends, d'un plan de classe et d'un plan temporai
 
 ### P106. Pensions : ordre des lots et petits doublons de noms
 
-- [ ] À faire
+- [x] À faire
+
+**Réalisé en alpha 0.73.10.** Une seule fonction d'ordre des lots, `comparerLots` (avec `rangLot`), à côté de `libelleLot` (module 12), remplace les trois copies. `libelleLot(c, sinon)` sert aussi à l'infobulle d'un montant verrouillé et aux avoirs (`libLotAvoir` supprimée) ; les doublons `libLot`, `libLotP` et `tarifsDefaut` sont supprimés ; dans le bilan, la valeur locale s'appelle `totalFige`. `lotAuT` est gardée : c'est la mémoire de P85, pas un doublon.
 
 **Constat.** L'ordre d'affichage des lots de facturation est écrit trois fois (bilan, explorateur, liste des lots de la page) ; le libellé d'un lot est recalculé par une copie dans le module des avoirs et une troisième fois pour une infobulle. Plusieurs noms ne font que renvoyer à une autre fonction, et dans le bilan une valeur locale porte le même nom qu'une fonction du module, qu'elle masque.
 
@@ -1879,7 +1901,9 @@ Par ailleurs, les pages des week-ends, d'un plan de classe et d'un plan temporai
 
 ### P107. Module 13 : nom trompeur et ancienne migration à isoler
 
-- [ ] À faire
+- [x] À faire
+
+**Réalisé en alpha 0.73.10.** Le fichier s'appelle `13_section_13_donnees_d_intendance_par.js` (numéro 13 gardé). La migration « Unifier les données » forme un bloc à part en fin de fichier, encadré par un titre et une ligne de fin ; les réponses du formulaire pour l'intendance sont placées avant lui. Il pourra être retiré d'un seul tenant, avec le bandeau et le bouton de la page Pensions, quand plus aucun document n'aura les anciennes colonnes : ce retrait reste à décider plus tard.
 
 **Constat.** Le fichier du module 13 s'appelle « import du tableau de… », alors que cet import a été retiré à l'alpha 0.61. Il contient surtout une migration d'anciennes versions (réunion des données d'intendance en double), mêlée au reste.
 
@@ -1893,7 +1917,9 @@ Par ailleurs, les pages des week-ends, d'un plan de classe et d'un plan temporai
 
 ### P108. Déclarer toutes les informations d'état au même endroit
 
-- [ ] À faire
+- [x] À faire
+
+**Réalisé en alpha 0.73.10.** L'objet d'état est déclaré en entier au module 04 : 360 informations, en 23 chapitres (un par module qui les tient), avec un commentaire d'une ligne chacun. Les 168 déjà déclarées gardent leur valeur ; les 192 qui apparaissaient en cours de route valent « non définie » (`undefined`), comme avant leur déclaration, pour que les pages qui testent cette absence se comportent de même. Le banc (`t37`) refuse toute information lue ou écrite par le widget sans être déclarée, sur le code et après un tour des pages.
 
 **Constat.** L'objet qui garde l'état du widget est créé avec environ 150 informations, mais des dizaines d'autres apparaissent en cours de route sans y figurer (étape des premiers pas, pile du Retour, visite en cours, réglages d'octobre, tri et dossier des tableaux, etc.). Une faute de frappe sur un nom ne produit aucune erreur, et la liste de départ ne dit pas à quoi sert chaque information.
 
@@ -1907,7 +1933,9 @@ Par ailleurs, les pages des week-ends, d'un plan de classe et d'un plan temporai
 
 ### P109. Séparer l'accueil et l'aide
 
-- [ ] À faire
+- [x] À faire
+
+**Réalisé en alpha 0.73.10.** L'aide a son propre module, `05_section_05b_aide.js` (module 05 bis, « Aide »), placé juste après le menu : questions fréquentes, chapitre « Notre établissement » et page d'aide, sans changement.
 
 **Constat.** Le module « Menu » contient deux choses sans rapport : l'accueil et l'aide (questions fréquentes et page d'aide).
 
@@ -1921,7 +1949,9 @@ Par ailleurs, les pages des week-ends, d'un plan de classe et d'un plan temporai
 
 ### P110. Réunir les petites copies d'une même opération
 
-- [ ] À faire
+- [x] À faire
+
+**Réalisé en partie en alpha 0.73.10.** Chaque copie a été comparée à la nouvelle fonction avant d'être remplacée (`t37` garde les anciennes comme référence). Sont réunis : retrait des accents (`sansAccents` s'appuie sur `norm` ; le caractère invisible de `lettreSimple` est réécrit), pluriel (`pl`), objet simple (`estDicoJSON`), textes relus (`texteRelu`, `textesRelus`, `textesDeListe`), couleur en trois nombres (`rgbDe`), échelle des axes (`pasAxe`, `echelleAxe`), test « valeur vide » (`vide()`, 21 endroits), classes et régimes présents, élève d'après son numéro (`eleveParId`, `eleveDossier`), palette des années (`PALETTE_ANNEES`), expression de contrôle d'adresse (`ADRESSE_UTILISATEUR`). Ne sont pas réunis : `categorieAuto`, qui ne donne pas le même résultat (« ẞ » donne « SS » d'un côté, rien de l'autre) ; les trois recherches de « ma ligne d'utilisateur », qui suivent trois règles différentes (adresse coupée ou non, garde sur la personne connectée, cas de l'utilisateur unique) : décision à prendre sur la règle qui fait foi ; la confirmation en deux clics et la liste ordonnée en brouillon, motifs d'écran plus longs dont l'égalité à la lettre n'a pas pu être prouvée sans un travail dédié.
 
 **Constat.** Plusieurs petites opérations sont écrites plusieurs fois : retrait des accents (quatre versions, dont une contient des caractères invisibles fragiles au copier-coller), test « objet simple » (trois fois), conversion d'une couleur en trois nombres (quatre fois), calcul de l'échelle d'un axe de graphique (trois fois), test « valeur vide » (une quinzaine de fois), liste des classes présentes (quatre modules), deux palettes de couleurs presque identiques. Dans l'administration s'ajoutent des motifs plus longs : la confirmation en deux clics (quatre fois), la gestion d'une liste ordonnée en brouillon (classes et régimes : monter, descendre, retirer, annuler, enregistrer), la recherche de la ligne de la personne connectée dans la liste des utilisateurs (quatre fois), l'expression qui contrôle une adresse électronique (deux fois).
 
@@ -1935,7 +1965,9 @@ Par ailleurs, les pages des week-ends, d'un plan de classe et d'un plan temporai
 
 ### P111. Lignes du journal écrites à la main une dizaine de fois
 
-- [ ] À faire
+- [x] À faire
+
+**Réalisé en alpha 0.73.10.** `ligneJournal` et `ligneJournalEleve` (module 10) écrivent les dix champs dans l'ordre du journal ; elles remplacent onze lignes écrites à la main (FREGATA, annulation d'une correction, pensions, week-ends). « NOM Prénom » passe par `nomPrenomEleve` (module 02). Deux écritures restent à part, parce qu'elles ne créent pas une ligne à partir de champs : la ligne inverse de « ↶ Annuler » et la retouche d'une intégration FREGATA ; la copie sans `trim` du module des pensions (`nomX`) aussi, sinon le texte changerait.
 
 **Constat.** L'ajout d'une ligne au journal des modifications (élève, classe, champ, ancienne et nouvelle valeur, origine, date) est écrit en entier une dizaine de fois dans les pensions, les week-ends et les avoirs. Le nom « NOM Prénom » de l'élève est lui aussi recomposé dans chaque module. Un oubli de champ dans une copie donne une ligne de journal incomplète, sans erreur.
 
@@ -1949,7 +1981,9 @@ Par ailleurs, les pages des week-ends, d'un plan de classe et d'un plan temporai
 
 ### P112. Ranger les outils communs dans le module des utilitaires
 
-- [ ] À faire
+- [x] À faire
+
+**Réalisé en alpha 0.73.10.** Les outils communs sont rangés au module des utilitaires (tableau « Outils communs » du module 02 dans `docs/DOCUMENTATION_CODE.md`), les graphiques dans un module « Graphiques communs » (02 bis), la mise en forme des lettres dans un module « Lettres » placé avant celui des PDF (13 bis). Nouveaux outils : `nomDeFichier`, `eleveParId`, `nomPrenomEleve`, `classesPresentes`, `regimesPresents` ; `dateSaisie` s'appuie sur `dateHeure` ; `cle` s'appelle `cleValeurTableau`. Restent hors du module 02 : `correctionDe` (elle lit l'index des corrections des pensions), `groupeChangement` (un seul module), les outils des lettres d'une page (avec le moteur de documents, P104) ; quatre recherches d'élève ne passent pas par l'outil commun, car le texte d'erreur changerait si l'élève manquait.
 
 **Constat.** Des outils utilisés partout sont logés dans des modules de métier : la conversion des tables en lignes (module des tableaux, utilisée par dix-sept modules), les graphiques et les mois scolaires (statistiques, utilisés par sept autres), le téléchargement CSV et la mise en forme des dates (journal, utilisés par une douzaine de modules dont certains placés avant lui). Deux fonctions de date courte font presque le même travail. Un outil s'appelle « cle », nom aussi employé pour des variables locales dans une quinzaine de modules. De même, les petits outils de calcul (arrondi, montant en euros, lecture d'un nombre, copie, nom court de classe) sont dans le module des tarifs ; la lecture des valeurs JSON et des dates, dans ceux de la vie scolaire, des notes et du dossier scolaire ; la mise en forme des lettres (salutation, civilités, adresse), dans celui du conseil de discipline, alors que trois autres modules s'en servent. Le nettoyage d'un nom de fichier est recopié quatorze fois ; la recherche d'un élève par son numéro est redéfinie dans cinq pages ; trois outils relisent de la même façon une liste de textes rangée en JSON.
 
@@ -1963,7 +1997,9 @@ Par ailleurs, les pages des week-ends, d'un plan de classe et d'un plan temporai
 
 ### P113. Un registre unique des tables du widget
 
-- [ ] À faire
+- [x] À faire
+
+**Réalisé en alpha 0.73.10.** `TABLES_DU_WIDGET` (module 20, sous-section 20.7 bis) décrit chacune des 31 tables une fois (nom, droit de lecture, libellé, chargeur, corbeille, domaine, annulable, rattachée à un dossier). En sont tirées les listes de l'installation, de « Mon accès », de la sauvegarde et de sa restauration, de la corbeille, de l'annulation, des libellés, de la purge et du rechargement ; deux ordres explicites (sauvegarde, installation) gardent l'ordre du fichier et de l'écran, sans pouvoir oublier une table. Le registre est relu à chaque appel, pour suivre le chargeur du profil remplacé au démarrage. Les règles d'accès (`REGLES`) gardent leurs blocs, qui réunissent plusieurs tables par règle : `t37` vérifie que chaque table du registre y a un bloc. Les créations groupées de tables n'y passent pas encore (voir P105).
 
 **Constat.** Au moins six listes de tables se recouvrent sans être d'accord : tables attendues à l'installation, tables testées par « Mon accès », règles d'accès, tables sauvegardées, libellés des tables, chargeurs, tables rattachées à un dossier. C'est ainsi que la table des élèves sans dossier a échappé à la sauvegarde (voir P5).
 
@@ -1977,7 +2013,9 @@ Par ailleurs, les pages des week-ends, d'un plan de classe et d'un plan temporai
 
 ### P114. Module 09 fourre-tout : FREGATA, moteur de correction et formulaire de fiche
 
-- [ ] À faire
+- [x] À faire
+
+**Réalisé en alpha 0.73.10.** Le moteur des corrections et les quatre tables de suivi forment un module « Corrections et suivi » placé avant les pages (`05_section_05c_corrections_et_suivi.js`, module 05 ter) ; le formulaire « Modifier les données » est au module des élèves (06), sans sa ligne vide ; le module 09 ne garde que l'import, le rapprochement, les anomalies et la page FREGATA.
 
 **Constat.** Sous le titre « Synchronisation FREGATA », le module 09 porte aussi le moteur qui enregistre toutes les corrections du widget (utilisé par six autres modules) et le formulaire « Modifier les données » de la fiche élève. Ce formulaire garde une ligne vide, reste d'un champ retiré.
 
@@ -1991,7 +2029,9 @@ Par ailleurs, les pages des week-ends, d'un plan de classe et d'un plan temporai
 
 ### P115. Scinder le module 19 (maîtres au pair, candidatures, infirmerie)
 
-- [ ] À faire
+- [x] À faire
+
+**Réalisé en alpha 0.73.10.** L'infirmerie (fiche santé, carnet, EPS) forme le module 19 bis ; le module 19 garde les maîtres au pair et les candidatures des parents, et crée encore les trois tables dans la même fonction (`assurerTablesCandInf`), dans le même ordre. L'application du profil est à la fin de l'assemblage (module 29 bis), et `incoherences` et `confirmerAuto` au module 17. Le test des profils et la photographie du comportement ne montrent aucun écart.
 
 **Constat.** Le module 19 mêle les maîtres au pair (vie scolaire), les candidatures des parents aux élections (secrétariat), toute l'infirmerie et la dispense d'EPS. Il porte aussi des outils transverses : l'application du profil à toutes les pages, et deux outils utilisés par l'administration.
 
@@ -2005,7 +2045,9 @@ Par ailleurs, les pages des week-ends, d'un plan de classe et d'un plan temporai
 
 ### P116. Scinder le module 22 (modèles de documents)
 
-- [ ] À faire
+- [x] À faire
+
+**Réalisé en alpha 0.73.10.** Le moteur de documents (catalogue, lecture et écriture des modèles, champs, lettres, exemples, aperçu) forme le module 14 bis, juste après le module des PDF ; le module 22 ne garde que la page « Modèles de documents ». Les PDF sont identiques.
 
 **Constat.** Le module 22 mêle six sujets : lecture et écriture des modèles, champs des lettres, en-tête et pied des courriers, parties partagées avec les statistiques et les tableaux de travail, données d'exemple et aperçu des PDF (repris par le publipostage), page de réglage.
 
@@ -2019,7 +2061,9 @@ Par ailleurs, les pages des week-ends, d'un plan de classe et d'un plan temporai
 
 ### P117. Fin du module 28 : usages dispersés
 
-- [ ] À faire
+- [x] À faire
+
+**Réalisé en partie en alpha 0.73.10.** Chaque complément est rangé dans le module de son chapitre et appelé directement : fiche élève (06), statistiques (07), tableaux de travail (08), intendance (13), infirmerie (19 bis), publipostage (23). Les onglets de la fiche appellent eux-mêmes les réponses du formulaire : plus aucun onglet n'est remplacé au chargement, et leur HTML est le même qu'avant, avec et sans formulaire relié. L'information « pour compatibilité » (`S.alias`) est supprimée. Les deux listes `COUVERT_TAB` et `COUVERT_COURRIER` restent écrites à la main : les clés du formulaire ne correspondent pas une à une aux catalogues, et les calculer risquerait d'ajouter ou de retirer des colonnes ou des champs proposés. Décision à prendre : les garder ainsi, ou écrire une table de correspondance explicite.
 
 **Constat.** La dernière partie du module formulaire mêle statistiques, intendance, courriers, infirmerie et fiche élève. Elle remplace au chargement cinq onglets de la fiche définis dans le module des élèves, ce qui dépend de l'ordre des fichiers. Deux listes y recopient à la main les champs déjà proposés ailleurs. Une information est écrite « pour compatibilité » mais n'est lue nulle part.
 
@@ -2033,7 +2077,9 @@ Par ailleurs, les pages des week-ends, d'un plan de classe et d'un plan temporai
 
 ### P118. Module 20 fourre-tout ; page Administration répartie sur trois modules
 
-- [ ] À faire
+- [x] À faire
+
+**Réalisé en alpha 0.73.10.** Les onglets de réglage (liste de mise en place, année, classes et alternance, régimes, synchronisation, données et RGPD) forment le module « Administration : réglages » (17 bis) ; la recherche de l'accueil est au module 05, le PDF de la fiche au module 06 ; le module 20 ne garde que les outils communs. La page Administration se répartit désormais entre les modules 17 (page et quatre onglets), 17 bis (six onglets de réglage) et 28 (onglet Formulaire).
 
 **Constat.** Le module 20 mêle des outils transverses (chargement, annulation, corbeille, tri, sauvegarde), six onglets de l'administration (premiers pas, année, classes, régimes, synchronisation, données et RGPD), la recherche de l'accueil, le PDF de la fiche élève et l'éditeur d'alternance. La page Administration est elle-même répartie entre les modules 17, 20 et 28.
 
@@ -2047,7 +2093,9 @@ Par ailleurs, les pages des week-ends, d'un plan de classe et d'un plan temporai
 
 ### P119. Déclarer une page à un seul endroit
 
-- [ ] À faire
+- [x] À faire
+
+**Réalisé en alpha 0.73.10.** Un registre unique des pages, `PAGES_DU_WIDGET` (module 04) : vue, application du profil, domaine de droits, lectures, espace, tuiles, sous-espace, visite guidée, premiers pas. En sont tirés l'affichage, les espaces et services, les tuiles, le fil de l'espace, `DOMAINE_PAGE`, `PAGE_CHARGE` (même ordre de lecture qu'avant), la rubrique de l'aide, la visite proposée, les pages des premiers pas et l'application du profil (le dossier scolaire compris). Restent écrits à part, s'il y a lieu, le texte de la tuile, les questions d'aide et la visite d'une page nouvelle : `t37` vérifie que chaque tuile, visite et rubrique citée existe, et compare chaque table tirée du registre, page par page et profil par profil, à l'ancienne.
 
 **Constat.** Ajouter une page demande de la déclarer dans sept listes réparties sur cinq modules (affichage, espace, sous-titre, droits d'accès, chargement des données, tuile de l'accueil, plus l'aide et la visite guidée). Un oubli donne une page ouverte à tous (absente de la liste des droits) ou une erreur à l'affichage. L'application du profil à chaque page est une huitième liste : toutes les pages y sont déclarées dans le module 19, sauf le dossier scolaire, déclaré à la fin de son propre module.
 
@@ -2288,6 +2336,8 @@ Huit remarques faites par le propriétaire après avoir utilisé l'alpha 0.73.8.
 - [ ] À faire
 
 **Lien avec la rapidité (alpha 0.73.9).** Depuis P87, la liste des tuiles est une constante hors de `vueMenu` (`TUILES`, module 05) : c'est elle qu'un réglage d'ordre ou de masquage lira. Trois chiffres sont gardés d'un affichage à l'autre (`CHIFFRES_GARDES`) ; ils ne dépendent ni de l'ordre ni des tuiles masquées. Une tuile masquée ne doit pas pour autant faire calculer son chiffre.
+
+**Lien avec la réorganisation (alpha 0.73.10).** Depuis P119, l'ordre des tuiles de chaque espace et la page qu'ouvre chaque tuile viennent du registre des pages (`PAGES_DU_WIDGET`, module 04) : un réglage d'ordre ou de masquage n'aura qu'une liste à suivre.
 
 **Constat.** L'ordre et la liste des tuiles de l'accueil sont les mêmes pour tous les profils d'un service. Un secrétariat qui ne se sert pas du conseil de discipline (il le traite autrement) le voit quand même, et ne peut pas mettre le publipostage en premier.
 

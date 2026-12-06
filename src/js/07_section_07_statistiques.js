@@ -1,40 +1,8 @@
 // =====================================================================
 // 7. Statistiques
 // =====================================================================
-function compter(liste, fn) {
-  const m = new Map();
-  liste.forEach(e => { const v = fn(e); (Array.isArray(v) ? v : [v]).forEach(k => { const c = vide(k) ? 'Non renseigné' : k; m.set(c, (m.get(c) || 0) + 1); }); });
-  return [...m.entries()].sort((a, b) => b[1] - a[1]);
-}
-
-function barres(titre, donnees, { total, max = 10, couleur, action, note } = {}) {
-  let d = donnees;
-  if (d.length > max) { const reste = d.slice(max - 1).reduce((s, [, n]) => s + n, 0); d = [...d.slice(0, max - 1), [`Autres (${donnees.length - max + 1})`, reste]]; }
-  const plus = Math.max(1, ...d.map(x => x[1]));
-  if (S._graphes) S._graphes.push({ titre, d, total, note });
-  return `<section class="graphe"><h2>${esc(titre)}</h2>${action ? '<p class="note graphe-cliquable">Graphique cliquable : clique sur une barre pour voir les élèves.</p>' : ''}${d.map(([lib, n], i) => {
-    const c = typeof couleur === 'function' ? couleur(lib, i) : couleur || '#000091';
-    const cliquable = action && !String(lib).startsWith('Autres') && lib !== 'Non renseigné';
-    const tag = cliquable ? 'button' : 'div';
-    return `<${tag} class="barre-ligne" ${cliquable ? `data-action="${action}" data-valeur="${esc(lib)}" title="Voir ces élèves"` : ''}>
-      <span class="lib" title="${esc(lib)}">${esc(lib)}</span>
-      <span class="piste"><span class="rempli" style="display:block;width:${(n / plus * 100).toFixed(1)}%;background:${esc(c)}"></span></span>
-      <span class="val">${n}${total ? ` (${Math.round(n / total * 100)} %)` : ''}</span></${tag}>`;
-  }).join('')}${note ? `<p class="note">${esc(note)}</p>` : ''}</section>`;
-}
-
-function anneau(titre, donnees, { couleurs = PALETTE, action } = {}) {
-  const total = donnees.reduce((s, [, n]) => s + n, 0) || 1;
-  if (S._graphes) S._graphes.push({ titre, d: donnees, total });
-  let cumul = 0;
-  const arcs = donnees.map(([, n], i) => { const deb = cumul / total * 360; cumul += n; return `${couleurs[i % couleurs.length]} ${deb}deg ${cumul / total * 360}deg`; });
-  return `<section class="graphe"><h2>${esc(titre)}</h2>${action ? '<p class="note graphe-cliquable">Graphique cliquable : clique sur un libellé pour voir les élèves.</p>' : ''}<div class="anneau-bloc">
-    <div class="anneau" data-total="${total}" style="background:conic-gradient(${arcs.join(',')})"></div>
-    <ul class="legende">${donnees.map(([lib, n], i) => `<li><i style="background:${couleurs[i % couleurs.length]}"></i>
-      ${action ? `<a href="#" data-action="${action}" data-valeur="${esc(lib)}">${esc(lib)}</a>` : esc(lib)} : <b>${n}</b> (${Math.round(n / total * 100)} %)</li>`).join('')}</ul>
-  </div></section>`;
-}
-
+// Couleurs des années passées dans les graphiques pluriannuels (P110 : la palette était écrite deux fois, à une couleur près)
+const PALETTE_ANNEES = ['#a3aea8', '#6b4c9a', '#1d6fa3', '#5b8c2a', '#b7791f', '#a8436b', '#4a5568', '#c05621'];
 function listeStat(x) {
   const triable = !!x.evenements, parSaisie = triable && S.statTriCas !== 'classe';
   const tri = triable ? `<div class="bascule" role="group" aria-label="Ordre de la liste"><button data-tri-cas="saisie" aria-pressed="${parSaisie}">Dernières saisies d’abord</button><button data-tri-cas="classe" aria-pressed="${!parSaisie}">Par classe</button></div>` : '';
@@ -54,29 +22,24 @@ function listeStat(x) {
 }
 
 // ----- Effectif pluriannuel : saisie des années passées, année en cours calculée -----
-const MOIS_SCOLAIRES = ['Août', 'Septembre', 'Octobre', 'Novembre', 'Décembre', 'Janvier', 'Février', 'Mars', 'Avril', 'Mai', 'Juin', 'Juillet'];
+// Les douze effectifs de fin de mois de l'année en cours (null pour un mois pas encore commencé) : effectifsDesMois
+// est au module 06 (P100 ; MOIS_SCOLAIRES au module 02, P112), commun avec le tableau des effectifs ; ici les mois sont comparés à l'instant présent, comme avant.
 function effectifsMensuelsEnCours() {
-  const an = dmy(DATE_RENTREE).getUTCFullYear(), auj = new Date();
-  return MOIS_SCOLAIRES.map((m, i) => {
-    const annee = i < 5 ? an : an + 1, mo = (7 + i) % 12;
-    const debut = new Date(Date.UTC(annee, mo, 1)), fin = new Date(Date.UTC(annee, mo + 1, 0));
-    if (debut > auj) return null;
-    return effectifAu(fin > auj ? new Date(Date.UTC(auj.getFullYear(), auj.getMonth(), auj.getDate())) : fin);
-  });
+  const maintenant = new Date();
+  return effectifsDesMois(aujourdhuiUTC(maintenant), maintenant).map(x => (x.date ? x.effectif : null));
 }
 // Les effectifs enregistrés sont du JSON relu de Parametres_generaux, modifiable hors du widget : seule la forme que le widget écrit
 // lui-même est gardée (années « 2023-2024 », effectifs en nombres, listes de textes). Tout le reste est écarté à la lecture.
 const effectifSur = v => { const n = typeof v === 'number' ? v : typeof v === 'string' && v.trim() ? Number(v) : NaN; return Number.isFinite(n) ? n : null; };
-const objetEffectifs = o => !!o && typeof o === 'object' && !Array.isArray(o);
 // Historique mensuel : { année: [12 effectifs de fin de mois, ou null] }
-const nettoyerHistorique = o => !objetEffectifs(o) ? {} : Object.fromEntries(Object.keys(o).filter(a => RE_ANNEE.test(a))
+const nettoyerHistorique = o => !estDicoJSON(o) ? {} : Object.fromEntries(Object.keys(o).filter(a => RE_ANNEE.test(a))
   .map(a => [a, Array.from({ length: 12 }, (_, i) => effectifSur(Array.isArray(o[a]) ? o[a][i] : null))]));
 // Effectifs d'octobre : { année: { classe: effectif }, _annees, _classes, _masquees, _classesRetirees }
 function nettoyerOctobre(o) {
-  if (!objetEffectifs(o)) return {};
+  if (!estDicoJSON(o)) return {};
   const textes = l => (Array.isArray(l) ? l : []).filter(x => typeof x === 'string' || typeof x === 'number').map(String);
   const R = Object.fromEntries(Object.keys(o).filter(a => RE_ANNEE.test(a))
-    .map(a => [a, Object.fromEntries(Object.entries(objetEffectifs(o[a]) ? o[a] : {}).filter(([c]) => c !== '__proto__').map(([c, n]) => [c, effectifSur(n)]))]));
+    .map(a => [a, Object.fromEntries(Object.entries(estDicoJSON(o[a]) ? o[a] : {}).filter(([c]) => c !== '__proto__').map(([c, n]) => [c, effectifSur(n)]))]));
   ['_annees', '_masquees'].forEach(k => { const l = textes(o[k]).filter(a => RE_ANNEE.test(a)); if (l.length) R[k] = l; });
   ['_classes', '_classesRetirees'].forEach(k => { const l = textes(o[k]); if (l.length) R[k] = l; });
   return R;
@@ -91,14 +54,14 @@ async function chargerHistorique() {
 }
 function courbesEffectifs(series) {
   const W = 760, H = 300, g = 46, d = 16, h = 20, b = 34;
-  const vals = series.flatMap(s => s.v.filter(v => v !== null && v !== undefined && v !== ''));
+  const vals = series.flatMap(s => s.v.filter(v => !vide(v)));
   if (!vals.length) return '<p class="vide">Saisis des effectifs pour voir la courbe.</p>';
-  let min = Math.min(...vals), max = Math.max(...vals); const marge = Math.max(5, (max - min) * 0.15); min = Math.max(0, Math.floor((min - marge) / 5) * 5); max = Math.ceil((max + marge) / 5) * 5;
+  const { min, max, pas } = echelleAxe(vals);
   const x = i => g + i * (W - g - d) / 11, y = v => h + (H - h - b) * (1 - (v - min) / (max - min || 1));
-  const pas = Math.max(5, Math.ceil((max - min) / 5 / 5) * 5), graduations = [];
+  const graduations = [];
   for (let v = min; v <= max; v += pas) graduations.push(v);
   const lignes = series.map((s, i) => {
-    const pts = s.v.map((v, j) => v === null || v === undefined || v === '' ? null : [x(j), y(Number(v)), v]);
+    const pts = s.v.map((v, j) => vide(v) ? null : [x(j), y(Number(v)), v]);
     const segs = []; let cur = [];
     pts.forEach(p => { if (p) cur.push(p); else if (cur.length) { segs.push(cur); cur = []; } }); if (cur.length) segs.push(cur);
     return segs.map(sg => `<polyline fill="none" stroke="${esc(s.c)}" stroke-width="${s.fort ? 3.5 : 2}" ${s.fort ? '' : 'stroke-opacity=".85"'} points="${sg.map(p => p.slice(0, 2).join(',')).join(' ')}"/>`).join('')
@@ -132,11 +95,11 @@ function barresGroupees(groupes, series, { hauteur = 260, valeurs = true } = {})
   const etiq = groupes.map(g => lignesDe(g.nom)), nl = Math.max(1, ...etiq.map(l => l.length));
   const gauche = 46, b = 22 + nl * 13, h0 = 20, H = hauteur + (nl - 1) * 13, W = Math.max(gauche + groupes.length * lg + 10, 320);
   const y = v => h0 + (H - h0 - b) * (1 - v / max);
-  const pas = Math.max(5, Math.ceil(max / 5 / 5) * 5), grad = []; for (let v = 0; v <= max; v += pas) grad.push(v);
+  const pas = pasAxe(0, max), grad = []; for (let v = 0; v <= max; v += pas) grad.push(v);
   return `<div class="graphe-defile"><svg viewBox="0 0 ${W} ${H}" style="width:100%;max-width:${W}px;min-width:${Math.min(W, 560)}px;height:auto" role="img">
     ${grad.map(v => `<line x1="40" x2="${W - 6}" y1="${y(v)}" y2="${y(v)}" stroke="#e3e8e5"/><text x="34" y="${y(v) + 4}" text-anchor="end" font-size="11" fill="#5d6b64">${v}</text>`).join('')}
     ${groupes.map((g, i) => { const x0 = gauche + i * lg + (lg - nb * lb) / 2;
-      return series.map((s, j) => { const v = g.v[s.cle]; if (v === null || v === undefined || v === '') return ''; const x = x0 + j * lb;
+      return series.map((s, j) => { const v = g.v[s.cle]; if (vide(v)) return ''; const x = x0 + j * lb;
         return `<rect x="${x}" y="${y(Number(v))}" width="${lb - 2}" height="${Math.max(0, H - b - y(Number(v)))}" fill="${esc(s.c)}" rx="2"><title>${esc(g.nom)} · ${esc(s.nom)} : ${esc(v)}</title></rect>
           ${valeurs && nb <= 2 ? `<text x="${x + (lb - 2) / 2}" y="${y(Number(v)) - 4}" text-anchor="middle" font-size="${nb > 1 ? 9 : 11}" fill="#1d2521">${esc(v)}</text>` : ''}`; }).join('')
         + `<text x="${gauche + i * lg + lg / 2}" y="${H - b + 15}" text-anchor="middle" font-size="11" fill="#1d2521"><title>${esc(g.nom)}</title>${etiq[i].map((l, k) => `<tspan x="${gauche + i * lg + lg / 2}" dy="${k ? 13 : 0}">${esc(l)}</tspan>`).join('')}</text>`; }).join('')}
@@ -145,37 +108,36 @@ function barresGroupees(groupes, series, { hauteur = 260, valeurs = true } = {})
 // Diagramme en barres groupées dans un PDF (jsPDF), avec légende
 function dessinerBarresPDF(doc, x0, y0, W, H, groupes, seriesTout) {
   // seules les séries qui ont au moins une valeur prennent de la place
-  const series = seriesTout.filter(s => groupes.some(g => g.v[s.cle] !== null && g.v[s.cle] !== undefined && g.v[s.cle] !== ''));
-  const rgb = c => [1, 3, 5].map(k => parseInt(c.slice(k, k + 2), 16));
+  const series = seriesTout.filter(s => groupes.some(g => !vide(g.v[s.cle])));
   const max = Math.max(1, ...groupes.flatMap(g => series.map(s => Number(g.v[s.cle]) || 0)));
-  const pas = Math.max(5, Math.ceil(max / 5 / 5) * 5), haut = Math.ceil(max / pas) * pas;
+  const pas = pasAxe(0, max), haut = Math.ceil(max / pas) * pas;
   const gx = x0 + 10, lx = W - 12, bas = y0 + H - 22, top = y0 + 4, Y = v => bas - (bas - top) * v / haut;
   doc.setFontSize(7); doc.setTextColor(90); doc.setDrawColor(225); doc.setLineWidth(0.1);
   for (let v = 0; v <= haut; v += pas) { doc.line(gx, Y(v), gx + lx, Y(v)); doc.text(String(v), gx - 2, Y(v) + 1, { align: 'right' }); }
   const lg = lx / Math.max(1, groupes.length), lb = Math.min(9, (lg * 0.82) / Math.max(1, series.length));
   groupes.forEach((g, i) => {
     const xg = gx + i * lg + (lg - lb * series.length) / 2;
-    series.forEach((s, j) => { const v = g.v[s.cle]; if (v === null || v === undefined || v === '') return;
-      const xb = xg + j * lb; doc.setFillColor(...rgb(s.c)); doc.rect(xb, Y(Number(v)), lb - 0.6, bas - Y(Number(v)), 'F');
+    series.forEach((s, j) => { const v = g.v[s.cle]; if (vide(v)) return;
+      const xb = xg + j * lb; doc.setFillColor(...rgbDe(s.c)); doc.rect(xb, Y(Number(v)), lb - 0.6, bas - Y(Number(v)), 'F');
       if (lb >= 2.2) { doc.setFontSize(Math.min(6.5, Math.max(4.5, lb * 1.6))); doc.setTextColor(40); doc.text(String(v), xb + (lb - 0.6) / 2, Y(Number(v)) - 0.8, { align: 'center' }); } });
     // libellé de la classe sur une ou deux lignes, dans la largeur du groupe
     doc.setFontSize(groupes.length > 12 ? 6.5 : 7.5); doc.setTextColor(30);
     doc.text(doc.splitTextToSize(pdfTexte(g.nom), lg - 1).slice(0, 2), gx + i * lg + lg / 2, bas + 4, { align: 'center' });
   });
   let x = gx, yL = bas + 15; doc.setFontSize(8);
-  series.forEach(s => { doc.setFillColor(...rgb(s.c)); doc.rect(x, yL - 2.6, 3, 3, 'F'); doc.setTextColor(40); doc.text(pdfTexte(s.nom), x + 4.5, yL); x += doc.getTextWidth(pdfTexte(s.nom)) + 12; });
+  series.forEach(s => { doc.setFillColor(...rgbDe(s.c)); doc.rect(x, yL - 2.6, 3, 3, 'F'); doc.setTextColor(40); doc.text(pdfTexte(s.nom), x + 4.5, yL); x += doc.getTextWidth(pdfTexte(s.nom)) + 12; });
 }
 // Années et classes ajoutées ou retirées à la main (alpha 0.60) : rangées avec le détail, sous des clés qui commencent par « _ »
 const RE_ANNEE = /^(\d{4})-(\d{4})$/;
 const anneeValide = a => { const m = RE_ANNEE.exec(String(a || '').trim()); return !!m && Number(m[2]) === Number(m[1]) + 1; };
 const metaOct = O => { ['_annees', '_classes', '_masquees', '_classesRetirees'].forEach(k => { if (!Array.isArray(O[k])) O[k] = []; }); return O; };
 const anneesDe = O => Object.keys(O || {}).filter(k => RE_ANNEE.test(k));
-const aDesValeurs = v => (Array.isArray(v) ? v : Object.values(v || {})).some(x => x !== null && x !== undefined && x !== '');
+const aDesValeurs = v => (Array.isArray(v) ? v : Object.values(v || {})).some(x => !vide(x));
 // P69 : une classe dont le libellé court a changé garde ses effectifs d'octobre sous l'ancien nom. La fusion les fait passer sous le nom actuel,
 // dans le détail O ({ année: { classe: effectif } }). Rend les années où les deux classes ont chacune un effectif : rien n'est alors changé
 // (deux classes différentes ne sont pas mélangées). Sert au bouton « Fusionner » de l'onglet ; peut servir au renommage d'une classe.
 function fusionnerClassesOctobre(O, de, vers) {
-  const plein = (a, c) => { const v = (O[a] || {})[c]; return v !== undefined && v !== null && v !== ''; };
+  const plein = (a, c) => { const v = (O[a] || {})[c]; return !vide(v); };
   if (!de || !vers || de === vers) return [];
   const conflits = anneesDe(O).filter(a => plein(a, de) && plein(a, vers));
   if (conflits.length) return conflits;
@@ -184,7 +146,7 @@ function fusionnerClassesOctobre(O, de, vers) {
   return [];
 }
 function vueOctobre() {
-  const an = dmy(DATE_RENTREE).getUTCFullYear(), courante = `${an}-${an + 1}`;
+  const an = dmy(DATE_RENTREE).getUTCFullYear(), courante = anneeScolaire();
   if (!S.brouillonOct) S.brouillonOct = cloner(S.octClasses || {});
   const O = metaOct(S.brouillonOct), H = S.historique || {};
   // Années : celles qui ont des effectifs (historique mensuel ou détail par classe) et celles ajoutées à la main, sauf celles retirées, puis l'année en cours
@@ -204,7 +166,7 @@ function vueOctobre() {
   const actuelles = EFFECTIFS.map(c => c[1]);
   const anciennes = [...new Set([...annees.flatMap(a => Object.keys(O[a] || {})), ...O._classes])].filter(c => !actuelles.includes(c) && !O._classesRetirees.includes(c)).sort();
   const classes = [...actuelles, ...anciennes];
-  const couleursA = ['#a3aea8', '#6b4c9a', '#1d6fa3', '#5b8c2a', '#b7791f', '#a8436b', '#4a5568'];
+  const couleursA = PALETTE_ANNEES.slice(0, 7);   // sept couleurs seulement (la huitième n'a jamais servi ici) : mêmes couleurs qu'avant
   const seriesA = toutes.map((a, i) => ({ cle: a, nom: a, c: a === courante ? '#b42318' : couleursA[(toutes.length - 2 - i + couleursA.length * 3) % couleursA.length] }));
   const vue = S.octVue || 'classes', peutOct = peutModifier('Statistiques');
   const fusion = S.octFusion && anciennes.includes(S.octFusion.de) ? S.octFusion : { de: anciennes[0] || '', vers: '' };
@@ -213,13 +175,13 @@ function vueOctobre() {
   const grapheClasses = () => vue === 'classes'
     ? barresGroupees(classes.filter(c => toutes.some(a => Number(valeur(a, c)) > 0)).map(c => ({ nom: c, v: Object.fromEntries(toutes.map(a => [a, valeur(a, c)])) })), seriesA, { hauteur: 300 })
     : barresGroupees(toutes.map(a => ({ nom: a, v: { n: vue === 'classe' ? valeur(a, choixClasse) : null } })), [{ cle: 'n', nom: choixClasse, c: couleurClasse(choixClasse) }]);
-  const ecart = (a, c, i) => { if (i === 0) return ''; const p = valeur(toutes[i - 1], c), v = valeur(a, c); if (p === undefined || p === null || p === '' || v === undefined || v === null || v === '') return '';
+  const ecart = (a, c, i) => { if (i === 0) return ''; const p = valeur(toutes[i - 1], c), v = valeur(a, c); if (vide(p) || vide(v)) return '';
     const d = Number(v) - Number(p); return d ? `<span class="${d > 0 ? 'hausse' : 'baisse'}">${d > 0 ? '+' : ''}${d}</span>` : ''; };
   const grapheTotal = () => `${barresGroupees(toutes.map(a => ({ nom: a, v: { n: totalOct(a) } })), [{ cle: 'n', nom: 'Octobre', c: '#1d6fa3' }])}
       <p class="note">${toutes.map((a, i) => { const v = totalOct(a), p = i ? totalOct(toutes[i - 1]) : null; return v === null ? '' : `${esc(a)} : <strong>${esc(v)}</strong>${totalEstSomme(a) ? ' (somme des classes)' : ''}${p !== null && p !== undefined ? ` (${v - p >= 0 ? '+' : ''}${v - p})` : ''}`; }).filter(Boolean).join(' · ')}</p>
       ${toutes.some(totalEstSomme) ? '<p class="note">« Somme des classes » : le total d’octobre de cette année n’est pas saisi dans l’onglet « Effectif pluriannuel » ; le graphique prend la somme du détail par classe saisi ci-dessous.</p>' : ''}`;
   const piedTotal = a => `${sommeClasses(a) ?? '–'}${totalOct(a) !== null && totalOct(a) !== undefined && sommeClasses(a) !== null && sommeClasses(a) !== totalOct(a) ? `<div class="note" style="margin:0">effectif total : ${esc(totalOct(a))}</div>` : ''}`;
-  const sansDetail = () => annees.filter(a => !O[a] || !Object.values(O[a]).some(x => x !== null && x !== undefined && x !== ''));
+  const sansDetail = () => annees.filter(a => !O[a] || !Object.values(O[a]).some(x => !vide(x)));
   const noteDetail = () => (sansDetail().length ? `<p class="note">Détail par classe non renseigné pour : ${esc(sansDetail().join(', '))}. Tu peux le saisir dans le tableau.</p>` : '');
   $('#vue').innerHTML = `<div class="stats">
     <div class="stats-tete"><h1>Statistiques</h1><span style="flex:1"></span>${choixOrientation()}</div>
@@ -292,7 +254,7 @@ function vueOctobre() {
     $('#oct-fusionner').addEventListener('click', () => {
       const { de, vers } = choix();
       if (!anciennes.includes(de) || !actuelles.includes(vers)) return erreur('Choisis l’ancienne classe et la classe actuelle à réunir.');
-      const plein = (a, c) => { const v = (O[a] || {})[c]; return v !== undefined && v !== null && v !== ''; };
+      const plein = (a, c) => { const v = (O[a] || {})[c]; return !vide(v); };
       const conflits = anneesDe(O).filter(a => plein(a, de) && plein(a, vers));
       if (conflits.length) return erreur(`Fusion impossible : en ${conflits.join(', ')}, « ${de} » et « ${vers} » ont chacune un effectif. Ce sont peut-être deux classes différentes ; sinon, efface l’un des deux effectifs avant de fusionner.`);
       erreur('');
@@ -331,7 +293,7 @@ function vueOctobre() {
 }
 
 function vuePluriannuel() {
-  const an = dmy(DATE_RENTREE).getUTCFullYear(), courante = `${an}-${an + 1}`;
+  const an = dmy(DATE_RENTREE).getUTCFullYear(), courante = anneeScolaire();
   if (!S.brouillonHisto) S.brouillonHisto = cloner(S.historique || {});
   const H = S.brouillonHisto;
   // P71 : plus de cinq années imposées. Seules les années qui ont des valeurs sont affichées, avec celles ajoutées pendant cette saisie ;
@@ -340,7 +302,7 @@ function vuePluriannuel() {
   const annees = Object.keys(H).filter(a => RE_ANNEE.test(a) && a !== courante && Array.isArray(H[a]) && (aDesValeurs(H[a]) || ajoutees.includes(a))).sort();
   const proposee = (() => { let d = annees.length ? Number(annees[0].slice(0, 4)) - 1 : an - 1; if (`${d}-${d + 1}` >= courante) d = an - 1; return `${d}-${d + 1}`; })();
   const enCours = effectifsMensuelsEnCours();
-  const couleurs = ['#a3aea8', '#6b4c9a', '#1d6fa3', '#5b8c2a', '#b7791f', '#a8436b', '#4a5568', '#c05621'];
+  const couleurs = PALETTE_ANNEES;
   const series = () => [...annees.map((a, i) => ({ nom: a, v: H[a], c: couleurs[(annees.length - 1 - i) % couleurs.length] })), { nom: courante, v: enCours, c: '#b42318', fort: true }];
   // Vue linéaire : les mois de toutes les années à la suite (l'année en cours s'arrête au mois courant)
   const continu = () => [...annees.map(a => [a, H[a], false]), [courante, enCours, true]].flatMap(([a, v, c]) => MOIS_SCOLAIRES.map((m, i) => ({ annee: a, mois: i, v: v[i], courante: c })))
@@ -389,7 +351,7 @@ function vuePluriannuel() {
       avantTableau: { hauteur: 88, dessin: (doc, x, y, w, h) => {
         if (lin) dessinerCourbePDF(doc, x, y, w, h, [{ v: C.map(p => p.v), c: '#1d6fa3', fort: true }], C.map(p => p.mois === 0 ? p.annee.slice(0, 4) : ''));
         else dessinerCourbePDF(doc, x, y, w, h, series(), MOIS_SCOLAIRES.map(m => m.slice(0, 4)));
-        if (!lin) { doc.setFontSize(7.5); let lx = x + 12; series().forEach(sr => { const rgb = [1, 3, 5].map(k => parseInt(sr.c.slice(k, k + 2), 16)); doc.setFillColor(...rgb); doc.rect(lx, y + h + 2, 3, 3, 'F'); doc.setTextColor(40); doc.text(sr.nom, lx + 4.5, y + h + 4.6); lx += 30; }); }
+        if (!lin) { doc.setFontSize(7.5); let lx = x + 12; series().forEach(sr => { doc.setFillColor(...rgbDe(sr.c)); doc.rect(lx, y + h + 2, 3, 3, 'F'); doc.setTextColor(40); doc.text(sr.nom, lx + 4.5, y + h + 4.6); lx += 30; }); }
       } },
       sections: [{ entetes: ['Année', ...MOIS_SCOLAIRES.map(m => m.slice(0, 4)), 'Moyenne', 'Max'], lignes: [...annees.map(a => [a, H[a]]), [courante, enCours]].map(([a, v]) => [a, ...v.map(x => x ?? ''), moy(v) ?? '', maxi(v) ?? '']), droite: [...Array(14).keys()].map(i => i + 1) }] });
   });
@@ -436,14 +398,13 @@ async function pdfStatistiques(chiffres, graphes, sousTitre) {
 // Courbe « linéaire » : tous les mois à la suite, des années passées jusqu'à aujourd'hui
 function courbeLineaire(points) {
   const W = 900, H = 300, g = 46, d = 16, h = 20, b = 44;
-  const vals = points.filter(p => p.v !== null && p.v !== undefined && p.v !== '');
+  const vals = points.filter(p => !vide(p.v));
   if (!vals.length) return '<p class="vide">Saisis des effectifs pour voir la courbe.</p>';
-  let min = Math.min(...vals.map(p => Number(p.v))), max = Math.max(...vals.map(p => Number(p.v))); const marge = Math.max(5, (max - min) * 0.15);
-  min = Math.max(0, Math.floor((min - marge) / 5) * 5); max = Math.ceil((max + marge) / 5) * 5;
+  const { min, max, pas } = echelleAxe(vals.map(p => Number(p.v)));
   const n = points.length, x = i => g + i * (W - g - d) / Math.max(1, n - 1), y = v => h + (H - h - b) * (1 - (v - min) / (max - min || 1));
-  const pas = Math.max(5, Math.ceil((max - min) / 5 / 5) * 5), grad = []; for (let v = min; v <= max; v += pas) grad.push(v);
+  const grad = []; for (let v = min; v <= max; v += pas) grad.push(v);
   const segs = []; let cur = [];
-  points.forEach((p, i) => { if (p.v === null || p.v === undefined || p.v === '') { if (cur.length) segs.push(cur); cur = []; } else cur.push([x(i), y(Number(p.v)), p]); }); if (cur.length) segs.push(cur);
+  points.forEach((p, i) => { if (vide(p.v)) { if (cur.length) segs.push(cur); cur = []; } else cur.push([x(i), y(Number(p.v)), p]); }); if (cur.length) segs.push(cur);
   const debutsAnnee = points.map((p, i) => [p, i]).filter(([p]) => p.mois === 0);
   return `<div class="graphe-defile"><svg viewBox="0 0 ${W} ${H}" style="width:100%;max-width:${Math.round(W * 1.3)}px;min-width:640px;height:auto" role="img" aria-label="Effectifs mois par mois, en continu">
     ${grad.map(v => `<line x1="${g}" x2="${W - d}" y1="${y(v)}" y2="${y(v)}" stroke="#e3e8e5"/><text x="${g - 8}" y="${y(v) + 4}" text-anchor="end" font-size="11" fill="#5d6b64">${v}</text>`).join('')}
@@ -454,20 +415,19 @@ function courbeLineaire(points) {
 }
 // Dessin d'une courbe dans le PDF (jsPDF) : séries superposées ou vue continue
 function dessinerCourbePDF(doc, x0, y0, W, H, series, etiquettes) {
-  const vals = series.flatMap(s => s.v).filter(v => v !== null && v !== undefined && v !== '').map(Number);
+  const vals = series.flatMap(s => s.v).filter(v => !vide(v)).map(Number);
   if (!vals.length) return;
-  let min = Math.min(...vals), max = Math.max(...vals); const marge = Math.max(5, (max - min) * 0.15); min = Math.max(0, Math.floor((min - marge) / 5) * 5); max = Math.ceil((max + marge) / 5) * 5;
+  const { min, max, pas } = echelleAxe(vals);
   const n = etiquettes.length, gx = x0 + 12, lx = W - 16, X = i => gx + i * lx / Math.max(1, n - 1), Y = v => y0 + H - 10 - (H - 14) * (v - min) / (max - min || 1);
   doc.setFontSize(7); doc.setTextColor(90); doc.setDrawColor(225); doc.setLineWidth(0.1);
-  const pas = Math.max(5, Math.ceil((max - min) / 5 / 5) * 5);
   for (let v = min; v <= max; v += pas) { doc.line(gx, Y(v), gx + lx, Y(v)); doc.text(String(v), gx - 2, Y(v) + 1, { align: 'right' }); }
   const tous = Math.max(1, Math.ceil(n / 24));
   etiquettes.forEach((t, i) => { if (i % tous === 0) doc.text(pdfTexte(t), X(i), y0 + H - 3, { align: 'center' }); });
   series.forEach(s => {
-    const rgb = [1, 3, 5].map(k => parseInt(s.c.slice(k, k + 2), 16));
+    const rgb = rgbDe(s.c);
     doc.setDrawColor(...rgb); doc.setFillColor(...rgb); doc.setLineWidth(s.fort ? 0.8 : 0.45);
     let prec = null;
-    s.v.forEach((v, i) => { if (v === null || v === undefined || v === '') { prec = null; return; } const p = [X(i), Y(Number(v))]; if (prec) doc.line(prec[0], prec[1], p[0], p[1]); doc.circle(p[0], p[1], s.fort ? 0.7 : 0.45, 'F'); prec = p; });
+    s.v.forEach((v, i) => { if (vide(v)) { prec = null; return; } const p = [X(i), Y(Number(v))]; if (prec) doc.line(prec[0], prec[1], p[0], p[1]); doc.circle(p[0], p[1], s.fort ? 0.7 : 0.45, 'F'); prec = p; });
   });
 }
 
@@ -487,7 +447,7 @@ function tranchesAge(ages) {
 function vueStats() {
   if (S.ongletStats === 'pluri') return vuePluriannuel();
   if (S.ongletStats === 'octobre') return vueOctobre();
-  const classes = [...new Set(S.eleves.map(e => e[COL.classe]).filter(Boolean))].sort(triClasses);
+  const classes = classesPresentes(S.eleves);
   const tous = S.statClasse ? S.eleves.filter(e => e[COL.classe] === S.statClasse) : S.eleves;
   const L = tous.filter(estInscrit);
   const dem = tous.filter(e => e[P.statut] === DEMISSION);
@@ -518,10 +478,9 @@ function vueStats() {
   const besoins = [['PAP', L.filter(e => bool(e[COL.pap])).length], ['PAI', L.filter(e => bool(e[COL.pai])).length],
     ['PPS', L.filter(e => bool(e[COL.pps])).length], ['Aménagement d’épreuve', L.filter(e => bool(e[COL.amenagement])).length]];
 
-  S._graphes = [];
   // P50 : graphiques regroupés par thème, avec un titre et un sommaire en tête ; l'ordre des graphiques ci-dessous est aussi celui du PDF de la page.
-  // Un thème sans graphique (droit absent, classe choisie) n'est pas affiché.
-  const THEMES = [
+  // Un thème sans graphique (droit absent, classe choisie) n'est pas affiché. P99 : les graphiques dessinés ici sont ceux du PDF (graphesPDF).
+  const [THEMES, graphesPDF] = collecterGraphes(() => [
     ['effectifs', 'Effectifs et régimes', [
       S.statClasse ? '' : barres('Effectif par classe', compter(L, e => e[COL.classe]).sort((a, b) => triClasses(a[0], b[0])), { max: 30, couleur: lib => couleurClasse(lib), action: 'classe' }),
       anneau('Régime', compter(L, e => e[COL.regime]), { action: 'regime' }),
@@ -553,7 +512,7 @@ function vueStats() {
       barres('Lien du responsable n°1', compter(L, e => String(e[RESP(1).lien] || '').trim()), { total: n, couleur: '#5d6b64', max: 6 }),
       statsFormHTML(L, n),
     ]],
-  ].map(([id, titre, G]) => [id, titre, G.join('')]).filter(([, , h]) => h.trim());
+  ].map(([id, titre, G]) => [id, titre, G.join('')]).filter(([, , h]) => h.trim()));
   $('#vue').innerHTML = `<div class="stats">
     <div class="stats-tete"><h1>Statistiques</h1>${choixOrientation()}<button class="bouton second" id="stat-pdf">PDF de la page</button>
       <select id="stat-classe" aria-label="Classe"><option value="">Tout l’établissement</option>${classes.map(c => `<option ${c === S.statClasse ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></div>
@@ -563,7 +522,6 @@ function vueStats() {
       `<button class="chiffre" data-liste="${k}" aria-pressed="${S.statListe === k}" title="Afficher la liste"><b>${x.l.length}</b><span>${esc(x.court)}</span></button>`).join('')}</div>
     ${S.statListe && LISTES[S.statListe] ? listeStat(LISTES[S.statListe]) : ''}
     <div class="graphes">${THEMES.map(([id, titre, h]) => `<h2 class="section" id="stat-theme-${id}">${esc(titre)}</h2>${h}`).join('')}</div></div>`;
-  const graphesPDF = S._graphes; S._graphes = null;
   $('#stat-classe').addEventListener('input', ev => { S.statClasse = ev.target.value; vueStats(); });
   $('#vue').querySelectorAll('[data-stat-theme]').forEach(a => a.addEventListener('click', ev => { ev.preventDefault(); const h = $(`#stat-theme-${a.dataset.statTheme}`); if (h && h.scrollIntoView) h.scrollIntoView({ behavior: 'smooth', block: 'start' }); }));
   brancherOngletsStats();
@@ -599,8 +557,8 @@ function vueStats() {
         sections: [{ entetes: ['Nom', 'Prénom', 'Classe', 'Régime', 'Détail'], lignes: l.map(e => [maj(e[COL.nom]), e[COL.prenom] || '', courtClasse(e[COL.classe] || ''), e[COL.regime] || '', x.detail(e)]),
           largeurs: { 0: 40, 1: 34, 2: 24, 3: 32 }, separer: i => (l[i] || {})[COL.classe] || '' }] }); });
     if ($('#sl-csv')) $('#sl-csv').addEventListener('click', () => { const x = LISTES[S.statListe], ev = saisies();
-      if (ev) return telechargerCSV(`${x.titre} par date de saisie`.replace(/[^\p{L}\d]+/gu, '_'), ['Saisi le', 'Nom', 'Prénom', 'Classe', 'Changement', 'Saisi par'], ev.map(v => [dateSaisie(v.le), maj(v.e[COL.nom]), v.e[COL.prenom], v.e[COL.classe], v.texte, v.auteur]));
-      telechargerCSV(x.titre.replace(/[^\p{L}\d]+/gu, '_'), ['Nom', 'Prénom', 'Classe', 'Régime', 'Détail'], trierEleves(x.l).map(e => [maj(e[COL.nom]), e[COL.prenom], e[COL.classe], e[COL.regime], x.detail(e)])); });
+      if (ev) return telechargerCSV(nomDeFichier(`${x.titre} par date de saisie`), ['Saisi le', 'Nom', 'Prénom', 'Classe', 'Changement', 'Saisi par'], ev.map(v => [dateSaisie(v.le), maj(v.e[COL.nom]), v.e[COL.prenom], v.e[COL.classe], v.texte, v.auteur]));
+      telechargerCSV(nomDeFichier(x.titre), ['Nom', 'Prénom', 'Classe', 'Régime', 'Détail'], trierEleves(x.l).map(e => [maj(e[COL.nom]), e[COL.prenom], e[COL.classe], e[COL.regime], x.detail(e)])); });
   };
   brancherListe();
   $('#vue').querySelectorAll('[data-action]').forEach(b => b.addEventListener('click', ev => {
@@ -612,3 +570,35 @@ function vueStats() {
   }));
 }
 
+
+// ----- Origine sociale et professions des responsables, d'après les réponses du formulaire (alpha 0.72 ; P117 : venu du module 28) -----
+const PCS_GROUPES = ['Très favorisée', 'Favorisée', 'Moyenne', 'Défavorisée', 'Non renseignée'];
+function groupePCS(v) {
+  const t = norm(texteForm(v)).trim(); if (!t) return 'Non renseignée';
+  const m = /^(\d{2})\b/.exec(t);
+  if (m) { const c = Number(m[1]);
+    if ([23, 31, 33, 34, 35, 37, 38, 42].includes(c)) return 'Très favorisée';
+    if ([43, 44, 45, 46, 47, 48, 73].includes(c)) return 'Favorisée';
+    if ([10, 11, 12, 13, 21, 22, 52, 53, 54, 55, 56, 71, 72].includes(c)) return 'Moyenne';
+    if ((c >= 61 && c <= 69) || c === 76 || (c >= 81 && c <= 86)) return 'Défavorisée';
+    return 'Non renseignée'; }
+  if (/cadre|ingenieur|profession liberale|chef d entreprise|professeur|enseignant|instituteur/.test(t)) return 'Très favorisée';
+  if (/technicien|infirmi|profession intermediaire|contremaitre|agent de maitrise|educateur/.test(t)) return 'Favorisée';
+  if (/agricult|exploitant|artisan|commer|employe|policier|militaire|secretaire/.test(t)) return 'Moyenne';
+  if (/ouvrier|chauffeur|chomeur|sans activite|sans emploi|au foyer|inactif/.test(t)) return 'Défavorisée';
+  return 'Non renseignée';
+}
+// Alpha 0.73.3 (constat 79) : la profession est rangée dans la famille protégée « familiales » ; les deux graphiques ne s'affichent qu'à un profil
+// qui la lit, pour tout l'établissement (jamais pour une classe choisie) et à partir de SEUIL_STATS_FORM élèves ; une profession citée moins de
+// SEUIL_MODALITE fois rejoint « Autres professions » : aucun chiffre ne désigne une famille
+const SEUIL_STATS_FORM = 10, SEUIL_MODALITE = 5;
+function statsFormHTML(L, n) {
+  const c1 = COL_F('r1_csp');
+  if (!voitFamille() || S.statClasse || L.length < SEUIL_STATS_FORM || !infoPresente('r1_csp') || !L.some(e => !vide(e[c1]))) return '';
+  const g = compter(L, e => groupePCS(e[c1])).sort((a, b) => PCS_GROUPES.indexOf(a[0]) - PCS_GROUPES.indexOf(b[0]));
+  const brut = compter(L, e => [1, 2, 3].map(k => texteForm(e[COL_F(`r${k}_csp`)]).trim()).filter(Boolean)).filter(([k]) => k !== 'Non renseigné');
+  const autres = brut.filter(([, v]) => v < SEUIL_MODALITE).reduce((t, [, v]) => t + v, 0);
+  const prof = [...brut.filter(([, v]) => v >= SEUIL_MODALITE), ...(autres ? [['Autres professions', autres]] : [])];
+  return barres('Origine sociale', g, { total: n, couleur: '#6b4c9a', note: 'D’après la profession du responsable 1, regroupée comme au ministère de l’Éducation nationale (DEPP) : très favorisée, favorisée, moyenne, défavorisée. Affiché pour tout l’établissement seulement.' })
+    + barres('Professions des responsables', prof, { couleur: '#5d6b64', max: 10, note: `Chaque responsable compte une fois ; une profession citée moins de ${SEUIL_MODALITE} fois est comptée dans « Autres professions ».` });
+}

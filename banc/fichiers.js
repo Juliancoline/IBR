@@ -1,4 +1,5 @@
-// Fichiers lus par le banc : le code construit (dist/widget_eleves_JS.js), le corps de la page (src/widget.html, repris tel quel par index.html)
+// Fichiers lus par le banc : le code construit (dist/widget_eleves_JS.js), le corps de la page (src/widget.html, repris tel quel par index.html,
+// sauf la marque {VERSION_WIDGET} de son commentaire de tête, que construire.js remplace par le numéro de version : P95)
 // et les données de test (banc/donnees/)
 const fs = require('fs'), path = require('path');
 const dist = path.join(__dirname, '..', 'dist'), donnees = path.join(__dirname, 'donnees');

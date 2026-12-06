@@ -1,5 +1,5 @@
 // =====================================================================
-// 22. Pensions : avoirs sur les lots verrouillés (démissions, montants revus à la baisse)
+// 21. Pensions : avoirs sur les lots verrouillés (démissions, montants revus à la baisse)
 // =====================================================================
 // Un lot verrouillé a été validé par l'agence comptable : ses montants ne bougent plus. Si un élève de ce lot
 // démissionne (ou si son montant baisse), la différence se rend par un AVOIR, rangé à part dans l'onglet « Avoirs ».
@@ -34,11 +34,9 @@ async function assurerTableAvoirs() {
     for (const c of COLS_BOURSE_AVOIR.filter(c => !cols.includes(c))) { try { await appliquerActions([['AddColumn', T_AVO, c, { type: 'Text', isFormula: false }]]); } catch (e) { if (!/already exists/i.test(e.message)) throw e; } }
     return;
   }
-  await appliquerActions([['AddTable', T_AVO, [col('Numero'), col('Dossier'), col('Eleve'), col('Classe'), col('Periode'), col('Lot'), col('Tiers'), col('Mode'),
-    col('Montant_facture'), col('Montant_du'), col('Bourse_facturee'), col('Bourse_recalculee'), col('Reliquat_bourse'), col('Reversement_bourse'), col('Complement_pension'), col('Montant'), col('Motif'), col('Statut'), col('Commentaire'), col('Cree_le', 'DateTime:Europe/Paris'), col('Cree_par'), col('Transmis_le')]]]);
-  for (const d of [['ModifyColumn', T_AVO, 'Cree_le', { formula: 'NOW()', recalcWhen: 0 }], ['ModifyColumn', T_AVO, 'Cree_par', { formula: FORMULE_AUTEUR, recalcWhen: 0 }]]) {
-    try { await appliquerActions([d]); } catch (e) { /* ignoré */ }
-  }
+  await creerTableSuivie(T_AVO, [colSaisie('Numero'), colSaisie('Dossier'), colSaisie('Eleve'), colSaisie('Classe'), colSaisie('Periode'), colSaisie('Lot'), colSaisie('Tiers'), colSaisie('Mode'),
+    colSaisie('Montant_facture'), colSaisie('Montant_du'), colSaisie('Bourse_facturee'), colSaisie('Bourse_recalculee'), colSaisie('Reliquat_bourse'), colSaisie('Reversement_bourse'), colSaisie('Complement_pension'), colSaisie('Montant'), colSaisie('Motif'), colSaisie('Statut'), colSaisie('Commentaire'), colSaisie('Cree_le', 'DateTime:Europe/Paris'), colSaisie('Cree_par'), colSaisie('Transmis_le')],
+    { declencheurs: [['Cree_le', 'NOW()'], ['Cree_par', FORMULE_AUTEUR]], quand: 0 });
 }
 async function chargerAvoirs() {
   S.avoirs = [];
@@ -48,10 +46,10 @@ async function chargerAvoirs() {
 const avoirsEmis = () => (S.avoirs || []).filter(a => a.Statut !== 'Ignoré');
 const avoirsDe = (dossier, periode) => avoirsEmis().filter(a => String(a.Dossier) === String(dossier) && (!periode || a.Periode === periode));
 const ignoreAvoir = (dossier, periode) => (S.avoirs || []).find(a => a.Statut === 'Ignoré' && String(a.Dossier) === String(dossier) && a.Periode === periode);
-const anneeAvoir = () => String(S.tarifs.trimestres[0].debut).slice(-4);
 // AV- pour un avoir, RG- pour une régularisation sans avoir (reliquat, reversement ou complément seuls)
 // Un numéro est une pièce comptable (P40) : unique, et jamais redonné. Le plus grand numéro attribué est gardé dans un compteur (réglage
 // « compteur_avoirs » de Pension_parametres, par préfixe et par année : { "AV-2026": 12 }) : supprimer le dernier avoir ne libère pas son numéro.
+// L'année des numéros est celle du début de la première période des tarifs (anneeDebutTarifs, module 11 ; P101), comme les titres de l'intendance.
 const CLE_COMPTEUR_AVOIRS = 'compteur_avoirs';
 const numeroAvoirMax = (liste, prefixe, an) => Math.max(0, ...liste.map(a => (new RegExp(`^${prefixe}-${an}-(\\d+)$`).exec(a.Numero || '') || [])[1]).filter(Boolean).map(Number));
 const compteurAvoirsSur = v => { let c = v; if (typeof v === 'string') { try { c = JSON.parse(v || '{}'); } catch (e) { c = {}; } }
@@ -59,14 +57,14 @@ const compteurAvoirsSur = v => { let c = v; if (typeof v === 'string') { try { c
 const numeroAvoir = (prefixe, an, n) => `${prefixe}-${an}-${String(n).padStart(3, '0')}`;
 // Numéro proposé d'après ce que le widget a chargé : provisoire, le vrai numéro est fixé par creerAvoirNumerote au moment d'écrire
 function prochainNumeroAvoir(prefixe = 'AV') {
-  const an = anneeAvoir(), n = Math.max(numeroAvoirMax(S.avoirs || [], prefixe, an), compteurAvoirsSur(S.compteurAvoirs)[`${prefixe}-${an}`] || 0);
+  const an = anneeDebutTarifs(), n = Math.max(numeroAvoirMax(S.avoirs || [], prefixe, an), compteurAvoirsSur(S.compteurAvoirs)[`${prefixe}-${an}`] || 0);
   return numeroAvoir(prefixe, an, n + 1);
 }
 // Création d'un avoir numéroté (P40) : la liste et le compteur sont relus juste avant d'écrire, le numéro est calculé puis écrit, et l'on vérifie
 // qu'il n'existe qu'une fois. Deux agents en même temps : le plus ancien des deux avoirs garde le numéro, l'autre poste renumérote le sien.
 // Le compteur est écrit hors « Annuler » : annuler la création ne rend pas le numéro. Renvoie le numéro définitif.
 async function creerAvoirNumerote(l, libelle) {
-  const prefixe = /^RG-/.test(l.Numero || '') ? 'RG' : 'AV', an = anneeAvoir(), cle = `${prefixe}-${an}`;
+  const prefixe = /^RG-/.test(l.Numero || '') ? 'RG' : 'AV', an = anneeDebutTarifs(), cle = `${prefixe}-${an}`;
   await assurerTableAvoirs(); await assurerTablesPension();
   const lire = async () => { const tables = await listerTables();
     const avoirs = tables.includes(T_AVO) ? enLignes(await grist.docApi.fetchTable(T_AVO)) : [];
@@ -102,7 +100,7 @@ function propositionsAvoirs(base) {
     // Boursier : la bourse est recalculée par le service des bourses. Avoir = facturé − (pension due hors bourse − bourse recalculée) − avoirs déjà émis
     const bourseCalc = r2(nombre(x.calc.lignes[k].bourse)), duHB = r2(du + bourseCalc), bourseFact = r2(nombre(f.l.bourse));
     // bourse à retenir : la dernière bourse recalculée déjà saisie dans une régularisation, sinon celle du calcul de pension
-    const derniere = avoirsDe(dossier, t.nom).filter(a => a.Bourse_recalculee !== undefined && a.Bourse_recalculee !== null && a.Bourse_recalculee !== '').pop();
+    const derniere = avoirsDe(dossier, t.nom).filter(a => !vide(a.Bourse_recalculee)).pop();
     const bourseDue = derniere ? r2(nombre(derniere.Bourse_recalculee)) : bourseCalc, duNet = r2(duHB - bourseDue);
     const dj = dejaRegul(dossier, t.nom), deja = dj.avoir, z0 = repartirRegul(facture, dj, duNet), ecart = r2(-z0.delta);
     if (ecart < seuilAvoir()) return;
@@ -113,7 +111,6 @@ function propositionsAvoirs(base) {
   }));
   return L;
 }
-const libLotAvoir = lot => /^comp/.test(lot) ? titreComp(lot) : (LOTS.find(z => z[0] === lot) || [])[1] || lot;
 
 // Détail d'une régularisation (sous le montant de l'avoir)
 const lignesRegul = z => ['reliquat', 'reversement', 'complement'].filter(k => z[k]).map(k => `${LIB_REGUL[k]} : ${eur(z[k])}`);
@@ -124,11 +121,11 @@ function vueAvoirs(base, ongletsP) {
   const nb = { demissions: toutes.filter(p => !p.ignore && p.demission).length, baisses: toutes.filter(p => !p.ignore).length, ignorees: toutes.filter(p => p.ignore).length };
   const emis = [...avoirsEmis()].sort((a, b) => String(b.Numero || '').localeCompare(String(a.Numero || '')));
   const total = r2(emis.reduce((s, a) => s + nombre(a.Montant), 0)), aTrans = emis.filter(a => a.Statut !== 'Transmis');
-  const nomX = x => `${maj(x.e[COL.nom])} ${x.e[COL.prenom] || ''}`.trim();
+  const nomX = x => nomPrenomEleve(x.e);
   // Élèves figés dans un lot verrouillé, pour un avoir saisi à la main
   const figes = base.flatMap(x => tri.map((t, k) => x.figes[k] ? { x, k, t } : null).filter(Boolean));
   $('#vue').innerHTML = `<div class="page" style="max-width:1300px">
-    <div class="actions" style="margin-bottom:12px"><h1 style="margin:0">Pensions ${esc(tri[0].debut.slice(-4))}-${Number(tri[0].debut.slice(-4)) + 1}</h1></div>
+    <div class="actions" style="margin-bottom:12px"><h1 style="margin:0">Pensions ${esc(anneeTarifs(tri))}</h1></div>
     ${ongletsP}
     <p class="intro">Un lot verrouillé ne se modifie plus : ce qui a été facturé en trop se rend par un <strong>avoir</strong>. Le widget compare, pour chaque trimestre verrouillé,
       le montant facturé et le montant dû aujourd’hui (après une démission, par exemple). Crée l’avoir, ou ignore la proposition si rien n’est à rendre.</p>
@@ -139,7 +136,7 @@ function vueAvoirs(base, ongletsP) {
       <tbody>${visibles.map((p, i) => `<tr>
         <td class="s"><button class="lien-eleve" data-fiche-av="${idSur(p.x.e.id)}"><strong>${esc(maj(p.x.e[COL.nom]))}</strong>&nbsp;${esc(p.x.e[COL.prenom] || '')}</button>
           <div class="note" style="margin:0">${esc(courtClasse(p.x.e[COL.classe] || ''))}${p.demission ? ' · démissionnaire' : ''}</div></td>
-        <td class="s">${esc(p.periode)}<div class="note" style="margin:0">🔒 ${esc(libLotAvoir(p.lot))}</div></td>
+        <td class="s">${esc(p.periode)}<div class="note" style="margin:0">🔒 ${esc(libelleLot(p.lot))}</div></td>
         <td class="montant">${eur(p.facture)}${p.bourseFact ? `<div class="note" style="margin:0">dont bourse − ${eur(p.bourseFact)}</div>` : ''}</td>
         <td class="montant">${p.boursier ? `${eur(p.duHB)}<div class="note" style="margin:0">hors bourse</div>` : eur(p.du)}</td>
         <td class="s">${!p.boursier ? '<span class="note" style="margin:0">non boursier</span>' : p.ignore ? '–' : `<input type="text" inputmode="decimal" data-av-bourse="${i}" value="${esc(String(p.bourseDue).replace('.', ','))}" style="width:80px;text-align:right" aria-label="Bourse recalculée pour le trimestre"> €
@@ -159,9 +156,9 @@ function vueAvoirs(base, ongletsP) {
       ${aTrans.length ? `<button class="bouton second" id="av-pdf-trans">PDF des avoirs à transmettre (${aTrans.length})</button>` : ''}</div>
       <div class="conteneur-table"><table class="travail"><thead><tr><th>N°</th><th>Élève</th><th>Trimestre et lot</th><th>Tiers payeur</th><th class="montant">Montant</th><th>Motif</th><th>Statut</th><th></th></tr></thead>
       <tbody>${emis.map(a => `<tr><td class="s"><strong>${esc(a.Numero || '')}</strong><div class="note" style="margin:0">${esc(dateHeure(a.Cree_le))} · ${esc(String(a.Cree_par || '').replace(/\s*\(.*$/, ''))}</div></td>
-        <td class="s">${esc(a.Eleve || '')}<div class="note" style="margin:0">${esc(courtClasse(a.Classe || ''))}</div></td><td class="s">${esc(a.Periode || '')}<div class="note" style="margin:0">${esc(libLotAvoir(a.Lot || ''))}</div></td>
+        <td class="s">${esc(a.Eleve || '')}<div class="note" style="margin:0">${esc(courtClasse(a.Classe || ''))}</div></td><td class="s">${esc(a.Periode || '')}<div class="note" style="margin:0">${esc(libelleLot(a.Lot || ''))}</div></td>
         <td class="s">${esc(a.Tiers || '')}<div class="note" style="margin:0">${esc(libMode(a.Mode || ''))}</div></td><td class="montant"><strong>${nombre(a.Montant) ? eur(nombre(a.Montant)) : '–'}</strong></td>
-        <td class="s" style="white-space:normal;min-width:180px;max-width:280px">${esc(a.Motif || '')}${a.Bourse_recalculee !== undefined && a.Bourse_recalculee !== null && a.Bourse_recalculee !== '' ? `<div class="note" style="margin:0">bourse : ${eur(nombre(a.Bourse_facturee))} facturée → ${eur(nombre(a.Bourse_recalculee))} recalculée</div>` : ''}${lignesRegul({ reliquat: nombre(a.Reliquat_bourse), reversement: nombre(a.Reversement_bourse), complement: nombre(a.Complement_pension) }).map(t => `<div class="motifs-cas" style="margin:2px 0 0">${esc(t)}</div>`).join('')}</td>
+        <td class="s" style="white-space:normal;min-width:180px;max-width:280px">${esc(a.Motif || '')}${!vide(a.Bourse_recalculee) ? `<div class="note" style="margin:0">bourse : ${eur(nombre(a.Bourse_facturee))} facturée → ${eur(nombre(a.Bourse_recalculee))} recalculée</div>` : ''}${lignesRegul({ reliquat: nombre(a.Reliquat_bourse), reversement: nombre(a.Reversement_bourse), complement: nombre(a.Complement_pension) }).map(t => `<div class="motifs-cas" style="margin:2px 0 0">${esc(t)}</div>`).join('')}</td>
         <td class="s">${peut ? `<select data-av-statut="${idSur(a.id)}">${STATUTS_AVOIR.map(s => `<option ${(a.Statut || 'À transmettre') === s ? 'selected' : ''}>${s}</option>`).join('')}</select>` : esc(a.Statut || 'À transmettre')}
           ${a.Transmis_le ? `<div class="note" style="margin:0">le ${esc(a.Transmis_le)}</div>` : ''}</td>
         <td style="white-space:nowrap"><button class="bouton second petit" data-av-pdf="${idSur(a.id)}">PDF</button>${peut && a.Statut !== 'Transmis' ? ` <button class="retirer" data-av-suppr="${idSur(a.id)}" title="Supprimer cet avoir">✕</button>` : ''}</td></tr>`).join('')
@@ -169,7 +166,7 @@ function vueAvoirs(base, ongletsP) {
       ${peut ? `<details style="margin-top:12px"><summary>Créer un avoir à la main</summary>
         <div class="actions" style="margin-top:8px;align-items:flex-end">
           <label class="champ"><div class="lbl">Élève et trimestre verrouillé</div><select id="av-m-sel" style="min-width:320px"><option value="">Choisir…</option>${figes.map(({ x, k, t }) =>
-            `<option value="${idSur(x.e.id)}|${k}">${esc(nomX(x))} · ${esc(t.nom)} (${esc(libLotAvoir(x.figes[k].v.Lot))}, ${eur(x.figes[k].l.total)})</option>`).join('')}</select></label>
+            `<option value="${idSur(x.e.id)}|${k}">${esc(nomX(x))} · ${esc(t.nom)} (${esc(libelleLot(x.figes[k].v.Lot))}, ${eur(x.figes[k].l.total)})</option>`).join('')}</select></label>
           <label class="champ"><div class="lbl">Montant (€)</div><input type="text" id="av-m-montant" style="width:100px"></label>
           <label class="champ"><div class="lbl">Bourse recalculée (€, boursiers)</div><input type="text" id="av-m-bourse" style="width:110px" placeholder="facultatif"></label>
           <label class="champ"><div class="lbl">Reliquat de bourse à verser (€)</div><input type="text" id="av-m-reliquat" style="width:110px" placeholder="facultatif"></label>
@@ -241,12 +238,12 @@ function vueAvoirs(base, ongletsP) {
   }));
   $('#vue').querySelectorAll('[data-av-pdf]').forEach(b => b.addEventListener('click', () => pdfAvoirs([emis.find(a => a.id === Number(b.dataset.avPdf))])));
   if ($('#av-pdf-trans')) $('#av-pdf-trans').addEventListener('click', () => pdfAvoirs(aTrans));
-  $('#av-csv').addEventListener('click', () => telechargerCSV(`Avoirs_pensions_${anneeAvoir()}`, ['Numéro', 'Créé le', 'Créé par', 'Élève', 'Classe', 'Trimestre', 'Lot', 'Tiers payeur', 'Mode', 'Facturé', 'Dû', 'Bourse facturée', 'Bourse recalculée', 'Avoir', 'Reliquat de bourse à verser', 'Reversement de bourse dû', 'Complément à facturer', 'Motif', 'Statut', 'Transmis le'],
-    emis.map(a => [a.Numero, dateHeure(a.Cree_le), a.Cree_par, a.Eleve, a.Classe, a.Periode, libLotAvoir(a.Lot || ''), a.Tiers, libMode(a.Mode || ''), a.Montant_facture, a.Montant_du, a.Bourse_facturee || '', a.Bourse_recalculee || '', a.Montant, a.Reliquat_bourse || '', a.Reversement_bourse || '', a.Complement_pension || '', a.Motif, a.Statut, a.Transmis_le || ''])));
-  $('#av-pdf-liste').addEventListener('click', () => exporterPDF({ modele: 'avoirs-liste', nom: `Avoirs pensions ${anneeAvoir()}`, titre: `Avoirs sur pensions ${anneeAvoir()}-${Number(anneeAvoir()) + 1}`,
+  $('#av-csv').addEventListener('click', () => telechargerCSV(`Avoirs_pensions_${anneeDebutTarifs()}`, ['Numéro', 'Créé le', 'Créé par', 'Élève', 'Classe', 'Trimestre', 'Lot', 'Tiers payeur', 'Mode', 'Facturé', 'Dû', 'Bourse facturée', 'Bourse recalculée', 'Avoir', 'Reliquat de bourse à verser', 'Reversement de bourse dû', 'Complément à facturer', 'Motif', 'Statut', 'Transmis le'],
+    emis.map(a => [a.Numero, dateHeure(a.Cree_le), a.Cree_par, a.Eleve, a.Classe, a.Periode, libelleLot(a.Lot || ''), a.Tiers, libMode(a.Mode || ''), a.Montant_facture, a.Montant_du, a.Bourse_facturee || '', a.Bourse_recalculee || '', a.Montant, a.Reliquat_bourse || '', a.Reversement_bourse || '', a.Complement_pension || '', a.Motif, a.Statut, a.Transmis_le || ''])));
+  $('#av-pdf-liste').addEventListener('click', () => exporterPDF({ modele: 'avoirs-liste', nom: `Avoirs pensions ${anneeDebutTarifs()}`, titre: `Avoirs sur pensions ${anneeTarifs()}`,
     sousTitre: `${emis.length} avoirs · ${eur(total)} · au ${new Date().toLocaleDateString('fr-FR')}`, paysage: true,
     sections: [{ entetes: ['N°', 'Élève', 'Classe', 'Trimestre', 'Lot', 'Tiers payeur', 'Montant', 'Motif', 'Statut'], droite: [6],
-      lignes: emis.map(a => [a.Numero, a.Eleve, courtClasse(a.Classe || ''), a.Periode, libLotAvoir(a.Lot || ''), a.Tiers, eur(nombre(a.Montant)), a.Motif, a.Statut]),
+      lignes: emis.map(a => [a.Numero, a.Eleve, courtClasse(a.Classe || ''), a.Periode, libelleLot(a.Lot || ''), a.Tiers, eur(nombre(a.Montant)), a.Motif, a.Statut]),
       pied: ['Total', '', '', '', '', '', eur(total), '', ''], largeurs: { 0: 24, 6: 22, 8: 24 } }] }));
   if ($('#av-m-creer')) $('#av-m-creer').addEventListener('click', () => {
     const [id, k] = ($('#av-m-sel').value || '').split('|').map(Number), x = base.find(y => y.e.id === id), m = r2(nombre($('#av-m-montant').value));
@@ -270,7 +267,7 @@ async function pdfAvoirs(liste, { apercu = false, modeleForce = null } = {}) {
     const doc = new window.jspdf.jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' }), W = 210, mg = 18;
     liste.forEach((a, i) => {
       if (i) doc.addPage();
-      const vars = { ...varsModele(), numero: a.Numero || '', eleve: a.Eleve || '', classe: a.Classe || '', trimestre: a.Periode || '', lot: libLotAvoir(a.Lot || ''), tiers: a.Tiers || '',
+      const vars = { ...varsModele(), numero: a.Numero || '', eleve: a.Eleve || '', classe: a.Classe || '', trimestre: a.Periode || '', lot: libelleLot(a.Lot || ''), tiers: a.Tiers || '',
         montant: eur(nombre(a.Montant)), reliquat_bourse: nombre(a.Reliquat_bourse) ? eur(nombre(a.Reliquat_bourse)) : '',
         reversement_bourse: nombre(a.Reversement_bourse) ? eur(nombre(a.Reversement_bourse)) : '', complement_pension: nombre(a.Complement_pension) ? eur(nombre(a.Complement_pension)) : '', facture: eur(nombre(a.Montant_facture)), du: eur(nombre(a.Montant_du)), motif: a.Motif || '',
         bourse_facturee: a.Bourse_facturee ? eur(nombre(a.Bourse_facturee)) : '', bourse_recalculee: a.Bourse_recalculee ? eur(nombre(a.Bourse_recalculee)) : '' };
@@ -279,7 +276,7 @@ async function pdfAvoirs(liste, { apercu = false, modeleForce = null } = {}) {
       doc.setTextColor(20); doc.setFont('helvetica', 'normal'); doc.setFontSize(10);
       const infos = [['Élève', `${vars.eleve}${vars.classe ? ` (${vars.classe})` : ''}`], ['Tiers payeur', vars.tiers], ['Trimestre', vars.trimestre], ['Facture d’origine', vars.lot],
         ['Montant facturé', vars.facture],
-        ...(a.Bourse_recalculee !== undefined && a.Bourse_recalculee !== null && a.Bourse_recalculee !== '' ? [['Bourse déduite sur la facture', eur(nombre(a.Bourse_facturee))], ['Bourse recalculée', eur(nombre(a.Bourse_recalculee))]] : []),
+        ...(!vide(a.Bourse_recalculee) ? [['Bourse déduite sur la facture', eur(nombre(a.Bourse_facturee))], ['Bourse recalculée', eur(nombre(a.Bourse_recalculee))]] : []),
         ['Montant dû', vars.du], ['Date', a.Cree_le ? dateHeure(a.Cree_le).slice(0, 10) : vars.date]];
       doc.autoTable({ startY: y, margin: { left: mg, right: mg }, theme: 'plain', body: infos.map(([l, v]) => [pdfTexte(l), pdfTexte(v)]),
         styles: { fontSize: 10, cellPadding: 1.6 }, columnStyles: { 0: { cellWidth: 45, fontStyle: 'bold', textColor: 80 } } });
@@ -306,6 +303,6 @@ async function pdfAvoirs(liste, { apercu = false, modeleForce = null } = {}) {
       piedCourrier(doc, M);
     });
     if (apercu) return { buffer: doc.output('arraybuffer'), pages: doc.internal.getNumberOfPages() };
-    doc.save(`${(liste.length === 1 ? `Avoir ${liste[0].Numero}` : `Avoirs ${liste.length}`).replace(/[^\p{L}\d]+/gu, '_')}.pdf`); etat(`${liste.length} avoir${liste.length > 1 ? 's' : ''} édité${liste.length > 1 ? 's' : ''}`);
+    doc.save(`${nomDeFichier(liste.length === 1 ? `Avoir ${liste[0].Numero}` : `Avoirs ${liste.length}`)}.pdf`); etat(`${liste.length} avoir${liste.length > 1 ? 's' : ''} édité${liste.length > 1 ? 's' : ''}`);
   } catch (err) { if (apercu) throw err; etat(''); erreur(`Édition impossible : ${err.message}`); }
 }

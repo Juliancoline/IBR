@@ -1,10 +1,10 @@
 // =====================================================================
-// 16. Vie scolaire : récapitulatif des autorisations et cahiers
+// 15. Vie scolaire : récapitulatif des autorisations et cahiers
 // =====================================================================
 const T_VSC = 'Vie_scolaire_eleves';
 // Libellés courts des autorisations (mêmes données que l'onglet Vie scolaire de la fiche)
 // P56 : par clé d'autorisation, jamais par rang. P64 : les deux présences sont sans heure ici ; dès que les dossiers sont lus, leur libellé court
-// et leur phrase prennent l'heure de la question reliée (majAutorisationsForm, module 29 : « Présent dès 8h » à l'établissement pilote).
+// et leur phrase prennent l'heure de la question reliée (majAutorisationsForm, module 28 : « Présent dès 8h » à l'établissement pilote).
 const AUT_COURTS = { presentMatin: 'Présent le matin', presentSoir: 'Présent le soir', sortieSansCours: 'Sortie sans cours', repasMercredi: 'Repas mercredi midi', sortieMercredi: 'Sortie mercredi AM',
   departMercredi: 'Part mercredi, retour jeudi', majeurInterlocuteur: 'Majeur interlocuteur', associations: 'Activités associations', photos: 'Photos scolaires', image: 'Droit à l’image', voix: 'Voix' };
 const AUTS = [...AUTORISATIONS.map(([l, c, cle]) => ({ c, long: l, court: AUT_COURTS[cle], cle })), { c: COL.vehicule, long: 'Élève véhiculé', court: 'Véhiculé' }];
@@ -90,7 +90,7 @@ let _vscoEnLecture = 0;   // P86 : lectures de la table en cours (une copie en c
 let _vscoLectures = 0;    // P86 : avance au début et à la fin de chaque lecture (majVieScolaire : une lecture a-t-elle touché la copie pendant l'écriture ?)
 const _ordreVsco = ordreLectures();
 // P89 : rend la table telle que Grist vient de la donner (ou null) : majVieScolaire, qui la relit juste avant d'écrire, la transmet comme état
-// d'avant (opts.avant, module 21) au lieu de la faire lire une seconde fois.
+// d'avant (opts.avant, module 20) au lieu de la faire lire une seconde fois.
 // P86 : chaque lecture construit sa copie à part et la pose en une fois, à son arrivée (ordreLectures, module 02) ; jusque-là la copie précédente
 // reste en place. Deux lectures qui se chevauchent ne remplissent plus la même copie, et une lecture partie plus tôt ne remplace pas la copie
 // d'une lecture partie plus tard. Lecture échouée ou table absente : copie vide, comme avant.
@@ -108,7 +108,7 @@ async function chargerVieScolaire() {
 async function assurerTableVieScolaire() {
   if (!(await structureModifiable())) return;
   const tables = await listerTables();
-  if (!tables.includes(T_VSC)) { await appliquerActions([['AddTable', T_VSC, [col('Dossier'), col('Chambre'), col('Remarque'), col('Eleve')]]]); await colonneEleveCalculee(T_VSC); }
+  if (!tables.includes(T_VSC)) await creerTableSuivie(T_VSC, [colSaisie('Dossier'), colSaisie('Chambre'), colSaisie('Remarque'), colSaisie('Eleve')], { eleve: true });
 }
 // P86 : la table est relue juste avant d'écrire (la ligne de l'élève peut avoir été créée entre-temps par une autre personne), mais plus après :
 // la copie en mémoire reçoit les valeurs envoyées et le numéro de ligne rendu par Grist. Seulement quand l'écriture a été seule à toucher la
@@ -142,8 +142,8 @@ function vueAutorisations() {
   const AUTRES = autsAutres(), onglet = S.aOnglet === 'image' || (S.aOnglet === 'autres' && AUTRES.length) ? S.aOnglet : 'es';
   const SET = onglet === 'image' ? AUTS_IMAGE : onglet === 'autres' ? AUTRES : AUTS_RECAP;
   const q = norm(S.aQ).trim(), ins = trierEleves(S.eleves.filter(estInscrit));
-  const classes = [...new Set(ins.map(e => e[COL.classe]).filter(Boolean))].sort(triClasses);
-  const regimes = [...new Set(ins.map(e => e[COL.regime]).filter(Boolean))].sort();
+  const classes = classesPresentes(ins);
+  const regimes = regimesPresents(ins);
   const aAut = S.aAut === '' || S.aAut === undefined || !SET[S.aAut] ? '' : S.aAut;
   const base = ins.filter(e => (!S.aClasse || e[COL.classe] === S.aClasse) && (!S.aRegime || e[COL.regime] === S.aRegime));
   let L = base.filter(e => (aAut === '' || (S.aVal === 'nr' ? repAut(e[SET[aAut].c], e, SET[aAut].c) === '' : repAut(e[SET[aAut].c], e, SET[aAut].c) === (S.aVal || 'Oui')))
@@ -267,11 +267,10 @@ const libCase = c => c.t === 'perso' || c.t === 'couloir' ? (c.nom || LIB_CASE[c
 const PUBLICS = [['F', 'Internes filles (lycée)'], ['G', 'Internes garçons (lycée)'], ['bts', 'Étudiants de BTS'], ['tous', 'Tous les internes']];
 // Anciens plans (deux rangées « haut » et « bas ») convertis au format générique.
 // Le JSON d'un plan peut être modifié hors du widget : rangées et cases sont ramenées à la forme attendue (type de case connu, nombre de lits)
-const estDicoJSON = o => !!o && typeof o === 'object' && !Array.isArray(o);   // un objet JSON (ni liste, ni texte, ni null) ; sert aussi aux modules suivants
 const litsSurs = v => { const n = Number(v); return Number.isFinite(n) && n > 0 ? n : 0; };
 function normaliserPlan(p, cle) {
   if (!estDicoJSON(p)) return p;
-  if (!p.rangees) p.rangees = [p.haut || [], p.bas || []].filter(r => r.length || true);
+  if (!p.rangees) p.rangees = [p.haut || [], p.bas || []];
   delete p.haut; delete p.bas;
   p.rangees = (Array.isArray(p.rangees) ? p.rangees : []).map(rg => (Array.isArray(rg) ? rg : []).filter(estDicoJSON));
   p.rangees.flat().forEach(c => { if (!TYPES_CASE.some(x => x[0] === c.t)) c.t = 'perso'; if (c.t === 'chambre') c.lits = litsSurs(c.lits); });
@@ -528,11 +527,10 @@ function vuePlan(qui) {
     });
     return;
   }
-  const eleve = id => S.eleves.find(e => e.id === Number(id));
   if ($('#plan-cahier')) $('#plan-cahier').addEventListener('click', () => { S.cahier = CAHIER_PUBLIC[pub]; S.cTri = 'chambre'; aller('cahiers'); });
   $('#vue').querySelectorAll('[data-fiche-vie]').forEach(b => b.addEventListener('click', () => { ouvrirFiche(Number(b.dataset.ficheVie), 'vie'); }));
-  $('#vue').querySelectorAll('[data-placer]').forEach(sl => sl.addEventListener('change', async () => { if (!sl.value) return; await majVieScolaire(eleve(sl.value), { Chambre: sl.dataset.placer }); vuePlan(qui); }));
-  $('#vue').querySelectorAll('[data-retirer]').forEach(b => b.addEventListener('click', async () => { await majVieScolaire(eleve(b.dataset.retirer), { Chambre: '' }); vuePlan(qui); }));
+  $('#vue').querySelectorAll('[data-placer]').forEach(sl => sl.addEventListener('change', async () => { if (!sl.value) return; await majVieScolaire(eleveParId(sl.value), { Chambre: sl.dataset.placer }); vuePlan(qui); }));
+  $('#vue').querySelectorAll('[data-retirer]').forEach(b => b.addEventListener('click', async () => { await majVieScolaire(eleveParId(b.dataset.retirer), { Chambre: '' }); vuePlan(qui); }));
   $('#plan-editer').addEventListener('click', () => { S.brouillonPlan = cloner(S.plans[qui]); S.planAttendu = cloner(S.plans[qui]); S.planEdition = qui; S.peConfSuppr = false; S.peConfEcrase = false; vuePlan(qui); });
   $('#plan-pdf').addEventListener('click', () => pdfPlan(plan, occupants, `${lits} lits · ${places} élèves placés`));
 }
@@ -565,7 +563,7 @@ async function pdfPlan(plan, occupants, resume) {
       });
     });
     doc.setFontSize(7.5); doc.setTextColor(120); doc.setFont('helvetica', 'normal'); doc.text(pdfTexte(`${nomEtab() ? `${nomEtab()} · ` : ''}édité le ${new Date().toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })}`), mx, H - 6);
-    doc.save(`${`Plan_${plan.titre}`.replace(/[^\p{L}\d]+/gu, '_')}.pdf`); etat('PDF téléchargé');
+    doc.save(`${nomDeFichier(`Plan_${plan.titre}`)}.pdf`); etat('PDF téléchargé');
   } catch (err) { etat(''); erreur(`Édition du PDF impossible : ${err.message}`); }
 }
 
@@ -593,7 +591,7 @@ function vueCahiers() {
   const q = norm(S.cQ).trim();
   const duCahier = ins.filter(filtre);   // P83 : les élèves du cahier, une fois par affichage
   let L = duCahier.filter(e => (!S.cClasse || e[COL.classe] === S.cClasse) && (!q || norm(`${e[COL.nom]} ${e[COL.prenom]} ${vsco(e).Chambre || ''}`).includes(q)));
-  const classes = [...new Set(duCahier.map(e => e[COL.classe]).filter(Boolean))].sort(triClasses);
+  const classes = classesPresentes(duCahier);
   const internat = k === 'garcons' || k === 'filles' || k === 'bts';
   const triDefaut = internat ? 'chambre' : 'classe', tri = S.cTri || triDefaut;
   const parNom = (a, b) => String(a[COL.nom]).localeCompare(String(b[COL.nom]), 'fr') || String(a[COL.prenom]).localeCompare(String(b[COL.prenom]), 'fr');
@@ -707,9 +705,8 @@ function vueCahiers() {
   $('#c-classe').addEventListener('input', ev => { S.cClasse = ev.target.value; vueCahiers(); });
   if ($('#c-tri')) $('#c-tri').addEventListener('input', ev => { S.cTri = ev.target.value; vueCahiers(); });
   $('#vue').querySelectorAll('[data-fiche-vie]').forEach(b => b.addEventListener('click', () => { ouvrirFiche(Number(b.dataset.ficheVie), 'vie'); }));
-  const eleve = id => S.eleves.find(e => e.id === Number(id));
-  $('#vue').querySelectorAll('[data-chambre]').forEach(i => i.addEventListener('change', async () => { const v = i.value.trim(); await majVieScolaire(eleve(i.dataset.chambre), { Chambre: /^\d+$/.test(v) ? `CH ${Number(v)}` : v }); if (tri === 'chambre') vueCahiers(); }));
-  $('#vue').querySelectorAll('[data-remarque]').forEach(i => i.addEventListener('change', () => majVieScolaire(eleve(i.dataset.remarque), { Remarque: i.value.trim() })));
+  $('#vue').querySelectorAll('[data-chambre]').forEach(i => i.addEventListener('change', async () => { const v = i.value.trim(); await majVieScolaire(eleveParId(i.dataset.chambre), { Chambre: /^\d+$/.test(v) ? `CH ${Number(v)}` : v }); if (tri === 'chambre') vueCahiers(); }));
+  $('#vue').querySelectorAll('[data-remarque]').forEach(i => i.addEventListener('change', () => majVieScolaire(eleveParId(i.dataset.remarque), { Remarque: i.value.trim() })));
   const sous = `${desc} · ${L.length} élèves${S.cClasse ? ` · ${courtClasse(S.cClasse)}` : ''}`;
   $('#c-csv').addEventListener('click', () => telechargerCSV(titre, (pdf.csv || pdf).entetes, (pdf.csv || pdf).lignes));
   $('#c-pdf').addEventListener('click', () => exporterPDF({ modele: `cahier-${S.cahier}`, nom: titre, titre, sousTitre: `${sous} · ${typeof pdf.sousTitre === 'function' ? pdf.sousTitre() : pdf.sousTitre}`, sections: pdf.sections, paysage: pdf.paysage !== false, bordsNets: true, annotations: pdf.annotations || null }));
@@ -740,7 +737,6 @@ function vueCahiers() {
 
 // ----- Week-ends (étudiants post-bac internes, ou le public réglé dans Tarifs) : présences cochées par les surveillants, facturées à la nuitée -----
 const T_WE = 'Weekends_BTS';
-const isoJ = d => d.toISOString().slice(0, 10);
 const jourFr = iso => new Date(iso + 'T12:00:00Z').toLocaleDateString('fr-FR', { weekday: 'short', day: '2-digit', month: '2-digit', timeZone: 'UTC' });
 let _weEnLecture = 0;   // P86 : lectures de la table en cours (voir majWeekend)
 let _weLectures = 0;    // P86 : avance au début et à la fin de chaque lecture (comme _vscoLectures)
@@ -774,7 +770,7 @@ async function chargerWeekends() {
 async function assurerTableWeekends() {
   if (!(await structureModifiable())) return;
   const tables = await listerTables();
-  if (!tables.includes(T_WE)) { await appliquerActions([['AddTable', T_WE, [col('Dossier'), col('Nuits'), col('Annee'), col('Integre'), col('Eleve')]]]); await colonneEleveCalculee(T_WE); }
+  if (!tables.includes(T_WE)) await creerTableSuivie(T_WE, [colSaisie('Dossier'), colSaisie('Nuits'), colSaisie('Annee'), colSaisie('Integre'), colSaisie('Eleve')], { eleve: true });
 }
 const weDe = e => S.we.get(String(e[COL.dossier])) || { nuits: new Set(), annee: false, integre: new Set() };
 // P86 : la table est relue juste avant d'écrire (les nuits cochées entre-temps par une autre personne sont gardées), mais plus après : la copie en
@@ -812,13 +808,13 @@ function vendredisAnnee() {
 // Nuits facturées du week-end qui commence le vendredi v (P75) : vendredi et samedi, ou celles réglées dans Tarifs (vendredi, samedi, dimanche)
 const nuitsDuWE = v => reglagesWE().nuits.map(j => { const d = new Date(v + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + (j + 2) % 7); return isoJ(d); });
 // Nuits « à l'année » : toutes les nuits facturées (vendredis et samedis, sauf autre réglage), pendant les trimestres (pas pendant les vacances)
-function enTrimestre(iso) { const d = new Date(iso + 'T00:00:00Z'); return (S.tarifs || tarifsDefaut()).trimestres.some(t => d >= dmy(t.debut) && d < dmy(t.fin)); }
+function enTrimestre(iso) { const d = new Date(iso + 'T00:00:00Z'); return (S.tarifs || tarifsNeutres()).trimestres.some(t => d >= dmy(t.debut) && d < dmy(t.fin)); }
 // P83 : les nuits « à l'année » (toutes les nuits facturées de l'année scolaire, hors vacances) ne dépendent que des réglages : elles sont gardées
 // tant que la rentrée, la fin d'année, les nuits facturées et les dates des trimestres sont les mêmes (clé comparée à chaque appel), au lieu de
 // reconstruire la liste des vendredis pour chaque élève
 let _nuitsAnnee = { cle: null, nuits: [] };
 function nuitsAnneeWE() {
-  const T = S.tarifs || tarifsDefaut();
+  const T = S.tarifs || tarifsNeutres();
   const cle = JSON.stringify([DATE_RENTREE, (S.tarifs || {}).dateProlongation ?? null, nuitsWESures((S.tarifs || {}).weekendNuits), T.trimestres.map(t => [t.debut, t.fin])]);
   if (_nuitsAnnee.cle !== cle) _nuitsAnnee = { cle, nuits: vendredisAnnee().flatMap(v => nuitsDuWE(v)).filter(enTrimestre) };
   return _nuitsAnnee.nuits;
@@ -834,9 +830,9 @@ const bilanNuits = (e, auj = isoJ(new Date())) => { const w = weDe(e), toutes = 
 // Nuits non intégrées : passées seulement (par défaut), ou aussi celles à venir (estimation, intégration anticipée)
 const nuitsNonIntegrees = (e, avecFutur = false) => { const w = weDe(e), auj = isoJ(new Date()); return nuitsEleve(e).filter(n => (avecFutur || n <= auj) && !w.integre.has(n)); };
 // (les nuits à venir non intégrées : champ f de bilanNuits, P83)
-const prixNuit = () => Number((S.tarifs || tarifsDefaut()).nuiteeWE) || 0;
+const prixNuit = () => Number((S.tarifs || tarifsNeutres()).nuiteeWE) || 0;
 const etudiantsWE = () => trierEleves(S.eleves.filter(e => regimeWE(e) && concerneWE(e)));
-function trimestreDe(iso) { const d = new Date(iso + 'T00:00:00Z'), T = (S.tarifs || tarifsDefaut()).trimestres; const i = T.findIndex(t => d >= dmy(t.debut) && d <= dmy(t.fin)); return i >= 0 ? T[i].nom : (T.find(t => d < dmy(t.debut)) || T[T.length - 1]).nom; }
+function trimestreDe(iso) { const d = new Date(iso + 'T00:00:00Z'), T = (S.tarifs || tarifsNeutres()).trimestres; const i = T.findIndex(t => d >= dmy(t.debut) && d <= dmy(t.fin)); return i >= 0 ? T[i].nom : (T.find(t => d < dmy(t.debut)) || T[T.length - 1]).nom; }
 
 // Intégration à la pension d'un trimestre (montant + dates), sans toucher aux trimestres verrouillés
 async function integrerWeekends(eleves, trim, avecFutur = false) {
@@ -853,9 +849,9 @@ async function integrerWeekends(eleves, trim, avecFutur = false) {
       actions.push(ex ? ['UpdateRecord', T_AJU, ex.id, { Donnees: JSON.stringify(data) }] : ['AddRecord', T_AJU, null, { Dossier: d, Donnees: JSON.stringify(data) }]);
       const w = weDe(e), integre = JSON.stringify([...new Set([...w.integre, ...nuits])].sort());
       actions.push(w.id ? ['UpdateRecord', T_WE, w.id, { Integre: integre }] : ['AddRecord', T_WE, null, { Dossier: d, Nuits: '[]', Annee: '', Integre: integre }]);
-      actions.push(['AddRecord', T_JOU, null, { Dossier: d, Eleve: `${maj(e[COL.nom])} ${e[COL.prenom] || ''}`.trim(), Classe: e[COL.classe] || '', Champ: `Pension ${trim} : nuitées de week-end`,
-        Colonne: '_weekend', Ancienne_valeur: '', Nouvelle_valeur: `${nuits.length} nuit${nuits.length > 1 ? 's' : ''}, ${eur(nuits.length * prixNuit())} (${nuits.map(jourFr).join(', ')})`,
-        Origine: 'Vie scolaire : intégration des week-ends', Date_effet: '', Saisi_le: new Date().toISOString() }]);
+      actions.push(ligneJournalEleve(e, { champ: `Pension ${trim} : nuitées de week-end`,
+        colonne: '_weekend', avant: '', apres: `${nuits.length} nuit${nuits.length > 1 ? 's' : ''}, ${eur(nuits.length * prixNuit())} (${nuits.map(jourFr).join(', ')})`,
+        origine: 'Vie scolaire : intégration des week-ends' }, d));
     }
     for (let i = 0; i < actions.length; i += 300) await appliquerActions(actions.slice(i, i + 300));
     await Promise.all([chargerPension(), chargerWeekends(), chargerSuivi(tablesSuiviDe(actions))]);   // P89 : du suivi, le journal n'est relu que s'il a changé (pas sans nuit à intégrer)
@@ -869,8 +865,8 @@ async function annulerIntegrationWE(e, trim) {
     const data = cloner(ex.d), nuits = data[trim].weekendNuits || []; delete data[trim].weekend; delete data[trim].weekendNuits;
     const w = weDe(e), integre = [...w.integre].filter(n => !nuits.includes(n));
     await appliquerActions([['UpdateRecord', T_AJU, ex.id, { Donnees: JSON.stringify(data) }], ...(w.id ? [['UpdateRecord', T_WE, w.id, { Integre: JSON.stringify(integre) }]] : []),
-      ['AddRecord', T_JOU, null, { Dossier: d, Eleve: `${maj(e[COL.nom])} ${e[COL.prenom] || ''}`.trim(), Classe: e[COL.classe] || '', Champ: `Pension ${trim} : nuitées de week-end`, Colonne: '_weekend',
-        Ancienne_valeur: `${nuits.length} nuits intégrées`, Nouvelle_valeur: 'Intégration annulée', Origine: 'Pension : annulation', Date_effet: '', Saisi_le: new Date().toISOString() }]]);
+      ligneJournalEleve(e, { champ: `Pension ${trim} : nuitées de week-end`, colonne: '_weekend',
+        avant: `${nuits.length} nuits intégrées`, apres: 'Intégration annulée', origine: 'Pension : annulation' }, d)]);
     await Promise.all([chargerPension(), chargerWeekends(), chargerSuivi()]); etat('Intégration annulée'); vuePension();   // le journal est touché : les quatre tables de suivi sont relues, comme avant P89
   } catch (err) { erreur('Annulation impossible : ' + err.message); }
 }
@@ -932,7 +928,6 @@ function vueWeekends() {
         <td class="montant">${tot}</td><td class="montant ${ni ? 'fort' : ''}">${ni ? eur(ni * prix) : '–'}${b.f.length ? `<div class="note" style="margin:0">dont ${eur(b.f.length * prix)} à venir</div>` : ''}</td></tr>`; }).join('') || `<tr><td colspan="${6 + NU.length}" class="vide">${tagWE() === 'BTS' ? 'Aucun étudiant de BTS interne.' : tagWE() ? 'Aucun étudiant post-bac interne.' : 'Aucun élève concerné (public réglé dans Tarifs).'}</td></tr>`}</tbody></table></div>
     <div class="actions" style="margin-top:10px"><span style="flex:1"></span><button class="bouton second" id="we-pdf">PDF de la feuille du week-end</button></div>
   </div>`;
-  const eleve = id => S.eleves.find(e => e.id === Number(id));
   $('#c-retour').addEventListener('click', () => { S.cahier = null; S.esConfSuppr = null; vueCahiers(); });
   $('#we-semaine').addEventListener('input', ev => { S.weSemaine = ev.target.value; vueWeekends(); });
   $('#we-prec').addEventListener('click', () => { S.weSemaine = V[iv - 1]; vueWeekends(); });
@@ -940,14 +935,14 @@ function vueWeekends() {
   $('#we-classe').addEventListener('input', ev => { S.weClasse = ev.target.value; vueWeekends(); });
   $('#vue').querySelectorAll('[data-fiche-vie]').forEach(b => b.addEventListener('click', () => { ouvrirFiche(Number(b.dataset.ficheVie), 'vie'); }));
   $('#vue').querySelectorAll('[data-we-nuit]').forEach(cb => cb.addEventListener('change', async () => {
-    const n = cb.dataset.nuit; await majWeekend(eleve(cb.dataset.weNuit), c => { if (cb.checked) c.nuits.add(n); else c.nuits.delete(n); }); vueWeekends();
+    const n = cb.dataset.nuit; await majWeekend(eleveParId(cb.dataset.weNuit), c => { if (cb.checked) c.nuits.add(n); else c.nuits.delete(n); }); vueWeekends();
   }));
-  $('#vue').querySelectorAll('[data-we-annee]').forEach(cb => cb.addEventListener('change', async () => { await majWeekend(eleve(cb.dataset.weAnnee), c => { c.annee = cb.checked; }); vueWeekends(); }));
+  $('#vue').querySelectorAll('[data-we-annee]').forEach(cb => cb.addEventListener('change', async () => { await majWeekend(eleveParId(cb.dataset.weAnnee), c => { c.annee = cb.checked; }); vueWeekends(); }));
   if ($('#we-trim')) {
     $('#we-trim').addEventListener('input', ev => { S.weTrim = ev.target.value; });
     $('#we-futur').addEventListener('change', ev => { S.weFutur = ev.target.checked; vueWeekends(); });
     $('#we-tout').addEventListener('click', async () => { await integrerWeekends(aIntegrer.map(x => x.e), $('#we-trim').value, futur); vueWeekends(); });
-    $('#vue').querySelectorAll('[data-we-integrer]').forEach(b => b.addEventListener('click', async () => { await integrerWeekends([eleve(b.dataset.weIntegrer)], $('#we-trim').value, futur); vueWeekends(); }));
+    $('#vue').querySelectorAll('[data-we-integrer]').forEach(b => b.addEventListener('click', async () => { await integrerWeekends([eleveParId(b.dataset.weIntegrer)], $('#we-trim').value, futur); vueWeekends(); }));
   }
   $('#we-pdf').addEventListener('click', () => exporterPDF({ modele: 'weekend', nom: `Week-end ${ven}`, titre: `Présences du week-end du ${jourFr(NU[0])}${NU.length > 1 ? ` au ${jourFr(NU[NU.length - 1])}` : ''}`, paysage: false, bordsNets: true,
     sousTitre: `${tagWE() ? `${Maj(publicWE())} internes` : 'Élèves concernés'} · ${eur(prix)} la nuit · cases pré-cochées : présences déjà enregistrées`,
@@ -977,13 +972,13 @@ function planTempSur(d, id) {
 }
 async function enregistrerPlanTemp(p) {
   const tables = await listerTables();
-  if (!tables.includes(T_PTMP) && await structureModifiable()) await appliquerActions([['AddTable', T_PTMP, [col('Titre'), col('Date'), col('Base'), col('Donnees')]]]);
+  if (!tables.includes(T_PTMP) && await structureModifiable()) await appliquerActions([['AddTable', T_PTMP, [colSaisie('Titre'), colSaisie('Date'), colSaisie('Base'), colSaisie('Donnees')]]]);
   const { id, ...donnees } = p, champs = { Titre: p.titre, Date: p.dateIso, Base: p.base, Donnees: JSON.stringify(donnees) };
   const r = await appliquerActions([id ? ['UpdateRecord', T_PTMP, id, champs] : ['AddRecord', T_PTMP, null, champs]]);
   await chargerPlansTemp();
   return id || r.retValues[0];
 }
-const nomInvite = (p, i) => `Invité ${i}`;
+const nomInvite = i => `Invité ${i}`;
 function nouveauPlanTemp(base, avecEleves) {
   const plan = normaliserPlan(cloner(S.plans[base]), base), placements = {};
   if (avecEleves) elevesPlan(base).forEach(e => { const k = cleCh(e); if (k) (placements[k] ??= []).push({ t: 'e', d: String(e[COL.dossier]) }); });
@@ -995,8 +990,7 @@ function vuePlanTemp() {
   const chambres = chambresPlan(p.plan);
   const cleEl = it => it.t === 'e' ? `e:${it.d}` : `i:${it.n}`;
   const places = new Set(Object.values(p.placements).flat().map(cleEl));
-  const eleveDe = d => S.eleves.find(e => String(e[COL.dossier]) === String(d));
-  const libelle = it => { if (it.t === 'i') return { nom: nomInvite(p, it.n), sous: p.organisme || 'invité' }; const e = eleveDe(it.d); return e ? { nom: `${maj(e[COL.nom])} ${e[COL.prenom] || ''}`, sous: courtClasse(e[COL.classe] || '') } : { nom: 'Élève inconnu', sous: '' }; };
+  const libelle = it => { if (it.t === 'i') return { nom: nomInvite(it.n), sous: p.organisme || 'invité' }; const e = eleveDossier(it.d); return e ? { nom: `${maj(e[COL.nom])} ${e[COL.prenom] || ''}`, sous: courtClasse(e[COL.classe] || '') } : { nom: 'Élève inconnu', sous: '' }; };
   const disponibles = [...elevesPlan(p.base).filter(e => !places.has(`e:${e[COL.dossier]}`)).map(e => ({ t: 'e', d: String(e[COL.dossier]) })),
     ...Array.from({ length: Math.min(300, Number(p.invites) || 0) }, (_, i) => ({ t: 'i', n: i + 1 })).filter(it => !places.has(cleEl(it)))];
   const lits = chambres.reduce((s, c) => s + (Number(c.lits) || 0), 0), occ = Object.values(p.placements).reduce((s, l) => s + l.length, 0);
@@ -1008,7 +1002,7 @@ function vuePlanTemp() {
       <ul>${l.map((it, j) => { const L2 = libelle(it); return `<li class="${it.t === 'i' ? 'invite' : ''}"><span style="font-weight:600;font-size:12px">${esc(L2.nom)}</span><span class="cl">${esc(L2.sous)}</span>
         <button class="retirer" data-pt-retirer="${esc(k)}.${j}" aria-label="Retirer">✕</button></li>`; }).join('')}</ul>
       ${!plein && disponibles.length ? `<select data-pt-placer="${esc(k)}"><option value="">+ Ajouter…</option>
-        ${disponibles.some(it => it.t === 'i') ? `<optgroup label="Invités">${disponibles.filter(it => it.t === 'i').map(it => `<option value="${esc(cleEl(it))}">${esc(nomInvite(p, it.n))}</option>`).join('')}</optgroup>` : ''}
+        ${disponibles.some(it => it.t === 'i') ? `<optgroup label="Invités">${disponibles.filter(it => it.t === 'i').map(it => `<option value="${esc(cleEl(it))}">${esc(nomInvite(it.n))}</option>`).join('')}</optgroup>` : ''}
         <optgroup label="Élèves">${disponibles.filter(it => it.t === 'e').map(it => { const L2 = libelle(it); return `<option value="${esc(cleEl(it))}">${esc(L2.nom)} (${esc(L2.sous)})</option>`; }).join('')}</optgroup></select>` : ''}</div>`;
   };
   $('#vue').innerHTML = `<div class="page" style="max-width:none">

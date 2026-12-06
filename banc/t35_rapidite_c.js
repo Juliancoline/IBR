@@ -430,7 +430,7 @@ const outils = E => {
   await essai('P82', async () => {
     // Le remplacement de l'ancien import reste copié dans la corbeille et annulable, qu'une colonne nouvelle arrive ou non (c'est le cas depuis que
     // les colonnes nouvelles sont ajoutées à part) ; la table transmise par l'appelant évite la seconde lecture de l'ancien import.
-    const errP = await attendre(`(async () => { if (!(await listerTables()).includes(T_FREG)) await appliquerActions([['AddTable', T_FREG, [col('Importe_le'), col('Fichier')]]]);
+    const errP = await attendre(`(async () => { if (!(await listerTables()).includes(T_FREG)) await appliquerActions([['AddTable', T_FREG, [colSaisie('Importe_le'), colSaisie('Fichier')]]]);
       if (!('Essai_a' in (await grist.docApi.fetchTable(T_FREG)))) await appliquerActions([['AddColumn', T_FREG, 'Essai_a', { type: 'Text', isFormula: false }]]);
       await appliquerActions([['BulkAddRecord', T_FREG, [null, null, null], { Essai_a: ['un', 'deux', 'trois'] }]], { sansAnnulation: true, sansCorbeille: true }); })()`);
     if (errP) throw new Error(errP);

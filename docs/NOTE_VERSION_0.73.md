@@ -15,6 +15,82 @@ Dans cette note, les menus de Grist sont nommés comme dans Grist en français. 
 ---
 
 
+## Publication alpha 0.73.10 (propositions P95 à P119 : réorganisation du code)
+
+Cette publication range le code du widget, sans rien changer à ce qu’il fait. **Rien ne change à l’écran ni dans Grist** : mêmes pages, mêmes textes, mêmes calculs, mêmes fichiers exportés (CSV, PDF, Excel : mêmes noms, même contenu), mêmes écritures dans Grist, dans le même ordre, mêmes droits, et le widget ne lit pas Grist plus souvent qu’avant. Elle traite les propositions P95 à P119 de `docs/PROPOSITIONS.md` (l’état de chacune y est noté) : dix-sept sont réalisées entièrement, huit en partie ou avec une réserve, parce que la suite aurait changé le comportement. Ces points sont listés plus bas, avec la décision qui vous revient.
+
+**Aucune règle Grist à changer, rien à installer** : pas de « Compléter l’installation », aucune table, aucune colonne ni aucune règle d’accès nouvelle. Rien de nouveau n’est gardé dans le navigateur. Les bibliothèques (dossier `lib/`) et la barrière « Content-Security-Policy » sont celles de l’alpha 0.73.9. Rechargez le document (Ctrl + F5 si besoin) et vérifiez que la barre affiche « alpha 0.73.10 ».
+
+### À quoi sert ce rangement
+
+Le widget est écrit en un seul programme, découpé en fichiers. Avec le temps, certains fichiers étaient devenus des « fourre-tout », et une même opération était écrite à plusieurs endroits. Corriger un défaut demandait alors de le corriger partout, sans en oublier. Ce rangement prépare les évolutions suivantes :
+
+- **Chaque chose à un seul endroit.** Une page du widget se déclare maintenant à un seul endroit (avant : sept listes dans cinq fichiers ; un oubli pouvait laisser une page ouverte à tous). Chaque table du widget aussi (avant : six listes qui ne s’accordaient pas toujours ; c’est ainsi qu’une table avait échappé à la sauvegarde, en alpha 0.73.2). Le numéro de version ne s’écrit plus qu’à un endroit.
+- **Des fichiers qui portent un seul sujet.** Le code passe de 31 à 40 fichiers : l’aide, l’infirmerie, les réglages de l’administration, les logos, le moteur des documents PDF, le moteur des corrections de la fiche élève ont chacun le leur. Chaque fichier porte un numéro qui suit l’ordre du programme.
+- **Les petites opérations écrites une seule fois** : nom d’un fichier exporté, « NOM Prénom » d’un élève, ligne du journal des modifications, création d’une table de suivi, pied et en-tête des lettres, retrait des accents… Chaque copie a été comparée à la nouvelle version avant d’être remplacée ; celles qui ne donnaient pas exactement le même résultat sont restées à part.
+- **Du code mort retiré** : des informations jamais lues, une liste vide, des paramètres inutilisés.
+- **Toute l’information d’état déclarée** au même endroit, avec un commentaire par rubrique : une faute de frappe dans le code est désormais repérée par les essais.
+
+### Ce que vous avez à faire
+
+**Dans Grist : rien.** Rechargez et contrôlez le numéro de version, puis faites les contrôles ci-dessous.
+
+**Les services : rien à leur dire.** Aucun écran, aucun texte, aucun geste ne change.
+
+**Des décisions vous reviennent** (voir « Points laissés à décider »). Aucune n’est urgente : en attendant, le widget se comporte exactement comme avant.
+
+**Pour la personne qui publie :** le numéro se change désormais à un seul endroit, la ligne `const VERSION_WIDGET = 'alpha 0.73.10';` de `src/js/01_section_01_correspondance_avec_les_colonnes.js`, puis `node construire.js`, qui l’écrit dans `dist/widget_eleves_JS.js` et `index.html` et s’arrête si quelque chose ne concorde pas (procédure dans `docs/DOCUMENTATION_CODE.md`, « Procédure de changement de version »). Un nouveau test, `banc/t37_reorganisation.js` (105 vérifications), est inscrit dans `npm test` et dans le relevé ; il a besoin de l’historique git du dépôt (ou de `REF_0739=<copie du fichier de l’alpha 0.73.9>`). Un nouvel outil, `banc/instantanes.js`, photographie le comportement complet du widget pour comparer deux versions.
+
+### Ce qui a été vérifié
+
+- **Photographie complète du comportement**, prise sur l’alpha 0.73.9 publiée puis sur la version rangée, avec le document d’essai inventé du banc (aucune donnée réelle) : 13 profils (avant et après l’installation, les huit profils de départ, un lecteur Grist en consultation seule, un compte non déclaré), 27 pages et tous leurs onglets, 246 fiches d’élèves, 210 exports (contenu exact des CSV, des PDF et des feuilles Excel, et leur nom), l’installation, un import FREGATA et une série fixe d’enregistrements (188 écritures et 1 047 lectures de Grist, comparées une à une, dans l’ordre), 513 messages affichés. Résultat : **aucun écart**. Les 10 avertissements relevés sont les mêmes avant et après (le lecteur Grist ne peut pas écrire le journal des consultations : c’est attendu).
+- **Relevé complet du banc d’essai** : 37 tests, 1 901 vérifications comptées, aucun échec, aucun test hors délai ; l’essai dans un vrai navigateur (27 vérifications) et le contrôle des bibliothèques sont au vert. Par rapport à l’alpha 0.73.9, trois tests seulement diffèrent, sans régression : un test à clics au hasard (`t3`) suit un autre chemin, avec les mêmes refus de Grist et aucune erreur ; deux tests (`t31`, `t32`) ont seulement vu leur liste de fichiers élargie aux nouveaux fichiers, avec le même nombre de vérifications réussies (88 et 53).
+- Ces essais ont tourné sur le banc, pas dans le vrai Grist : d’où les contrôles ci-dessous.
+
+### À savoir
+
+- **Ni plus rapide, ni plus lent.** Le widget fait les mêmes calculs et lit les mêmes tables, dans le même ordre.
+- **Une ancienne migration est isolée.** Le bouton « Unifier les données » de la page Pensions (reprise des coordonnées de tiers payeurs recopiées par d’anciennes versions) est inchangé ; son code est désormais regroupé, pour pouvoir être retiré d’un bloc quand plus aucun document n’en aura besoin.
+- **Si un écran vous semble différent** de l’alpha 0.73.9, c’est un défaut : signalez-le (page, profil, ce qui a changé). La photographie n’en a trouvé aucun, mais elle tourne sur un document inventé.
+
+### Points laissés à décider
+
+Chacun de ces points changerait quelque chose à l’écran, dans un fichier exporté ou dans Grist : il n’est donc pas fait. Le détail est dans `docs/PROPOSITIONS.md`, sous chaque proposition.
+
+1. **Le « jour » des effectifs (P100).** Le tableau des effectifs et l’effectif pluriannuel ne prennent pas « aujourd’hui » de la même façon. Autour de minuit, un nouveau mois peut apparaître un peu plus tôt sur une page que sur l’autre (quelques dizaines d’instants par an en métropole, davantage outre-mer). Proposition : se caler sur le tableau des effectifs.
+2. **L’année des titres de l’intendance (P101).** Les titres des pensions, du bilan, des lots, des avoirs et la numérotation des avoirs (« AV-2026-… ») prennent l’année dans les dates des tarifs ; le PDF des tarifs et les modèles de documents la prennent dans la date de rentrée. Les deux ne diffèrent que si le calendrier des tarifs commence une autre année que la rentrée. À choisir : laquelle fait foi.
+3. **Le nom du CSV d’un tableau de travail (P98).** Il garde sa propre règle : « Essai: tableau » donne « Essai_ tableau.csv », alors que l’export Excel du même tableau donne « Essai_tableau ». Faut-il aligner le CSV sur l’Excel ?
+4. **« Ma ligne d’utilisateur » (P110).** L’administration retrouve la personne connectée dans la liste des utilisateurs de trois façons un peu différentes (espaces autour de l’adresse, cas où il n’y a qu’un utilisateur, adresse vide). À choisir : quelle règle fait foi, pour n’en garder qu’une.
+5. **Les champs du formulaire proposés aux tableaux et aux courriers (P117).** Deux listes disent quelles réponses du formulaire sont déjà couvertes ailleurs ; elles restent écrites à la main. Les calculer pourrait ajouter ou retirer des colonnes proposées. À choisir : les garder ainsi, ou écrire une table de correspondance.
+6. **Le logo (P103).** Le mot « interface » est dessiné deux fois (logo de l’accueil, logo d’un espace). N’en garder qu’un changerait légèrement le dessin.
+7. **Six restes de l’administration, de la vie scolaire et du secrétariat (P97).** Un ancien réglage de l’année encore enregistré ; deux colonnes de la table `Candidatures` jamais remplies ; la page d’un plan temporaire qui renvoie aux cahiers au lieu de la liste des plans ; la page des week-ends sans valeur de secours pour les trimestres ; **les délégués des élèves cochés d’office** dans la liste des convoqués d’un conseil de discipline (faut-il les cocher d’office ?) ; le réglage des voies de recours sans valeur par défaut.
+
+Plus tard, sans urgence : retirer le bloc de migration « Unifier les données » (P107) quand plus aucun document n’en aura besoin ; achever P99 (la page des statistiques construisant elle-même la liste de ses graphiques).
+
+### Contrôles à faire après la publication
+
+| Où | À faire | Résultat attendu |
+|---|---|---|
+| Barre du haut | Recharger le document (Ctrl + F5) | « alpha 0.73.10 ». Le widget s’ouvre sur l’accueil, sans rester sur « Chargement des données… ». |
+| Console du navigateur (F12, onglet Console) | Parcourir l’accueil, une fiche élève et deux espaces | Aucune ligne rouge. |
+| Accueil | Regarder le logo, les espaces, les chiffres des tuiles et les « Dernières modifications » ; ouvrir un espace | Comme avant la mise à jour ; le logo de l’espace est dessiné. |
+| Aide (« ? ») | Ouvrir l’aide depuis une page de l’intendance, puis chercher un mot | L’aide s’ouvre sur le chapitre du service ; la recherche trouve les questions. |
+| Élèves › une fiche | Ouvrir chaque onglet ; « Modifier les données » puis « Annuler » ; « PDF de la fiche » | Mêmes informations qu’avant, réponses du formulaire comprises ; le PDF se télécharge. |
+| Élèves › effectifs | Comparer le total du jour et celui d’une fin de mois | Mêmes totaux. |
+| Statistiques | Vue d’ensemble, puis « PDF » ; onglet « Effectif pluriannuel » | Mêmes graphiques ; le PDF les contient tous. |
+| Pensions | Lire le titre et la liste des lots ; « PDF du bilan » | « Pensions 2026-2027 » (votre année), lots dans le même ordre, mêmes montants. |
+| Conseil de discipline | Éditer une convocation d’un conseil (PDF) | Une page par destinataire, logos et pied comme avant. |
+| Publipostage, Modèles de documents | Ouvrir un courrier et son aperçu ; un modèle et son aperçu | L’aperçu s’affiche comme avant. |
+| Infirmerie (profil qui l’ouvre) | Ouvrir une fiche santé | Comme avant, avec ses repères et les autres informations du formulaire. |
+| Administration | Ouvrir chaque onglet (Liste de mise en place, Installation, Année scolaire, Classes, Régimes, Synchronisation, Données et RGPD, Règles Grist) ; « Télécharger une sauvegarde » | Chaque onglet s’affiche ; Règles Grist : conforme ; la sauvegarde se télécharge, avec les mêmes tables qu’avant. |
+| « Mon accès » | Ouvrir la page | Conforme, même liste de tables qu’avant. |
+| « Voir en tant que » un profil en Lecture sur un domaine | Ouvrir une page de ce domaine, changer d’onglet | Bandeau « Consultation seule » ; les boutons d’enregistrement restent grisés. |
+
+Si la barre affiche encore « alpha 0.73.9 » après Ctrl + F5, attendez quelques minutes : GitHub Pages met un peu de temps à servir la nouvelle page.
+
+---
+
+
 ## Publication alpha 0.73.9 (propositions P76 à P94 : rapidité)
 
 Cette publication rend le widget plus rapide, sans changer ce qu’il fait. Mêmes écrans, mêmes textes, mêmes calculs, mêmes écritures dans Grist, mêmes droits : le widget calcule moins, redessine moins et lit moins de tables. Elle traite les propositions P76 à P94 de `docs/PROPOSITIONS.md` (l’état de chacune y est noté) : quatorze sont réalisées, quatre le sont avec une réserve (P79, P89, P92, P94) et une ne l’est pas (P82 : son constat était dépassé, et ce qui en reste est une décision à prendre).

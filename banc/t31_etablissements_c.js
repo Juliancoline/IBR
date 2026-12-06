@@ -10,7 +10,9 @@ const OUT = path.join(RESULTATS, 'etab_c'); fs.mkdirSync(OUT, { recursive: true 
 let ok = 0, ko = 0; const verifier = (cond, lib, detail = '') => { if (cond) { ok++; console.log('  ✓', lib); } else { ko++; console.log('  ✗', lib, detail ? '→ ' + String(detail).slice(0, 600) : ''); } };
 const titre = t => console.log(`\n■ ${t}`);
 const essai = async (nom, f) => { try { await f(); } catch (e) { verifier(false, `${nom} : l’essai va au bout`, e && e.stack || e); } };
-const SRC = path.join(__dirname, '..', 'src', 'js'), module_ = n => fs.readFileSync(path.join(SRC, fs.readdirSync(SRC).find(f => f.startsWith(`${n}_`))), 'utf8');
+const SRC = path.join(__dirname, '..', 'src', 'js'), module_ = n => fs.readdirSync(SRC).filter(f => f.startsWith(`${n}_`)).sort().map(f => fs.readFileSync(path.join(SRC, f), 'utf8')).join('');
+// P114 à P118 : un module et ses modules « bis » ou « ter » (17 et 17 bis, 19 et 19 bis…) sont lus ensemble ; les listes de modules ci-dessous
+// citent aussi ceux qui ont reçu du code des modules contrôlés (01, 02, 05, 06, 07, 08, 13, 19 bis, 23), pour que chaque contrôle porte au moins sur le même code qu'avant.
 const exceptions = E => E.erreurs.filter(x => !/Lecture incomplète|Journal des consultations/.test(x.msg));
 const clic = async (E, sel, t = 300) => { const b = typeof sel === 'string' ? E.d.querySelector(sel) : sel; if (!b) throw new Error(`introuvable : ${sel}`); b.click(); await sleep(t); };
 const param = (E, table, cle) => { const T = E.db[table]; if (!T) return undefined; const i = T.Cle.indexOf(cle); return i < 0 ? undefined : T.Valeur[i]; };
@@ -28,8 +30,8 @@ const param = (E, table, cle) => { const T = E.db[table]; if (!T) return undefin
   // ===================================================================
   titre('P55 · Numéro de démarche et date de rentrée : plus de valeur de Beauregard dans le code');
   await essai('P55', async () => {
-    const mes = ['00', '01', '02', '03', '04', '17', '20', '27', '28', '29', '30'].filter(n => /143979/.test(module_(n)));
-    verifier(!mes.length, 'aucun « 143979 » dans les modules 00 à 04, 17, 20 et 27 à 30', mes.join(', '));
+    const mes = ['00', '01', '02', '03', '04', '05', '06', '07', '08', '13', '17', '19', '20', '23', '27', '28', '29', '30'].filter(n => /143979/.test(module_(n)));
+    verifier(!mes.length, 'aucun « 143979 » dans les modules 00 à 04, 17, 20 et 27 à 30 (et 05, 06, 07, 08, 13, 19 bis, 23, qui ont reçu du code des modules 20 et 28)', mes.join(', '));
     verifier(/^let NUM_DEMARCHE = '';/m.test(module_('01')) && /^let DATE_RENTREE = rentreeParDefaut\(\);/m.test(module_('01')), 'valeurs de départ : numéro vide, rentrée calculée');
     verifier(J('rentreeParDefaut(new Date(2026, 5, 15))') === '01/09/2025' && J('rentreeParDefaut(new Date(2026, 7, 1))') === '01/09/2026' && J('rentreeParDefaut(new Date(2027, 0, 10))') === '01/09/2026' && J('!!dmy(rentreeParDefaut())'),
       'rentrée par défaut : 1er septembre de l’année scolaire en cours (juin 2026 → 2025, août 2026 et janvier 2027 → 2026)');
@@ -87,7 +89,7 @@ const param = (E, table, cle) => { const T = E.db[table]; if (!T) return undefin
     verifier(J('numeroTableSource("Demarche_150389_champs")') === '150389' && J('numeroTableSource("Demarche_150389_dossiers")') === '' && J('numeroTableSource("Demarche_x_champs")') === ''
       && J('numeroTableSource("Eleves")') === '' && J('numeroTableSource(null)') === '' && J('numeroTableSource({})') === '' && J('numeroTableSource("xDemarche_12_champs")') === '',
       'numéro lu dans « Demarche_<chiffres>_champs » seulement ; tout autre nom : rien');
-    verifier(!/143979/.test(module_('20')) && !/143979/.test(module_('30')), 'toujours aucun numéro d’établissement dans les modules 20 et 30');
+    verifier(['20', '30', '01', '02', '05', '06', '17'].every(n => !/143979/.test(module_(n))), 'toujours aucun numéro d’établissement dans les modules 20 et 30 (et 01, 02, 05, 06, 17 bis, qui ont reçu du code du module 20)');
     // Sync_metadata illisible (table retirée), aucun numéro dans le réglage « annee » : Grist donne le nom de la table source
     const demarrerSans = async (db, prep, opt = {}) => { delete db.Sync_metadata; const E = creer({ js, html, db, sortie: OUT, ...opt }); prep(E.w.grist); await E.demarrer(); await sleep(700);
       return { E, J: s => JSON.parse(E.w.__W.evalInterne(`JSON.stringify(${s})`)) }; };
@@ -129,7 +131,8 @@ const param = (E, table, cle) => { const T = E.db[table]; if (!T) return undefin
     verifier(J('(() => { try { colAut("sortie"); return false; } catch (e) { return /inconnue/.test(e.message); } })()') && J('(() => { try { cleFormAut("toString"); return false; } catch (e) { return true; } })()'), 'clé inconnue : erreur immédiate, jamais une autre autorisation');
     verifier(J('AUTORISATIONS.map(a => cleFormAut(a[2])).join()') === 'aut0,aut1,aut2,aut3,aut4,aut5,aut6,aut7,aut8,aut9,aut10', 'correspondance gardée avec les identifiants enregistrés « aut0 » … « aut10 »');
     verifier(J('AUTORISATIONS.every(a => { const i = INFOS_BASE.find(x => x.cle === cleFormAut(a[2])); return i && i.interne === a[1] && i.type === "bool"; })'), 'catalogue du formulaire : même identifiant, même colonne');
-    verifier(!/AUTORISATIONS\[\d/.test(module_('03')) && !/AUTORISATIONS\[\d/.test(module_('28')) && !/a\.i (<=|>=)/.test(module_('28')) && !/'aut\d+'/.test(module_('28')), 'modules 03 et 29 : plus aucune autorisation citée par son rang');
+    verifier(!/AUTORISATIONS\[\d/.test(module_('03')) && ['28', '06', '07', '08', '13', '19', '23'].every(n => !/AUTORISATIONS\[\d/.test(module_(n)) && !/a\.i (<=|>=)/.test(module_(n)) && !/'aut\d+'/.test(module_(n))),
+      'modules 03 et 29 : plus aucune autorisation citée par son rang (et 06, 07, 08, 13, 19 bis, 23, qui ont reçu du code du module 28)');
     const e0 = 'S.eleves.find(e => estInscrit(e) && !estPostBac(e[COL.classe]))';
     verifier(J(`SOURCE.sortie.get(${e0})`) === J(`ouiNon(${e0}[colAut("sortieSansCours")])`) && J(`SOURCE.mercredi.get(${e0})`) === J(`ouiNon(${e0}[colAut("sortieMercredi")])`)
       && J(`SOURCE.photo.get(${e0})`) === J(`ouiNon(${e0}[colAut("photos")])`) && J(`SOURCE.image.get(${e0})`) === J(`ouiNon(${e0}[colAut("image")])`), 'tableaux de travail : « sortie », « mercredi », « photo », « image » lisent la bonne autorisation (identifiants inchangés)');
@@ -249,7 +252,7 @@ const param = (E, table, cle) => { const T = E.db[table]; if (!T) return undefin
   // ===================================================================
   titre('P63 · Administration : exemples d’adresses neutres ou du domaine de la personne connectée');
   await essai('P63', async () => {
-    verifier(!/educagri/.test(module_('17')) && !/educagri/.test(module_('29')) && !/educagri/.test(module_('20')), 'plus d’adresse « educagri.fr » écrite dans les modules 17, 20 et 30');
+    verifier(['17', '29', '20', '01', '02', '05', '06'].every(n => !/educagri/.test(module_(n))), 'plus d’adresse « educagri.fr » écrite dans les modules 17, 20 et 30 (et 01, 02, 05, 06, 17 bis, qui ont reçu du code du module 20)');
     A.S.adminOnglet = 'utilisateurs'; A.ouvrir('admin'); await sleep(500);
     const dom = J('domaineExemple()');
     verifier(A.d.querySelector('#nv-email').placeholder === `adresse@${dom}` && A.d.querySelector('#nv-lot').placeholder === `Dupont Marie ; marie.dupont@${dom} ; Vie scolaire`, 'Beauregard · Utilisateurs : exemples au domaine de la personne connectée, profil « Vie scolaire »',

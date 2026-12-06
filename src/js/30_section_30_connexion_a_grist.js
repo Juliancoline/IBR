@@ -1,5 +1,5 @@
 // =====================================================================
-// 11. Connexion à Grist
+// 30. Connexion à Grist
 // =====================================================================
 document.getElementById('vue').addEventListener('click', actionAnomalie);
 // Aucun formulaire du widget ne s'envoie (fiche santé…) : la Content-Security-Policy (alpha 0.73.5) interdit les gestionnaires écrits dans le HTML
@@ -19,7 +19,7 @@ window.addEventListener('unhandledrejection', ev => {
 const erreurModule2 = erreur;
 erreur = msg => erreurModule2(msg && RE_REFUS_STRUCTURE.test(msg) && !/propriétaire/.test(msg) ? `${msg} — ${EXPLICATION_STRUCTURE}` : msg);
 
-// Profil fermé par défaut : chargerProfil (module 18) laisse S.droits nul quand il ne trouve pas de profil, et niveau() ouvre alors tous les chapitres.
+// Profil fermé par défaut : chargerProfil (module 17) laisse S.droits nul quand il ne trouve pas de profil, et niveau() ouvre alors tous les chapitres.
 // Ce n'est voulu que pour un document vierge (aucune table du widget : premiers pas, installation) et pendant l'installation (Utilisateurs encore vide,
 // Droits_profils lisible). Ailleurs, aucun droit. De même, le profil du seul utilisateur déclaré ne revient qu'à un compte dont l'adresse n'a pas pu être
 // lue (rôle Lecteur) ; le propriétaire du document, qui lit les règles, garde l'accès complet pour se déclarer.

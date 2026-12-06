@@ -1,5 +1,5 @@
 // =====================================================================
-// 13. Pensions : calcul élève par élève
+// 12. Pensions : calcul élève par élève
 // =====================================================================
 const JOUR = 86400000;
 // P88 : index « dossier, puis colonne → correction », au lieu de parcourir toute la liste pour chaque élève. Il est refait dès que la liste des
@@ -136,10 +136,8 @@ async function assurerTableVerrous() {
   if (!(await structureModifiable())) return;
   const tables = await listerTables();
   if (tables.includes(T_VER)) return;
-  await appliquerActions([['AddTable', T_VER, [col('Cle'), col('Periode'), col('Lot'), col('Donnees'), col('Nb'), col('Total'), col('Verrouille_le', 'DateTime:Europe/Paris'), col('Verrouille_par')]]]);
-  for (const d of [['ModifyColumn', T_VER, 'Verrouille_le', { formula: 'NOW()', recalcWhen: 0 }], ['ModifyColumn', T_VER, 'Verrouille_par', { formula: FORMULE_AUTEUR, recalcWhen: 0 }]]) {
-    try { await appliquerActions([d]); } catch (e) { console.warn(e); }
-  }
+  await creerTableSuivie(T_VER, [colSaisie('Cle'), colSaisie('Periode'), colSaisie('Lot'), colSaisie('Donnees'), colSaisie('Nb'), colSaisie('Total'), colSaisie('Verrouille_le', 'DateTime:Europe/Paris'), colSaisie('Verrouille_par')],
+    { declencheurs: [['Verrouille_le', 'NOW()'], ['Verrouille_par', FORMULE_AUTEUR]], quand: 0, signaler: true });
 }
 async function chargerVerrous() {
   S.verrous = [];
@@ -148,10 +146,10 @@ async function chargerVerrous() {
     // Une cellule mal formée (Donnees qui n'est pas une liste, ligne vide, objet à la place d'un montant, Lot non textuel) ne doit pas faire disparaître
     // tous les verrous ni bloquer la page : lignes figées en objets de valeurs simples (plus la liste des modules), période et lot en texte
     if (tables.includes(T_VER)) S.verrous = enLignes(await grist.docApi.fetchTable(T_VER)).map(r => { let d = []; try { d = JSON.parse(r.Donnees || '[]'); } catch (e) { /* ignoré */ }
-      return { ...r, Periode: String(r.Periode ?? ''), Lot: String(r.Lot ?? ''), lignes: (Array.isArray(d) ? d : []).filter(objetPension).map(ligneFigeeSure).map(ligneVerrou) }; });
+      return { ...r, Periode: String(r.Periode ?? ''), Lot: String(r.Lot ?? ''), lignes: (Array.isArray(d) ? d : []).filter(estDicoJSON).map(ligneFigeeSure).map(ligneVerrou) }; });
   } catch (e) { erreurSi('Intendance', 'Lecture des verrous impossible : ' + e.message); }
 }
-const ligneFigeeSure = z => { sansObjets(z, ['modules']); if (z.modules !== undefined) z.modules = objetPension(z.modules) ? sansObjets(z.modules) : {}; return z; };
+const ligneFigeeSure = z => { sansObjets(z, ['modules']); if (z.modules !== undefined) z.modules = estDicoJSON(z.modules) ? sansObjets(z.modules) : {}; return z; };
 // alpha 0.67 : la popinette des factures verrouillées avant qu'elle devienne un module rejoint les modules (« Autres frais »)
 function ligneVerrou(z) {
   if (!z || !Number(z.popinette)) return z;
@@ -160,8 +158,13 @@ function ligneVerrou(z) {
 }
 // Saisies manuelles d'un trimestre : l'ancienne saisie « popinette » vaut pour le module de la popinette
 const ajTrimestre = o => (o && o.popinette !== undefined && o.popinette !== '' && o['m:popinette'] === undefined ? { ...o, 'm:popinette': o.popinette } : o || {});
-// Libellé d'un lot de facturation (un seul endroit, alpha 0.67)
-const libelleLot = c => /^comp/.test(c) ? titreComp(c) : c === 'ad' ? 'Mode de paiement à définir' : (LOTS.find(l => l[0] === c) || [])[1] ?? c;
+// Libellé d'un lot de facturation (un seul endroit, alpha 0.67) : lot complémentaire, lot de LOTS, sinon « sinon » (le code du lot lui-même,
+// ou '' pour l'infobulle d'un montant verrouillé). P106 : sert aussi aux avoirs (module 21) et aux infobulles de la page Pensions.
+const libelleLot = (c, sinon = c) => /^comp/.test(c) ? titreComp(c) : (LOTS.find(l => l[0] === c) || [])[1] ?? sinon;
+// Ordre d'affichage des lots (P106 : bilan, explorateur et liste des lots par trimestre) : les quatre lots de facturation dans l'ordre de
+// LOTS_FACTURATION, puis les lots complémentaires, puis les autres ; à rang égal, par ordre alphabétique du code
+const rangLot = c => { const i = LOTS_FACTURATION.indexOf(c); return i >= 0 ? i : /^comp/.test(c) ? 5 : 9; };
+const comparerLots = (a, b) => rangLot(a) - rangLot(b) || a.localeCompare(b);
 const verrouDe = (periode, lot) => (S.verrous || []).find(v => v.Periode === periode && v.Lot === lot);
 // Montant figé d'un élève pour un trimestre (s'il appartient à un lot verrouillé)
 // P85 : table « trimestre, puis élève → ligne figée et son verrou », construite une fois par lecture des verrous (chargerVerrous remplace
@@ -235,16 +238,15 @@ function statsPension(base) {
     ligneM('Total net facturé aux familles', M.total, { fort: true }),
   ];
   // Lots : appartenance au trimestre (lot verrouillé, sinon lot actuel)
-  const libLot = libelleLot;
   // P85 : le lot de chaque élève à chaque trimestre est calculé une fois, puis relu pour chaque case du tableau
   const lotsDe = new Map(base.map(x => [x, tri.map((t, k) => lotTrimestre(x, k))]));
   const lotDeT = (x, k) => lotsDe.get(x)[k];
-  const cles = [...new Set(tri.flatMap((t, k) => base.map(x => lotDeT(x, k))))].sort((a, b) => { const o = c => ['np', 'nf', 'bp', 'bf'].indexOf(c) >= 0 ? ['np', 'nf', 'bp', 'bf'].indexOf(c) : /^comp/.test(c) ? 5 : 9; return o(a) - o(b) || a.localeCompare(b); });
-  const lots = cles.map(c => ({ c, lib: libLot(c), nb: tri.map((t, k) => base.filter(x => lotDeT(x, k) === c).length), m: tri.map((t, k) => s(base.filter(x => lotDeT(x, k) === c), x => x.totalT(k))),
+  const cles = [...new Set(tri.flatMap((t, k) => base.map(x => lotDeT(x, k))))].sort(comparerLots);
+  const lots = cles.map(c => ({ c, lib: libelleLot(c), nb: tri.map((t, k) => base.filter(x => lotDeT(x, k) === c).length), m: tri.map((t, k) => s(base.filter(x => lotDeT(x, k) === c), x => x.totalT(k))),
     verrou: tri.map(t => !!verrouDe(t.nom, c)) }));
   const regimes = [...new Set(base.map(x => x.e[COL.regime] || 'Non renseigné'))].sort();
   const parRegime = regimes.map(r => { const l = base.filter(x => (x.e[COL.regime] || 'Non renseigné') === r); return { r, nb: l.length, horsB: tri.map((t, k) => s(l, x => x.totalT(k) + (val(x, k).bourse || 0))), net: tri.map((t, k) => s(l, x => x.totalT(k))) }; });
-  const fige = tri.map((t, k) => s(base.filter(x => x.figes[k]), x => x.totalT(k))), prep = tri.map((t, k) => r2(M.total[k] - fige[k]));
+  const totalFige = tri.map((t, k) => s(base.filter(x => x.figes[k]), x => x.totalT(k))), prep = tri.map((t, k) => r2(M.total[k] - totalFige[k]));   // P106 : ne masque plus fige()
   const emis = avoirsEmis();   // P85 : lus une fois pour tout le bilan
   const avT = tri.map(t => r2(emis.filter(a => a.Periode === t.nom).reduce((a, b) => a + nombre(b.Montant), 0)));   // avoirs par trimestre
   const nbF = k => base.filter(x => x.figes[k]).length;
@@ -289,7 +291,7 @@ function statsPension(base) {
     </tbody></table></div>
     <h2 class="section">Avancement de la facturation</h2>
     <div class="conteneur-table"><table class="pension stats-p"><thead><tr>${entete}</tr></thead><tbody>
-      <tr><td>Verrouillé (validé par l’agence comptable)</td>${tri.map((t, k) => `<td class="montant">${fige[k] ? `🔒 ${eur(fige[k])}<div class="note" style="margin:0">${nbF(k)} élèves</div>` : '–'}</td>`).join('')}${cellE(r2(fige.reduce((a, b) => a + b, 0)))}</tr>
+      <tr><td>Verrouillé (validé par l’agence comptable)</td>${tri.map((t, k) => `<td class="montant">${totalFige[k] ? `🔒 ${eur(totalFige[k])}<div class="note" style="margin:0">${nbF(k)} élèves</div>` : '–'}</td>`).join('')}${cellE(r2(totalFige.reduce((a, b) => a + b, 0)))}</tr>
       <tr><td>En préparation</td>${avecAn(prep).map(v => cellE(v)).join('')}</tr>
       ${emis.length ? `<tr><td>Avoirs émis sur les lots verrouillés (à déduire)</td>${avecAn(avT).map(v => `<td class="montant">${v ? `− ${eur(v)}` : '–'}</td>`).join('')}</tr>` : ''}
     </tbody></table></div>
@@ -302,7 +304,7 @@ function statsPension(base) {
     </div>`;
   const pdf = () => {
     const ent = ['', ...tri.map(t => t.nom), 'Année'], colsD = ent.map((x, i) => i).slice(1), E = (v, sg) => v ? `${sg && sg !== '±' ? `${sg} ` : ''}${eur(v)}` : '-';
-    exporterPDF({ modele: 'bilan-pensions', nom: 'Bilan des pensions', titre: `Bilan des pensions ${tri[0].debut.slice(-4)}-${Number(tri[0].debut.slice(-4)) + 1}`, compact: true, paysage: paysagePDF(), pageParSection: true,
+    exporterPDF({ modele: 'bilan-pensions', nom: 'Bilan des pensions', titre: `Bilan des pensions ${anneeTarifs(tri)}`, compact: true, paysage: paysagePDF(), pageParSection: true,
       sousTitre: `Tous lots confondus · ${base.length} élèves facturés · ${boursiers.length} boursiers · arrêté au ${new Date().toLocaleDateString('fr-FR')}`,
       sections: [
         { titre: 'Bilan financier', entetes: ent, lignes: L1.map(l => [l.lib, ...l.a.map(v => E(v, l.signe))]), droite: colsD, largeurs: { 0: 95 } },
@@ -312,7 +314,7 @@ function statsPension(base) {
           ['Nuitées de week-end non encore intégrées', E(weReste, '+')], ['Estimation annuelle nette', E(estimation)]] },
         { titre: 'Par lot de facturation', entetes: ent, droite: colsD, largeurs: { 0: 95 }, lignes: [...lots.map(l => [l.lib, ...l.m.map((v, k) => l.nb[k] ? `${l.verrou[k] ? '[V] ' : ''}${eur(v)} (${l.nb[k]})` : '-'), E(r2(l.m.reduce((a, b) => a + b, 0)))]), ['Total', ...avecAn(M.total).map(v => E(v))]] },
         { titre: 'Par régime (net)', entetes: ent, droite: colsD, largeurs: { 0: 95 }, lignes: parRegime.map(r => [`${r.r} (${r.nb})`, ...avecAn(r.net).map(v => E(v))]) },
-        { titre: 'Avancement', entetes: ent, droite: colsD, largeurs: { 0: 95 }, lignes: [['Verrouillé', ...avecAn(fige).map(v => E(v))], ['En préparation', ...avecAn(prep).map(v => E(v))], ...(emis.length ? [['Avoirs émis (à déduire)', ...avecAn(avT).map(v => E(v, '−'))]] : [])] },
+        { titre: 'Avancement', entetes: ent, droite: colsD, largeurs: { 0: 95 }, lignes: [['Verrouillé', ...avecAn(totalFige).map(v => E(v))], ['En préparation', ...avecAn(prep).map(v => E(v))], ...(emis.length ? [['Avoirs émis (à déduire)', ...avecAn(avT).map(v => E(v, '−'))]] : [])] },
       ] });
   };
   return { html, pdf };
@@ -336,8 +338,6 @@ const pxModeles = () => [
 ];
 function explorateurPension(base) {
   const tri = S.tarifs.trimestres, X = S.px = { ...PX_DEFAUT, ...(S.px || {}) };
-  const libLot = libelleLot;
-  const ordreLot = c => { const i = ['np', 'nf', 'bp', 'bf'].indexOf(c); return i >= 0 ? i : /^comp/.test(c) ? 5 : 9; };
   // Une ligne de faits par élève et par trimestre
   const faits = base.flatMap(x => tri.map((t, k) => {
     const f = x.figes[k], v = f ? f.l : x.calc.lignes[k];
@@ -346,16 +346,16 @@ function explorateurPension(base) {
     m.brut = r2(m.montant + m.supplement + m.photocopie + m.modulesTotal + m.weekend); m.horsBourse = r2(m.total + m.bourse);
     return { x, k, m, dim: { lot: lotTrimestre(x, k), trimestre: t.nom, verrou: f ? 'Verrouillé' : 'En préparation', classe: x.e[COL.classe] || 'Sans classe',
       regime: x.e[COL.regime] || 'Non renseigné', mode: x.pay.mode || 'À définir', boursier: boursier(x.e) ? 'Boursier' : 'Non boursier', statut: x.e[P.statut] === DEMISSION ? 'Démissionnaire' : 'Inscrit',
-      tiers: x.pay.tiers.nom || '?', eleve: `${maj(x.e[COL.nom])} ${x.e[COL.prenom] || ''}`.trim() } };
+      tiers: x.pay.tiers.nom || '?', eleve: nomPrenomEleve(x.e) } };
   }));
-  const tousLots = [...new Set(faits.map(f => f.dim.lot))].sort((a, b) => ordreLot(a) - ordreLot(b) || a.localeCompare(b));
+  const tousLots = [...new Set(faits.map(f => f.dim.lot))].sort(comparerLots);
   const F = faits.filter(f => (!X.periodes.length || X.periodes.includes(f.dim.trimestre)) && (X.verrou === 'tous' || (X.verrou === 'non') === (f.dim.verrou === 'En préparation'))
     && (!X.lots.length || X.lots.includes(f.dim.lot)) && (!X.regime || f.dim.regime === X.regime) && (!X.classe || f.dim.classe === X.classe)
     && (!X.boursier || f.dim.boursier === X.boursier) && (!X.mode || f.dim.mode === X.mode) && (X.vides || f.m.total || f.m.brut || f.m.bourse));
   const mesures = PX_MESURES.filter(([c]) => X.mesures.includes(c));
   const agreger = l => Object.fromEntries(mesures.map(([c]) => [c, c === 'nb' ? new Set(l.map(f => f.x.e.id)).size : r2(l.reduce((s, f) => s + f.m[c], 0))]));
-  const libDim = (d, v) => d === 'lot' ? libLot(v) : d === 'classe' ? courtClasse(v) : v;
-  const ordre = (d, a, b) => d === 'lot' ? ordreLot(a) - ordreLot(b) || a.localeCompare(b) : d === 'trimestre' ? tri.findIndex(t => t.nom === a) - tri.findIndex(t => t.nom === b)
+  const libDim = (d, v) => d === 'lot' ? libelleLot(v) : d === 'classe' ? courtClasse(v) : v;
+  const ordre = (d, a, b) => d === 'lot' ? comparerLots(a, b) : d === 'trimestre' ? tri.findIndex(t => t.nom === a) - tri.findIndex(t => t.nom === b)
     : d === 'classe' ? triClasses(a, b) : String(a).localeCompare(String(b), 'fr');
   const grouper = (l, d) => !d ? [['Ensemble', l]] : [...new Set(l.map(f => f.dim[d]))].sort((a, b) => ordre(d, a, b)).map(v => [v, l.filter(f => f.dim[d] === v)]);
   const lignes = [];
@@ -370,14 +370,14 @@ function explorateurPension(base) {
   const opts = (l, v) => l.map(([c, t]) => `<option value="${esc(c)}" ${v === c ? 'selected' : ''}>${esc(t)}</option>`).join('');
   const classes = [...new Set(faits.map(f => f.dim.classe))].sort(triClasses), regimes = [...new Set(faits.map(f => f.dim.regime))].sort();
   const resume = [X.periodes.length ? X.periodes.join(', ') : 'Année', X.verrou === 'non' ? 'hors lots verrouillés' : X.verrou === 'oui' ? 'lots verrouillés seulement' : '',
-    X.lots.length ? `lots : ${X.lots.map(libLot).join(', ')}` : '', X.classe && courtClasse(X.classe), X.regime, X.boursier, X.mode].filter(Boolean).join(' · ');
+    X.lots.length ? `lots : ${X.lots.map(c => libelleLot(c)).join(', ')}` : '', X.classe && courtClasse(X.classe), X.regime, X.boursier, X.mode].filter(Boolean).join(' · ');
   const html = `<div class="px-modeles"><span class="note" style="margin:0">Modèles :</span>${pxModeles().map(([l], i) => `<button class="bouton second petit" data-px-modele="${i}">${esc(l)}</button>`).join('')}
       <button class="lien-bouton" data-px-modele="raz">Réinitialiser</button></div>
     <div class="px-panneau">
       <fieldset><legend>Période</legend><div class="cases">${tri.map(t => `<label><input type="checkbox" data-px-per="${esc(t.nom)}" ${X.periodes.includes(t.nom) ? 'checked' : ''}>${esc(t.nom)}</label>`).join('')}</div>
         <p class="note" style="margin:4px 0 0">Rien de coché = toute l’année.</p>
         <label class="champ" style="margin-top:8px"><div class="lbl">Lots verrouillés</div><select data-px="verrou">${opts([['tous', 'Tous les montants'], ['non', 'Hors lots verrouillés (pas encore comptabilisés)'], ['oui', 'Lots verrouillés seulement']], X.verrou)}</select></label></fieldset>
-      <fieldset><legend>Lots</legend><div class="cases" style="grid-template-columns:1fr">${tousLots.map(c => `<label><input type="checkbox" data-px-lot="${esc(c)}" ${X.lots.includes(c) ? 'checked' : ''}>${esc(libLot(c))}</label>`).join('')}</div>
+      <fieldset><legend>Lots</legend><div class="cases" style="grid-template-columns:1fr">${tousLots.map(c => `<label><input type="checkbox" data-px-lot="${esc(c)}" ${X.lots.includes(c) ? 'checked' : ''}>${esc(libelleLot(c))}</label>`).join('')}</div>
         <p class="note" style="margin:4px 0 0">Rien de coché = tous les lots.</p></fieldset>
       <fieldset><legend>Filtres</legend><div class="grille">
         <label class="champ"><div class="lbl">Classe</div><select data-px="classe"><option value="">Toutes</option>${opts(classes.map(c => [c, courtClasse(c)]), X.classe)}</select></label>
@@ -462,7 +462,7 @@ function vuePension(reprise) {
   if (S.pVue === 'stats') {
     const sous = S.psOnglet || 'bilan', st = sous === 'bilan' ? statsPension(base) : null, ex = sous === 'explorer' ? explorateurPension(base) : null;
     $('#vue').innerHTML = `<div class="page" style="max-width:1300px">
-      <div class="actions" style="margin-bottom:12px"><h1 style="margin:0">Pensions ${esc(tri[0].debut.slice(-4))}-${Number(tri[0].debut.slice(-4)) + 1}</h1><span style="flex:1"></span>${choixOrientation()}${st ? '<button class="bouton second" id="ps-pdf">PDF du bilan</button>' : ''}</div>
+      <div class="actions" style="margin-bottom:12px"><h1 style="margin:0">Pensions ${esc(anneeTarifs(tri))}</h1><span style="flex:1"></span>${choixOrientation()}${st ? '<button class="bouton second" id="ps-pdf">PDF du bilan</button>' : ''}</div>
       ${ongletsP}
       <div class="bascule" style="margin-bottom:14px">${[['bilan', 'Bilan général'], ['explorer', 'Explorateur (tableau à la carte)']].map(([c, l]) => `<button data-ps="${c}" aria-pressed="${sous === c}">${l}</button>`).join('')}</div>
       ${st ? st.html : ex.html}</div>`;
@@ -492,13 +492,12 @@ function vuePension(reprise) {
   // P85 : calculé au plus une fois par élève et par trimestre pour cet affichage (liste des lots du filtre, puis filtre lui-même)
   const lotsVus = new Map();
   const lotAuT = (x, i) => { let l = lotsVus.get(x); if (!l) lotsVus.set(x, l = []); return l[i] ?? (l[i] = lotTrimestre(x, i)); };
-  const libLotP = libelleLot;
   const [lotFT, lotFC] = String(S.pLotT || '').split('|'), iLotF = tri.findIndex(t => t.nom === lotFT);
-  const optionsLotT = tri.flatMap((t, i) => [...new Set(base.map(x => lotAuT(x, i)))].sort((p, q) => { const o = c => { const j = ['np', 'nf', 'bp', 'bf'].indexOf(c); return j >= 0 ? j : /^comp/.test(c) ? 5 : 9; }; return o(p) - o(q) || p.localeCompare(q); }).map(c => [`${t.nom}|${c}`, `${t.nom} : ${libLotP(c)}${verrouDe(t.nom, c) ? ' 🔒' : c === 'compP' || c === 'compF' ? ' (en préparation)' : ''}`]));
+  const optionsLotT = tri.flatMap((t, i) => [...new Set(base.map(x => lotAuT(x, i)))].sort(comparerLots).map(c => [`${t.nom}|${c}`, `${t.nom} : ${libelleLot(c)}${verrouDe(t.nom, c) ? ' 🔒' : c === 'compP' || c === 'compF' ? ' (en préparation)' : ''}`]));
   const L = B.filter(filtreLot).filter(x => (!S.pModeF || (S.pModeF === 'P*' ? /^P/.test(codeMode(x.pay)) : S.pModeF === 'AD' ? !codeMode(x.pay) : codeMode(x.pay) === S.pModeF)) && (!S.pBoursF || (S.pBoursF === 'oui') === boursier(x.e))
     && (iLotF < 0 || lotAuT(x, iLotF) === lotFC)).filter(x => (!S.pClasse || x.e[COL.classe] === S.pClasse) && (!S.pRegime || x.e[COL.regime] === S.pRegime) && (!S.pDem || (S.pDem === 'seuls') === (x.e[P.statut] === DEMISSION)) && (!q || norm(`${x.e[COL.nom]} ${x.e[COL.prenom]} ${x.pay.tiers.nom}`).includes(q)));
   S.pListe = L.map(x => x.e.id);
-  const classes = [...new Set(base.map(x => x.e[COL.classe]).filter(Boolean))].sort(triClasses);
+  const classes = classesPresentes(base.map(x => x.e));
   const colBourse = ['bp', 'bf', 'tous', 'anomalies'].includes(lot) || /^comp/.test(lot);
   const colMode = lot === 'tous' || lot === 'anomalies';
 
@@ -549,7 +548,7 @@ function vuePension(reprise) {
     return `<tr class="${cas(e).length ? 'cas' : ''}">${celluleEleve(e, calc)}<td>${esc(e[COL.regime] || '?')}</td>${celluleTiers(e, pay)}${celluleMode(e, pay, false)}
       ${colBourse ? `<td class="montant">${boursier(e) ? `<input type="text" inputmode="decimal" class="num" data-bourse-an="${idSur(e.id)}" value="${x.bA !== null ? String(x.bA).replace('.', ',') : ''}" placeholder="montant annuel" style="width:95px" aria-label="Bourse annuelle"> €
         ${x.bT ? `<div class="note" style="margin:0">dont ${eur(x.bT)} déjà saisis aux trimestres</div>` : ''}` : '<span class="note">non boursier</span>'}</td>` : ''}
-      ${tri.map((t, i) => `<td class="montant ${!x.figes[i] && calc.lignes[i].force ? 'force' : ''}" title="${x.figes[i] ? `Verrouillé (${esc(/^comp/.test(x.figes[i].v.Lot) ? titreComp(x.figes[i].v.Lot) : LOTS.find(z => z[0] === x.figes[i].v.Lot)?.[1] || '')})` : ''}">${x.figes[i] ? '🔒 ' : ''}${eur(x.totalT(i))}</td>`).join('')}
+      ${tri.map((t, i) => `<td class="montant ${!x.figes[i] && calc.lignes[i].force ? 'force' : ''}" title="${x.figes[i] ? `Verrouillé (${esc(libelleLot(x.figes[i].v.Lot, ''))})` : ''}">${x.figes[i] ? '🔒 ' : ''}${eur(x.totalT(i))}</td>`).join('')}
       <td class="montant fort">${eur(x.annuelAff)}${x.bourseReste ? `<div class="note" style="margin:0;font-weight:400">bourse déduite : − ${eur(x.bourseReste)}</div>` : ''}${x.weEstime ? `<div class="note" style="margin:0;font-weight:400">dont ${eur(x.weEstime)} de week-ends non intégrés</div>` : ''}</td><td><button class="bouton second petit" data-detail="${idSur(e.id)}">Détail</button></td></tr>`;
   };
   const nbCol = annuel ? 6 + tri.length + (colBourse ? 1 : 0) : 13 + (colBourse ? 1 : 0);
@@ -622,7 +621,7 @@ function vuePension(reprise) {
   const pos = ouvert ? S.pListe.indexOf(ouvert.e.id) : -1;
 
   $('#vue').innerHTML = `<div class="page" style="max-width:1400px">
-    <div class="actions" style="margin-bottom:12px"><h1 style="margin:0">Pensions ${esc(tri[0].debut.slice(-4))}-${Number(tri[0].debut.slice(-4)) + 1}</h1>
+    <div class="actions" style="margin-bottom:12px"><h1 style="margin:0">Pensions ${esc(anneeTarifs(tri))}</h1>
 </div>
     ${ongletsP}
     ${avAttente ? `<div class="import-zone" style="border-style:solid;background:var(--avertissement-fond, #fff4e5);margin-bottom:12px"><span><strong>${avAttente} démission${avAttente > 1 ? 's' : ''} dans un lot verrouillé :</strong> un avoir est proposé pour rendre ce qui a été facturé en trop.</span>
@@ -656,7 +655,7 @@ function vuePension(reprise) {
       <input type="search" id="p-recherche" placeholder="Élève ou tiers payeur…" value="${esc(S.qPension)}" aria-label="Rechercher">
       <select id="p-classe" aria-label="Classe"><option value="">Toutes les classes</option>${classes.map(c => `<option value="${esc(c)}" ${c === S.pClasse ? 'selected' : ''}>${esc(courtClasse(c))}</option>`).join('')}</select>
       <select id="p-dem" aria-label="Démissionnaires">${[['', 'Avec les démissionnaires'], ['sans', 'Sans les démissionnaires'], ['seuls', 'Démissionnaires uniquement']].map(([v, l]) => `<option value="${v}" ${(S.pDem || '') === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
-      <select id="p-regime" aria-label="Régime"><option value="">Tous les régimes</option>${[...new Set(base.map(x => x.e[COL.regime]).filter(Boolean))].sort().map(r => `<option ${r === S.pRegime ? 'selected' : ''}>${esc(r)}</option>`).join('')}</select>
+      <select id="p-regime" aria-label="Régime"><option value="">Tous les régimes</option>${regimesPresents(base.map(x => x.e)).map(r => `<option ${r === S.pRegime ? 'selected' : ''}>${esc(r)}</option>`).join('')}</select>
       <select id="p-modef" aria-label="Mode de paiement"><option value="">Tous les modes de paiement</option>${[['P*', 'Prélevés (toutes dates)'], ...modesPaiement().map(([c, l]) => [c || 'AD', l])].map(([c, l]) => `<option value="${c}" ${S.pModeF === c ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>
       <select id="p-boursf" aria-label="Bourse">${[['', 'Boursiers et non boursiers'], ['oui', 'Boursiers'], ['non', 'Non boursiers']].map(([v, l]) => `<option value="${v}" ${(S.pBoursF || '') === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
       <select id="p-lott" aria-label="Lot au trimestre"><option value="">Tous les lots (par trimestre)</option>${optionsLotT.map(([v, l]) => `<option value="${esc(v)}" ${S.pLotT === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>
@@ -694,15 +693,14 @@ function vuePension(reprise) {
   $('#vue').querySelectorAll('[data-cas]').forEach(b => b.addEventListener('click', () => { S.pCas = b.dataset.cas === '1'; filtrer(); }));
   $('#vue').querySelectorAll('[data-lot]').forEach(b => b.addEventListener('click', () => { S.pLot = b.dataset.lot; S.pOuvert = null; S.pConfVerrou = S.pConfDever = false; filtrer(); }));
   $('#vue').querySelectorAll('[data-detail]').forEach(b => b.addEventListener('click', () => { S.pOuvert = Number(b.dataset.detail); S.pConfReinit = null; filtrer(); }));   // P85 : ouvrir le « Détail » ne change aucune donnée
-  const eleveId = id => S.eleves.find(x => x.id === Number(id));
-  $('#vue').querySelectorAll('[data-mode]').forEach(sel => sel.addEventListener('change', () => changerMode(eleveId(sel.dataset.mode), sel.value)));
+  $('#vue').querySelectorAll('[data-mode]').forEach(sel => sel.addEventListener('change', () => changerMode(eleveParId(sel.dataset.mode), sel.value)));
   $('#vue').querySelectorAll('[data-tiers-set]').forEach(b => b.addEventListener('click', async () => {
-    const e = eleveId(b.dataset.tiersSet);
+    const e = eleveParId(b.dataset.tiersSet);
     try { await appliquerEtRecharger(await actionsIntendance(e, { Tiers_responsable: b.dataset.k }, { Tiers_responsable: 'Tiers payeur' }, 'Pension : tiers payeur aligné sur FREGATA'), 'Tiers payeur mis à jour'); }
     catch (err) { erreur('Modification impossible : ' + err.message); }
   }));
   $('#vue').querySelectorAll('[data-ignorer]').forEach(b => b.addEventListener('click', async () => {
-    const e = eleveId(b.dataset.ignorer);
+    const e = eleveParId(b.dataset.ignorer);
     try { await appliquerEtRecharger(await actionsIntendance(e, { Alerte_ignoree: b.dataset.nom }, { Alerte_ignoree: 'Alerte FREGATA ignorée (responsable 1)' }, 'Pension : alerte vérifiée'), 'Alerte ignorée'); }
     catch (err) { erreur('Modification impossible : ' + err.message); }
   }));
@@ -717,7 +715,7 @@ function vuePension(reprise) {
 
   // Bourse annuelle (estimation) : enregistrée dès que l'on quitte la case
   $('#vue').querySelectorAll('[data-bourse-an]').forEach(i => i.addEventListener('change', async () => {
-    const e = S.eleves.find(y => y.id === Number(i.dataset.bourseAn)), d = String(e[COL.dossier]), v = i.value.trim();
+    const e = eleveParId(i.dataset.bourseAn), d = String(e[COL.dossier]), v = i.value.trim();
     const mB = montantSaisi(v);   // P6 : une saisie illisible n'est plus enregistrée comme 0 €
     if (!marquerMontant(i, !Number.isNaN(mB))) return erreur(`${MSG_MONTANT}.`);
     if ($('#erreur-texte') && $('#erreur-texte').textContent === `${MSG_MONTANT}.`) erreur('');   // saisie corrigée : le refus précédent s'efface
@@ -726,8 +724,8 @@ function vuePension(reprise) {
       const ex = await relireAjust(d), data = ex ? cloner(ex.d) : {}, avant = bourseAnnuelle(e);   // relue juste avant : le reste de la ligne n'est pas écrasé (constat 84)
       if (mB === null) delete data._annuel; else data._annuel = { bourse: r2(mB) };
       await appliquerActions([ex ? ['UpdateRecord', T_AJU, ex.id, { Donnees: JSON.stringify(data) }] : ['AddRecord', T_AJU, null, { Dossier: d, Donnees: JSON.stringify(data) }],
-        ['AddRecord', T_JOU, null, { Dossier: d, Eleve: `${maj(e[COL.nom])} ${e[COL.prenom] || ''}`.trim(), Classe: e[COL.classe] || '', Champ: 'Pension : bourse annuelle', Colonne: '_pension',
-          Ancienne_valeur: avant !== null ? 'montant saisi' : '', Nouvelle_valeur: v === '' ? 'retirée' : JOURNAL_DISCRET, Origine: 'Pension : estimation annuelle', Date_effet: '', Saisi_le: new Date().toISOString() }]]);
+        ligneJournalEleve(e, { champ: 'Pension : bourse annuelle', colonne: '_pension',
+          avant: avant !== null ? 'montant saisi' : '', apres: v === '' ? 'retirée' : JOURNAL_DISCRET, origine: 'Pension : estimation annuelle' }, d)]);
       await Promise.all([chargerPension(), chargerSuivi()]); etat('Bourse annuelle enregistrée'); vuePension();   // le journal est touché : les quatre tables de suivi sont relues, comme avant P89
     } catch (err) { erreur('Enregistrement impossible (droits insuffisants ?) : ' + err.message); }
   }));
@@ -739,15 +737,15 @@ function vuePension(reprise) {
     try {
       await assurerTableVerrous(); await assurerTablesSuivi();
       const lignes = membres.map(x => { const l = x.calc.lignes[k];
-        return { dossier: String(x.e[COL.dossier]), eleve: `${maj(x.e[COL.nom])} ${x.e[COL.prenom] || ''}`.trim(), classe: x.e[COL.classe] || '', regime: x.e[COL.regime] || '',
+        return { dossier: String(x.e[COL.dossier]), eleve: nomPrenomEleve(x.e), classe: x.e[COL.classe] || '', regime: x.e[COL.regime] || '',
           mode: codeMode(x.pay), tiers: x.pay.tiers.nom, montant: l.montant, supplement: l.supplement, photocopie: l.photocopie, modules: l.modules || {}, modulesTotal: l.modulesTotal || 0, weekend: l.weekend, remise: l.remise, bourse: l.bourse, maladie: l.maladie, ajustement: l.ajustement, total: l.total }; });
       const total = r2(lignes.reduce((s, z) => s + z.total, 0));
       const pret = lot === 'compP' || lot === 'compF';
       const lotV = pret ? `${lot}${Math.max(0, ...compVerrous(periode).filter(v => modeComp(v.Lot) === modeComp(lot)).map(v => numComp(v.Lot))) + 1}` : lot;
       if (!lignes.length) throw new Error('aucun élève dans ce lot');
       await appliquerActions([['AddRecord', T_VER, null, { Cle: `${periode}|${lotV}`, Periode: periode, Lot: lotV, Donnees: JSON.stringify(lignes), Nb: String(lignes.length), Total: String(total) }],
-        ['AddRecord', T_JOU, null, { Dossier: '', Eleve: `Lot « ${titreLot} »`, Classe: '', Champ: `Verrouillage ${periode}`, Colonne: '_verrou', Ancienne_valeur: 'En préparation',
-          Nouvelle_valeur: `Verrouillé : ${lignes.length} élèves, ${eur(total)}`, Origine: 'Pension : validation par l’agence comptable', Date_effet: '', Saisi_le: new Date().toISOString() }]]);
+        ligneJournal({ dossier: '', eleve: `Lot « ${titreLot} »`, classe: '' }, { champ: `Verrouillage ${periode}`, colonne: '_verrou', avant: 'En préparation',
+          apres: `Verrouillé : ${lignes.length} élèves, ${eur(total)}`, origine: 'Pension : validation par l’agence comptable' })]);
       if (pret) S.pLot = lotV;
       await Promise.all([chargerVerrous(), chargerSuivi()]); etat(`${pret ? titreComp(lotV) : `Lot ${titreLot}`} ${periode} verrouillé`); vuePension();   // le journal est touché : les quatre tables de suivi sont relues, comme avant P89
     } catch (err) { erreur('Verrouillage impossible (droits insuffisants ?) : ' + err.message); }
@@ -758,8 +756,8 @@ function vuePension(reprise) {
     try {
       await assurerTablesSuivi();
       await appliquerActions([['RemoveRecord', T_VER, verrou.id],
-        ['AddRecord', T_JOU, null, { Dossier: '', Eleve: `Lot « ${titreLot} »`, Classe: '', Champ: `Verrouillage ${periode}`, Colonne: '_verrou',
-          Ancienne_valeur: `Verrouillé : ${verrou.Nb} élèves, ${eur(nombre(verrou.Total))}`, Nouvelle_valeur: 'Déverrouillé', Origine: 'Pension : déverrouillage du lot', Date_effet: '', Saisi_le: new Date().toISOString() }]]);
+        ligneJournal({ dossier: '', eleve: `Lot « ${titreLot} »`, classe: '' }, { champ: `Verrouillage ${periode}`, colonne: '_verrou',
+          avant: `Verrouillé : ${verrou.Nb} élèves, ${eur(nombre(verrou.Total))}`, apres: 'Déverrouillé', origine: 'Pension : déverrouillage du lot' })]);
       await Promise.all([chargerVerrous(), chargerSuivi()]); etat(`Lot ${titreLot} ${periode} déverrouillé`); vuePension();   // le journal est touché : les quatre tables de suivi sont relues, comme avant P89
     } catch (err) { erreur('Déverrouillage impossible : ' + err.message); }
   });
@@ -783,7 +781,7 @@ function vuePension(reprise) {
     const lib = `${titreLot} · ${annuel ? 'estimation annuelle' : periode}`;
     // lot verrouillé : seuls la classe, le régime, les démissionnaires et la recherche s'appliquent (comme à l'écran) ; les autres filtres ne sont pas annoncés
     const filtres = [!verrou && S.pModeF && (S.pModeF === 'P*' ? 'Prélevés' : libMode(S.pModeF)), !verrou && S.pBoursF && (S.pBoursF === 'oui' ? 'Boursiers' : 'Non boursiers'),
-      !verrou && S.pLotT && `Lot ${S.pLotT.split('|')[0]} : ${libLotP(S.pLotT.split('|')[1])}`, S.pClasse && `Classe : ${courtClasse(S.pClasse)}`, S.pRegime && `Régime : ${S.pRegime}`, S.pDem && (S.pDem === 'seuls' ? 'Démissionnaires uniquement' : 'Sans les démissionnaires'),
+      !verrou && S.pLotT && `Lot ${S.pLotT.split('|')[0]} : ${libelleLot(S.pLotT.split('|')[1])}`, S.pClasse && `Classe : ${courtClasse(S.pClasse)}`, S.pRegime && `Régime : ${S.pRegime}`, S.pDem && (S.pDem === 'seuls' ? 'Démissionnaires uniquement' : 'Sans les démissionnaires'),
       !verrou && S.pCas && 'Cas particuliers et calculs modifiés seulement', q && `Recherche : ${S.qPension}`].filter(Boolean).join(' · ');
     const nomT = x => `${maj(x.e[COL.nom])} ${x.e[COL.prenom] || ''}\n${courtClasse(x.e[COL.classe] || '')}${cas(x.e).length ? ' · cas particulier' : ''}`;
     const tiersT = p => `${p.tiers.nom}\n${p.tiers.lien}${p.tiers.tel ? ` · ${p.tiers.tel}` : ''}`;
@@ -804,13 +802,13 @@ function vuePension(reprise) {
         return [nomT(x), x.e[COL.regime] || '', tiersT(x.pay), libMode(codeMode(x.pay)), eur(l.montant), e2(l.supplement), e2(l.photocopie), e2(l.modulesTotal), e2(l.weekend), m2(l.remise), m2(l.bourse), m2(l.maladie), e2(l.ajustement), eur(x.totalT(k))]; });
       pied = [`Total ${periode} (${L.length} élèves)`, '', '', '', '', '', '', '', '', '', '', '', eur(somme(L, x => x.totalT(k)))]; droite = [4, 5, 6, 7, 8, 9, 10, 11, 12, 13];
     }
-    exporterPDF({ modele: 'lot-pensions', nom: `Pensions_${lib}`, titre: `Pensions ${tri[0].debut.slice(-4)}-${Number(tri[0].debut.slice(-4)) + 1} · ${lib}`,
+    exporterPDF({ modele: 'lot-pensions', nom: `Pensions_${lib}`, titre: `Pensions ${anneeTarifs(tri)} · ${lib}`,
       sousTitre: [verrou ? `Lot validé et verrouillé${verrou.Verrouille_le ? ` le ${dateHeure(verrou.Verrouille_le)}` : ''}${verrou.Verrouille_par ? ` par ${verrou.Verrouille_par}` : ''}` : 'Lot en préparation (non verrouillé)', filtres].filter(Boolean).join(' · '),
       entetes, lignes, pied, droite, largeurs: { 0: 38, 2: 44 } });
   });
   $('#p-csv').addEventListener('click', () => {
     // P41 : mêmes lignes que l'écran et le PDF (lignesVerrou, ligneExport) ; un lot verrouillé exporté en partie le dit dans son nom
-    const nomFichier = `Pensions_${titreLot}_${annuel ? 'annuel' : periode}${verrou ? `_verrouille${ZV.length < verrou.lignes.length ? '_filtre' : ''}` : ''}`.replace(/[^\p{L}\d]+/gu, '_');
+    const nomFichier = nomDeFichier(`Pensions_${titreLot}_${annuel ? 'annuel' : periode}${verrou ? `_verrouille${ZV.length < verrou.lignes.length ? '_filtre' : ''}` : ''}`);
     if (verrou) return telechargerCSV(nomFichier, ['Nom et prénom', 'Classe', 'Régime', 'Mode de paiement', 'Tiers payeur', 'Pension / DP', 'Prolongation', 'Photocopie', 'Autres frais', 'Week-ends', 'Remise de stage', 'Remise de bourse', 'Remise maladie', 'Ajustement', `Total ${periode}`],
       ZV.map(z => [z.eleve, z.classe, z.regime, libMode(z.mode), z.tiers, ...[z.montant, z.supplement, z.photocopie, z.modulesTotal || 0, z.weekend, z.remise, z.bourse, z.maladie, z.ajustement, z.total].map(n => String(n || 0).replace('.', ','))]));
     const n = v => String(v || 0).replace('.', ',');
@@ -830,9 +828,8 @@ function vuePension(reprise) {
 function actionsDateEffet(e, c, valeur) {
   const quoi = c.Colonne === COL.regime ? 'régime' : 'classe';
   return [['UpdateRecord', T_COR, c.id, { Date_effet: valeur }],
-    ['AddRecord', T_JOU, null, { Dossier: String(e[COL.dossier]), Eleve: `${maj(e[COL.nom])} ${e[COL.prenom] || ''}`.trim(), Classe: e[COL.classe] || '',
-      Champ: `Date d’effet du changement de ${quoi}`, Colonne: c.Colonne, Ancienne_valeur: c.Date_effet || '', Nouvelle_valeur: valeur === SANS_OBJET ? 'Sans objet (erreur de saisie)' : valeur,
-      Origine: `Pension : ${c.Valeur_origine || '?'} → ${c.Valeur}`, Date_effet: valeur === SANS_OBJET ? '' : valeur, Saisi_le: new Date().toISOString() }]];
+    ligneJournalEleve(e, { champ: `Date d’effet du changement de ${quoi}`, colonne: c.Colonne, avant: c.Date_effet || '', apres: valeur === SANS_OBJET ? 'Sans objet (erreur de saisie)' : valeur,
+      origine: `Pension : ${c.Valeur_origine || '?'} → ${c.Valeur}`, effet: valeur === SANS_OBJET ? '' : valeur })];
 }
 async function enregistrerDateEffet(e, c, valeur) {
   try {
@@ -856,8 +853,8 @@ async function actionsIntendance(e, champs, libelles, origine) {
   actions.push(I.id ? ['UpdateRecord', T_INT, I.id, Object.fromEntries(modifs)] : ['AddRecord', T_INT, null, { Dossier: dossier, ...Object.fromEntries(modifs) }]);
   // commentaire et lien de l'intendance : le journal (lu aussi par le secrétariat) note le changement, pas le texte (constat 57)
   const lu = (k, v) => (INT_DISCRETS.has(k) ? (vide(v) ? '' : JOURNAL_DISCRET) : String(v ?? ''));
-  modifs.filter(([k]) => libelles[k]).forEach(([k, v]) => actions.push(['AddRecord', T_JOU, null, { Dossier: dossier, Eleve: `${maj(e[COL.nom])} ${e[COL.prenom] || ''}`.trim(),
-    Classe: e[COL.classe] || '', Champ: libelles[k], Colonne: `_int_${k}`, Ancienne_valeur: lu(k, I[k]), Nouvelle_valeur: lu(k, v), Origine: origine, Date_effet: '', Saisi_le: new Date().toISOString() }]));
+  modifs.filter(([k]) => libelles[k]).forEach(([k, v]) => actions.push(ligneJournalEleve(e,
+    { champ: libelles[k], colonne: `_int_${k}`, avant: lu(k, I[k]), apres: lu(k, v), origine }, dossier)));
   return actions;
 }
 async function appliquerEtRecharger(actions, message) {
@@ -881,7 +878,6 @@ async function changerMode(e, code) {
 }
 
 // Pièces comptables (fiche d'engagement, mandat, RIB…) : raccourci vers le dossier scolaire (alpha 0.63), plus le document joint au commentaire
-const lienSur = u => /^https?:\/\//i.test(String(u || '').trim()) ? String(u).trim() : '';
 function pastillesPieces(e) {
   const I = S.intendance.get(String(e[COL.dossier])) || {};
   return `${bandeDossier(e, 'intendance')}${lienSur(I.Lien_commentaire) ? `<a class="piece nr" href="${esc(lienSur(I.Lien_commentaire))}" target="_blank" rel="noopener" title="Document joint au commentaire">Annexe ↗</a>` : ''}`;
@@ -969,7 +965,7 @@ function detailPension({ e, calc, pay }) {
 
 function brancherDetail(x) {
   if (!x) return;
-  const { e } = x, dossier = String(e[COL.dossier]), eleve = `${maj(e[COL.nom])} ${e[COL.prenom] || ''}`.trim();
+  const { e } = x, dossier = String(e[COL.dossier]), eleve = nomPrenomEleve(e);
   const resume = resumeAjust, vu = saisiesManuelles((S.ajust.get(dossier) || {}).d);   // saisies telles qu'affichées
   const sauver = async (d, avecSuivi) => {
     try {
@@ -993,8 +989,8 @@ function brancherDetail(x) {
       const avant = resume(ex ? ex.d : {});
       const actions = [];
       if (avant !== resume(d)) actions.push(ex ? ['UpdateRecord', T_AJU, ex.id, { Donnees: JSON.stringify(d) }] : ['AddRecord', T_AJU, null, { Dossier: dossier, Donnees: JSON.stringify(d) }],
-        ['AddRecord', T_JOU, null, { Dossier: dossier, Eleve: eleve, Classe: e[COL.classe] || '', Champ: 'Pension : détail du calcul', Colonne: '_pension',
-          Ancienne_valeur: resumeAjust(ex ? ex.d : {}, true), Nouvelle_valeur: resumeAjust(d, true), Origine: 'Pension : modification manuelle', Date_effet: '', Saisi_le: new Date().toISOString() }]);
+        ligneJournal({ dossier, eleve, classe: e[COL.classe] || '' }, { champ: 'Pension : détail du calcul', colonne: '_pension',
+          avant: resumeAjust(ex ? ex.d : {}, true), apres: resumeAjust(d, true), origine: 'Pension : modification manuelle' }));
       for (const el of $('#vue').querySelectorAll('[data-effet-detail]')) {
         const c = S.corrections.find(y => y.id === Number(el.dataset.effetDetail)), v = el.value.trim();
         if (c && v && v !== c.Date_effet) { if (!dmy(v)) throw new Error('date d’effet invalide (format jj/mm/aaaa)'); actions.push(...actionsDateEffet(e, c, v)); }

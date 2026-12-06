@@ -237,7 +237,7 @@ const reglage = (db, cle) => { const l = lignes(db, 'Parametres_generaux').find(
     verifier(!A.d.querySelector('#f-manquants'), 'un autre import en place (ancien import revenu) : plus de bandeau des colonnes absentes');
     I('S.fregata = window.__fg; vueFregata()'); await sleep(200);
     verifier(!!A.d.querySelector('#f-manquants'), 'l’import incomplet en place : le bandeau est là');
-    verifier(/col\(idCol\(EF\.nom\)\), label: EF\.nom/.test(js) && /col\(idCol\(EF\.naissance\)\), label: EF\.naissance/.test(js) && J('idCol(EF.nom)') === 'Nom' && J('idCol(EF.naissance)') === 'Date_naiss',
+    verifier(/colSaisie\(idCol\(EF\.nom\)\), label: EF\.nom/.test(js) && /colSaisie\(idCol\(EF\.naissance\)\), label: EF\.naissance/.test(js) && J('idCol(EF.nom)') === 'Nom' && J('idCol(EF.naissance)') === 'Date_naiss',
       'installation : la table d’import vide est créée avec les en-têtes de la table (mêmes colonnes « Nom » et « Date_naiss » qu’avant)');
     const n = J('S.fregata.length'); deposer('#f-fichier', Buffer.from('Nom;Prénom\nESSAI;Camille\n', 'utf8'), 'Sans date.csv'); await sleep(800);
     verifier(/colonnes « Nom » et « Date naiss\. » introuvables/.test(A.erreurAffichee()) && J('S.fregata.length') === n, 'sans « Nom » ou « Date naiss. » : fichier refusé, même message qu’avant', A.erreurAffichee());

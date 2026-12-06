@@ -1,5 +1,5 @@
 // =====================================================================
-// 18. Profils, droits et administration
+// 17. Profils, droits et administration
 // =====================================================================
 // Principe : la sécurité est assurée par les permissions avancées de Grist (côté serveur).
 // Les règles lisent les droits dans la table « Utilisateurs » (propriété d'utilisateur « Acces »), elle-même alimentée
@@ -40,17 +40,16 @@ const PROFILS_DEFAUT = {
   'Secrétariat': { ...tous('Aucun'), Eleves: 'Modification', Besoins_particuliers: 'Lecture', Donnees_familiales: 'Lecture', Fregata: 'Modification', Vie_scolaire: 'Lecture', Statistiques: 'Lecture', Tableaux: 'Modification', Journal: 'Lecture' , Discipline: 'Modification' , Secretariat: 'Modification', Dossier_scolaire: 'Modification' },
   'Enseignant': { ...tous('Aucun'), Eleves: 'Lecture', Statistiques: 'Lecture', Tableaux: 'Modification' },
 };
-// Page du widget → domaine de droits
-const DOMAINE_PAGE = { eleves: 'Eleves', stats: 'Statistiques', tableaux: 'Tableaux', editeur: 'Tableaux', tableau: 'Tableaux', fregata: 'Fregata', modifs: 'Journal',
-  tarifs: 'Intendance', pension: 'Intendance', discipline: 'Discipline', elections: 'Secretariat', modeles: 'Secretariat', publipostage: 'Secretariat', dossier: 'Dossier_scolaire', examens: 'Dossier_scolaire', infirmerie: 'Infirmerie', map: 'Vie_scolaire', autorisations: 'Vie_scolaire', cahiers: 'Vie_scolaire', options: 'Vie_scolaire', plans: 'Vie_scolaire', admin: 'Administration' };
+// Page du widget → domaine de droits (registre des pages, module 04 ; une page sans domaine est ouverte à tous)
+const DOMAINE_PAGE = Object.fromEntries(PAGES_DU_WIDGET.filter(x => x.domaine).map(x => [x.p, x.domaine]));
 const niveau = d => (S.droits || {})[d] || 'Modification';
 const peutVoir = page => !DOMAINE_PAGE[page] || niveau(DOMAINE_PAGE[page]) !== 'Aucun';
 const peutModifier = d => niveau(d) === 'Modification';
 function erreurSi(domaine, msg) { if (niveau(domaine) !== 'Aucun') erreur(msg); }
 
-// ----- Paramètres : chaque service a sa table (les anciennes valeurs de Pension_parametres restent lues en secours) -----
+// ----- Paramètres : chaque service a sa table (TABLE_PARAM) ; « Compléter l'installation » y range les réglages d'un document antérieur à l'alpha 0.73 -----
 const TABLE_PARAM = { annee: T_PGEN, formulaire: T_PGEN, classes: T_PGEN, regimes: T_PGEN, etablissement: T_PGEN, options: T_PGEN, sauvegarde: T_PGEN, tarifs: 'Pension_parametres', effectifs_historiques: T_PGEN, messagerie: T_PGEN, plans_internat: T_PVS, plans_icones: T_PVS, effectifs_octobre_classes: T_PGEN, vie_scolaire: T_PVS, services_notes: T_PGEN, discipline: 'Parametres_secretariat' };
-// ----- P67 : service des notes de chaque profil (notes entre services, module 27) -----
+// ----- P67 : service des notes de chaque profil (notes entre services, module 26) -----
 // Dans l'ordre : le réglage « Service des notes » du profil (Administration › Profils et droits, enregistré dans Parametres_generaux, clé
 // « services_notes » : { nom du profil : service }), puis le service des huit profils de départ (SERVICES_DU_PROFIL, inchangé), puis, pour un
 // profil créé par l'établissement, le service déduit du domaine qu'il peut modifier. Réglage absent, mal formé ou service inconnu : la suite de l'ordre.
@@ -65,31 +64,25 @@ function servicesNotesAuto(profil, droits) {
   const d = serviceNotesDeduit(droits); return d ? [d] : [];
 }
 function servicesNotesDuProfil(profil, droits) { const r = serviceNotesRegle(profil); return r ? [r] : servicesNotesAuto(profil, droits); }
-// Vide depuis l'alpha 0.73 : le document pilote n'a plus que « tarifs » dans Pension_parametres. Un document plus ancien retrouve ses réglages
-// après « Compléter l'installation », qui les déplace dans leur table (preparerDocument).
-const ANCIENNES_CLES_PARAM = [];
+// Un réglage n'est lu que dans sa table : depuis l'alpha 0.73, plus aucun secours dans Pension_parametres (cette table s'écrit avec le seul droit
+// Intendance, elle ne doit pas pouvoir fournir l'année, la correspondance, les effectifs d'octobre ou les réglages du secrétariat). Un document
+// plus ancien retrouve ses réglages après « Compléter l'installation », qui les déplace dans leur table (preparerDocument).
 async function paramLire(cle) {
   const tables = await listerTables(), cible = TABLE_PARAM[cle];
   let lignes = [];
   const chercher = async t => { if (!tables.includes(t)) return null; try { lignes = enLignes(await grist.docApi.fetchTable(t)); return lignes.find(r => r.Cle === cle) || null; } catch (e) { return null; } };
   const l = await chercher(cible);
   if (l) return { ligne: l, valeur: l.Valeur, lignes };
-  // Secours limité aux réglages qui étaient rangés dans Pension_parametres avant d'avoir leur table (ANCIENNES_CLES_PARAM) : cette table s'écrit avec
-  // le seul droit Intendance, elle ne doit pas pouvoir fournir l'année, la correspondance, les effectifs d'octobre ou les réglages du secrétariat
-  const lignesCible = lignes, ancien = cible !== 'Pension_parametres' && ANCIENNES_CLES_PARAM.includes(cle) ? await chercher('Pension_parametres') : null;
-  return { ligne: null, valeur: ancien ? ancien.Valeur : null, lignes: lignesCible };
+  return { ligne: null, valeur: null, lignes };
 }
 async function assurerTableParam(t) {
   if (!(await structureModifiable())) return;
   const tables = await listerTables();
   if (tables.includes(t)) return;
-  await appliquerActions([['AddTable', t, [col('Cle'), col('Valeur'), col('Modifie_le', 'DateTime:Europe/Paris'), col('Modifie_par')]]]);
-  for (const d of [['ModifyColumn', t, 'Modifie_le', { formula: 'NOW()', recalcWhen: 2 }], ['ModifyColumn', t, 'Modifie_par', { formula: FORMULE_AUTEUR, recalcWhen: 2 }]]) {
-    try { await appliquerActions([d]); } catch (e) { /* ignoré */ }
-  }
+  await creerTableSuivie(t, [colSaisie('Cle'), colSaisie('Valeur'), colSaisie('Modifie_le', 'DateTime:Europe/Paris'), colSaisie('Modifie_par')], { declencheurs: DECL_MODIFIE });
 }
 // P89 : quand la ligne du réglage est cherchée ici, la table qui vient d'être lue sert aussi d'état d'avant pour « ↶ Annuler » (opts.avant,
-// module 21) : elle n'est pas lue une seconde fois juste après. Une ligne fournie par l'appelant vient de la mémoire : l'état d'avant est alors relu.
+// module 20) : elle n'est pas lue une seconde fois juste après. Une ligne fournie par l'appelant vient de la mémoire : l'état d'avant est alors relu.
 async function paramEcrire(cle, valeur, ligne) {
   const t = TABLE_PARAM[cle];
   await assurerTableParam(t);
@@ -112,7 +105,7 @@ async function identifier() {
       const vues = enLignes(await grist.docApi.fetchTable(T_CNX)).filter(x => x.Email), emails = new Set(vues.map(x => String(x.Email).trim()));
       let usr = []; try { if (tables.includes(T_USR)) usr = enLignes(await grist.docApi.fetchTable(T_USR)); } catch (e) { /* */ }
       if (emails.size === 1 && emails.has(memo) && usr.length <= 1 && (!usr.length || String(usr[0].Email || '').trim().toLowerCase() === memo.toLowerCase())) {
-        S.moiExact = memo; S.moi = memo.toLowerCase(); S.identifieSansEcriture = true; return;
+        S.moiExact = memo; S.moi = memo.toLowerCase(); return;
       }
     }
     const r = await appliquerActions([['AddRecord', T_CNX, null, {}]]), id = r.retValues[0];
@@ -169,7 +162,7 @@ const SANS_SUIVI = { sansAnnulation: true, sansCorbeille: true };
 async function installerDocument(emailAdmin) {
   const tables = await listerTables(), actions = [];
   if (!tables.includes(T_DRT)) {
-    await appliquerActions([['AddTable', T_DRT, [col('Profil'), ...DOMAINES.map(([d]) => col(d))]]]);
+    await appliquerActions([['AddTable', T_DRT, [colSaisie('Profil'), ...DOMAINES.map(([d]) => colSaisie(d))]]]);
     actions.push(['BulkAddRecord', T_DRT, Object.keys(PROFILS_DEFAUT).map(() => null), { Profil: Object.keys(PROFILS_DEFAUT), ...Object.fromEntries(DOMAINES.map(([d]) => [d, Object.values(PROFILS_DEFAUT).map(p => p[d])])) }]);
   }
   else {
@@ -185,15 +178,12 @@ async function installerDocument(emailAdmin) {
     if (manquants.length) await appliquerActions(manquants.map(d => ['AddColumn', T_USR, d, { type: 'Text', isFormula: true, formula: `Droits_profils.lookupOne(Profil=$Profil).${d} or "Aucun"` }]));
   }
   if (!tables.includes(T_USR)) {
-    await appliquerActions([['AddTable', T_USR, [col('Email'), col('Nom'), col('Profil')]]]);
+    await appliquerActions([['AddTable', T_USR, [colSaisie('Email'), colSaisie('Nom'), colSaisie('Profil')]]]);
     // Droits recopiés du profil par formule : la propriété d'utilisateur « Acces » les lit directement
     await appliquerActions(DOMAINES.map(([d]) => ['AddColumn', T_USR, d, { type: 'Text', isFormula: true, formula: `Droits_profils.lookupOne(Profil=$Profil).${d} or "Aucun"` }]));
   }
   if (!tables.includes(T_CNX)) {
-    await appliquerActions([['AddTable', T_CNX, [col('Email'), col('Le', 'DateTime:Europe/Paris')]]]);
-    for (const d of [['ModifyColumn', T_CNX, 'Email', { formula: 'user.Email', recalcWhen: 0 }], ['ModifyColumn', T_CNX, 'Le', { formula: 'NOW()', recalcWhen: 0 }]]) {
-      try { await appliquerActions([d]); } catch (e) { /* ignoré */ }
-    }
+    await creerTableSuivie(T_CNX, [colSaisie('Email'), colSaisie('Le', 'DateTime:Europe/Paris')], { declencheurs: [['Email', 'user.Email'], ['Le', 'NOW()']], quand: 0 });
   }
   if (actions.length) await appliquerActions(actions, SANS_SUIVI);
   await assurerTableParam(T_PGEN); await assurerTableParam(T_PVS);
@@ -201,9 +191,9 @@ async function installerDocument(emailAdmin) {
   await assurerTablesSuivi(); await assurerTablesPension(); await assurerTableIntendance(); await assurerTableVerrous();
   await assurerTableVieScolaire(); await assurerTableWeekends(); await creerTablesSiBesoin(); await assurerTablesDiscipline(); await assurerTablesCandInf(); await assurerTablesV48(); await assurerTableAvoirs(); await assurerTableModeles(); await assurerTableDossier(); await assurerTableNotes();
   const t2 = await listerTables();
-  if (!t2.includes(T_PTMP)) await appliquerActions([['AddTable', T_PTMP, [col('Titre'), col('Date'), col('Base'), col('Donnees')]]]);
+  if (!t2.includes(T_PTMP)) await appliquerActions([['AddTable', T_PTMP, [colSaisie('Titre'), colSaisie('Date'), colSaisie('Base'), colSaisie('Donnees')]]]);
   // Export FREGATA : créé vide (colonnes fixes), pour que sa règle se pose avec les autres ; le premier import ajoute les autres colonnes
-  if (!t2.includes(T_FREG)) await appliquerActions([['AddTable', T_FREG, [{ ...col(idCol(EF.nom)), label: EF.nom }, { ...col(idCol(EF.naissance)), label: EF.naissance }, col('Importe_le'), col('Fichier')]]]);
+  if (!t2.includes(T_FREG)) await appliquerActions([['AddTable', T_FREG, [{ ...colSaisie(idCol(EF.nom)), label: EF.nom }, { ...colSaisie(idCol(EF.naissance)), label: EF.naissance }, colSaisie('Importe_le'), colSaisie('Fichier')]]]);
   // Migration des paramètres rangés jusqu'ici dans Pension_parametres, seulement vers une table que cette installation vient de créer :
   // Pension_parametres s'écrit avec le seul droit Intendance, une clé qui y serait posée ne doit pas compléter une table de réglages existante.
   // Les lignes non reprises restent où elles sont (plus aucun écran ne les lit).
@@ -372,10 +362,10 @@ async function vueAdmin() {
   const nbUtil = p => S.utilisateurs.filter(u => u.Profil === p).length;
   const sel = (v, opts, attr) => `<select ${attr}>${opts.map(o => `<option ${o === v ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>`;
   const couleurNiv = n => ({ Aucun: 'non', Lecture: 'lecture', Modification: 'oui' })[n] || 'non';
-  const absents = S.domainesAbsents || [], alerteAbsents = absents.length && installe ? `<div class="import-zone" style="border-style:solid;background:#fdecea;display:block"><strong>Installation à compléter :</strong> ${plF(absents.length, 'droit nouveau', 'droits nouveaux')} sans colonne dans Droits_profils ou Utilisateurs (${esc(libellesDomaines(absents))}). ${esc(MSG_COMPLETER)}</div>` : '';
+  const absents = S.domainesAbsents || [], alerteAbsents = absents.length && installe ? `<div class="import-zone" style="border-style:solid;background:#fdecea;display:block"><strong>Installation à compléter :</strong> ${pl(absents.length, 'droit nouveau', 'droits nouveaux')} sans colonne dans Droits_profils ou Utilisateurs (${esc(libellesDomaines(absents))}). ${esc(MSG_COMPLETER)}</div>` : '';
   let corps = '';
   if (onglet === 'installation') {
-    const attendues = [T_USR, T_DRT, T_CNX, T_PGEN, T_PVS, T_CAND, T_INF, T_SANTE, T_DMEM, T_DCON, T_PSEC, T_COR, T_HORS, T_JOU, T_DEC, T_FREG, 'Pension_parametres', T_AJU, T_VER, T_AVO, T_INT, T_VSC, T_PTMP, T_WE, T_TAB, T_VAL, T_CORB, T_JACC, T_MOD, T_DSC, T_NOTES];
+    const attendues = TABLES_INSTALLEES();   // registre des tables (module 20, 20.7 bis)
     corps = `<p class="intro">L’installation crée les tables des profils et toutes les tables du widget (pour pouvoir poser les règles dès maintenant), déplace les réglages de la vie scolaire et les réglages généraux hors de « Pension_parametres », et t’enregistre comme administrateur. Elle doit être faite par le <strong>propriétaire</strong> du document.</p>
       ${alerteAbsents}
       <div class="conteneur-table"><table class="travail"><thead><tr><th>Table</th><th>État</th></tr></thead><tbody>${attendues.map(t => `<tr><td class="s">${esc(t)}</td><td class="s">${tables.includes(t) ? ([T_DRT, T_USR].includes(t) && absents.length ? '<span style="color:var(--rouge)">présente, colonnes de droits à ajouter</span>' : '✓ présente') : !S.profilsActifs || etatR.complet ? '<span style="color:var(--rouge)">à créer</span>' : '<span class="note" style="margin:0">non visible avec ton profil</span>'}</td></tr>`).join('')}</tbody></table></div>
@@ -536,10 +526,8 @@ async function vueAcces() {
   $('#vue').innerHTML = '<div class="page"><h1>Mon accès</h1><p class="vide">Vérification en cours…</p></div>';
   await chargerProfil();
   let tables = []; try { tables = await listerTables(); } catch (e) { /* ignoré */ }
-  // [table, domaine(s) qui ouvrent la lecture] ; « soi » = chacun lit au moins sa propre ligne ; '' = lisible par tous
-  const aTester = [[tableDS(), 'Eleves'], [tableDS('dossiers'), 'Administration'], [T_COR, 'Eleves'], [T_HORS, 'Eleves'], [T_JOU, 'Journal|Administration'], ['Fregata_import', 'Fregata'], [T_DEC, 'Fregata'], ['Pension_parametres', 'Intendance'], [T_AJU, 'Intendance'],
-    [T_INT, 'Intendance'], [T_VER, 'Intendance'], [T_AVO, 'Intendance'], [T_VSC, 'Vie_scolaire'], [T_PVS, 'Vie_scolaire'], [T_PTMP, 'Vie_scolaire'], [T_WE, 'Vie_scolaire|Intendance'], [T_CAND, 'Vie_scolaire|Secretariat'], [T_TAB, 'Tableaux'], [T_VAL, 'Tableaux'],
-    [T_DMEM, 'Discipline'], [T_DCON, 'Discipline'], [T_PSEC, 'Discipline'], [T_INF, 'Infirmerie'], [T_SANTE, 'Infirmerie'], [T_PGEN, ''], [T_MOD, ''], [T_DSC, ''], [T_USR, 'soi'], [T_DRT, 'Administration'], [T_CNX, 'soi'], [T_CORB, 'soi'], [T_JACC, 'soi'], [T_NOTES, '']];
+  // [table, domaine(s) qui ouvrent la lecture] ; « soi » = chacun lit au moins sa propre ligne ; '' = lisible par tous (registre des tables, module 20, 20.7 bis)
+  const aTester = TABLES_A_TESTER();
   // Sous permissions avancées, Grist ne liste pas une table refusée : elle apparaît « masquée » (équivalent de « refusée »)
   const refus = r => r === 'refusée' || r === 'masquée';
   // P79 : les tables sont toutes demandées en même temps (elles l'étaient une à une), avec l'état des règles ; les résultats gardent l'ordre de la liste
@@ -583,4 +571,16 @@ async function vueAcces() {
       : `<p class="note" style="margin-top:10px">✓ Les droits constatés correspondent au profil.${proprio ? ' Tu es propriétaire du document : Grist te laisse lire toutes les tables, y compris celles que ton profil n’ouvre pas dans le widget.' : ''}</p>`}
   </div>`;
 }
+
+// ----- Outils de l'administration (P115 : venus du module 19) -----
+// Droits qui n'ont pas d'effet sans un autre (ex. infirmerie sans accès aux élèves)
+function incoherences(p) {
+  const l = [], a = d => (p[d] || 'Aucun') !== 'Aucun';
+  const dependants = ['Intendance', 'Vie_scolaire', 'Fregata', 'Statistiques', 'Tableaux', 'Discipline', 'Secretariat', 'Infirmerie'].filter(a);
+  if (dependants.length && !a('Eleves')) l.push(`« Élèves » est à Aucun : aucune donnée élève ne sera lisible, donc ${dependants.map(d => DOMAINES.find(x => x[0] === d)[1]).join(', ')} s’afficheront vides. Mets « Élèves » au moins en Lecture.`);
+  if (a('Infirmerie') && !a('Donnees_medicales')) l.push('« Infirmerie » est ouverte mais « Données médicales » est à Aucun : les antécédents, allergies et traitements seront masqués. Mets « Données médicales » en Lecture.');
+  return l;
+}
+// Double clic de confirmation (évite de se retirer soi-même par erreur)
+function confirmerAuto(b) { if (b.dataset.conf) return true; b.dataset.conf = '1'; b.textContent = 'Confirmer ?'; etat('Tu vas te retirer toi-même : clique à nouveau pour confirmer.'); return false; }
 

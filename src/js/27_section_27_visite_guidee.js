@@ -1,5 +1,5 @@
 // =====================================================================
-// 28. Visite guidée (alpha 0.70) : une visite par espace (accueil, Élèves, Statistiques, Tableaux, Intendance,
+// 27. Visite guidée (alpha 0.70) : une visite par espace (accueil, Élèves, Statistiques, Tableaux, Intendance,
 // Vie scolaire, Secrétariat, Infirmerie, Administration). Chaque étape ouvre la bonne page, éclaire un élément
 // réel de l'écran et l'explique dans une bulle. La visite est proposée la première fois qu'on entre dans un
 // espace, et se relance depuis l'aide ou le pied de page de l'espace.
@@ -110,7 +110,7 @@ const cleVisitesLS = () => `ibr-visites:${(S.moi || 'anonyme').toLowerCase()}`;
 const prefsVisitesDefaut = () => ({ faites: [], vues: [], ignorer: false });
 const prefsVisites = () => S.visitesPrefs || prefsVisitesDefaut();
 // La ligne « _visites » peut être réécrite dans Grist : seules les trois préférences connues sont reprises, avec leur type (liste de noms de visites, oui / non)
-const nomsVisites = v => (Array.isArray(v) ? v.filter(x => typeof x === 'string' || typeof x === 'number').map(String) : []);
+const nomsVisites = v => textesDeListe(v) || [];   // P110 : liste de textes (textesDeListe, module 02) ; autre chose qu'une liste : aucune
 function lirePrefsVisites(texte) { const o = lireJSON(texte, null); return o && typeof o === 'object' ? { faites: nomsVisites(o.faites), vues: nomsVisites(o.vues), ignorer: !!o.ignorer } : null; }
 // Appelée par chargerNotes avec les lignes « _visites » (null : table absente ou illisible)
 function majPrefsVisites(lignes) {
@@ -137,7 +137,8 @@ async function enregistrerPrefsVisites(P) {
 const marquerVisite = (id, champ) => { const P = prefsVisites(); if (P[champ].includes(id)) return; enregistrerPrefsVisites({ ...P, [champ]: [...P[champ], id] }); };
 
 // ----- Proposition au premier passage -----
-function visiteDuContexte() { if (S.page === 'menu') return S.service || 'accueil'; return { eleves: 'eleves', stats: 'stats', tableaux: 'tableaux', admin: 'admin' }[S.page] || null; }
+// Visite proposée : sur l'accueil, celle du service affiché ; ailleurs, celle de la page (registre des pages, module 04)
+function visiteDuContexte() { if (S.page === 'menu') return S.service || 'accueil'; return (pageDuWidget(S.page) || {}).visite || null; }
 function proposerVisite() {
   if (!S.visitesChargees || S.visite || !S.pret || S.premiersPas) return;
   const P = prefsVisites(), id = visiteDuContexte(), v = id && VISITE[id];

@@ -1,16 +1,12 @@
 // =====================================================================
 // 10. Journal des modifications
 // =====================================================================
-const dateHeure = v => { if (vide(v)) return ''; const d = typeof v === 'number' ? new Date(v * 1000) : new Date(v); return isNaN(d) ? String(v) : d.toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }); };
-
-// Tous les CSV du widget passent par texteCSV (module 2) : cellules commençant par = + - @ neutralisées (alpha 0.73.5)
-function telechargerCSV(nom, entetes, lignes) {
-  try {
-    const url = URL.createObjectURL(new Blob([texteCSV(entetes, lignes)], { type: 'text/csv;charset=utf-8' }));
-    const lien = document.createElement('a'); lien.href = url; lien.download = `${nom}.csv`;
-    document.body.appendChild(lien); lien.click(); lien.remove(); setTimeout(() => URL.revokeObjectURL(url), 2000);
-  } catch (e) { erreur('Le téléchargement est bloqué par le navigateur dans ce widget. ' + e.message); }
-}
+// Ligne du journal des modifications (P111) : l'action d'ajout, avec tous ses champs, toujours dans le même ordre ; une copie à la main pouvait en
+// oublier un sans erreur. qui : { dossier, eleve, classe } tels quels ; quoi : { champ, colonne, avant, apres, origine, effet ('' par défaut) } ;
+// Saisi_le : l'instant de l'appel. ligneJournalEleve les tire d'un élève : numéro de dossier en texte (sauf dossier donné), « NOM Prénom », classe ou ''.
+const ligneJournal = ({ dossier, eleve, classe }, { champ, colonne, avant, apres, origine, effet = '' }) => ['AddRecord', T_JOU, null, { Dossier: dossier, Eleve: eleve, Classe: classe,
+  Champ: champ, Colonne: colonne, Ancienne_valeur: avant, Nouvelle_valeur: apres, Origine: origine, Date_effet: effet, Saisi_le: new Date().toISOString() }];
+const ligneJournalEleve = (e, quoi, dossier = String(e[COL.dossier])) => ligneJournal({ dossier, eleve: nomPrenomEleve(e), classe: e[COL.classe] || '' }, quoi);
 
 async function annulerCorrection(entree) {
   await assurerTablesSuivi();
@@ -19,8 +15,8 @@ async function annulerCorrection(entree) {
   try {
     await appliquerActions([
       ['RemoveRecord', T_COR, c.id],
-      ['AddRecord', T_JOU, null, { Dossier: entree.Dossier, Eleve: entree.Eleve, Classe: entree.Classe, Champ: entree.Champ, Colonne: entree.Colonne,
-        Ancienne_valeur: ADRESSE_COLS.has(c.Colonne) ? adr(c.Valeur).label : c.Valeur, Nouvelle_valeur: ADRESSE_COLS.has(c.Colonne) ? adr(c.Valeur_origine).label : c.Valeur_origine, Origine: 'Annulation : retour à la valeur ' + SERVICE_INSCRIPTION, Date_effet: '', Saisi_le: new Date().toISOString() }],
+      ligneJournal({ dossier: entree.Dossier, eleve: entree.Eleve, classe: entree.Classe }, { champ: entree.Champ, colonne: entree.Colonne,
+        avant: ADRESSE_COLS.has(c.Colonne) ? adr(c.Valeur).label : c.Valeur, apres: ADRESSE_COLS.has(c.Colonne) ? adr(c.Valeur_origine).label : c.Valeur_origine, origine: 'Annulation : retour à la valeur ' + SERVICE_INSCRIPTION }),
     ]);
     await chargerSuivi(); recalculer(); vueModifs();   // le journal est touché : les quatre tables de suivi sont relues, comme avant P89
   } catch (e) { erreur('Annulation impossible : ' + e.message); }
@@ -221,7 +217,7 @@ function vueModifs() {
     lignes.map(r => [dateHeure(r.Date_heure) || dateHeure(r.Saisi_le), r.Auteur, r.Eleve, r.Classe, r.Champ, r.Ancienne_valeur, r.Nouvelle_valeur, r.Date_effet || '', r.Origine, dateHeure(r.Signale_le), r.Signale_a || ''])));
   $('#vue').querySelectorAll('[data-annuler]').forEach(b => b.addEventListener('click', () => annulerCorrection(toutes.find(r => r.id === Number(b.dataset.annuler)))));
   // P76 : cocher une ligne ne redessine plus le tableau : seuls le compteur des trois boutons de la sélection et la case « Tout sélectionner » changent.
-  // En consultation seule, ces boutons restent grisés (comme les laisse verrouillerLecture, module 21) ; le profil est appliqué ensuite
+  // En consultation seule, ces boutons restent grisés (comme les laisse verrouillerLecture, module 20) ; le profil est appliqué ensuite
   // (appliquerProfil), comme il l'était après chaque affichage complet.
   // Si les données ont changé depuis cet affichage sans que la page ait été redessinée (dossiers reçus de Grist pendant une frappe), la page
   // entière est refaite, comme avant : lignes du journal et nombre d'anomalies restantes à jour.

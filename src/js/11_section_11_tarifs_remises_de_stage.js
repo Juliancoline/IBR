@@ -1,10 +1,17 @@
 // =====================================================================
-// 12. Tarifs (remises de stage, tarifs, bilan par classe)
+// 11. Tarifs (remises de stage, tarifs, bilan par classe)
 // =====================================================================
 const T_PAR = 'Pension_parametres', T_AJU = 'Pension_ajustements';
 // Régimes facturés : ceux du référentiel des régimes, hors externes et maîtres au pair (alpha 0.60)
 const segK = s => String(s).replace(/\./g, '\u2024'), deSegK = s => String(s).replace(/\u2024/g, '.');   // un point dans un nom ne casse pas le chemin de saisie
 const regT = (T, r) => (T.regimes && T.regimes[r]) || { libelle: r, annuel: 0, remise: 0 };
+// Année scolaire des titres de l'intendance (P101) : « 2026 » et « 2026-2027 », tirés de l'année du début de la première période des tarifs
+// (tri : périodes des tarifs enregistrés, ou celles du brouillon de la page Tarifs). Servent aux titres des pensions, du bilan, des PDF de lots,
+// des avoirs et du tableau des tarifs, et à la numérotation des avoirs (module 21 : le numéro « AV-2026-001 » garde l'année de début). Le titre
+// du PDF des tarifs et le champ {annee_scolaire} des modèles se fondent, eux, sur la date de rentrée (anneeScolaire, module 01) : les deux ne
+// diffèrent que si le calendrier des tarifs commence une autre année que la rentrée (une seule source reste à choisir, voir P101).
+const anneeDebutTarifs = (tri = S.tarifs.trimestres) => String(tri[0].debut).slice(-4);
+const anneeTarifs = (tri = S.tarifs.trimestres) => `${anneeDebutTarifs(tri)}-${Number(anneeDebutTarifs(tri)) + 1}`;
 // Modules de facturation (alpha 0.62) : un montant par trimestre coché, pour les classes et régimes choisis (aucun coché = tous).
 // alpha 0.67 : « une seule fois » (premier) facture le module au premier trimestre de présence parmi ceux cochés ; la popinette est devenue un module comme les autres.
 // alpha 0.69 : un module peut être une aide (montant négatif, déduit de la pension) et viser des élèves choisis un par un (cible « eleves », numéros de dossier)
@@ -17,9 +24,6 @@ const modulesActifs = T => (T.modules || []).filter(m => (m.nom || '').trim() &&
 // Choix des élèves d'un module (alpha 0.69) : composant commun choixElevesHTML (module 02)
 const choixElevesModule = (m, i) => choixElevesHTML('mod', i, m.eleves, { quoi: 'au module' });
 function completerRegimesT(T) { T.regimes = T.regimes || {}; regimesTarif().forEach(r => { if (!T.regimes[r]) T.regimes[r] = { libelle: r, annuel: 0, remise: 0 }; }); return T; }
-const r2 = n => Math.round((Number(n) + Number.EPSILON) * 100) / 100;
-const eur = n => `${r2(n || 0).toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €`;
-const nombre = v => { const x = parseFloat(String(v ?? '').replace(/\s|\u00a0|€/g, '').replace(',', '.')); return isNaN(x) ? 0 : x; };
 // Montant tapé dans une case (P6) : null = case vide, NaN = saisie illisible (« 1 2OO », « abc »), sinon le nombre. Espaces, « € » et virgule acceptés.
 // nombre() reste réservé aux valeurs déjà enregistrées : pour une saisie, il changerait une faute de frappe en 0.
 const MSG_MONTANT = 'Écris un montant (la virgule est acceptée)';
@@ -27,8 +31,6 @@ const montantSaisi = v => { const t = String(v ?? '').replace(/[\s\u00a0\u202f�
   return t === '' ? null : /^[+-]?(\d+([.,]\d*)?|[.,]\d+)$/.test(t) ? parseFloat(t.replace(',', '.')) : NaN; };
 // Case refusée : bord rouge, message ; case acceptée : retour à la normale
 const marquerMontant = (el, bon) => { el.style.borderColor = bon ? '' : 'var(--rouge)'; if (bon) { el.removeAttribute('aria-invalid'); el.removeAttribute('title'); } else { el.setAttribute('aria-invalid', 'true'); el.title = MSG_MONTANT; } return bon; };
-const cloner = o => JSON.parse(JSON.stringify(o));
-const courtClasse = c => ((REF_CLASSES && REF_CLASSES.get(c)) || {}).court || ((EFFECTIFS.find(x => x[0] === c) || [])[1] ?? c);
 const semainesTotal = T => T.trimestres.reduce((s, t) => s + (Number(t.semaines) || 0), 0) || 1;
 const tarifSemaine = (T, r) => T.regimes[r] ? T.regimes[r].annuel / semainesTotal(T) : 0;
 const tarifTrimestre = (T, r, k) => T.regimes[r] ? r2(T.regimes[r].annuel * T.trimestres[k].semaines / semainesTotal(T)) : 0;
@@ -80,7 +82,7 @@ const nuitsWESures = v => { const l = NUITS_WE_POSSIBLES.map(x => x[0]).filter(j
 // Périodes de facturation (P72) : le nom d'une période est la clé de ses lots verrouillés, de ses avoirs et des saisies manuelles.
 // Une période qui en porte ne peut donc ni changer de nom ni être retirée.
 const periodeUtilisee = nom => !!nom && ((S.verrous || []).some(v => v.Periode === nom) || (S.avoirs || []).some(a => a.Periode === nom)
-  || [...(S.ajust || new Map()).values()].some(a => { const o = (a.d || {})[nom]; return objetPension(o) && Object.keys(o).length > 0; }));
+  || [...(S.ajust || new Map()).values()].some(a => { const o = (a.d || {})[nom]; return estDicoJSON(o) && Object.keys(o).length > 0; }));
 // Classes affichées dans Tarifs : celles du référentiel de l'établissement (les réglages d'une classe retirée restent enregistrés)
 const classesTarif = () => EFFECTIFS.map(c => c[0]);
 
@@ -95,45 +97,43 @@ function tarifsNeutres() {
   T.trimestres.forEach(t => { t.semaines = semainesCours(T, t).length; });
   return T;
 }
-const tarifsDefaut = () => tarifsNeutres();
 // Pension_parametres et Pension_ajustements peuvent être modifiées hors du widget : ce qui en est relu reprend la forme que le widget
 // enregistre lui-même (noms et dates en texte, semaines en nombre, listes en tableaux) ; les noms restent libres, ils sont échappés à l'affichage
-const objetPension = x => !!x && typeof x === 'object' && !Array.isArray(x);
 const simplePension = v => v === null || typeof v !== 'object';   // texte, nombre, booléen
 const textesPension = x => Array.isArray(x) ? x.filter(v => v !== null && typeof v !== 'object').map(String) : [];
 // Un objet glissé à la place d'un texte ou d'un nombre ferait échouer le calcul ou l'affichage : il est retiré (hors listes attendues)
 const sansObjets = (o, listes = []) => { Object.keys(o).forEach(k => { if (!simplePension(o[k]) && !listes.includes(k)) delete o[k]; }); return o; };
-const entreesPension = o => Object.entries(objetPension(o) ? o : {}).filter(([k, v]) => k !== '__proto__' && objetPension(v));
+const entreesPension = o => Object.entries(estDicoJSON(o) ? o : {}).filter(([k, v]) => k !== '__proto__' && estDicoJSON(v));
 function fusionTarifs(sauve) {
-  const T = tarifsDefaut();
-  if (!objetPension(sauve)) return T;
+  const T = tarifsNeutres();
+  if (!estDicoJSON(sauve)) return T;
   if (Array.isArray(sauve.trimestres)) {   // sans trimestre exploitable, le calendrier type reste en place
-    const L = sauve.trimestres.filter(objetPension).map(t => ({ ...sansObjets(t), nom: String(t.nom ?? ''), debut: String(t.debut ?? ''), fin: String(t.fin ?? ''), semaines: Number(t.semaines) || 0 }));
+    const L = sauve.trimestres.filter(estDicoJSON).map(t => ({ ...sansObjets(t), nom: String(t.nom ?? ''), debut: String(t.debut ?? ''), fin: String(t.fin ?? ''), semaines: Number(t.semaines) || 0 }));
     if (L.length) T.trimestres = L;
   }
-  if (Array.isArray(sauve.vacances)) T.vacances = sauve.vacances.filter(objetPension).map(v => sansObjets(v));
+  if (Array.isArray(sauve.vacances)) T.vacances = sauve.vacances.filter(estDicoJSON).map(v => sansObjets(v));
   entreesPension(sauve.regimes).forEach(([r, v]) => { T.regimes[r] = sansObjets(v); });
   entreesPension(sauve.classes).forEach(([c, v]) => { T.classes[c] = { ...sansObjets(v, ['stage']), stage: Array.isArray(v.stage) ? v.stage.map(n => simplePension(n) ? Number(n) || 0 : 0) : [0, 0, 0] }; });
   ['semainesProlongation', 'dateProlongation', 'repasTicket', 'nuiteeWE'].forEach(k => { if (sauve[k] !== undefined && simplePension(sauve[k])) T[k] = sauve[k]; });
   T.seuilAvoir = seuilAvoirSur(sauve.seuilAvoir); T.joursPrelevement = joursPrelevementSurs(sauve.joursPrelevement);
   T.weekendClasses = textesPension(sauve.weekendClasses); T.weekendRegimes = textesPension(sauve.weekendRegimes); T.weekendNuits = nuitsWESures(sauve.weekendNuits);
-  T.modules = (Array.isArray(sauve.modules) ? sauve.modules : []).filter(objetPension);
+  T.modules = (Array.isArray(sauve.modules) ? sauve.modules : []).filter(estDicoJSON);
   T.modules.forEach(m => { sansObjets(m, ['trimestres', 'classes', 'regimes', 'eleves']);
     if (Number(m.montant) < 0) m.aide = true; if (m.cible === 'eleves' || m.eleves !== undefined) m.eleves = textesPension(m.eleves);
     m.nom = String(m.nom ?? ''); if (m.id) m.id = String(m.id);
     if (m.trimestres !== undefined) m.trimestres = Array.isArray(m.trimestres) ? m.trimestres.filter(k => Number.isInteger(k) && k >= 0) : [];
     ['classes', 'regimes'].forEach(c => { if (m[c] !== undefined) m[c] = textesPension(m[c]); }); });
   // alpha 0.67 : l'ancienne popinette (montant et classes en dur) devient un module facultatif, que l'on peut modifier ou supprimer
-  const pop = objetPension(sauve.popinette) ? sansObjets(sauve.popinette, ['classes']) : null;
+  const pop = estDicoJSON(sauve.popinette) ? sansObjets(sauve.popinette, ['classes']) : null;
   if (pop && (Number(pop.montant) || textesPension(pop.classes).length) && !T.modules.some(m => m.id === 'popinette'))
     T.modules.push({ id: 'popinette', nom: 'Popinette', montant: Number(pop.montant) || 0, trimestres: T.trimestres.map((t, k) => k), classes: textesPension(pop.classes), regimes: [], nouveaux: true, premier: true });
   return T;
 }
 // Saisies manuelles relues de Pension_ajustements : un objet par trimestre (et « _annuel »), des valeurs simples, les nuitées de week-end en liste de dates
 function ajustementsSurs(d) {
-  if (!objetPension(d)) return {};
+  if (!estDicoJSON(d)) return {};
   Object.keys(d).forEach(t => { const o = d[t];
-    if (!objetPension(o)) { delete d[t]; return; }
+    if (!estDicoJSON(o)) { delete d[t]; return; }
     sansObjets(o, ['weekendNuits']);
     if (o.weekendNuits !== undefined) { if (Array.isArray(o.weekendNuits)) o.weekendNuits = o.weekendNuits.filter(n => typeof n === 'string'); else delete o.weekendNuits; } });
   return d;
@@ -144,11 +144,11 @@ async function assurerTablesPension() {
   const tables = await listerTables();
   const creer = [], decl = [];
   if (!tables.includes(T_PAR)) {
-    creer.push(['AddTable', T_PAR, [col('Cle'), col('Valeur'), col('Modifie_le', 'DateTime:Europe/Paris'), col('Modifie_par')]]);
+    creer.push(['AddTable', T_PAR, [colSaisie('Cle'), colSaisie('Valeur'), colSaisie('Modifie_le', 'DateTime:Europe/Paris'), colSaisie('Modifie_par')]]);
     decl.push(['ModifyColumn', T_PAR, 'Modifie_le', { formula: 'NOW()', recalcWhen: 2 }], ['ModifyColumn', T_PAR, 'Modifie_par', { formula: FORMULE_AUTEUR, recalcWhen: 2 }]);
   }
   if (!tables.includes(T_AJU)) {
-    creer.push(['AddTable', T_AJU, [col('Dossier'), col('Eleve'), col('Donnees'), col('Modifie_le', 'DateTime:Europe/Paris'), col('Modifie_par')]]);
+    creer.push(['AddTable', T_AJU, [colSaisie('Dossier'), colSaisie('Eleve'), colSaisie('Donnees'), colSaisie('Modifie_le', 'DateTime:Europe/Paris'), colSaisie('Modifie_par')]]);
     decl.push(['ModifyColumn', T_AJU, 'Modifie_le', { formula: 'NOW()', recalcWhen: 2 }], ['ModifyColumn', T_AJU, 'Modifie_par', { formula: FORMULE_AUTEUR, recalcWhen: 2 }]);
   }
   if (creer.length) await appliquerActions(creer);
@@ -221,7 +221,7 @@ function pdfTarifs(T) {
     { titre: 'Autres montants', entetes: ['Élément', 'Montant'], lignes: [...modulesActifs(T).map(m => [`${m.nom} (${moduleResume(T, m)})`, eur(Number(m.montant) || 0)]), ['Repas au ticket', eur(T.repasTicket)],
       [`Nuitée de week-end (${[tagWE(T), listeOu(nomsNuitsWE(T))].filter(Boolean).join(', ')})`, eur(T.nuiteeWE)], ['Week-end complet', eur(nuitsWESures(T.weekendNuits).length * (Number(T.nuiteeWE) || 0))]], droite: [1], largeurs: { 0: 110 } },
   ];
-  exporterPDF({ modele: 'tarifs', nom: 'Tarifs des pensions', titre: `Tarifs des pensions ${dmy(DATE_RENTREE).getUTCFullYear()}-${dmy(DATE_RENTREE).getUTCFullYear() + 1}`, compact: true,
+  exporterPDF({ modele: 'tarifs', nom: 'Tarifs des pensions', titre: `Tarifs des pensions ${anneeScolaire()}`, compact: true,
     sousTitre: `${S.tarifsModifies ? 'Valeurs affichées, non encore enregistrées' : 'Valeurs enregistrées'} · ${S.tarifsLigne && S.tarifsLigne.Modifie_le ? `modifiées le ${dateHeure(S.tarifsLigne.Modifie_le)}` : 'valeurs par défaut'}`, sections });
 }
 
@@ -278,7 +278,7 @@ function vueTarifs() {
         <div class="actions" style="margin-top:8px"><button class="bouton second" id="vac-ajouter">Ajouter des vacances</button></div>
         <p class="note">Saisis les jours sans cours, par exemple du lundi 19/10/2026 au vendredi 30/10/2026 pour la Toussaint. Les jours fériés isolés n’ont pas à être saisis.</p></fieldset>
       <p class="aide">Modifie le montant annuel : les montants trimestriels, hebdomadaires et la prolongation se recalculent (montant annuel ÷ ${calc('total')} × semaines du trimestre).</p>
-      <div class="conteneur-table"><table class="eff"><thead><tr><th class="cl">Tarif ${esc(tri[0].debut.slice(-4))}-${esc(String(Number(tri[0].debut.slice(-4)) + 1))}</th><th>Année scolaire</th>
+      <div class="conteneur-table"><table class="eff"><thead><tr><th class="cl">Tarif ${esc(anneeTarifs(tri))}</th><th>Année scolaire</th>
         ${tri.map((t, k) => `<th>${esc(t.nom)} (${calc(`sem-${k}`)})</th>`).join('')}<th>Semaine</th><th>Remise de stage / semaine</th><th class="arr">Prolongation jusqu’au ${esc(T.dateProlongation)} (+${esc(T.semainesProlongation)} sem.)</th></tr></thead>
       <tbody>${RG.map(r => `<tr><td class="cl">${libR(r)}</td><td>${champNum(`regimes.${segK(r)}.annuel`, regT(T, r).annuel)} €</td>
         ${tri.map((t, k) => `<td>${calc(`tar-${r}-${k}`)}</td>`).join('')}<td>${calc(`tar-${r}-sem`)}</td><td>${eur(regT(T, r).remise)}</td><td class="arr">${calc(`tar-${r}-prol`)}</td></tr>`).join('')}

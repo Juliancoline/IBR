@@ -1,10 +1,10 @@
 // =====================================================================
-// 17. Options (même principe que le récapitulatif des autorisations)
+// 16. Options (même principe que le récapitulatif des autorisations)
 // =====================================================================
 function vueOptions() {
   const onglet = S.oOnglet || 'options', ins = trierEleves(S.eleves.filter(estInscrit));
   const base = ins.filter(e => (!S.oClasse || e[COL.classe] === S.oClasse) && (!S.oRegime || e[COL.regime] === S.oRegime));
-  const classes = [...new Set(ins.map(e => e[COL.classe]).filter(Boolean))].sort(triClasses), regimes = [...new Set(ins.map(e => e[COL.regime]).filter(Boolean))].sort();
+  const classes = classesPresentes(ins), regimes = regimesPresents(ins);
   const aOption = (e, k) => String(e[COL.options] || '').includes(k);
   const groupes = onglet === 'lv'
     ? [...new Set(ins.map(e => e[COL.lv]).filter(Boolean))].sort().map(l => ({ cle: l, titre: l, sous: 'langue vivante', f: e => e[COL.lv] === l }))

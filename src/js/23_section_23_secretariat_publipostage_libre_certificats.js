@@ -1,5 +1,5 @@
 // =====================================================================
-// 24. Secrétariat : publipostage libre (certificats, attestations, courriers) et courriels aux familles
+// 23. Secrétariat : publipostage libre (certificats, attestations, courriers) et courriels aux familles
 // =====================================================================
 // Un courrier = un modèle (rangé dans « Modeles_documents », clé « courrier:… ») : texte avec des champs {nom}, {classe}…
 // On choisit les élèves, puis on édite un PDF (une page par destinataire) ou on prépare les courriels (webmail réglé dans « Messagerie », ou messagerie de l'ordinateur).
@@ -34,7 +34,7 @@ const civiliteDest = x => salutation(x.dst.civ);
 // [groupe, clé technique, jeton (le nom écrit dans le texte entre accolades), valeur(x), aide (au survol)] ; le groupe « document » est le même pour tous
 const CHAMPS_COURRIER = [
   ['eleve', 'eleve_prenom', 'Prénom de l’élève', x => x.e[COL.prenom] || ''], ['eleve', 'eleve_nom', 'NOM de l’élève', x => maj(x.e[COL.nom])],
-  ['eleve', 'eleve', 'NOM Prénom de l’élève', x => `${maj(x.e[COL.nom])} ${x.e[COL.prenom] || ''}`.trim()],
+  ['eleve', 'eleve', 'NOM Prénom de l’élève', x => nomPrenomEleve(x.e)],
   ['eleve', 'eleve_civilite', 'Civilité de l’élève', x => civEleve(x.e), 'M. ou Mme'],
   ['eleve', 'eleve_civilite_longue', 'Civilité de l’élève en toutes lettres', x => (x.f ? 'Madame' : x.e[COL.civilite] === 'M' ? 'Monsieur' : ''), 'Monsieur ou Madame'],
   ['eleve', 'e', 'e', x => (x.f ? 'e' : ''), 'accord au féminin, collé au mot : inscrit{e} donne « inscrite » pour une élève'],
@@ -75,7 +75,7 @@ const CHAMPS_COURRIER = [
 // Anciens noms, toujours compris : {salutation} = {appel} = {Civilité du destinataire}
 const ALIAS_CHAMPS = { salutation: 'appel' };
 // Champs qui suivent le document : un par module de facturation (montant de l'année pour l'élève) et un par colonne de tableau de travail (la cellule de l'élève)
-const valeurPubliTab = (t, c, e) => { const v = (S.valeurs && S.valeurs.get(cle(t.id, e[COL.dossier], c.id)) || {}).valeur ?? '';
+const valeurPubliTab = (t, c, e) => { const v = (S.valeurs && S.valeurs.get(cleValeurTableau(t.id, e[COL.dossier], c.id)) || {}).valeur ?? '';
   return c.type === 'case' ? (v ? 'oui' : 'non') : c.type === 'date' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v.split('-').reverse().join('/') : String(v); };
 function champsDynamiques() {
   const L = [];
@@ -207,12 +207,11 @@ const destExemplePubli = () => { const e = { id: -9999, [COL.dossier]: '000', [C
 const courrierPubli = () => { const c = courriersAvecBrouillon().find(x => x.cle === S.ppCourrier); return c && S.ppBrouillon && S.ppBrouillon.cle === c.cle ? { ...c, d: S.ppBrouillon.d, nom: S.ppBrouillon.d.nom || c.nom } : c; };
 // Un courrier tient sur une page : le texte se réduit s'il déborde
 // P93 : les valeurs d'un destinataire (dont sa pension) sont calculées une fois, les essais de taille se font dans un seul document d'essai
-// (documentEssai) et la taille se cherche en moins d'essais (tailleQuiTient) ; P84 : l'index des champs est tenu pour toute la série
+// (documentEssai) et la taille se cherche en moins d'essais (tailleQuiTient, par lettreAjustee, module 14 bis) ; P84 : l'index des champs est tenu pour toute la série
 function docCourriers(c, dests, M) { return avecIndexTenu(() => {
   const doc = new window.jspdf.jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' }), essai = documentEssai();
   dests.forEach((dst, i) => { const V = varsPubli(c, dst);
-    const t = tailleQuiTient([11, 10.5, 10, 9.5, 9, 8.5], x => pageCourrier(essai(), c, dst, x, M, V) <= 266);
-    if (i) doc.addPage(); pageCourrier(doc, c, dst, t, M, V); });
+    if (i) doc.addPage(); lettreAjustee(doc, essai, [11, 10.5, 10, 9.5, 9, 8.5], (dd, t) => pageCourrier(dd, c, dst, t, M, V)); });
   return doc;
 }); }
 let _ppJeton = 0, _ppMinuterie = null;
@@ -235,7 +234,7 @@ async function pdfPublipostage(c, dests) {
   if (!dests.length) return erreur('Aucun destinataire sélectionné.');
   try {
     etat('Préparation des courriers…'); await chargerJsPDF(); const M = await modelePDF(c.cle);
-    docCourriers(c, dests, M).save(`${`${c.nom} ${dests.length > 1 ? `${dests.length} courriers` : dests[0].nom}`.replace(/[^\p{L}\d]+/gu, '_')}.pdf`);
+    docCourriers(c, dests, M).save(`${nomDeFichier(`${c.nom} ${dests.length > 1 ? `${dests.length} courriers` : dests[0].nom}`)}.pdf`);
     etat(`${dests.length} courrier${dests.length > 1 ? 's' : ''} édité${dests.length > 1 ? 's' : ''}`);
   } catch (err) { etat(''); erreur(`Édition impossible : ${err.message}`); }
 }
@@ -285,7 +284,7 @@ function vuePublipostage() {
   if (!S.ppBrouillon || S.ppBrouillon.cle !== c0.cle) { S.ppBrouillon = { cle: c0.cle, d: c0.brouillon ? c0.d : cloner(c0.d) }; S.ppModifie = !!c0.brouillon; }
   if (c0.brouillon) S.ppModifie = true;
   const c = courrierPubli(), d = c.d, peut = peutModifierModeles(), dis = peut ? '' : 'disabled', mode = S.ppDest || d.destinataire || 'eleve';
-  const classes = [...new Set(S.eleves.map(e => e[COL.classe]).filter(Boolean))].sort(triClasses), statut = S.ppStatut || 'inscrits';
+  const classes = classesPresentes(S.eleves), statut = S.ppStatut || 'inscrits';
   const { L, choisis, dests, sansAdr, sansMail } = selectionPubli(mode);
   const bloc = (id, titre, sous, corps, ouvert) => `<details class="mod-bloc" data-bloc="${id}" ${(S.ppBlocs || {})[id] ?? ouvert ? 'open' : ''}><summary><strong>${esc(titre)}</strong><span class="note" id="pp-sous-${id}">${sous}</span></summary><div class="mod-bloc-corps">${corps}</div></details>`;
   const ligne = (k, l) => `<label class="champ"><div class="lbl">${esc(l)}</div><input type="text" data-pp="${k}" value="${esc(d[k] || '')}" ${dis} style="width:100%"></label>`;
@@ -429,7 +428,7 @@ function brancherPublipostage(c, peut) {
     sousTitre: `${dests.length} destinataires · ${choisis.length} élèves${S.ppClasse ? ` · ${courtClasse(S.ppClasse)}` : ''}`,
     sections: [{ entetes: ['Destinataire', 'Qualité', 'Élève', 'Classe', 'Adresse', 'Courriel'], lignes: dests.map(x => [x.nom, x.qui, `${maj(x.e[COL.nom])} ${x.e[COL.prenom] || ''}`, courtClasse(x.e[COL.classe] || ''), String(x.adresse || '').replace(/\n/g, ', '), x.email]),
       largeurs: { 0: 48, 1: 30, 2: 44, 3: 22 } }] }); });
-  $('#pp-csv').addEventListener('click', () => telechargerCSV(`Publipostage_${c.nom}`.replace(/[^\p{L}\d]+/gu, '_'), ['Destinataire', 'Qualité', 'Formule d’appel', 'Nom élève', 'Prénom élève', 'Classe', 'Régime', 'Adresse', 'Courriel'],
+  $('#pp-csv').addEventListener('click', () => telechargerCSV(nomDeFichier(`Publipostage_${c.nom}`), ['Destinataire', 'Qualité', 'Formule d’appel', 'Nom élève', 'Prénom élève', 'Classe', 'Régime', 'Adresse', 'Courriel'],
     sel().dests.map(x => [x.nom, x.qui, salutation(x.civ), maj(x.e[COL.nom]), x.e[COL.prenom], x.e[COL.classe], x.e[COL.regime], String(x.adresse || '').replace(/\n/g, ', '), x.email])));
   if (S.ppMail) brancherMailsPubli(c, sel().dests.filter(x => adresseMailSure(x.email)));
 }
@@ -514,3 +513,21 @@ function brancherMailsPubli(c, dests) {
     try { await navigator.clipboard.writeText(lots[Number(b.dataset.ppmCopierLot)].join(', ')); etat('Adresses copiées : colle-les dans le champ « Cci » du courriel'); } catch (e) { erreur('Copie impossible dans ce navigateur.'); }
   }));
 }
+
+// ----- Réponses du formulaire dans les courriers (alpha 0.72 ; P117 : venues du module 28) -----
+// Courriers : les mêmes informations, écrites en clair ({Responsable 1 : profession}…)
+const COUVERT_COURRIER = new Set(['nom', 'prenom', 'civilite', 'naissance', 'lieuNaissance', 'nationalite', 'adresse', 'email', 'tel', 'dossier', 'classe', 'regime', 'inscription', 'etabOrigine', 'etabOrigine2', 'classeOrigine', 'lv', 'options',
+  ...[1, 2].flatMap(n => ['nom', 'prenom', 'civilite', 'lien', 'adresse', 'email', 'tel'].map(k => `r${n}_${k}`)), 'modePaiement', cleFormAut('sortieSansCours'), cleFormAut('image')]);
+const GROUPE_COURRIER = { eleve: 'eleve', scolarite: 'scolarite', resp1: 'famille', resp2: 'famille', resp3: 'famille', sante: 'eleve', intendance: 'intendance', viesco: 'viesco', secretariat: 'scolarite' };
+function champsFormCourrier() {
+  // besoins particuliers et situation familiale : champ marqué de sa famille (prot), vide pour un profil qui ne la lit pas (champLisible)
+  // pour un profil qui ne lit pas la famille, la question est refusée (absente) : le champ reste connu, et vide, si le formulaire la contient
+  // (lien enregistré, ou colonne habituelle), pour qu'un modèle écrit par le secrétariat n'affiche pas « {Réside principalement chez} » tel quel
+  const connu = i => { const L = ((S.formulaire || {}).liens || {})[i.cle]; return infoPresente(i.cle) || (!!i.prot && !voitProtege(i.prot) && (L ? L.mode !== 'aucune' : (COLS_DEFAUT_PROT[i.prot] || []).includes(i.interne))); };
+  return infosFormulaire().filter(i => !i.ajoutee && partageable(i) && i.type !== 'fichier' && !COUVERT_COURRIER.has(i.cle) && connu(i))
+    .map(i => ({ g: GROUPE_COURRIER[i.groupe] || 'eleve', k: `form:${i.cle}`, l: libInfo(i), aide: 'réponse du formulaire de la démarche', ...(i.prot ? { prot: i.prot } : {}), v: x => { const t = texteInfo(i, x.e[i.interne]); return i.type === 'bool' ? t.toLowerCase() : t; } }));
+}
+const sigForm = () => `${[...(S._presentes || [])].join(',')}|${JSON.stringify((S.formulaire || {}).noms || {})}`;
+// Adresse d'un responsable pour un courrier : le pays sur la dernière ligne quand il n'habite pas en France
+function paysResp(e, n) { return sansFrance(e[COL_F(`r${n}_pays`)]); }
+const adresseResp = (e, n) => { const a = adresseLignes(e[RESP(n).adresse]), p = paysResp(e, n); return a && p ? `${a}\n${p.toUpperCase()}` : a; };

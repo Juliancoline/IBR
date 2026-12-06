@@ -12,7 +12,9 @@ const OUT = path.join(RESULTATS, 'etab_fin'); fs.mkdirSync(OUT, { recursive: tru
 let ok = 0, ko = 0; const verifier = (cond, lib, detail = '') => { if (cond) { ok++; console.log('  ✓', lib); } else { ko++; console.log('  ✗', lib, detail ? '→ ' + String(detail).slice(0, 600) : ''); } };
 const titre = t => console.log(`\n■ ${t}`);
 const essai = async (nom, f) => { try { await f(); } catch (e) { verifier(false, `${nom} : l’essai va au bout`, e && e.stack || e); } };
-const SRC = path.join(__dirname, '..', 'src', 'js'), module_ = n => fs.readFileSync(path.join(SRC, fs.readdirSync(SRC).find(f => f.startsWith(`${n}_`))), 'utf8');
+const SRC = path.join(__dirname, '..', 'src', 'js'), module_ = n => fs.readdirSync(SRC).filter(f => f.startsWith(`${n}_`)).sort().map(f => fs.readFileSync(path.join(SRC, f), 'utf8')).join('');
+// P114 à P118 : un module et ses modules « bis » ou « ter » (17 et 17 bis, 19 et 19 bis…) sont lus ensemble ; les listes de modules ci-dessous
+// citent aussi ceux qui ont reçu du code des modules contrôlés (01, 02, 05, 06, 07, 08, 13, 19 bis, 23), pour que chaque contrôle porte au moins sur le même code qu'avant.
 const exceptions = E => E.erreurs.filter(x => !/Lecture incomplète|Journal des consultations/.test(x.msg));
 const clic = async (E, sel, t = 300) => { const b = typeof sel === 'string' ? E.d.querySelector(sel) : sel; if (!b) throw new Error(`introuvable : ${sel}`); b.click(); await sleep(t); };
 const param = (E, table, cle) => { const T = E.db[table]; if (!T) return undefined; const i = T.Cle.indexOf(cle); return i < 0 ? undefined : T.Valeur[i]; };
@@ -32,8 +34,8 @@ const D = Number(process.env.DELAI) || 600;   // attente après une écriture
   // ===================================================================
   titre('P56 · Plus aucune autorisation désignée par son rang');
   await essai('P56', async () => {
-    const rangs = ['03', '06', '15', '23', '28'].filter(n => /AUTORISATIONS\[\d+\]|AUTS\[\d+\]|AUTS\.slice\(/.test(module_(n)));
-    verifier(!rangs.length, 'modules 03, 06, 16, 24 et 29 : ni « AUTORISATIONS[n] », ni « AUTS[n] », ni « AUTS.slice »', rangs.join(', '));
+    const rangs = ['03', '06', '15', '23', '28', '02', '07', '08', '13', '19'].filter(n => /AUTORISATIONS\[\d+\]|AUTS\[\d+\]|AUTS\.slice\(/.test(module_(n)));
+    verifier(!rangs.length, 'modules 03, 06, 16, 24 et 29 (et 02, 07, 08, 13, 19 bis, qui ont reçu du code des modules 06, 15 et 28) : ni « AUTORISATIONS[n] », ni « AUTS[n] », ni « AUTS.slice »', rangs.join(', '));
     verifier(J('!Array.isArray(AUT_COURTS) && Object.keys(AUT_COURTS).sort().join()') === J('AUTORISATIONS.map(a => a[2]).sort().join()'), 'libellés courts de départ rangés par clé d’autorisation');
     verifier(J('raisonNonConcerne(colAut("majeurInterlocuteur"))') === ' : mineur toute l’année' && J('raisonNonConcerne(colAut("repasMercredi"))') === ' : externe' && J('raisonNonConcerne(colAut("photos"))') === ''
       && J('raisonNonConcerne(COL.vehicule)') === '', 'fiche : « mineur toute l’année » et « externe » suivent la règle de l’autorisation, plus son rang');
@@ -135,7 +137,7 @@ const D = Number(process.env.DELAI) || 600;   // attente après une écriture
     verifier(J('mesServicesNotes()').length === 0, 'compte non déclaré : aucun service');
     I('S.proprio = true'); verifier(J('mesServicesNotes()').join() === 'administration', 'propriétaire : administration, comme avant');
     I('const s = window.__s; S.profil = s.profil; S.droits = s.droits; S.proprio = s.proprio; S.profilsActifs = s.actifs; S.notesAbos = s.abos; S.servicesProfils = s.sp;');
-    verifier(!/SERVICES_DU_PROFIL\[S\.profil\]/.test(module_('26')), 'module 27 : plus de lecture directe du service par le nom du profil');
+    verifier(['26', '02'].every(n => !/SERVICES_DU_PROFIL\[S\.profil\]/.test(module_(n))), 'module 27 : plus de lecture directe du service par le nom du profil (ni dans le module 02, qui a reçu du code du module 26)');
   });
 
   // ===================================================================
@@ -169,7 +171,7 @@ const D = Number(process.env.DELAI) || 600;   // attente après une écriture
   // ===================================================================
   titre('P70 · Pensions : colonnes FREGATA lues par la table des en-têtes');
   await essai('P70', async () => {
-    verifier(!/Fv\([a-z]+, '/.test(module_('12')) && !/\/banque\/i\.test\(reg\)/.test(module_('12')), 'module 13 : plus d’en-tête FREGATA en toutes lettres, ni de mot « banque » dans infosPaiement');
+    verifier(['12', '02'].every(n => !/Fv\([a-z]+, '/.test(module_(n)) && !/\/banque\/i\.test\(reg\)/.test(module_(n))), 'module 13 : plus d’en-tête FREGATA en toutes lettres, ni de mot « banque » dans infosPaiement (ni dans le module 02, qui a reçu du code du module 12)');
     const mode = f => J(`(() => { const e = S.eleves.find(x => estInscrit(x) && !x[P.paiement] && !x[COL.modePaiement]) || S.eleves.find(estInscrit), sauve = [e[P.paiement], e[COL.modePaiement]]; e[P.paiement] = ''; e[COL.modePaiement] = '';
       const r = infosPaiement(e, new Map([[String(e[COL.dossier]), ${JSON.stringify(f)}]])); e[P.paiement] = sauve[0]; e[COL.modePaiement] = sauve[1]; return [r.mode, r.source]; })()`);
     const col = h => J(`idCol(${JSON.stringify(h)})`);

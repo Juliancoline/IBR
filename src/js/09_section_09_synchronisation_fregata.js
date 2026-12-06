@@ -1,24 +1,14 @@
 // =====================================================================
 // 9. Synchronisation FREGATA
+// P114 : le moteur des corrections et les tables de suivi (décisions, corrections, journal, élèves hors démarche) sont au module 5 ter ;
+// le formulaire « Modifier les données » de la fiche élève est au module 06. Ici : import FREGATA, rapprochement, anomalies et page FREGATA.
 // =====================================================================
-const T_FREG = 'Fregata_import', T_DEC = 'Anomalies_decisions', T_COR = 'Corrections_DM', T_JOU = 'Journal_modifications';
+const T_FREG = 'Fregata_import';
 const EXCLUS_FREG = /IBAN|BIC|Banque|Bureau/i;   // les coordonnées bancaires ne sont pas importées
-const DATE_COLS = new Set([COL.naissance, COL.papDebut, COL.ppsDebut]);
-// Colonnes qu'une correction peut porter : uniquement celles que le widget écrit lui-même (formulaire de la fiche, onglet Vie scolaire,
-// anomalies FREGATA, intégration d'un élève, tiers payeur, suivi du lycée). Corrections_DM peut être modifiée hors du widget : toute autre
-// colonne (« id », numéro de dossier, clé interne comme « _corriges », colonne de santé ou bancaire…) est ignorée à la lecture.
-// À compléter si champsEdition ou un autre appel d'actionsModif reçoit une nouvelle colonne.
-const COLS_CORRIGIBLES = new Set([COL.nom, COL.prenom, COL.prenomsCI, COL.civilite, COL.naissance, COL.lieuNaissance, COL.nationalite, COL.classe, COL.regime,
-  COL.tel, COL.email, COL.adresse, COL.lv, COL.options, COL.vehicule, ...AUTORISATIONS.map(a => a[1]),
-  ...[1, 2, 3].flatMap(n => { const r = RESP(n); return [r.lien, r.civilite, r.nom, r.prenom, r.tel, r.telPro, r.email, r.adresse]; }), ...Object.values(P)]);
-// Les autorisations ajoutées dans « Formulaire de la démarche » portent un nom interne « _aut_<identifiant> » (rangées dans BOOL_COLS quand elles sont actives)
-const corrigible = c => typeof c === 'string' && c !== 'id' && c !== COL.dossier && (COLS_CORRIGIBLES.has(c) || BOOL_COLS.has(c) || /^_aut_[\w-]+$/.test(c));
 // Code division FREGATA → classe de la démarche : codes saisis dans le référentiel des classes (Administration › Classes)
 const divisionClasse = div => { const d = String(div || '').trim().toUpperCase(); if (!d) return undefined;
   return ((S.classes || []).find(c => (c.divisions || []).some(x => String(x).toUpperCase() === d)) || {}).nom; };
 const divisionsSaisies = () => (S.classes || []).some(c => (c.divisions || []).length);
-// Qui a fait la modification, et quand : calculé par Grist lui-même (formules d'initialisation), donc non falsifiable depuis le widget
-const FORMULE_AUTEUR = '(user.Name or "") + (" (" + user.Email + ")" if user.Email else "")';
 
 // ----- P70 : en-têtes de l'export « Apprenants » de FREGATA, réunis ici. Tout le widget lit une colonne de l'import par cette table -----
 // (EF.nom, enteteResp(1, 'lien')…) : si le format de l'export change, c'est le seul endroit à corriger. « reglement » sert au calcul des pensions.
@@ -32,7 +22,7 @@ const ENTETES_RESP_FREGATA = { lien: 'lien resp.', civilite: 'civilité', nom: '
 const enteteResp = (k, champ) => `Resp.Lég${k} : ${ENTETES_RESP_FREGATA[champ]}`;
 // Sans ces deux colonnes, aucun rapprochement n'est possible : le fichier est refusé. Les autres en-têtes absents sont nommés après l'import
 // (les informations correspondantes restent vides) ; « Règlement » des responsables n'est attendu que pour le premier (tiers payeur).
-// Valeur de la colonne « Règlement » qui désigne un prélèvement (« Banque-Euro ») ; toute autre valeur non vide : facturé (module 13, infosPaiement)
+// Valeur de la colonne « Règlement » qui désigne un prélèvement (« Banque-Euro ») ; toute autre valeur non vide : facturé (module 12, infosPaiement)
 const REGLEMENT_PRELEVE_FREGATA = /banque/i;
 const ENTETES_FREGATA_REQUIS = ['nom', 'naissance'];
 function entetesFregataManquants(entetes) {
@@ -42,7 +32,6 @@ function entetesFregataManquants(entetes) {
 }
 const idCol = h => { let s = String(h).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9]+/g, '_').replace(/^_+|_+$/g, ''); return /^[A-Za-z]/.test(s) ? s : 'C_' + s; };
 const Fv = (r, h) => { const v = r[idCol(h)]; return v === null || v === undefined ? '' : String(v).replace(/\u00a0/g, ' ').trim(); };
-const lettres = s => norm(s).toUpperCase().replace(/[^A-Z]/g, '');
 const chiffres9 = s => String(s ?? '').replace(/\D/g, '').slice(-9);
 const capitaliser = s => s === s.toUpperCase() ? s.toLowerCase().replace(/(^|[\s\-'])(\p{L})/gu, (m, a, b) => a + b.toUpperCase()) : s;
 const dateDM = e => date(e[COL.naissance]);
@@ -54,7 +43,6 @@ function similarite(a, b) {
     for (let j = 1; j <= b.length; j++) { const t = m[j]; m[j] = Math.min(m[j] + 1, m[j - 1] + 1, prec + (a[i - 1] === b[j - 1] ? 0 : 1)); prec = t; } }
   return 1 - m[b.length] / Math.max(a.length, b.length);
 }
-const col = (id, type = 'Text') => ({ id, type, isFormula: false });
 
 // ----- Lecture du fichier CSV (FREGATA exporte en UTF-16 avec des points-virgules) -----
 function decoder(buf) {
@@ -102,7 +90,7 @@ async function importerFregata(fichier, forcer = false) {
     const tables = await listerTables();
     const structure = [], actions = []; let lue = null;
     if (!tables.includes(T_FREG)) {
-      structure.push(['AddTable', T_FREG, [...ids.map((id, j) => ({ ...col(id), label: garder[j][0].trim() })), col('Importe_le'), col('Fichier')]]);
+      structure.push(['AddTable', T_FREG, [...ids.map((id, j) => ({ ...colSaisie(id), label: garder[j][0].trim() })), colSaisie('Importe_le'), colSaisie('Fichier')]]);
     } else {
       const existant = await grist.docApi.fetchTable(T_FREG), nAvant = existant.id.length;
       if (!forcer && nAvant >= 20 && donnees.length < nAvant / 2) { S.fregAttente = { fichier, n: donnees.length, avant: nAvant }; etat(''); return vueFregata(); }
@@ -115,7 +103,7 @@ async function importerFregata(fichier, forcer = false) {
     // ainsi l'ancien import est toujours copié dans la corbeille et le remplacement reste annulable
     if (structure.length) await appliquerActions(structure);
     // P82, P89 : l'ancien import vient d'être lu ci-dessus (« existant ») : il sert d'état d'avant pour la corbeille et « ↶ Annuler » (opts.avant,
-    // module 21), au lieu d'être lu une seconde fois. Seulement quand rien n'a été écrit entre-temps : si des colonnes viennent d'être ajoutées,
+    // module 20), au lieu d'être lu une seconde fois. Seulement quand rien n'a été écrit entre-temps : si des colonnes viennent d'être ajoutées,
     // la table est relue comme avant.
     await appliquerActions(actions, { libelle: `import FREGATA (${donnees.length} apprenants)`, ...(lue && !structure.length ? { avant: { [T_FREG]: lue } } : {}) });
     await chargerFregata(); S.fregManquants = { fichier: fichier.name, liste: manquants, importeLe };
@@ -171,148 +159,6 @@ async function chargerFregata() {
   } catch (e) { S.fregata = []; }
   oublierAnomalies();
 }
-
-// ----- Tables de suivi : décisions, corrections, journal -----
-// P89 : colonnes de chaque table d'après la description que Grist tient de ses tables (_grist_Tables, _grist_Tables_column), comme chargerStructureSource
-// (module 29). Rend { table : ensemble de ses colonnes } ; une table est absente du résultat (à lire elle-même) quand la description n'est pas lisible,
-// ne la connaît pas, ne lui donne aucune colonne, ou quand Grist y a masqué des colonnes (colId et parentId effacés : on ne sait pas lesquelles).
-async function colonnesDecrites(tables) {
-  try {
-    const T = enLignes(await grist.docApi.fetchTable('_grist_Tables')), C = enLignes(await grist.docApi.fetchTable('_grist_Tables_column'));
-    if (C.some(c => !c.colId || !c.parentId)) return {};
-    return Object.fromEntries(tables.map(nom => { const t = T.find(x => x.tableId === nom), cols = t ? C.filter(c => c.parentId === t.id).map(c => String(c.colId)) : []; return [nom, cols.length ? new Set(cols) : null]; }));
-  } catch (e) { return {}; }
-}
-async function assurerTablesSuivi() {
-  if (S.suiviOk) return;
-  if (!(await structureModifiable())) { S.suiviOk = true; return; }
-  const tables = await listerTables();
-  const creer = [], declencheurs = [];
-  if (!tables.includes(T_DEC)) {
-    creer.push(['AddTable', T_DEC, [col('Cle'), col('Dossier'), col('Eleve'), col('Champ'), col('Valeur_DM'), col('Valeur_FREGATA'), col('Decision'), col('Decide_le', 'DateTime:Europe/Paris'), col('Decide_par')]]);
-    declencheurs.push(['ModifyColumn', T_DEC, 'Decide_le', { formula: 'NOW()', recalcWhen: 2 }], ['ModifyColumn', T_DEC, 'Decide_par', { formula: FORMULE_AUTEUR, recalcWhen: 2 }]);
-  }
-  if (!tables.includes(T_COR)) {
-    creer.push(['AddTable', T_COR, [col('Dossier'), col('Colonne'), col('Champ'), col('Valeur'), col('Valeur_origine'), col('Cree_le', 'DateTime:Europe/Paris'), col('Auteur')]]);
-    declencheurs.push(['ModifyColumn', T_COR, 'Cree_le', { formula: 'NOW()', recalcWhen: 2 }], ['ModifyColumn', T_COR, 'Auteur', { formula: FORMULE_AUTEUR, recalcWhen: 2 }]);
-  }
-  if (!tables.includes(T_HORS)) {
-    creer.push(['AddTable', T_HORS, [col('Dossier'), col('Nom'), col('Prenom'), col('Origine'), col('Cle_FREGATA'), col('Ajoute_le', 'DateTime:Europe/Paris'), col('Auteur')]]);
-    declencheurs.push(['ModifyColumn', T_HORS, 'Ajoute_le', { formula: 'NOW()', recalcWhen: 2 }], ['ModifyColumn', T_HORS, 'Auteur', { formula: FORMULE_AUTEUR, recalcWhen: 2 }]);
-  }
-  if (!tables.includes(T_JOU)) {
-    creer.push(['AddTable', T_JOU, [col('Date_heure', 'DateTime:Europe/Paris'), col('Auteur'), col('Dossier'), col('Eleve'), col('Classe'), col('Champ'), col('Colonne'),
-      col('Ancienne_valeur'), col('Nouvelle_valeur'), col('Origine'), col('Saisi_le')]]);
-    declencheurs.push(['ModifyColumn', T_JOU, 'Date_heure', { formula: 'NOW()', recalcWhen: 0 }], ['ModifyColumn', T_JOU, 'Auteur', { formula: FORMULE_AUTEUR, recalcWhen: 0 }]);
-  }
-  if (creer.length) await appliquerActions(creer);
-  // Colonne « Date_effet » ajoutée en v4 (dates des changements de classe ou de régime) ; « Archive_le », « Signale_le », « Signale_a » ensuite, au journal.
-  // P89 : leur présence se lit dans la description des tables, sans télécharger les corrections ni tout le journal ; les colonnes manquantes
-  // sont ajoutées en un seul appel. Description illisible ou incomplète : lecture de la table, comme avant.
-  const decrites = await colonnesDecrites([T_COR, T_JOU]), ajouts = [];
-  for (const t of [T_COR, T_JOU]) {
-    const cols = decrites[t] || new Set(Object.keys(await grist.docApi.fetchTable(t)));
-    (t === T_JOU ? ['Date_effet', 'Archive_le', 'Signale_le', 'Signale_a'] : ['Date_effet']).forEach(c => { if (!cols.has(c)) ajouts.push(['AddColumn', t, c, { type: 'Text', isFormula: false }]); });
-  }
-  if (ajouts.length) await appliquerActions(ajouts);
-  S.suiviOk = true;
-  for (const d of declencheurs) { try { await appliquerActions([d]); } catch (e) { console.warn('Formule d’initialisation non appliquée', d, e); } }
-}
-
-// P89 : après un enregistrement, le journal des modifications (la seule table lourde du suivi) n'est relu que si l'enregistrement l'a touché :
-// l'appelant passe { touchees: [...] }, la liste, parmi les quatre tables de suivi, de celles qu'il a touchées (tablesSuiviDe la tire des
-// actions) ; sans cet objet (démarrage, autres pages, enregistrements qui écrivent toujours au journal), les quatre tables sont relues. Les
-// décisions, les corrections et les élèves hors démarche sont relus à chaque fois, liste ou non, comme avant P89 : c'est d'après ces trois copies
-// que le widget choisit entre créer et modifier une ligne (decider, actionsModif) et numérote le prochain élève sans dossier
-// (prochainNumeroHors) ; non relues, ce qu'une autre personne a saisi entre-temps serait créé une seconde fois (deux corrections pour la même
-// colonne, deux décisions pour le même écart, deux élèves sous le même numéro). « ↶ Annuler », la restauration et la purge passent la liste des
-// tables touchées (rechargerTables, module 21). Les lectures partent en même temps, dans le même ordre qu'avant.
-// Seul un objet { touchees } fait de noms de tables de suivi compte : tout autre argument (résultat d'une promesse précédente, tableau même
-// vide, objet sans cette liste) fait relire les quatre tables.
-const TABLES_SUIVI = [T_DEC, T_COR, T_JOU, T_HORS];
-const tablesSuiviDe = actions => ({ touchees: TABLES_SUIVI.filter(t => actions.some(a => a[1] === t)) });
-async function chargerSuivi(opts) {
-  const touchees = opts && Array.isArray(opts.touchees) && opts.touchees.every(t => TABLES_SUIVI.includes(t)) ? opts.touchees : null;
-  const voulue = t => t !== T_JOU || !touchees || touchees.includes(T_JOU);
-  try {
-    const tables = await listerTables();
-    // Lectures indépendantes : un profil peut voir les corrections sans avoir accès au journal ou aux décisions FREGATA
-    const lire = async t => { if (!tables.includes(t)) return []; try { return enLignes(await grist.docApi.fetchTable(t)); } catch (e) { return []; } };
-    // Les corrections (démissions, non venus, modifications de fiche…) doivent être lisibles par TOUS les profils
-    const lireCorrections = async () => {
-      if (!tables.includes(T_COR)) return { lignes: [], illisibles: S.profilsActifs && niveau('Eleves') !== 'Aucun' };   // table masquée par les règles
-      try { return { lignes: enLignes(await grist.docApi.fetchTable(T_COR)), illisibles: false }; } catch (e) { return { lignes: [], illisibles: true }; }
-    };
-    const [dec, cor, jou, hors] = await Promise.all([voulue(T_DEC) ? lire(T_DEC) : null, voulue(T_COR) ? lireCorrections() : null, voulue(T_JOU) ? lire(T_JOU) : null, voulue(T_HORS) ? lire(T_HORS) : null]);
-    if (dec) S.decisions = new Map(dec.map(r => [r.Cle, r]));
-    if (cor) { S.corrections = cor.lignes; S.correctionsIllisibles = cor.illisibles; }
-    if (jou) S.journal = jou;
-    if (hors) S.hors = hors;
-  } catch (e) { erreurSi('Eleves', 'Lecture du suivi impossible : ' + e.message); }
-  oublierAnomalies();
-}
-
-// Les corrections sont appliquées par-dessus les données de Démarche Numérique, sans jamais modifier les tables synchronisées
-function casParticulier(e, cs) {
-  if (e[P.statut] === NON_VENU) return [];
-  const r = [];
-  if (e[P.statut] === DEMISSION) r.push(`Démission${e[P.sortie] ? ` le ${e[P.sortie]}` : ''}`);
-  if (e[P.arrivee]) r.push(`Arrivée le ${e[P.arrivee]}`);
-  cs.forEach(c => {
-    const quoi = c.Colonne === COL.classe ? 'Changement de classe' : c.Colonne === COL.regime ? 'Changement de régime' : null;
-    if (quoi && c.Date_effet !== SANS_OBJET) r.push(`${quoi} : ${c.Valeur_origine || '?'} → ${c.Valeur}${c.Date_effet ? ` (effet le ${c.Date_effet})` : ' (date d’effet manquante)'}`);
-  });
-  return r;
-}
-// Changements importants datés (date de SAISIE de la modification, pas sa date d'effet) : démission, arrivée, classe, régime.
-// La date vient du journal des modifications (horodaté à la création), sinon de la correction elle-même.
-function evenementsImportants() {
-  const jou = new Map();
-  (S.journal || []).forEach(j => { const d = enDate(j.Date_heure); if (!d) return; const k = `${j.Dossier}|${j.Colonne}`; const x = jou.get(k);
-    if (!x || d > x.d) jou.set(k, { d, auteur: j.Auteur || '' }); });
-  const corr = new Map(); (S.corrections || []).forEach(c => corr.set(`${c.Dossier}|${c.Colonne}`, c));
-  // le journal fait foi (horodaté une fois pour toutes) ; la correction ne sert que si le journal n'a rien (archivé, purgé)
-  const quand = (dossier, colonnes) => { let best = null;
-    colonnes.forEach(col => { const j = jou.get(`${dossier}|${col}`); if (j && (!best || j.d > best.d)) best = { ...j }; });
-    if (!best) colonnes.forEach(col => { const c = corr.get(`${dossier}|${col}`), d = c ? enDate(c.Cree_le) : null; if (d && (!best || d > best.d)) best = { d, auteur: c.Auteur || '' }; });
-    return best; };
-  const L = [];
-  S.eleves.forEach(e => {
-    if (!cas(e).length) return; const dos = String(e[COL.dossier]);
-    cas(e).forEach(t => {
-      const cols = /^Démission/.test(t) ? [P.statut, P.sortie] : /^Arrivée/.test(t) ? [P.arrivee] : /^Changement de classe/.test(t) ? [COL.classe] : /^Changement de régime/.test(t) ? [COL.regime] : [];
-      const q = quand(dos, cols);
-      L.push({ e, texte: t, type: t.replace(/\s*(:|le |\().*$/, '').trim(), le: q ? q.d : null, auteur: q ? q.auteur : '' });
-    });
-  });
-  return L.sort((a, b) => (b.le ? b.le.getTime() : -1) - (a.le ? a.le.getTime() : -1));
-}
-const dateSaisie = d => d ? d.toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }) : 'date de saisie inconnue';
-function appliquerCorrections(brut) {
-  const parDossier = new Map();
-  (S.corrections || []).forEach(c => { (parDossier.get(String(c.Dossier)) || parDossier.set(String(c.Dossier), []).get(String(c.Dossier))).push(c); });
-  return brut.map(r => {
-    const cs = parDossier.get(String(r[COL.dossier]));
-    if (!cs) return r;
-    const e = { ...r, _corriges: [] };
-    cs.forEach(c => {
-      if (!corrigible(c.Colonne)) return;   // colonne non prévue ou non textuelle : la ligne est ignorée (elle ne peut ni remplacer l'identifiant ni bloquer le chargement)
-      let v = c.Valeur; if (v !== null && v !== undefined && typeof v !== 'string') v = String(v);   // cellule saisie hors du widget (nombre, case, liste)
-      if (DATE_COLS.has(c.Colonne)) { const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(String(v).trim()); if (m) v = new Date(Date.UTC(+m[3], +m[2] - 1, +m[1])); }
-      if (BOOL_COLS.has(c.Colonne)) v = v === 'Oui' ? true : v === 'Non' ? false : null;
-      e[c.Colonne] = v; if (!c.Colonne.startsWith('_')) e._corriges.push(c.Colonne);
-    });
-    e._cas = casParticulier(e, cs);
-    return e;
-  });
-}
-// Élèves sans dossier Démarche Numérique : une ligne dans Eleves_hors_demarche (numéro négatif), toutes leurs données sont des corrections
-const lignesHors = () => (S.hors || []).filter(h => /^-\d+$/.test(String(h.Dossier || ''))).map(h => ({ id: Number(h.Dossier), [COL.dossier]: String(h.Dossier), _hors: h.Origine || 'FREGATA', _horsId: h.id }));
-const estHors = e => !!(e && (e._hors || Number(e[COL.dossier]) < 0));
-function brutComplet() { const b = aliaser(S.source || []); const vus = new Set(b.map(r => String(r[COL.dossier]))); return b.concat(lignesHors().filter(h => !vus.has(h[COL.dossier]))); }
-// P77, P87 : chaque recalcul avance la version des données (module 05) et fait oublier le rapprochement FREGATA gardé en mémoire
-function recalculer() { suivreDonnees(); S.brut = brutComplet(); S.eleves = appliquerCorrections(S.brut); appliquerClasses(); donneesChangees(); oublierAnomalies(); }
-const valeurAffichee = (e, c) => DATE_COLS.has(c) ? date(e[c]) : BOOL_COLS.has(c) ? ouiNon(e[c]) : String(e[c] ?? '');
 
 // ----- Rapprochement Démarche Numérique ↔ FREGATA et détection des anomalies -----
 const egalTexte = (a, b) => lettres(a) === lettres(b);
@@ -469,37 +315,6 @@ async function annulerDecision(a) {
   catch (e) { erreur('Annulation impossible : ' + e.message); }
 }
 
-// Moteur de modification : chaque changement devient une correction + une ligne de journal
-function actionsModif(e, changes, origine, dateEffet = '') {
-  const brut = S.brut.find(x => x.id === e.id) || {};
-  const dossier = String(e[COL.dossier]), eleve = `${maj(e[COL.nom])} ${e[COL.prenom] || ''}`.trim();
-  const actions = [];
-  changes.forEach(({ col: c, champ, valeur, effet }) => {
-    valeur = String(valeur ?? '').trim();
-    const ancienne = valeurAffichee(e, c).trim(), origineDS = valeurAffichee(brut, c).trim(), eff = effet ?? dateEffet;   // les espaces parasites de Démarche Numérique ne comptent pas comme un changement
-    if (valeur === ancienne) return;
-    const ex = (S.corrections || []).find(x => String(x.Dossier) === dossier && x.Colonne === c);
-    if (valeur === origineDS) { if (ex) actions.push(['RemoveRecord', T_COR, ex.id]); }
-    else if (ex) actions.push(['UpdateRecord', T_COR, ex.id, { Valeur: valeur, Date_effet: eff }]);
-    else actions.push(['AddRecord', T_COR, null, { Dossier: dossier, Colonne: c, Champ: champ, Valeur: valeur, Valeur_origine: origineDS, Date_effet: eff }]);
-    const lisible = v => c === P.statut && !v ? 'Inscrit' : ADRESSE_COLS.has(c) ? adr(v).label || v : v;
-    actions.push(['AddRecord', T_JOU, null, { Dossier: dossier, Eleve: eleve, Classe: e[COL.classe] || '', Champ: champ, Colonne: c,
-      Ancienne_valeur: lisible(ancienne), Nouvelle_valeur: lisible(valeur), Origine: origine, Date_effet: eff, Saisi_le: new Date().toISOString() }]);
-  });
-  return actions;
-}
-async function executer(actions, message, opts) {
-  if (!actions.length) { etat('Aucun changement'); return rendre(); }
-  await assurerTablesSuivi();
-  await appliquerActions(actions, opts);
-  await chargerSuivi(tablesSuiviDe(actions)); recalculer();   // P89 : le journal n'est relu que si ces actions l'ont touché
-  etat(message); rendre();
-}
-function lancer(actions, message) {
-  S.edition = false;
-  return executer(actions, message).catch(err => erreur('Modification impossible (droits insuffisants ?) : ' + err.message));
-}
-
 async function corriger(a, colDM, valeur, origine) {
   valeur = String(valeur ?? '').trim();
   if (DATE_COLS.has(colDM) && !dmy(valeur)) return erreur('Saisis la date au format jj/mm/aaaa.');
@@ -515,87 +330,6 @@ async function corriger(a, colDM, valeur, origine) {
   S.saisie = null;
   try { await executer(actions, `${a.champ} corrigé pour ${a.eleve}`); }
   catch (err) { erreur('Correction impossible (droits insuffisants ?) : ' + err.message); }
-}
-
-// ----- Formulaire de modification d'un élève -----
-function champsEdition(e) {
-  const classes = [...new Set([...ORDRE_CLASSES, ...S.eleves.map(x => x[COL.classe]).filter(Boolean)])].sort(triClasses);
-  const L = [
-    ['Identité', COL.nom, 'Nom'], ['Identité', COL.prenom, 'Prénom'], ['Identité', COL.prenomsCI, 'Prénoms (état civil)'],
-    ['Identité', COL.civilite, 'Civilité', ['M', 'Mme']], ['Identité', COL.naissance, 'Date de naissance', 'date'],
-    ['Identité', COL.lieuNaissance, 'Commune de naissance'], ['Identité', COL.nationalite, 'Nationalité'],
-    ['Scolarité', COL.classe, 'Classe', classes], ['Scolarité', COL.regime, 'Régime', listeRegimes()],
-    
-    ['Contact élève', COL.tel, 'Téléphone élève'], ['Contact élève', COL.email, 'Email élève'], ['Contact élève', COL.adresse, 'Adresse élève', 'adresse'],
-  ];
-  [1, 2, 3].forEach(n => { const r = RESP(n), g = `Responsable ${n}`;
-    L.push([g, r.lien, `${g} : lien`], [g, r.civilite, `${g} : civilité`, ['M', 'Mme']], [g, r.nom, `${g} : nom`], [g, r.prenom, `${g} : prénom`],
-      [g, r.tel, `${g} : téléphone`], [g, r.telPro, `${g} : téléphone pro`], [g, r.email, `${g} : email`], [g, r.adresse, `${g} : adresse`, 'adresse']); });
-  return L.map(([groupe, c, label, type]) => ({ groupe, col: c, label, type, valeur: valeurAffichee(e, c) }));
-}
-// Valeur saisie dans le formulaire (une adresse est recomposée à partir de ses trois morceaux)
-function lireSaisie(racine, c, e) {
-  if (ADRESSE_COLS.has(c)) { const q = p => { const el = racine.querySelector(`[data-adr="${c}"][data-part="${p}"]`); return el ? el.value : ''; };
-    return racine.querySelector(`[data-adr="${c}"]`) ? adrJSON(q('rue'), q('cp'), q('ville'), e[c]) : valeurAffichee(e, c); }
-  const el = racine.querySelector(`[data-col="${c}"]`); return el ? el.value.trim() : '';
-}
-
-function formulaireEdition(e) {
-  const champs = champsEdition(e), groupes = [...new Set(champs.map(c => c.groupe))];
-  const saisie = c => {
-    if (c.type === 'adresse') { const p = adrParts(e[c.col]);
-      return `<div class="saisie-adresse"><input type="text" data-adr="${c.col}" data-part="rue" value="${esc(p.rue)}" placeholder="N° et rue, lieu-dit">
-        <input type="text" data-adr="${c.col}" data-part="cp" value="${esc(p.cp)}" placeholder="Code postal" inputmode="numeric">
-        <input type="text" data-adr="${c.col}" data-part="ville" value="${esc(p.ville)}" placeholder="Commune"></div>`; }
-    if (Array.isArray(c.type)) { const opts = c.valeur && !c.type.includes(c.valeur) ? [c.valeur, ...c.type] : c.type;
-      return `<select data-col="${c.col}"><option value=""></option>${opts.map(o => `<option ${o === c.valeur ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>`; }
-    return `<input type="text" data-col="${c.col}" value="${esc(c.valeur)}" ${c.type === 'date' ? 'placeholder="jj/mm/aaaa"' : ''}>`;
-  };
-  return `<p class="aide">Les données d’origine (${SERVICE_INSCRIPTION}) ne sont pas écrasées : chaque changement est enregistré comme une correction, visible et annulable dans « Modifications ».</p>
-    ${groupes.map(g => `<fieldset><legend>${esc(g)}</legend>
-      <div class="grille">${champs.filter(c => c.groupe === g).map(c => `<label class="champ${c.type === 'adresse' ? ' champ-large' : ''}"><div class="lbl">${esc(c.label.replace(/^Responsable \d : /, ''))}</div>${saisie(c)}</label>`).join('')}</div>
-      ${g === 'Scolarité' ? `<label class="champ" style="display:block;margin-top:12px"><div class="lbl">Date d’effet d’un changement de classe ou de régime</div>
-        <input type="text" id="ed-effet" value="${esc(aujourdhui())}" placeholder="jj/mm/aaaa" style="max-width:160px"></label>` : ''}</fieldset>`).join('')}
-    <fieldset><legend>Statut dans l’établissement</legend><div class="grille">
-      <label class="champ"><div class="lbl">Statut</div><select data-col="${P.statut}">
-        ${[['', 'Inscrit'], [DEMISSION, 'Démissionnaire'], [NON_VENU, 'Non venu']].map(([v, l]) => `<option value="${v}" ${(e[P.statut] || '') === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
-      <label class="champ"><div class="lbl">Date de sortie</div><input type="text" data-col="${P.sortie}" value="${esc(e[P.sortie] || '')}" placeholder="jj/mm/aaaa"></label>
-      <label class="champ"><div class="lbl">Motif de sortie</div><input type="text" data-col="${P.motif}" value="${esc(e[P.motif] || '')}"></label>
-      <label class="champ"><div class="lbl">Date d’arrivée (si après la rentrée)</div><input type="text" data-col="${P.arrivee}" value="${esc(e[P.arrivee] || '')}" placeholder="jj/mm/aaaa"></label>
-      <label class="champ"><div class="lbl">Boursier${bool(e[COL.bourse]) ? ' (demande déposée)' : ''}</div><select data-col="${P.boursier}">
-        ${['', 'Oui', 'Non'].map(v => `<option value="${v}" ${(e[P.boursier] || '') === v ? 'selected' : ''}>${v || 'Non renseigné'}</option>`).join('')}</select></label>
-    </div></fieldset>
-    <div class="actions"><button class="bouton" id="ed-valider">Enregistrer les modifications</button><button class="bouton second" id="ed-fermer">Annuler</button></div>`;
-}
-
-function brancherEdition(e) {
-  $('#ed-fermer').addEventListener('click', () => { S.edition = false; afficherFiche(); });
-  $('#ed-valider').addEventListener('click', () => {
-    const lire = c => lireSaisie($('#fiche'), c, e);
-    const effet = $('#ed-effet').value.trim();
-    const sortie = lire(P.sortie), arrivee = lire(P.arrivee);
-    // Saisir une date de sortie suffit : l'élève devient démissionnaire et sort de sa classe
-    // (si l'élève était déjà sorti et qu'on repasse le statut à « Inscrit », c'est une réintégration : la date est alors ignorée)
-    const statut = lire(P.statut) || (sortie && !e[P.statut] ? DEMISSION : '');
-    const naissance = lire(COL.naissance);
-    if (naissance && !dmy(naissance)) return erreur('Date de naissance : utilise le format jj/mm/aaaa.');
-    if (statut === DEMISSION && !dmy(sortie)) return erreur('Pour un démissionnaire, indique la date de sortie (jj/mm/aaaa).');
-    if (sortie && !dmy(sortie)) return erreur('Date de sortie : utilise le format jj/mm/aaaa.');
-    if (arrivee && !dmy(arrivee)) return erreur('Date d’arrivée : utilise le format jj/mm/aaaa.');
-    if (effet && !dmy(effet)) return erreur('Date d’effet : utilise le format jj/mm/aaaa.');
-    erreur('');
-    const changes = champsEdition(e).map(c => ({ col: c.col, champ: c.label, valeur: lire(c.col),
-      effet: c.col === COL.classe || c.col === COL.regime ? effet : '' }));
-    changes.push({ col: P.statut, champ: 'Statut', valeur: statut },
-      { col: P.sortie, champ: 'Date de sortie', valeur: statut ? sortie : '' },
-      { col: P.motif, champ: 'Motif de sortie', valeur: statut ? lire(P.motif) : '' },
-      { col: P.arrivee, champ: 'Date d’arrivée', valeur: arrivee },
-      { col: P.boursier, champ: 'Boursier', valeur: lire(P.boursier) });
-    if (arrivee && sortie && dmy(sortie) < dmy(arrivee)) return erreur('La date de sortie est antérieure à la date d’arrivée.');
-    if (!statut && !e[P.statut] && lire(P.motif)) return erreur('Un motif de sortie est saisi sans date de sortie : indique la date de sortie ou efface le motif.');
-    const actions = actionsModif(e, changes, 'Modification manuelle (fiche élève)');
-    lancer(actions, statut === DEMISSION && e[P.statut] !== DEMISSION ? 'Élève sorti de la classe (démissionnaire)' : statut === NON_VENU && e[P.statut] !== NON_VENU ? 'Élève marqué non venu' : actions.length ? 'Fiche mise à jour' : 'Aucun changement');
-  });
 }
 
 // ----- Page FREGATA -----
@@ -745,7 +479,7 @@ async function integrerEleve(f, classe, regime, arrivee) {
     [r1.lien, 'Responsable 1 : lien', Fv(f, enteteResp(1, 'lien'))], [P.arrivee, 'Date d’arrivée', arrivee]].filter(([, , v]) => !vide(v));
   const actions = [['AddRecord', T_HORS, null, { Dossier: dossier, Nom: Fv(f, EF.nom), Prenom: Fv(f, EF.prenom), Origine: 'FREGATA', Cle_FREGATA: cleFreg(f) }],
     ...actionsModif({ id: -n, [COL.dossier]: dossier }, champs.map(([col, champ, valeur]) => ({ col, champ, valeur, effet: '' })), 'Intégration depuis FREGATA (sans dossier ' + SERVICE_INSCRIPTION + ')')
-      .map(a => (a[0] === 'AddRecord' && a[1] === T_JOU ? ['AddRecord', T_JOU, null, { ...a[3], Eleve: `${maj(e[COL.nom])} ${e[COL.prenom] || ''}`.trim(), Classe: classe }] : a))];
+      .map(a => (a[0] === 'AddRecord' && a[1] === T_JOU ? ['AddRecord', T_JOU, null, { ...a[3], Eleve: nomPrenomEleve(e), Classe: classe }] : a))];
   S.integrer = null;
   try { await executer(actions, `${maj(e[COL.nom])} ${e[COL.prenom] || ''} intégré(e) en ${classe}`); }
   catch (err) { erreur('Intégration impossible (droits insuffisants ?) : ' + err.message); }
@@ -755,8 +489,7 @@ async function retirerHors(e) {
   const h = (S.hors || []).find(x => String(x.Dossier) === String(e[COL.dossier])); if (!h) return;
   const cs = (S.corrections || []).filter(c => String(c.Dossier) === String(e[COL.dossier]));
   const actions = [['RemoveRecord', T_HORS, h.id], ...(cs.length ? [['BulkRemoveRecord', T_COR, cs.map(c => c.id)]] : []),
-    ['AddRecord', T_JOU, null, { Dossier: String(e[COL.dossier]), Eleve: `${maj(e[COL.nom])} ${e[COL.prenom] || ''}`.trim(), Classe: e[COL.classe] || '', Champ: 'Élève sans dossier', Colonne: '',
-      Ancienne_valeur: 'Intégré', Nouvelle_valeur: 'Retiré', Origine: 'Retrait d’un élève intégré sans dossier ' + SERVICE_INSCRIPTION, Date_effet: '', Saisi_le: new Date().toISOString() }]];
+    ligneJournalEleve(e, { champ: 'Élève sans dossier', colonne: '', avant: 'Intégré', apres: 'Retiré', origine: 'Retrait d’un élève intégré sans dossier ' + SERVICE_INSCRIPTION })];
   S.selection = null; await executer(actions, 'Élève retiré');
 }
 

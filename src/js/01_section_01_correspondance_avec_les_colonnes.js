@@ -41,6 +41,9 @@ const NON_VENU = 'Non venu', DEMISSION = 'Démissionnaire';
 // 1er septembre de l'année scolaire en cours (comptée d'août à juillet : en août, on prépare déjà la rentrée) : toujours une date valide, tout le widget en dépend (dmy(DATE_RENTREE)).
 const rentreeParDefaut = (auj = new Date()) => `01/09/${auj.getMonth() >= 7 ? auj.getFullYear() : auj.getFullYear() - 1}`;
 let DATE_RENTREE = rentreeParDefaut();   // réglable dans Administration › Année scolaire
+// Année scolaire « 2026-2027 », tirée de la date de rentrée (P101 : l'outil « année scolaire » est rangé à côté de sa source ; il était dans le
+// module 20). Sert au titre du PDF des tarifs, au champ {annee_scolaire} des modèles, à l'onglet Année scolaire, au dossier scolaire et à la sauvegarde.
+const anneeScolaire = () => { const a = dmy(DATE_RENTREE).getUTCFullYear(); return `${a}-${a + 1}`; };
 let NUM_DEMARCHE = '';              // vide tant qu'il n'est ni réglé (Administration › Année scolaire, ou premiers pas), ni lu dans Sync_metadata, ni lu dans le nom de la table source
 // Nom d'une table de la démarche ; numéro inconnu : « Demarche_<numéro>_champs », un nom à lire qui n'existe dans aucun document
 const NUMERO_INCONNU = '<numéro>';
@@ -57,7 +60,10 @@ const ADRESSE_SERVICE = 'https://www.demarches-simplifiees.fr';
 let ETAB = { nom: '', ville: '', adresse: '', titre: '', termine: false };
 const nomEtab = () => ETAB.nom || '';
 const titreEtab = () => (ETAB.titre || ETAB.nom || 'Gestion des élèves').toUpperCase();
-const VERSION_WIDGET = 'alpha 0.73.9';   // nom de la mise à jour, affiché dans la barre et sur l'accueil (historique : document « Versions et tests »)
+// Nom de la mise à jour, affiché dans la barre et sur l'accueil (historique : document « Versions et tests »). Seule source du numéro (P95) :
+// construire.js le recopie dans l'en-tête de dist/widget_eleves_JS.js et dans le commentaire de tête de index.html (marque {VERSION_WIDGET}
+// de 00_en_tete.js et de src/widget.html), et s'arrête si README.md ou LISEZ-MOI.txt annoncent une autre série (alpha 0.73).
+const VERSION_WIDGET = 'alpha 0.73.10';
 // Identité « Interface Beau Regard » (alpha 0.65, espaces complétés en alpha 0.66) : une couleur de pastille par espace, le monogramme reste en bleu France
 const COULEURS_ESPACE = { accueil: '#6A6AF4', eleves: '#CF96A5', stats: '#868696', tableaux: '#A3876A', intendance: '#B5830A', viesco: '#00877A', secretariat: '#6B3D96', infirmerie: '#A3305A', admin: '#6A6AF4' };
 const SANS_OBJET = 'sans objet';
@@ -67,7 +73,7 @@ const T_HORS = 'Eleves_hors_demarche';   // alpha 0.60 : élèves sans dossier D
 const T_AVO = 'Pension_avoirs', T_MOD = 'Modeles_documents';   // tables ajoutées en v50 (avoirs de pension, modèles de documents)
 const T_NOTES = 'Notes_services';   // alpha 0.69 : notes entre services (panneau de l'accueil)
 const T_DSC = 'Dossier_scolaire';   // alpha 0.63 : pièces du dossier scolaire (liens vers Fichiers), une ligne par élève et par pièce
-const REGIME_MAP = 'Maître au pair';   // pas de pension, seulement les frais de photocopie
+const REGIME_MAP = 'Maître au pair';   // pas de pension, seulement les frais de photocopie ; nom de secours (regimeMAP) quand aucun régime de la catégorie « map » n'est enregistré
 // Référentiel des régimes (alpha 0.60) : régimes de la démarche, chacun rangé dans une catégorie qui décide de ce que fait le widget
 // (interne : nuits à l'internat ; interne-externé : repas sans nuit ; demi-pension ; externe ; maître au pair ; autre : facturé selon Tarifs)
 let REF_REGIMES = [];
@@ -84,8 +90,10 @@ const regimeFacture = cat => !['externe', 'map'].includes(cat);
 const regimesTarif = () => REF_REGIMES.filter(r => regimeFacture(r.categorie)).map(r => r.nom);
 const courtRegime = r => (REF_REGIMES.find(x => x.nom === r) || {}).court || (r ? courtRegimeAuto(r, categorieAuto(r)) : '?');
 const regimeMAP = () => regimesDe('map')[0] || REGIME_MAP;
+// Régimes de départ : valeur de secours, servie seulement tant qu'aucun régime n'est enregistré (référentiel REF_REGIMES vide) ; la légende des
+// effectifs (module 06) les reconnaît aussi pour garder ses quatre couleurs d'origine. REGIME_MAP est de même le secours de regimeMAP.
 const listeRegimes = () => (REF_REGIMES.length ? REF_REGIMES.map(r => r.nom) : REGIMES_CONNUS);
-const REGIMES_CONNUS = ['Interne', 'Demi-pensionnaire', 'Externe', 'Interne-externé', REGIME_MAP];   // date d'effet d'une simple correction de saisie (pas un vrai changement)   // une entrée en formation après cette date = arrivée en cours d'année
+const REGIMES_CONNUS = ['Interne', 'Demi-pensionnaire', 'Externe', 'Interne-externé', REGIME_MAP];
 const dmy = s => { const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(String(s ?? '').trim()); return m ? new Date(Date.UTC(+m[3], +m[2] - 1, +m[1])) : null; };
 const aujourdhui = () => new Date().toLocaleDateString('fr-FR');
 const statutEleve = e => e[P.statut] || 'Inscrit';
@@ -122,7 +130,7 @@ const CLES_FORM_AUT = { presentMatin: 'aut0', presentSoir: 'aut1', sortieSansCou
   majeurInterlocuteur: 'aut6', associations: 'aut7', photos: 'aut8', image: 'aut9', voix: 'aut10' };
 const cleFormAut = cle => { if (!Object.prototype.hasOwnProperty.call(CLES_FORM_AUT, cle)) throw new Error(`Autorisation inconnue : ${cle}`); return CLES_FORM_AUT[cle]; };
 // ----- P64 : horaires des libellés -----
-// Libellés de départ (sans horaire), gardés à part : AUTORISATIONS[i][0] porte le libellé du moment, mis à jour par majLibellesAutorisations (module 29)
+// Libellés de départ (sans horaire), gardés à part : AUTORISATIONS[i][0] porte le libellé du moment, mis à jour par majLibellesAutorisations (module 28)
 const LIBELLES_AUT_NEUTRES = Object.fromEntries(AUTORISATIONS.map(a => [a[2], a[0]]));
 const LIBELLES_AUT_HORAIRES = { presentMatin: h => `Présent dès ${h}, même sans cours`, presentSoir: h => `Présent jusqu’à ${h}, même sans cours`, sortieMercredi: h => `Sortie le mercredi après-midi (${h})` };
 // Horaires donnés par le nom de la colonne d'une question (« …a_partir_de_8h00_10h_le_lundi… » → « 8h (10h le lundi) » ; plage : « …de_13h00_a_18h30 »

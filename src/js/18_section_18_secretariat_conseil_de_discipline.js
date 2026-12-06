@@ -1,5 +1,5 @@
 // =====================================================================
-// 19. Secrétariat : conseil de discipline (composition, séances, convocations en publipostage)
+// 18. Secrétariat : conseil de discipline (composition, séances, convocations en publipostage)
 // =====================================================================
 const T_DMEM = 'Discipline_membres', T_DCON = 'Discipline_conseils', T_PSEC = 'Parametres_secretariat';
 const QUALITES = ['Président(e)', 'Membre de droit', 'Représentant(e) élu(e) du personnel enseignant et de surveillance', 'Représentant(e) élu(e) du personnel non enseignant',
@@ -63,8 +63,8 @@ async function chargerDiscipline() {
 async function assurerTablesDiscipline() {
   if (!(await structureModifiable())) return;
   const tables = await listerTables();
-  if (!tables.includes(T_DMEM)) await appliquerActions([['AddTable', T_DMEM, ['Civilite', 'Nom', 'Prenom', 'Fonction', 'Email', 'Qualite'].map(c => col(c))]]);
-  if (!tables.includes(T_DCON)) { await appliquerActions([['AddTable', T_DCON, [col('Date'), col('Heure'), col('Dossier'), col('Donnees'), col('Eleve')]]]); await colonneEleveCalculee(T_DCON); }
+  if (!tables.includes(T_DMEM)) await appliquerActions([['AddTable', T_DMEM, ['Civilite', 'Nom', 'Prenom', 'Fonction', 'Email', 'Qualite'].map(c => colSaisie(c))]]);
+  if (!tables.includes(T_DCON)) await creerTableSuivie(T_DCON, [colSaisie('Date'), colSaisie('Heure'), colSaisie('Dossier'), colSaisie('Donnees'), colSaisie('Eleve')], { eleve: true });
   await assurerTableParam(T_PSEC);
 }
 // Logos et pied des lettres du conseil (P45) : ceux enregistrés ici s'il y en a (« propres au conseil »), sinon ceux de
@@ -74,22 +74,6 @@ const logosConseil = () => (logosConseilPropres() ? logosSurs(S.disc.param.logos
 const piedHerite = () => { const p = communModeles().pied; return Array.isArray(p) && p.length ? p.filter(x => typeof x === 'string') : paramDiscDefaut().pied; };
 const piedConseil = () => (S.disc.piedPropre ? S.disc.param.pied || [] : piedHerite());
 const ordreQualite = m => { const i = QUALITES.indexOf(m.Qualite); return i < 0 ? 99 : i; };
-const salutation = civ => /^m(me|lle)/i.test(civ || '') ? 'Madame' : /^m/i.test(civ || '') ? 'Monsieur' : 'Madame, Monsieur';
-const civEleve = e => e[COL.civilite] === 'Mme' ? 'Mme' : e[COL.civilite] === 'M' ? 'M.' : '';
-const civResp = c => c === 'Mme' ? 'Mme' : c === 'M' || c === 'M.' ? 'M.' : (c || '');
-const dateLongue = iso => { if (!iso) return ''; const s = new Date(iso + 'T12:00:00').toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }); return s.charAt(0).toUpperCase() + s.slice(1); };
-const dateLettre = iso => iso ? new Date(iso + 'T12:00:00').toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }) : '';
-const heureFr = h => String(h || '').replace(':', 'h');
-// Adresse sur deux lignes, en majuscules, à partir de l'adresse Démarche Numérique
-function adresseLignes(v) {
-  if (vide(v)) return '';
-  let j = null; try { j = typeof v === 'string' ? JSON.parse(v) : v; } catch (e) { return String(v).toUpperCase(); }
-  const a = (j && j.address) || {}, com = (j && j.commune) || {};
-  const cp = a.postalCode || com.postalCode || '', ville = a.cityName || com.name || '';
-  const cpMotif = String(cp || '@@').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');   // code postal saisi librement : pris au pied de la lettre dans l'expression (comme adrParts)
-  const rue = a.streetAddress || String(a.label || (j && j.label) || '').replace(new RegExp(`\\s*,?\\s*${cpMotif}.*$`), '');
-  return [rue, [cp, ville].filter(Boolean).join(' ')].filter(Boolean).join('\n').toUpperCase();
-}
 
 // ----- Destinataires d'un conseil -----
 // alpha 0.73 (lot 3, proposition P7) : un délégué est repéré par son numéro de dossier (« del:<dossier> ») et non plus par son rang (« del0 »,
@@ -102,7 +86,7 @@ function convertirDelegues(c) {
   return c;
 }
 function destinataires(c) {
-  const e = S.eleves.find(x => String(x[COL.dossier]) === String(c.dossier)); if (!e) return [];
+  const e = eleveDossier(c.dossier); if (!e) return [];
   const L = [];
   L.push({ cle: 'eleve', type: 'eleve', titre: 'Élève', nom: `${civEleve(e)} ${maj(e[COL.nom])} ${e[COL.prenom] || ''}`.trim(), civ: civEleve(e), adresse: (c.adresses || {}).eleve ?? (adresseLignes(e[COL.adresse]) || adresseLignes(e[RESP(1).adresse])) });
   [1, 2, 3].forEach(n => { const r = RESP(n); if (vide(e[r.nom]) && vide(e[r.prenom])) return;
@@ -110,58 +94,18 @@ function destinataires(c) {
       adresse: (c.adresses || {})[`resp${n}`] ?? (adresseLignes(e[r.adresse]) || adresseLignes(e[COL.adresse])) }); });
   [...S.disc.membres].sort((a, b) => ordreQualite(a) - ordreQualite(b)).forEach(m => L.push({ cle: `m${m.id}`, type: 'membre', titre: m.Qualite || 'Membre', nom: `${m.Civilite || ''} ${maj(m.Nom)} ${m.Prenom || ''}`.trim(), civ: m.Civilite, email: m.Email, fonction: m.Fonction }));
   if (c.pp && (c.pp.nom || c.pp.prenom)) L.push({ cle: 'pp', type: 'pp', titre: 'Professeur(e) principal(e)', nom: `${c.pp.civ || ''} ${maj(c.pp.nom)} ${c.pp.prenom || ''}`.trim(), civ: c.pp.civ, email: c.pp.email });
-  (c.delegues || []).forEach(d => { const de = S.eleves.find(x => String(x[COL.dossier]) === String(d)); if (de) L.push({ cle: cleDelegue(d), type: 'delegue', titre: 'Délégué(e) de classe', nom: `${civEleve(de)} ${maj(de[COL.nom])} ${de[COL.prenom] || ''}`.trim(), civ: civEleve(de) }); });
+  (c.delegues || []).forEach(d => { const de = eleveDossier(d); if (de) L.push({ cle: cleDelegue(d), type: 'delegue', titre: 'Délégué(e) de classe', nom: `${civEleve(de)} ${maj(de[COL.nom])} ${de[COL.prenom] || ''}`.trim(), civ: civEleve(de) }); });
   return L.map(d => ({ ...d, coche: (c.convoques || {})[d.cle] ?? (d.type !== 'delegue' || true) }));
 }
 
 // ----- Publipostage PDF : reprend la mise en page des modèles -----
-function texteRiche(doc, segs, x, y, w, { taille = 10.5, interligne = 1.38, police = 'helvetica' } = {}) {
-  const mots = []; segs.forEach(s => String(s.t).split(/(\s+)/).forEach(m => { if (m) mots.push({ m, b: !!s.b, i: !!s.i }); }));
-  const style = o => (o.b && o.i ? 'bolditalic' : o.b ? 'bold' : o.i ? 'italic' : 'normal');
-  const larg = o => { doc.setFont(police, style(o)); doc.setFontSize(taille); return doc.getTextWidth(pdfTexte(o.m)); };
-  const lignes = [[]]; let lw = 0;
-  mots.forEach(o => {
-    if (/^\s+$/.test(o.m)) { if (lignes[lignes.length - 1].length) { lignes[lignes.length - 1].push({ ...o, m: ' ' }); lw += larg({ ...o, m: ' ' }); } return; }
-    const wm = larg(o);
-    if (lw + wm > w && lignes[lignes.length - 1].length) { const l = lignes[lignes.length - 1]; while (l.length && l[l.length - 1].m === ' ') l.pop(); lignes.push([]); lw = 0; }
-    lignes[lignes.length - 1].push(o); lw += wm;
-  });
-  const h = taille * 0.3528 * interligne;
-  // Les mots consécutifs de même style sont écrits d'un seul tenant (espacement natif, plus régulier)
-  lignes.forEach(l => {
-    const runs = []; l.forEach(o => { const r = runs[runs.length - 1]; if (r && style(r) === style(o)) r.m += o.m; else runs.push({ ...o }); });
-    // jsPDF ignore les espaces en début de texte : on les convertit en décalage
-    let cx = x; runs.forEach((o, ri) => { doc.setFont(police, style(o)); doc.setFontSize(taille); const m = pdfTexte(o.m), lead = m.match(/^\s*/)[0];
-      cx += doc.getTextWidth(lead) * (ri && runs[ri - 1].b && !o.b ? 1.6 : 1);   // après du gras, l'espace paraît plus étroit à l'écran : on l'élargit un peu
-      doc.text(m.slice(lead.length), cx, y); cx += doc.getTextWidth(m.slice(lead.length)) * (runs.length > 1 ? (o.b ? 1.018 : 1.004) : 1); }); y += h;   // correction : les visionneuses PDF rendent un peu plus large que les métriques de jsPDF (surtout en gras)
-  });
-  return y;
-}
-// P93 : plus grande taille de texte qui tient sur une page. « tailles » va de la plus grande à la plus petite ; la dernière sert sans essai
-// quand aucune autre ne tient (comme avant). La hauteur d'une lettre ne grandit jamais quand le texte rapetisse (mêmes mots, lignes plus
-// longues, interligne plus petit) : la taille trouvée est donc la même qu'en essayant toutes les tailles dans l'ordre. On essaie la taille
-// d'origine puis la suivante (les deux cas courants : autant d'essais qu'avant), puis le milieu de l'intervalle restant : 4 essais au plus
-// pour six tailles, au lieu de 5.
-function tailleQuiTient(tailles, tient) {
-  const n = tailles.length - 1, direct = Math.min(2, n);
-  for (let i = 0; i < direct; i++) if (tient(tailles[i])) return tailles[i];
-  let a = direct, b = n;   // la réponse est entre tailles[a] et tailles[b] ; tailles[n], la dernière, n'est jamais essayée
-  while (a < b) { const m = (a + b) >> 1; if (tient(tailles[m])) b = m; else a = m + 1; }
-  return tailles[a];
-}
-// P93 : un seul document d'essai pour toute une édition (logos lus une fois) ; chaque essai se fait sur une page neuve, la précédente est retirée
-function documentEssai() {
-  const doc = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4' }); let servi = false;
-  return () => { if (servi) { doc.addPage(); doc.deletePage(1); } servi = true; return doc; };
-}
 function lettreDiscipline(doc, c, d, t = 10.5) {
   const k = t / 10.5;   // facteur d'échelle des espacements (la lettre se resserre si le texte est long)
   const P = S.disc.param, e = S.eleves.find(x => String(x[COL.dossier]) === String(c.dossier));
-  const nomEleve = `${maj(e[COL.nom])} ${e[COL.prenom] || ''}`.trim(), classe = c.classeLib || e[COL.classe] || '';
+  const nomEleve = nomPrenomEleve(e), classe = c.classeLib || e[COL.classe] || '';
   const W = 210, mg = 15, larg = W - 2 * mg, droite = W - mg;
   // En-tête : logo, références, date, objet
-  const logo = logosConseil().entete;
-  if (logo && logo.data) { const h = 22, w = Math.min(45, h * (logo.w / logo.h || 1.5)); try { doc.addImage(logo.data, 18, 8, w, h); } catch (err) { /* image illisible */ } }
+  logoEnteteLettre(doc, logosConseil().entete);
   doc.setFont('times', 'normal'); doc.setFontSize(11); doc.setTextColor(20);
   doc.text(pdfTexte(`${P.ville}, le ${dateLettre(c.dateLettre)}`), droite, 36, { align: 'right' });
   // P17 : « Dossier suivi par » repris du réglage (comme les notifications) ; la mention recommandée seulement pour l'élève et sa famille
@@ -207,10 +151,9 @@ async function pdfConvocations(c, liste, nom) {
     const doc = new window.jspdf.jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
     const essai = documentEssai();
     liste.forEach((d, i) => {
-      const t = tailleQuiTient([10.5, 10, 9.5, 9, 8.5, 8], x => lettreDiscipline(essai(), c, d, x) <= 266);   // P93
-      if (i) doc.addPage(); lettreDiscipline(doc, c, d, t);
+      if (i) doc.addPage(); lettreAjustee(doc, essai, [10.5, 10, 9.5, 9, 8.5, 8], (dc, t) => lettreDiscipline(dc, c, d, t));   // P93, P104
     });
-    doc.save(`${nom.replace(/[^\p{L}\d]+/gu, '_')}.pdf`); etat(`${liste.length} convocation${liste.length > 1 ? 's' : ''} éditée${liste.length > 1 ? 's' : ''}`);
+    doc.save(`${nomDeFichier(nom)}.pdf`); etat(`${liste.length} convocation${liste.length > 1 ? 's' : ''} éditée${liste.length > 1 ? 's' : ''}`);
   } catch (err) { etat(''); erreur(`Édition impossible : ${err.message}`); }
 }
 
@@ -247,10 +190,9 @@ const mentionFamille = dec => String((dec || {}).effacementFamille || '').trim()
 // ----- Notification d'une sanction disciplinaire (recto : décision ; verso : voies de recours) -----
 function lettreNotification(doc, c, d, t = 11) {
   const P = S.disc.param, e = S.eleves.find(x => String(x[COL.dossier]) === String(c.dossier)), dec = c.decision || {}, k = t / 11;
-  const nomEleve = `${maj(e[COL.nom])} ${e[COL.prenom] || ''}`.trim(), classe = c.classeLib || e[COL.classe] || '';
+  const nomEleve = nomPrenomEleve(e), classe = c.classeLib || e[COL.classe] || '';
   const W = 210, mg = 15, larg = W - 2 * mg, droite = W - mg, F = 'times';
-  const logo = logosConseil().entete;
-  if (logo && logo.data) { const h = 22, w = Math.min(45, h * (logo.w / logo.h || 1.5)); try { doc.addImage(logo.data, 18, 8, w, h); } catch (err) { /* ignoré */ } }
+  logoEnteteLettre(doc, logosConseil().entete);
   doc.setFont(F, 'normal'); doc.setFontSize(11); doc.setTextColor(20);
   doc.text(pdfTexte(`${P.ville}, le ${dateLettre(dec.date || c.date)}`), droite, 40, { align: 'right' });
   let y = 44;
@@ -282,14 +224,8 @@ function lettreNotification(doc, c, d, t = 11) {
   piedDiscipline(doc);
   return fin;
 }
-function piedDiscipline(doc) {
-  const W = 210, LP = logosConseil(), pg = LP.piedGauche, pdr = LP.piedDroit;
-  if (pg && pg.data) { const h = 20, w = Math.min(40, h * (pg.w / pg.h || 1.8)); try { doc.addImage(pg.data, 14, 271, w, h); } catch (err) { /* ignoré */ } }
-  if (pdr && pdr.data) { const h = 20, w = Math.min(28, h * (pdr.w / pdr.h || 1)); try { doc.addImage(pdr.data, W - 14 - w, 271, w, h); } catch (err) { /* ignoré */ } }
-  doc.setFont('times', 'normal'); let yp = 276;
-  piedConseil().forEach((l, i) => { doc.setFontSize(i === 0 ? 10.5 : 9); doc.setTextColor(...(/^https?:/.test(l) ? [40, 70, 160] : [20, 20, 20])); doc.text(pdfTexte(l), W / 2, yp, { align: 'center' }); yp += i === 0 ? 5 : 4.2; });
-  doc.setTextColor(20);
-}
+// Pied des lettres du conseil : logos et lignes du conseil (sinon ceux des réglages communs), dessinés par piedLettre (module 14 bis, P104)
+function piedDiscipline(doc) { piedLettre(doc, logosConseil(), piedConseil()); }
 function versoRecours(doc) {
   doc.setFont('times', 'normal'); doc.setFontSize(11); doc.setTextColor(20); doc.text('.../...', 195, 22, { align: 'right' });
   doc.setFont('times', 'bolditalic'); doc.text('Voies de recours :', 15, 32);
@@ -303,15 +239,15 @@ async function pdfNotifications(c, liste, nom) {
     const doc = new window.jspdf.jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
     const essai = documentEssai();
     liste.forEach((d, i) => {
-      const t = tailleQuiTient([11, 10.5, 10, 9.5, 9, 8.5], x => lettreNotification(essai(), c, d, x) <= 266);   // P93
-      if (i) doc.addPage(); lettreNotification(doc, c, d, t); doc.addPage(); versoRecours(doc);
+      if (i) doc.addPage(); lettreAjustee(doc, essai, [11, 10.5, 10, 9.5, 9, 8.5], (dc, t) => lettreNotification(dc, c, d, t));   // P93, P104
+      doc.addPage(); versoRecours(doc);
     });
-    doc.save(`${nom.replace(/[^\p{L}\d]+/gu, '_')}.pdf`); etat('Notification éditée (recto : décision, verso : voies de recours)');
+    doc.save(`${nomDeFichier(nom)}.pdf`); etat('Notification éditée (recto : décision, verso : voies de recours)');
   } catch (err) { etat(''); erreur(`Édition impossible : ${err.message}`); }
 }
 // ----- Feuille d'émargement : toutes les personnes convoquées -----
 function pdfEmargement(c) {
-  const e = S.eleves.find(x => String(x[COL.dossier]) === String(c.dossier)); if (!e) return erreur('Choisis d’abord l’élève.');
+  const e = eleveDossier(c.dossier); if (!e) return erreur('Choisis d’abord l’élève.');
   const l = destinataires(c).filter(d => d.coche), sig = signataire(c);
   const lignes = [...l.map(d => [d.nom, d.type === 'membre' ? d.titre : d.type === 'famille' ? d.titre.replace('Famille : ', 'Représentant légal : ') : d.titre, '']),
     ...Array.from({ length: 3 }, () => ['', '', ''])];
@@ -342,7 +278,7 @@ function vueDiscipline() {
   if (onglet === 'conseils') {
     corps = `<div class="actions" style="margin:6px 0 12px"><button class="bouton" id="dc-nouveau">Nouveau conseil de discipline</button></div>
       ${D.conseils.length ? `<div class="conteneur-table"><table class="travail"><thead><tr><th>Date</th><th>Élève</th><th>Classe</th><th>Salle</th><th>Convocations</th><th></th></tr></thead><tbody>${D.conseils.map(c => {
-        const e = S.eleves.find(x => String(x[COL.dossier]) === String(c.dossier)), nb = destinataires(c).filter(x => x.coche).length;
+        const e = eleveDossier(c.dossier), nb = destinataires(c).filter(x => x.coche).length;
         return `<tr><td class="s">${esc(dateLongue(c.date))}${c.heure ? ` à ${esc(heureFr(c.heure))}` : ''}</td><td class="s">${e ? `<strong>${esc(maj(e[COL.nom]))}</strong> ${esc(e[COL.prenom] || '')}` : '?'}</td>
           <td class="s">${esc(c.classeLib || (e ? e[COL.classe] : ''))}</td><td class="s">${esc(c.salle || '')}</td><td class="s">${nb}</td>
           <td style="white-space:nowrap"><button class="bouton second petit" data-dc-detail="${idSur(c.id)}">${(S.dcOuverts || new Set()).has(c.id) ? 'Masquer ▴' : 'Récapitulatif ▾'}</button> <button class="bouton second petit" data-dc-ouvrir="${idSur(c.id)}">Modifier</button></td></tr>
@@ -460,7 +396,7 @@ function vueConseil() {
   const c = S.discConseil, D = S.disc, PR = D.param;
   const e = S.eleves.find(x => String(x[COL.dossier]) === String(c.dossier));
   const eleves = trierEleves(S.eleves.filter(x => x[P.statut] !== NON_VENU));
-  const classes = [...new Set(eleves.map(x => x[COL.classe]).filter(Boolean))].sort(triClasses);
+  const classes = classesPresentes(eleves);
   const dest = c.dossier ? destinataires(c) : [];
   const groupes = [['Élève', d => d.type === 'eleve'], ['Familles', d => d.type === 'famille'], ['Membres du conseil', d => d.type === 'membre'], ['Professeur(e) principal(e) et délégué(e)s', d => d.type === 'pp' || d.type === 'delegue']];
   const camarades = e ? trierEleves(S.eleves.filter(x => estInscrit(x) && x[COL.classe] === e[COL.classe] && x.id !== e.id)) : [];
@@ -497,7 +433,7 @@ function vueConseil() {
       <label class="champ"><div class="lbl">Prénom</div><input type="text" data-pp="prenom" value="${esc((c.pp || {}).prenom || '')}"></label>
       <label class="champ"><div class="lbl">Email</div><input type="text" data-pp="email" value="${esc((c.pp || {}).email || '')}"></label></div>
       <div class="actions" style="margin-top:8px"><span class="note" style="margin:0">Délégué(e)s :</span>
-        ${(c.delegues || []).map((d, i) => { const de = S.eleves.find(x => String(x[COL.dossier]) === String(d)); return de ? `<span class="puce-classe" style="--c:#6b4c9a">${esc(maj(de[COL.nom]))} ${esc(de[COL.prenom] || '')}<button data-del-suppr="${i}">✕</button></span>` : ''; }).join('')}
+        ${(c.delegues || []).map((d, i) => { const de = eleveDossier(d); return de ? `<span class="puce-classe" style="--c:#6b4c9a">${esc(maj(de[COL.nom]))} ${esc(de[COL.prenom] || '')}<button data-del-suppr="${i}">✕</button></span>` : ''; }).join('')}
         <select id="dc-delegue"><option value="">+ Ajouter un(e) délégué(e) de la classe…</option>${camarades.map(x => `<option value="${esc(x[COL.dossier])}">${esc(maj(x[COL.nom]))} ${esc(x[COL.prenom] || '')}</option>`).join('')}</select></div></fieldset>` : ''}
     ${e ? `<fieldset><legend>Convocations</legend>
       <p class="aide" style="margin-top:0">Coche les personnes à convoquer. Les adresses des familles et de l’élève sont reprises du dossier et peuvent être corrigées ici, pour ce conseil seulement. Pense à enregistrer avant d’éditer.</p>
