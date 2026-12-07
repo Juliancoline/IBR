@@ -1,6 +1,6 @@
 # Guide du widget Gestion des élèves (Interface Beau Regard)
 
-Version décrite : alpha 0.73 (publications d’essai 0.73.1 à 0.73.11) · mise à jour du 6 décembre 2026 · à tenir à jour à chaque version
+Version décrite : alpha 0.73 (publications d’essai 0.73.1 à 0.73.12) · mise à jour du 7 décembre 2026 · à tenir à jour à chaque version
 
 ## Table des matières
 
@@ -18,6 +18,7 @@ Version décrite : alpha 0.73 (publications d’essai 0.73.1 à 0.73.11) · mise
   - [Ce que le widget en fait](#ce-que-le-widget-en-fait)
   - [Le widget n’écrit jamais dans ces tables](#le-widget-nécrit-jamais-dans-ces-tables)
   - [Le fonctionnement d’OTP](#le-fonctionnement-dotp)
+  - [Installer OTP et obtenir ses deux clés](#installer-otp-et-obtenir-ses-deux-clés)
 - [4. Les pièces sur Fichiers](#4-les-pièces-sur-fichiers)
   - [Le principe](#le-principe)
   - [Où le widget range les liens](#où-le-widget-range-les-liens)
@@ -43,7 +44,8 @@ Version décrite : alpha 0.73 (publications d’essai 0.73.1 à 0.73.11) · mise
   - [L’accueil d’un service et ses tuiles](#laccueil-dun-service-et-ses-tuiles)
   - [La recherche de l’accueil](#la-recherche-de-laccueil)
   - [Les alertes et rappels de l’accueil](#les-alertes-et-rappels-de-laccueil)
-  - [Le pied de l’accueil : « Mon accès », « Corbeille », filtres mémorisés](#le-pied-de-laccueil---mon-accès---corbeille--filtres-mémorisés)
+  - [Le bas de l’accueil : « Outils et aide »](#le-bas-de-laccueil---outils-et-aide-)
+  - [Organiser l’accueil](#organiser-laccueil)
   - [La mise à jour de l’écran après une synchronisation](#la-mise-à-jour-de-lécran-après-une-synchronisation)
   - [La consultation seule et les messages du widget](#la-consultation-seule-et-les-messages-du-widget)
   - [Le bouton « ↶ Annuler »](#le-bouton---annuler-)
@@ -74,6 +76,7 @@ Version décrite : alpha 0.73 (publications d’essai 0.73.1 à 0.73.11) · mise
   - [Les informations disponibles dans un tableau de travail](#les-informations-disponibles-dans-un-tableau-de-travail)
   - [Partager un tableau](#partager-un-tableau)
   - [Remplir un tableau](#remplir-un-tableau)
+  - [Totaux et colonnes calculées](#totaux-et-colonnes-calculées)
   - [Imprimer et exporter un tableau](#imprimer-et-exporter-un-tableau)
 - [11. Secrétariat : FREGATA et journal des modifications](#11-secrétariat--fregata-et-journal-des-modifications)
   - [Synchronisation FREGATA : importer l’export « Apprenants »](#synchronisation-fregata--importer-lexport--apprenants-)
@@ -173,6 +176,7 @@ Version décrite : alpha 0.73 (publications d’essai 0.73.1 à 0.73.11) · mise
   - [Ce qui a changé récemment (propositions P52 à P75)](#ce-qui-a-changé-récemment-propositions-p52-à-p75)
   - [Ce qui a changé récemment (propositions P76 à P94)](#ce-qui-a-changé-récemment-propositions-p76-à-p94)
   - [Ce qui a changé récemment (propositions P120 à P129)](#ce-qui-a-changé-récemment-propositions-p120-à-p129)
+  - [Ce qui a changé récemment (propositions P130 à P141)](#ce-qui-a-changé-récemment-propositions-p130-à-p141)
 - [21. Glossaire](#21-glossaire)
 - [22. Points à compléter par l’établissement ou l’auteur](#22-points-à-compléter-par-létablissement-ou-lauteur)
 
@@ -305,7 +309,7 @@ OTP range chaque démarche dans des tables dont le nom porte le numéro de la d�
 | « Demarche_<numéro>_dossiers » | Pour chaque dossier : le numéro, l’état, la date de dépôt et les dates de dernière modification. | Seulement dans Administration › Synchronisation, pour repérer les dossiers dont les réponses ne sont pas arrivées et ceux modifiés depuis la dernière synchronisation. Depuis l’alpha 0.73.3, les règles proposées la réservent au domaine « Administration » : elle liste aussi les dossiers non retenus. |
 | « Demarche_<numéro>_demandeurs » | La civilité, le nom, le prénom et le courriel de la personne qui a déposé le dossier. | À l’ouverture de l’onglet « Formulaire » de l’administration, pour proposer cette source ; au démarrage, si une information est reliée au « déposant du dossier ». |
 | « Demarche_<numéro>_instructeurs » | Rien. | Le widget ne lit pas cette table. Les règles d’accès qu’il propose la réservent, depuis l’alpha 0.73.3, au domaine « Administration ». |
-| « Sync_metadata » | Le numéro de la démarche, la date, le statut et la durée de la dernière synchronisation, les états de dossier retenus et la période de dépôt retenue, et l’indication « synchronisation complète forcée ». | Au démarrage du widget. |
+| « Sync_metadata » | Le numéro de la démarche, la date, le statut et la durée de la dernière synchronisation, les états de dossier retenus et la période de dépôt retenue, et l’indication « synchronisation complète forcée » (colonnes `demarche_number`, `last_sync_at`, `last_sync_status`, `last_sync_duration`, `filters_hash`, `force_full_sync` ; une seule ligne est lue). | Au démarrage du widget. |
 
 ## Ce que le widget en fait
 
@@ -330,8 +334,63 @@ Les corrections sont donc rangées à part des réponses recopiées : une synchr
 - À compléter : qui lance la synchronisation, à quelle fréquence, et si elle peut être automatique.
 - À compléter : la manière dont OTP nomme les colonnes à partir des questions du formulaire.
 - À compléter : ce qu’OTP recopie d’une pièce jointe (nom du fichier, lien…).
-- À compléter : la description complète des tables « Sync_metadata », « _dossiers », « _demandeurs » et « _instructeurs ».
+- À compléter : la description complète des tables « Sync_metadata », « _dossiers », « _demandeurs » et « _instructeurs ». Pour « Sync_metadata », le widget lit seulement les six colonnes citées plus haut : un statut « success » vaut réussite, tout autre texte un échec ; dans « filters_hash », il lit la liste des états retenus (« statuts ») et la date de début de dépôt. Restent à décrire d’après la documentation d’OTP : les autres colonnes, les valeurs possibles du statut et le sens exact de « filters_hash ».
 - À compléter : la personne à prévenir quand une synchronisation échoue. L’onglet Synchronisation conseille de transmettre le message d’erreur « aux personnes qui maintiennent l’outil de synchronisation ».
+
+## Installer OTP et obtenir ses deux clés
+
+**À quoi ça sert**
+
+OTP est le widget qui copie les dossiers de Démarche Numérique dans le document Grist. Le widget « Gestion des élèves » ne lit que le résultat : la table « Demarche_<numéro>_champs ». OTP s’installe donc en premier. Il demande deux clés : un jeton d’API de Démarche Numérique et une clé d’API de Grist. Cette procédure reprend `docs/INSTALLATION_OTP.md` ; depuis l’alpha 0.73.12, elle est aussi la première étape des premiers pas (« Installer OTP », chapitre 5) et figure dans l’aide (chapitre « Mise en place »).
+
+**Les deux clés se saisissent dans OTP seulement.** Le widget « Gestion des élèves » ne les demande pas, ne les affiche pas et ne les garde pas : il n’a aucun champ pour elles. Ne les écrivez jamais dans un courriel, dans une table Grist ou dans ce widget.
+
+**Les adresses sont à vérifier.** L’adresse d’OTP et les adresses réseau à autoriser ci-dessous sont celles des procédures reçues le 4 décembre 2026. Elles peuvent changer : vérifiez-les dans la documentation d’OTP avant de les recopier.
+
+**Qui y a accès**
+
+Le propriétaire du document Grist (accès complet au document à accorder à OTP) ; pour le jeton, un agent qui instruit la démarche sur Démarche Numérique.
+
+**Pas à pas : installer OTP dans Grist**
+
+1. OTP et ce widget vont dans le même document Grist. Pour un nouvel établissement, partez d’un document vide (« Nouveau » › « Créer un document vide »). Renommez la table créée par défaut, puis la page (« Données sources »).
+2. « Nouveau » › « Ajouter une vue à la page » : choisissez la vue « Personnalisée » et, comme données source, la table renommée, puis « Ajouter à la page ».
+3. « Choisir un widget personnalisé » › « URL personnalisée » : collez l’adresse d’OTP, à vérifier dans la documentation d’OTP (aujourd’hui `https://grist-otp-adn-prod.osc-secnum-fr1.scalingo.io/`).
+4. Lisez l’avertissement « Attention aux vues personnalisées de source inconnue », cochez la case et confirmez.
+5. Panneau de droite › « Niveau d’accès » : acceptez l’accès complet au document demandé par OTP.
+6. Supprimez la vue « table » restée sur la page : OTP occupe toute la page.
+
+**Pas à pas : créer le jeton d’API de Démarche Numérique**
+
+1. Connectez-vous à demarche.numerique.gouv.fr avec votre compte d’agent : menu du compte › « Voir mon profil ».
+2. « Jetons d’identification de l’API (token) » › « Créer un nouveau jeton ». Donnez-lui un nom clair, par exemple « OTP — lecture ».
+3. Accès : « certaines de mes démarches », avec seulement la démarche de l’établissement (pas « toutes mes démarches »). Permissions : « de lire uniquement ».
+4. Filtrage réseau : « Saisie manuelle des réseaux autorisés », avec les adresses de l’hébergement d’OTP, à vérifier dans la documentation d’OTP (aujourd’hui `148.253.96.190/32` et `148.253.97.14/32`).
+5. Durée de vie : limitée, moins d’un an (« Infini » est déconseillé). Notez la date d’expiration : après, la synchronisation s’arrête.
+6. Le jeton ne s’affiche qu’une fois : copiez-le dans un coffre de mots de passe.
+
+**Pas à pas : créer la clé d’API de Grist**
+
+- Sur grist.numerique.gouv.fr : page « API Grist » de votre compte, puis créez la clé (ou copiez-la si elle existe déjà).
+- Sur une autre instance de Grist : menu du compte › « Account settings » › « Developer », puis créez ou copiez la clé.
+
+**Pas à pas : relier OTP et lancer la première synchronisation**
+
+1. Dans OTP, première partie (API de la démarche) : collez le jeton et le numéro de la démarche, puis « Tester la connexion ».
+2. Dans la partie Grist d’OTP : collez la clé d’API de Grist.
+3. Lancez la première synchronisation : OTP crée la table des dossiers (« Demarche_<numéro>_champs ») et la remplit.
+4. Ajoutez ensuite le widget « Gestion des élèves » (chapitre 5) : l’étape « Installer OTP » de ses premiers pas se coche d’elle-même dès que la table contient des dossiers.
+
+**Où vont les données**
+
+Les dossiers vont dans les tables « Demarche_<numéro>_… » et l’état de la synchronisation dans « Sync_metadata » (voir plus haut). Le jeton et la clé restent dans OTP.
+
+**Bon à savoir**
+
+- Le jeton donne accès aux dossiers des élèves : lecture seule, une seule démarche, réseaux d’OTP seulement, durée limitée.
+- Les deux clés sont personnelles à l’agent qui les a créées : prévoyez qui les renouvelle s’il quitte l’établissement.
+- Quand la synchronisation s’arrête, le jeton a peut-être expiré : créez-en un nouveau, avec les mêmes réglages, et collez-le dans OTP. Administration › Synchronisation montre la date et l’état de la dernière synchronisation.
+- Dans OTP, la première partie porte encore l’ancien nom du service (« API Démarches Simplifiées »).
 
 # 4. Les pièces sur Fichiers
 
@@ -381,7 +440,7 @@ Le détail de ces écrans est au chapitre 12.
 ## Ce qu’il faut avant de commencer
 
 - Être **propriétaire** du document Grist : la création des tables et la saisie des règles d’accès lui sont réservées.
-- Avoir la table des dossiers remplie par la synchronisation : « Demarche_<numéro>_champs ».
+- Avoir la table des dossiers remplie par la synchronisation : « Demarche_<numéro>_champs ». Pour un nouvel établissement, installez d’abord OTP (chapitre 3, « Installer OTP et obtenir ses deux clés ») ; les premiers pas du widget reprennent cette procédure.
 - Connaître le nom et l’adresse de l’établissement.
 - Connaître l’adresse du widget : **https://juliancoline.github.io/IBR/**. Il n’y a aucun fichier à copier.
 
@@ -389,7 +448,7 @@ Le détail de ces écrans est au chapitre 12.
 
 1. **Ajouter le widget.** Dans une page du document Grist, ajoutez un widget personnalisé. Dans son panneau de droite, choisissez l’URL personnalisée et saisissez l’adresse https://juliancoline.github.io/IBR/. Le widget se charge : la barre du haut affiche le numéro de la publication (par exemple « alpha 0.73.3 »).
 2. **Brancher le widget sur les dossiers.** Dans le panneau de droite du widget, choisissez comme données source la table « Demarche_<numéro>_champs ». Réglez le niveau d’accès sur « Accès complet au document ».
-3. **Suivre les premiers pas.** Le widget s’ouvre sur un écran de mise en place, une étape à la fois : dossiers reçus, création des tables, établissement, année scolaire, formulaire. Comptez une dizaine de minutes. Le détail est plus bas.
+3. **Suivre les premiers pas.** Le widget s’ouvre sur un écran de mise en place, une étape à la fois : OTP installé, dossiers reçus, création des tables, établissement, année scolaire, formulaire. Comptez une dizaine de minutes. Le détail est plus bas.
 4. **Terminer les réglages.** Le menu apparaît. Un rappel « Mise en place » reste sur l’accueil. Administration › Liste de mise en place liste les étapes restantes : classes, régimes, calendrier et tarifs, utilisateurs, règles Grist, et une étape facultative (documents). Les réglages propres aux services (conseil de discipline, plans d’internat, messagerie) sont proposés en liens sous la liste. Voir le chapitre 17.
 5. **Déclarer les utilisateurs.** Invitez chaque personne sur le document Grist avec le rôle Éditeur. Puis déclarez-la dans Administration › Utilisateurs, avec l’adresse exacte de son compte Grist et son profil.
 6. **Saisir les règles d’accès.** Administration › Règles Grist donne, bloc par bloc, les règles à recopier dans les permissions avancées de Grist. Le propriétaire les saisit une seule fois. Tant qu’elles ne sont pas en place, seul le widget masque les pages : les données ne sont pas protégées dans Grist, et un bandeau rouge le rappelle sur l’accueil. Le cadre « Vérification automatique des règles installées » de cet onglet doit finir au vert.
@@ -401,7 +460,7 @@ Le widget ne s’installe que par cette adresse. L’ancienne installation par c
 
 **À quoi ça sert**
 
-Tant que le widget ne reconnaît pas les élèves, il n’affiche pas le menu : il montre un écran « Premiers pas », une étape à la fois. En sept étapes, le widget vérifie qu’il reçoit les dossiers, crée ses tables, enregistre l’établissement et l’année scolaire, puis apprend à lire le formulaire. Comptez une dizaine de minutes.
+Tant que le widget ne reconnaît pas les élèves, il n’affiche pas le menu : il montre un écran « Premiers pas », une étape à la fois. En huit étapes, le widget vérifie qu’OTP est installé et qu’il reçoit les dossiers, crée ses tables, enregistre l’établissement et l’année scolaire, puis apprend à lire le formulaire. Comptez une dizaine de minutes.
 
 Les élèves sont « reconnus » quand des dossiers sont reçus et que quatre informations sont reliées au formulaire : le nom, le prénom, la classe et le numéro de dossier.
 
@@ -413,24 +472,26 @@ Les élèves sont « reconnus » quand des dossiers sont reçus et que quatre in
 
 **Pas à pas**
 
-Les sept étapes sont listées à gauche de l’écran. Une étape faite porte une coche. Vous pouvez cliquer sur une étape pour y revenir.
+Les huit étapes sont listées à gauche de l’écran. Une étape faite porte une coche. Vous pouvez cliquer sur une étape pour y revenir.
 
-1. **« Bienvenue ».** Lisez ce qu’il vous faut : être propriétaire du document, avoir la table des dossiers remplie, connaître le nom et l’adresse de l’établissement. Cliquez sur « Commencer → ».
-2. **« Les dossiers de la démarche ».** Si tout va bien, l’écran indique le nombre de dossiers reçus, la table et le numéro de la démarche. Sinon, suivez les quatre gestes indiqués (ouvrir le panneau de droite de Grist, choisir la table, régler l’accès, lancer la synchronisation si la table est vide), puis cliquez sur « Vérifier de nouveau ».
-3. **« Les tables du widget ».** Vérifiez votre adresse (celle de votre compte Grist), puis cliquez sur « Créer les tables ». Vous êtes enregistré comme administrateur.
-4. **« L’établissement ».** Saisissez le « Nom de l’établissement », la « Ville » et l’« Adresse », puis cliquez sur « Enregistrer et continuer ».
-5. **« L’année scolaire ».** Choisissez la « Date de rentrée ». La « Démarche suivie » est affichée pour contrôle. Cliquez sur « Enregistrer et continuer ».
-6. **« Le formulaire de la démarche ».** Le widget a lu les questions du formulaire et propose une correspondance. Vérifiez au moins les quatre informations essentielles, puis enregistrez. Le détail de cet écran est décrit au chapitre 18 (« Administration › Formulaire »).
-7. **« C’est prêt ».** L’écran indique le nombre d’élèves reconnus et de classes, et rappelle ce qui reste à régler. Cliquez sur « Ouvrir le widget » : le menu apparaît.
+1. **« Bienvenue ».** Lisez ce qu’il vous faut : être propriétaire du document, avoir la table des dossiers remplie (l’étape suivante explique comment), connaître le nom et l’adresse de l’établissement. Cliquez sur « Commencer → ».
+2. **« Installer OTP »** (depuis l’alpha 0.73.12). L’écran explique, en quatre parties, comment installer OTP, créer le jeton de Démarche Numérique et la clé d’API de Grist, les saisir dans OTP et lancer la première synchronisation (le détail est au chapitre 3). Il dit où en est la table des dossiers : « n’existe pas encore » ou « ne contient encore aucun dossier ». Une fois la synchronisation faite, cliquez sur « Vérifier de nouveau » : l’étape se coche quand la table existe et contient des dossiers. Faite, elle affiche le nombre de dossiers, la date de la dernière synchronisation, un rappel sur l’expiration du jeton, et « Revoir la procédure d’installation ». Cet écran n’a aucun champ pour les clés : elles se saisissent dans OTP.
+3. **« Les dossiers de la démarche ».** Si tout va bien, l’écran indique le nombre de dossiers reçus, la table et le numéro de la démarche. Sinon, suivez les quatre gestes indiqués (ouvrir le panneau de droite de Grist, choisir la table, régler l’accès, lancer la synchronisation si la table est vide), puis cliquez sur « Vérifier de nouveau ».
+4. **« Les tables du widget ».** Vérifiez votre adresse (celle de votre compte Grist), puis cliquez sur « Créer les tables ». Vous êtes enregistré comme administrateur.
+5. **« L’établissement ».** Saisissez le « Nom de l’établissement », la « Ville » et l’« Adresse », puis cliquez sur « Enregistrer et continuer ».
+6. **« L’année scolaire ».** Choisissez la « Date de rentrée ». La « Démarche suivie » est affichée pour contrôle. Cliquez sur « Enregistrer et continuer ».
+7. **« Le formulaire de la démarche ».** Le widget a lu les questions du formulaire et propose une correspondance. Vérifiez au moins les quatre informations essentielles, puis enregistrez. Le détail de cet écran est décrit au chapitre 18 (« Administration › Formulaire »).
+8. **« C’est prêt ».** L’écran indique le nombre d’élèves reconnus et de classes, et rappelle ce qui reste à régler. Cliquez sur « Ouvrir le widget » : le menu apparaît.
 
 Pour passer d’une étape à l’autre : « ← Précédent » et « Continuer → ». Tant qu’une étape n’est pas faite, le bouton s’appelle « Continuer (étape à terminer) » et reste grisé.
 
 **Où vont les données**
 
-- Étape 3 : création des tables du widget dans le document Grist (profils, utilisateurs, paramètres, corrections, journal…).
-- Étape 4 : table « Parametres_generaux », ligne « etablissement ».
-- Étape 5 : table « Parametres_generaux », ligne « annee ».
-- Étape 6 : table « Parametres_generaux », ligne « formulaire ».
+- Étape 2 : rien n’est écrit par le widget ; il lit seulement la table des dossiers. Le jeton et la clé restent dans OTP.
+- Étape 4 : création des tables du widget dans le document Grist (profils, utilisateurs, paramètres, corrections, journal…).
+- Étape 5 : table « Parametres_generaux », ligne « etablissement ».
+- Étape 6 : table « Parametres_generaux », ligne « annee ».
+- Étape 7 : table « Parametres_generaux », ligne « formulaire ».
 - Les tables de la démarche ne sont jamais modifiées.
 
 **Bon à savoir**
@@ -580,7 +641,7 @@ Tout le monde. Chaque personne ne voit que les espaces ouverts à son profil. Ta
 3. Tapez un nom dans le champ de recherche pour ouvrir la fiche d’un élève (voir plus bas).
 4. Dans la carte « Notes entre services », cliquez sur « Écrire une note » ou « Ouvrir les notes ».
 5. Sous « Dernières modifications », cliquez sur le nom d’un élève pour ouvrir sa fiche. Le lien « Tous les cas particuliers » ouvre la liste complète dans les Statistiques.
-6. En bas de page, lisez le nombre d’élèves inscrits, la date de la dernière synchronisation, votre adresse de connexion et votre profil.
+6. En bas de page, sous le titre « Outils et aide », des cartes donnent l’aide, la visite guidée, « Mon accès », « Organiser l’accueil », la corbeille et l’effacement des filtres (voir plus bas). Dessous, lisez le nombre d’élèves inscrits, la date de la dernière synchronisation, votre adresse de connexion et votre profil.
 
 **Où vont les données**
 
@@ -592,6 +653,7 @@ Rien n’est enregistré : l’accueil affiche ce qui est déjà dans le documen
 - Le titre en haut de l’accueil est celui réglé dans l’administration, sinon le nom de l’établissement, sinon « GESTION DES ÉLÈVES ».
 - Les chiffres clés apparaissent quelques instants après l’ouverture, le temps que le widget lise les données de chaque service.
 - Le nom affiché en bas (« alpha 0.xx ») est celui de la mise à jour installée.
+- L’ordre des tuiles et les tuiles affichées peuvent avoir été réglés pour votre profil, ou par vous-même (« Organiser l’accueil », plus bas).
 
 ## La barre du haut
 
@@ -646,14 +708,14 @@ Chaque tuile s’affiche si le profil a le domaine correspondant, en Lecture ou 
 | Secrétariat | « Publipostage », « Modèles de documents », « Candidatures des parents » | Secrétariat |
 | Infirmerie | « Santé des élèves », « Listes par classe », « Statistiques de santé », « Carnet de bord » | Infirmerie |
 
-Un service dont aucune tuile n’est visible n’apparaît pas.
+Un service dont aucune tuile n’est visible n’apparaît pas. Depuis l’alpha 0.73.12, l’ordre des tuiles et les tuiles affichées peuvent être réglés (« Organiser l’accueil », plus bas) : cela ne change pas ce tableau des droits.
 
 **Pas à pas**
 
 1. Cliquez sur le service, sur l’accueil ou dans la barre.
 2. Lisez le chiffre clé de chaque tuile (par exemple le nombre de dossiers complets ou d’anomalies à traiter).
 3. Cliquez sur une tuile pour ouvrir le sous-espace.
-4. En bas de page, le lien « Visite guidée » lance la visite du service.
+4. En bas de page, sous « Outils et aide », la carte « Visite guidée » lance la visite du service, et « Organiser cet espace » range ses tuiles.
 
 **Où vont les données**
 
@@ -664,6 +726,7 @@ Rien n’est enregistré.
 - Si votre profil ne voit qu’une seule tuile d’un service, le widget ouvre directement la page.
 - Un chiffre remplacé par « … » signifie que les données ne sont pas encore lues. Il s’affiche peu après.
 - Les trois espaces « Élèves », « Statistiques » et « Tableaux de travail » n’ont pas d’accueil : ils ouvrent directement leur page.
+- Une tuile masquée n’apparaît pas ; une note sous les tuiles le signale (« 1 tuile masquée sur ton accueil »), avec le lien « Organiser cet espace ». Si toutes les tuiles d’un service sont masquées, la note le dit et la visite guidée saute l’étape des tuiles.
 
 ## La recherche de l’accueil
 
@@ -690,6 +753,7 @@ Rien n’est enregistré.
 - Les deux onglets ne s’affichent que si le profil a les deux.
 - Les élèves démissionnaires ou non venus sont trouvés aussi : leur statut est indiqué en rouge.
 - En mode tiers, la première recherche peut afficher « Chargement des données de l’intendance… ».
+- Une page masquée sur votre accueil (« Organiser l’accueil ») est trouvée aussi : sous les résultats, « Masquée sur ton accueil, toujours ouverte : … ». Tapez au moins deux lettres de son nom ; un clic, ou Entrée, l’ouvre. Seules les pages ouvertes à votre profil sont proposées.
 
 ## Les alertes et rappels de l’accueil
 
@@ -728,23 +792,27 @@ Rien n’est enregistré par les encadrés eux-mêmes.
 - L’alerte de synchronisation ancienne se déclenche après sept jours par défaut.
 - Les deux encadrés rouges de protection n’ont pas de bouton pour les masquer : ils disparaissent quand les règles de Grist sont en place et vérifiées (Administration › Règles Grist). Tant qu’ils s’affichent, n’invitez personne d’autre sur le document.
 
-## Le pied de l’accueil : « Mon accès », « Corbeille », filtres mémorisés
+## Le bas de l’accueil : « Outils et aide »
 
 **À quoi ça sert**
 
-Trois liens utiles à tous sont rangés en bas de l’accueil et de l’accueil de chaque service. Ils servent à vérifier ses droits, à retrouver une suppression et à remettre les filtres à zéro.
+Le bas de l’accueil et de l’accueil de chaque service réunit, sous le titre « Outils et aide », des cartes utiles à tous : l’aide, la visite guidée, la vérification de ses droits, l’organisation de l’accueil, la corbeille et l’effacement des filtres. Depuis l’alpha 0.73.12, elles ont la même présentation que les tuiles du menu (avant : une ligne de liens).
 
 **Qui y a accès**
 
-Tout le monde.
+Tout le monde. Seules les cartes utiles à votre profil s’affichent, sans laisser de trou : « Visite guidée » seulement si une visite existe pour l’espace et votre profil ; « Organiser l’accueil » seulement si vous avez des tuiles à ranger, ou pour l’administration. Sur un petit écran, les cartes passent sur une seule colonne.
 
 **Pas à pas**
 
-1. « Mon accès : vérifier ce que mon profil me permet de voir » : ouvre la page qui montre ce que votre profil peut lire.
-2. « Corbeille » : ouvre la liste de ce qui a été supprimé dans le widget.
-3. « Effacer mes filtres mémorisés » : remet à leur valeur par défaut les filtres, onglets et tris que le widget avait retenus pour vous.
-4. « Visite guidée » : lance la visite de l’espace affiché.
-5. Après une modification, le bouton « ↶ Annuler la dernière action (…) » s’affiche aussi ici.
+1. « Aide » : ouvre l’aide au chapitre de l’espace affiché, comme « ? Aide ».
+2. « Visite guidée » : lance la visite de l’espace affiché.
+3. « Mon accès » : ouvre la page qui montre ce que votre profil peut lire.
+4. « Organiser l’accueil » (ou, dans un service, « Organiser cet espace ») : voir la partie suivante.
+5. « Corbeille » : ouvre la liste de ce qui a été supprimé dans le widget.
+6. « Effacer mes filtres mémorisés » : remet à leur valeur par défaut les filtres, onglets et tris que le widget avait retenus pour vous.
+7. Après une modification, le bouton « ↶ Annuler la dernière action (…) » s’affiche sous les cartes.
+
+Les cartes s’ouvrent d’un clic ou, au clavier, avec Tab puis Entrée.
 
 **Où vont les données**
 
@@ -756,6 +824,45 @@ Tout le monde.
 - Les filtres sont retenus par navigateur et par adresse de connexion : sur un autre poste, vous ne les retrouvez pas.
 - « Effacer mes filtres mémorisés » agit tout de suite, sans confirmation. L’effet se voit à la prochaine ouverture du widget.
 - Sur un poste partagé, ces préférences restent dans le navigateur après votre départ. Elles ne contiennent aucune donnée d’élève.
+- « Effacer mes filtres mémorisés » efface aussi l’accueil que vous avez organisé vous-même : vous retrouvez celui de votre profil.
+
+## Organiser l’accueil
+
+**À quoi ça sert**
+
+Changer l’ordre des tuiles de chaque service, et masquer celles dont on ne se sert pas (par exemple le conseil de discipline pour un secrétariat qui le traite autrement). Depuis l’alpha 0.73.12.
+
+**Masquer n’est pas interdire.** Une tuile masquée ne retire aucun droit : la page reste ouverte, et la recherche de l’accueil la retrouve. Une tuile déplacée n’en donne aucun : chacun ne voit que les tuiles ouvertes à son profil.
+
+**Qui y a accès**
+
+- **Pour son propre accueil** : tout le monde, y compris en consultation seule. Le choix est gardé sur le navigateur, avec les filtres.
+- **Pour tout un profil** : un profil qui a le domaine « Administration » en « Modification », une fois les profils activés. Le réglage est enregistré dans Grist et vaut pour toutes les personnes du profil.
+
+**Pas à pas**
+
+1. En bas de l’accueil, cliquez sur la carte « Organiser l’accueil ». Depuis un service, « Organiser cet espace » ne montre que ce service.
+2. Pour l’administration : dans « Régler », choisissez « mon accueil (sur ce navigateur) » ou « l’accueil du profil « … » ».
+3. Pour chaque service, la liste de ses tuiles s’affiche, avec l’origine du réglage (« Ta préférence. », « Réglage de ton profil. », « Ordre d’origine. »).
+4. Pour déplacer une tuile : glissez-la par sa poignée (⠿) à l’intérieur de son service, ou utilisez ses boutons ↑ et ↓ (au clavier comme au doigt). La barre du haut annonce sa nouvelle position.
+5. « Masquer » retire une tuile de l’accueil ; « Afficher » la remet.
+6. Cliquez sur « Enregistrer ». « Revenir à l’ordre d’origine » remet l’ordre fourni avec le widget, toutes tuiles affichées. « Revenir au réglage du profil » efface votre préférence (ce bouton n’apparaît que si votre profil a un réglage). Ces deux boutons demandent aussi « Enregistrer ».
+7. « Fermer » quitte le mode sans rien enregistrer de plus.
+
+**Où vont les données**
+
+- Votre propre accueil : dans votre navigateur, avec les filtres mémorisés. Rien n’est écrit dans Grist.
+- L’accueil d’un profil : table « Parametres_generaux », ligne « accueil_profils ». Les règles de Grist déjà en place ne laissent écrire cette ligne qu’à l’administration.
+
+**Bon à savoir**
+
+- Votre préférence passe par-dessus le réglage de votre profil, service par service. Un service que vous n’avez pas réglé suit le réglage de votre profil.
+- Une tuile ne change jamais de service.
+- Une tuile ajoutée par une mise à jour du widget apparaît à la fin de son service, même si l’ordre a été réglé avant.
+- Une tuile masquée ne fait calculer aucun chiffre.
+- Quitter la page sans enregistrer laisse les changements de côté. Changer de niveau (« Régler ») avec des changements non enregistrés demande de choisir une seconde fois.
+- Votre préférence est propre au navigateur : sur un autre poste, vous retrouvez l’accueil de votre profil.
+- Aucune visite guidée n’est proposée pendant ce mode.
 
 ## La mise à jour de l’écran après une synchronisation
 
@@ -827,7 +934,7 @@ Rien n’est enregistré.
 1. Repérez « ↶ Annuler » dans la barre du haut. Passez la souris dessus : il indique l’action concernée et son heure.
 2. Cliquez. Le message « Action annulée : … » confirme.
 3. Cliquez de nouveau pour annuler l’action précédente, et ainsi de suite.
-4. Sur l’accueil, le même bouton s’appelle « ↶ Annuler la dernière action (…) ».
+4. Sur l’accueil, le même bouton s’appelle « ↶ Annuler la dernière action (…) » ; il est sous les cartes « Outils et aide ».
 
 **Où vont les données.** Les tables Grist reprennent leurs valeurs d’avant. Pour une correction de fiche, une ligne « Annulation : … » est ajoutée au journal des modifications : le journal n’est jamais effacé.
 
@@ -838,6 +945,7 @@ Rien n’est enregistré.
 - Ne s’annulent pas : une purge, la restauration d’une sauvegarde, une suppression définitive dans la corbeille, la création des tables.
 - Attention juste après l’installation : le bouton propose d’annuler « ajout (utilisateur) », c’est-à-dire votre inscription comme administrateur. Ne cliquez pas.
 - Si quelqu’un a modifié les mêmes données entre-temps, l’annulation peut échouer : « Annulation impossible (…). Les données ont pu être modifiées entre-temps. »
+- **Annuler un ajout qu’une autre personne a complété** (depuis l’alpha 0.73.12). Annuler un ajout supprime la ligne ajoutée. Le widget la relit d’abord : si une autre personne l’a complétée entre-temps (une note ajoutée à une pièce du dossier scolaire, par exemple), l’annulation est refusée et rien n’est effacé : « Annulation refusée (…). Une autre personne a complété cette ligne depuis : elle n’est pas supprimée. Corrige-la à la main si besoin. » La ligne n’est pas mise à la corbeille. Si la ligne n’a pas changé, elle est supprimée comme avant. Pour une date limite d’inscription aux examens, seule la date posée est retirée ; les dates posées depuis par d’autres restent. Si la ligne n’a pas pu être relue : « Annulation impossible (…) : la ligne créée n’a pas pu être relue, rien n’a été annulé. Réessaie. » ; l’action reste dans le bouton.
 - Annuler une suppression retire aussi l’élément de la corbeille.
 - Le bouton est caché pendant la mise en place guidée.
 
@@ -849,7 +957,7 @@ Rien n’est enregistré.
 
 **Pas à pas.**
 
-1. Sur l’accueil, en bas de page, cliquez sur « Corbeille ».
+1. Sur l’accueil, en bas de page, cliquez sur la carte « Corbeille ».
 2. Repérez la ligne voulue : date, auteur, contenu. Ce qui a été supprimé ensemble est regroupé sur une ligne.
 3. Cliquez sur « Restaurer ». Le message « n élément(s) restauré(s) » confirme.
 4. Pour supprimer pour de bon, cliquez sur « ✕ » puis sur « Confirmer ».
@@ -873,7 +981,7 @@ Rien n’est enregistré.
 
 **Pas à pas.**
 
-1. Sur l’accueil, en bas de page, cliquez sur « Mon accès : vérifier ce que mon profil me permet de voir ».
+1. Sur l’accueil, en bas de page, cliquez sur la carte « Mon accès ».
 2. Lisez les trois cases : « adresse vue par Grist », « profil », « ligne dans « Utilisateurs » ».
 3. Lisez « Droits de mon profil » : le niveau de chaque domaine.
 4. Lisez « Ce que Grist me laisse lire » : pour chaque table, le résultat (« lisible », « refusée », « masquée », « absente ») et ce qui était attendu.
@@ -1431,11 +1539,12 @@ Le domaine « Tableaux de travail » en « Modification ». Pour un tableau au p
 6. « Informations élève (lecture seule) » : cochez ce qui doit s’afficher (nom, classe, régime, téléphone d’un responsable…).
 7. « Colonnes de travail (modifiables) » : donnez un nom à chaque colonne et choisissez son type : « Texte », « Case à cocher », « Nombre », « Liste de choix » ou « Date ». Pour une liste de choix, écrivez les valeurs séparées par des virgules.
 8. Cliquez sur « Ajouter une colonne » pour en ajouter, sur « Retirer » pour en enlever une.
-9. Cliquez sur « Créer le tableau » ou sur « Enregistrer les modifications ». « Annuler » revient en arrière sans rien garder.
+9. Au besoin, réglez « Totaux et colonnes calculées (facultatif) » (voir « Totaux et colonnes calculées », plus bas).
+10. Cliquez sur « Créer le tableau » ou sur « Enregistrer les modifications ». « Annuler » revient en arrière sans rien garder.
 
 **Où vont les données**
 
-La composition du tableau (nom, élèves, informations, colonnes, dossier, créateur, partage, couleur) est enregistrée sur une ligne de la table « Tableaux_travail », avec la date de modification.
+La composition du tableau (nom, élèves, informations, colonnes, dossier, créateur, partage, couleur, et depuis l’alpha 0.73.12 les totaux et colonnes calculées s’il y en a) est enregistrée sur une ligne de la table « Tableaux_travail », avec la date de modification.
 
 **Bon à savoir**
 
@@ -1443,7 +1552,7 @@ La composition du tableau (nom, élèves, informations, colonnes, dossier, créa
 - Passer de « Par classe et régime » à « Élèves choisis un par un » reprend les élèves des classes cochées : il ne reste qu’à ajouter ou retirer.
 - Seuls les élèves inscrits figurent dans un tableau : un démissionnaire ou un non venu n’y apparaît plus.
 - Retirer une colonne de travail efface, à l’enregistrement, tout ce qui y avait été saisi. Aucun message ne le rappelle.
-- « Supprimer ce tableau », puis « Confirmer la suppression (récupérable dans la corbeille) », retire le tableau et toutes ses valeurs. La suppression passe par la Corbeille (lien en bas de l’accueil) et peut être annulée avec « ↶ Annuler » : le message affiché après la suppression le rappelle.
+- « Supprimer ce tableau », puis « Confirmer la suppression (récupérable dans la corbeille) », retire le tableau et toutes ses valeurs. La suppression passe par la Corbeille (carte en bas de l’accueil) et peut être annulée avec « ↶ Annuler » : le message affiché après la suppression le rappelle.
 - Parmi les informations élève, le groupe « Besoins particuliers » propose PAP, PAI, PPS et aménagement d’épreuve (oui ou non), aux seuls profils qui ont le domaine « Besoins particuliers ». Les réponses de santé et bancaires ne sont jamais proposées ; celles de la situation familiale ne le sont qu’avec le domaine « Situation familiale et pièces ».
 - Une colonne sans nom n’est pas enregistrée.
 
@@ -1575,6 +1684,37 @@ Chaque case remplie est une ligne de la table « Tableaux_valeurs » : le tablea
 - Les saisies de vos collègues n’apparaissent pas toutes seules : utilisez « Actualiser ».
 - Les colonnes d’un tableau peuvent être reprises dans les courriers du publipostage.
 
+## Totaux et colonnes calculées
+
+**À quoi ça sert**
+
+Ajouter à un tableau un peu de calcul, sans en faire un tableur : une ligne de total en bas, des sous-totaux par classe, et des colonnes calculées. Depuis l’alpha 0.73.12. **Par défaut, aucun total** : un tableau existant s’affiche et s’exporte comme avant.
+
+**Qui y a accès**
+
+Le réglage : comme pour modifier le tableau (domaine « Tableaux de travail » en « Modification », et le partage du tableau). Les totaux : toute personne qui voit le tableau.
+
+**Pas à pas**
+
+1. Ouvrez le tableau, puis « Modifier colonnes, élèves et partage ».
+2. Dans « Totaux et colonnes calculées (facultatif) », choisissez pour chaque colonne utile un total : « Somme », « Moyenne », « Nombre de cases remplies » ou « Nombre de « oui » ». Somme et moyenne ne sont proposées que pour un nombre (colonne « Nombre », ou l’âge).
+3. Cochez « Ajouter un sous-total par classe » si le tableau compte plusieurs classes.
+4. Pour une colonne calculée, cliquez sur « Ajouter une colonne calculée » : donnez-lui un nom, choisissez deux colonnes « Nombre » du tableau et « + (somme) » ou « − (différence) », et au besoin son total. Dix au plus.
+5. Enregistrez le tableau.
+
+**Où vont les données**
+
+Les réglages sont rangés avec la composition du tableau (table « Tableaux_travail »). Les totaux et les colonnes calculées ne sont pas enregistrés : ils sont recalculés à chaque affichage et à chaque export.
+
+**Bon à savoir**
+
+- **Il n’y a aucune formule à écrire** : tout se choisit dans des listes. Rien n’est envoyé à Grist comme formule, ni écrit comme formule dans un fichier.
+- À l’écran, le total porte sur les lignes affichées (onglet de classe et filtre) et le dit : « Total des 12 lignes affichées (2nde B) · filtre « … » ». Il se met à jour après chaque saisie.
+- Les sous-totaux s’affichent sur l’onglet « Toutes », après les élèves de chaque classe. Dans ce cas, le tableau ne se trie pas par un clic sur un en-tête (les sous-totaux seraient mêlés aux élèves) ; l’onglet d’une classe se trie comme avant.
+- Une colonne calculée ne se saisit pas. Une case vide compte pour 0 ; le résultat reste vide si les deux cases sont vides ou si l’une ne contient pas un nombre. Si une de ses colonnes est retirée ou n’est plus un nombre, la colonne calculée n’est plus affichée, et l’enregistrement demande de la corriger.
+- Une information protégée (santé, besoins particuliers…) n’a jamais de total. Si une valeur est « non communiqué » (colonne refusée par Grist à votre profil), le total l’est aussi.
+- « Dupliquer » reprend les totaux et les colonnes calculées.
+
 ## Imprimer et exporter un tableau
 
 **À quoi ça sert**
@@ -1603,6 +1743,7 @@ Les fichiers sont téléchargés sur votre poste, sous le nom du tableau. Ils co
 - Le PDF, le fichier Excel et le CSV sortent le même contenu : la classe de l’onglet affiché, sinon toutes les classes. Aucun export ne tient compte du filtre des lignes.
 - Des lignes et des colonnes vides, à remplir à la main, peuvent être ajoutées au PDF dans « Modèles de documents », modèle « Tableaux de travail ».
 - Si le fichier Excel ne peut pas être créé, un message propose d’utiliser le CSV.
+- Avec des totaux (depuis l’alpha 0.73.12), les trois fichiers ont les mêmes totaux, écrits comme des valeurs, en dernière ligne, et les mêmes sous-totaux par classe. Ils portent sur toutes les lignes exportées, pas sur le filtre. Dans le PDF, les sous-totaux sont en gras et le total est en bas du dernier tableau. Dans Excel, la ligne de total reste hors du filtre automatique ; la feuille « Toutes les classes » d’un tableau à sous-totaux n’a pas de filtre automatique. Sans total, les fichiers sont les mêmes qu’avant.
 - Un fichier téléchargé sort du widget : il n’est plus protégé par les droits de Grist. À compléter : la consigne de l’établissement pour le rangement et la suppression de ces fichiers.
 
 # 11. Secrétariat : FREGATA et journal des modifications
@@ -4295,20 +4436,24 @@ Tout le monde, y compris pendant la mise en place.
 **Pas à pas**
 
 1. Cliquez sur « ? Aide », en haut à droite. L’aide s’ouvre sur le chapitre du service où vous étiez.
-2. Choisissez un chapitre : « Mise en place », « Général », « Élèves et tableaux », « Intendance », « Vie scolaire », « Secrétariat », « Infirmerie », « Administration », et « Notre établissement » quand ce chapitre est rempli.
+2. Choisissez un chapitre : « Mise en place », « Général », « Élèves et tableaux », « Intendance », « Vie scolaire », « Secrétariat », « Infirmerie », « Administration », et « Notre établissement » quand ce chapitre est rempli. La carte « Aide », en bas de l’accueil, ouvre aussi l’aide.
 3. Cliquez sur une question pour lire sa réponse. La première est déjà ouverte.
 4. Pour chercher, tapez un mot dans « Rechercher dans l’aide… » : les réponses de tous les chapitres s’affichent, avec le nom de leur chapitre.
 5. En haut de la page, sous « Visites guidées », cliquez sur une visite pour la lancer.
 
 **Où vont les données**
 
-Rien n’est enregistré, sauf le chapitre « Notre établissement », rangé avec la fiche de l’établissement (table « Parametres_generaux »).
+Rien n’est enregistré, sauf ce que règle l’administration : le chapitre « Notre établissement », rangé avec la fiche de l’établissement (table « Parametres_generaux », ligne « etablissement »), et depuis l’alpha 0.73.12 les questions modifiées, masquées ou ajoutées dans les autres chapitres (même table, ligne « aide_questions »). Les règles de Grist déjà en place ne laissent écrire ces lignes qu’à l’administration.
 
 **Bon à savoir**
 
 - Les accents et les majuscules ne comptent pas dans la recherche.
 - Pendant une recherche, le bloc « Visites guidées » est masqué : effacez le mot pour le retrouver.
 - Tous les chapitres sont lisibles par tous, même ceux d’un service auquel on n’a pas accès.
+- **Modifier un chapitre de l’aide** (depuis l’alpha 0.73.12). Un profil qui a le domaine « Administration » en « Modification » voit « Modifier ce chapitre » dans chaque chapitre. Pour chaque question fournie avec le widget : corrigez la question ou la réponse, « Masquer » (personne ne la voit plus, recherche comprise) ou « Afficher », « Revenir au texte d’origine ». Sous « Questions de l’établissement », « Ajouter une question » (30 au plus par chapitre) et ✕ pour en retirer une. Puis « Enregistrer », ou « Annuler ». Le nombre de questions masquées du chapitre est rappelé à l’administration.
+- **Une question modifiée ne suit plus les mises à jour.** Une question laissée telle quelle reçoit les corrections des mises à jour du widget ; une question modifiée garde votre texte. Si son texte d’origine change avec une mise à jour, l’administration le voit : une note dans le chapitre et sur la question, une pastille sur l’onglet. L’écran montre le nouveau texte d’origine ; « Garder mon texte » fait disparaître le signal, « Revenir au texte d’origine » reprend le texte du widget.
+- Avant l’activation des profils, toute personne voit « Modifier ce chapitre » : seules les règles de Grist protègent alors le réglage.
+- Le texte saisi est affiché tel quel, sans mise en forme ; les retours à la ligne sont gardés.
 - Chapitre « Notre établissement » : il est propre à votre établissement. Un profil qui modifie l’administration le remplit avec « Modifier ce chapitre » : des questions et leurs réponses (30 au plus), la personne à contacter, un lien vers la documentation (adresse http ou https). Tout le monde le lit. Tant qu’il est vide, seule l’administration voit l’onglet. Le texte saisi est affiché tel quel, sans mise en forme.
 - L’aide renvoie au « cahier des charges du widget » et au document « Versions et tests ». À compléter : l’endroit où ces deux documents sont rangés dans l’établissement. Quand un lien vers la documentation est saisi dans « Notre établissement », la réponse de l’aide le cite.
 
@@ -4341,7 +4486,7 @@ Chaque personne voit les visites des espaces ouverts à son profil. Les étapes 
 3. Lisez la bulle, puis cliquez sur « Suivant ». « Précédent » revient en arrière. Au clavier : flèche droite, flèche gauche.
 4. À la dernière étape, cliquez sur « Terminer ».
 5. Pour arrêter avant la fin, cliquez sur « Quitter la visite » ou appuyez sur Échap.
-6. Pour relancer une visite : « ? Aide », bloc « Visites guidées », ou le lien « Visite guidée » en bas de l’accueil et de chaque service.
+6. Pour relancer une visite : « ? Aide », bloc « Visites guidées », ou la carte « Visite guidée » en bas de l’accueil et de chaque service.
 7. Pour recevoir de nouveau les propositions : « ? Aide », puis « les proposer à nouveau ».
 
 **Où vont les données**
@@ -4450,6 +4595,22 @@ Les propositions P120 à P129, publiées avec l’alpha 0.73.11, referment les p
 
 **Ce qui ne change pas.** Les courriels du publipostage gardent leur message complet. Rien d’autre ne change à l’écran. La barrière de sécurité de la page est plus étroite (chapitre 19), sans effet visible.
 
+## Ce qui a changé récemment (propositions P130 à P141)
+
+Publiées avec l’alpha 0.73.12 : cinq remarques du propriétaire (P130, P132, P133, P134, P137) et la correction de quatre défauts d’enregistrement (P138 à P141). Aucune règle Grist n’est à changer, aucune table n’est ajoutée. Ce qu’il faut régler et contrôler est dans `docs/NOTE_VERSION_0.73.md` ; l’état de chaque proposition est dans `docs/PROPOSITIONS.md`. Trois remarques sont reportées : les listes d’envoi du publipostage (P131), les visites guidées (P135) et l’INE dans FREGATA (P136).
+
+**Accueil.** Le bas de l’accueil et de chaque service est présenté comme le menu : « Outils et aide » et ses cartes (chapitre 7). « Organiser l’accueil » range et masque les tuiles, pour soi ou, par l’administration, pour tout un profil ; masquer ne retire aucun droit (chapitre 7).
+
+**Aide.** L’administration peut corriger, masquer ou compléter les questions de chaque chapitre (ce chapitre).
+
+**Mise en place.** Les premiers pas commencent par « Installer OTP » (chapitres 3 et 5), et l’aide reprend la procédure.
+
+**Tableaux de travail.** Totaux, sous-totaux par classe et colonnes calculées, sans formule (chapitre 10). Sans réglage, rien ne change, exports compris.
+
+**« ↶ Annuler ».** Annuler un ajout qu’une autre personne a complété depuis est refusé, avec un message (chapitre 7).
+
+**Enregistrements.** Deux saisies coup sur coup pour un même élève (chambre puis remarque, deux nuits de week-end, double clic sur une pièce ou une dispense d’EPS) ne s’écrasent plus et ne créent plus de ligne en double. Si Grist ne répond pas pendant 20 secondes, la saisie suivante part quand même, avec le message « Un enregistrement précédent ne répond pas (connexion à Grist ?). Le suivant part quand même : vérifie ensuite ce qui a été enregistré. » Dans le dossier scolaire, deux personnes ne peuvent plus créer la même pièce. Dans six pages (autorisations, cahiers, options, publipostage, dossier scolaire, examens), taper dans la recherche puis changer vite de page ne redessine plus l’ancienne page.
+
 # 21. Glossaire
 
 | Terme | Sens dans ce guide |
@@ -4509,7 +4670,9 @@ Cette liste reprend toutes les mentions « À compléter » du guide, chapitre p
 - Qui lance la synchronisation, à quelle fréquence, et si elle peut être automatique. *(section : Le fonctionnement d’OTP)*
 - La manière dont OTP nomme les colonnes à partir des questions du formulaire. *(section : Le fonctionnement d’OTP)*
 - Ce qu’OTP recopie d’une pièce jointe (nom du fichier, lien…). *(section : Le fonctionnement d’OTP)*
-- La description complète des tables « Sync_metadata », « _dossiers », « _demandeurs » et « _instructeurs ». *(section : Le fonctionnement d’OTP)*
+- La description complète des tables « Sync_metadata », « _dossiers », « _demandeurs » et « _instructeurs » ; pour « Sync_metadata », les colonnes que le widget ne lit pas, les valeurs possibles du statut et le sens exact de « filters_hash ». *(section : Le fonctionnement d’OTP)*
+- L’adresse d’OTP et les deux adresses réseau à autoriser dans le jeton, à vérifier dans la documentation d’OTP ; la procédure, à relire face aux écrans réels d’OTP et de Démarche Numérique. *(section : Installer OTP et obtenir ses deux clés)*
+- Qui, dans l’établissement, crée et renouvelle le jeton de Démarche Numérique et la clé de Grist, et où est notée la date d’expiration du jeton. *(section : Installer OTP et obtenir ses deux clés)*
 - La personne à prévenir quand une synchronisation échoue. L’onglet Synchronisation conseille de transmettre le message d’erreur « aux personnes qui maintiennent l’outil de synchronisation ». *(section : Le fonctionnement d’OTP)*
 
 **4. Les pièces sur Fichiers**

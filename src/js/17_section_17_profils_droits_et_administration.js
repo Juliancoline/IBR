@@ -50,7 +50,9 @@ function erreurSi(domaine, msg) { if (niveau(domaine) !== 'Aucun') erreur(msg); 
 // ----- Paramètres : chaque service a sa table (TABLE_PARAM) ; « Compléter l'installation » y range les réglages d'un document antérieur à l'alpha 0.73 -----
 // P126 (alpha 0.73.11) : « webmail_hotes » (hôtes de webmail autorisés, module 10) est une clé de plus de Parametres_generaux, à part de « messagerie » :
 // la règle existante de cette table la réserve à l'administration (toute clé autre que « messagerie » et les effectifs), sans règle nouvelle.
-const TABLE_PARAM = { annee: T_PGEN, formulaire: T_PGEN, classes: T_PGEN, regimes: T_PGEN, etablissement: T_PGEN, options: T_PGEN, sauvegarde: T_PGEN, tarifs: 'Pension_parametres', effectifs_historiques: T_PGEN, messagerie: T_PGEN, webmail_hotes: T_PGEN, plans_internat: T_PVS, plans_icones: T_PVS, effectifs_octobre_classes: T_PGEN, vie_scolaire: T_PVS, services_notes: T_PGEN, discipline: 'Parametres_secretariat' };
+// P134 (alpha 0.73.12) : « accueil_profils » (organisation de l'accueil de chaque profil, module 05), de même réservée à l'administration.
+// P132 (alpha 0.73.12) : « aide_questions » (questions de l'aide modifiées, masquées ou ajoutées par l'établissement, module 05 bis), de même.
+const TABLE_PARAM = { annee: T_PGEN, formulaire: T_PGEN, classes: T_PGEN, regimes: T_PGEN, etablissement: T_PGEN, options: T_PGEN, sauvegarde: T_PGEN, tarifs: 'Pension_parametres', effectifs_historiques: T_PGEN, messagerie: T_PGEN, webmail_hotes: T_PGEN, aide_questions: T_PGEN, plans_internat: T_PVS, plans_icones: T_PVS, effectifs_octobre_classes: T_PGEN, vie_scolaire: T_PVS, services_notes: T_PGEN, discipline: 'Parametres_secretariat', accueil_profils: T_PGEN };
 // ----- P67 : service des notes de chaque profil (notes entre services, module 26) -----
 // Dans l'ordre : le réglage « Service des notes » du profil (Administration › Profils et droits, enregistré dans Parametres_generaux, clé
 // « services_notes » : { nom du profil : service }), puis le service des huit profils de départ (SERVICES_DU_PROFIL, inchangé), puis, pour un

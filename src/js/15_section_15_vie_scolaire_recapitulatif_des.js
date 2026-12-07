@@ -117,7 +117,10 @@ async function assurerTableVieScolaire() {
 // la copie), ligne de l'élève remplacée ou ajoutée entre-temps, table non lue, numéro de ligne non rendu. Dans le doute, relire.
 // Une écriture refusée laisse la copie telle qu'elle vient d'être relue. Lecture d'avant écriture restée sans réponse alors que la table existe
 // (demande perdue) : rien n'est écrit, d'après une copie vide la ligne de l'élève serait créée une seconde fois (arreterSansLecture, module 02).
-async function majVieScolaire(e, champs) {
+// P141 (alpha 0.73.12) : les enregistrements de la table sont mis en file (enFile, module 02) : la lecture d'avant écriture d'une saisie part
+// après le retour de l'écriture précédente (chambre puis remarque coup sur coup pour un élève sans ligne : une seule ligne, les deux saisies gardées).
+const majVieScolaire = (e, champs) => enFile(T_VSC, () => majVieScolaireSeule(e, champs));
+async function majVieScolaireSeule(e, champs) {
   try {
     await assurerTableVieScolaire(); const lue = await chargerVieScolaire();
     if (!lue) await arreterSansLecture(T_VSC, 'la table de la vie scolaire n’a pas pu être relue');
@@ -529,8 +532,8 @@ function vuePlan(qui) {
   }
   if ($('#plan-cahier')) $('#plan-cahier').addEventListener('click', () => { S.cahier = CAHIER_PUBLIC[pub]; S.cTri = 'chambre'; aller('cahiers'); });
   $('#vue').querySelectorAll('[data-fiche-vie]').forEach(b => b.addEventListener('click', () => { ouvrirFiche(Number(b.dataset.ficheVie), 'vie'); }));
-  $('#vue').querySelectorAll('[data-placer]').forEach(sl => sl.addEventListener('change', async () => { if (!sl.value) return; await majVieScolaire(eleveParId(sl.value), { Chambre: sl.dataset.placer }); vuePlan(qui); }));
-  $('#vue').querySelectorAll('[data-retirer]').forEach(b => b.addEventListener('click', async () => { await majVieScolaire(eleveParId(b.dataset.retirer), { Chambre: '' }); vuePlan(qui); }));
+  $('#vue').querySelectorAll('[data-placer]').forEach(sl => sl.addEventListener('change', async () => { if (!sl.value) return; const ici = vueNotee(() => S.planCourant); await majVieScolaire(eleveParId(sl.value), { Chambre: sl.dataset.placer }); if (ici()) vuePlan(qui); }));
+  $('#vue').querySelectorAll('[data-retirer]').forEach(b => b.addEventListener('click', async () => { const ici = vueNotee(() => S.planCourant); await majVieScolaire(eleveParId(b.dataset.retirer), { Chambre: '' }); if (ici()) vuePlan(qui); }));
   $('#plan-editer').addEventListener('click', () => { S.brouillonPlan = cloner(S.plans[qui]); S.planAttendu = cloner(S.plans[qui]); S.planEdition = qui; S.peConfSuppr = false; S.peConfEcrase = false; vuePlan(qui); });
   $('#plan-pdf').addEventListener('click', () => pdfPlan(plan, occupants, `${lits} lits · ${places} élèves placés`));
 }
@@ -711,7 +714,7 @@ function vueCahiers() {
   $('#c-classe').addEventListener('input', ev => { S.cClasse = ev.target.value; vueCahiers(); });
   if ($('#c-tri')) $('#c-tri').addEventListener('input', ev => { S.cTri = ev.target.value; vueCahiers(); });
   $('#vue').querySelectorAll('[data-fiche-vie]').forEach(b => b.addEventListener('click', () => { ouvrirFiche(Number(b.dataset.ficheVie), 'vie'); }));
-  $('#vue').querySelectorAll('[data-chambre]').forEach(i => i.addEventListener('change', async () => { const v = i.value.trim(); await majVieScolaire(eleveParId(i.dataset.chambre), { Chambre: /^\d+$/.test(v) ? `CH ${Number(v)}` : v }); if (tri === 'chambre') vueCahiers(); }));
+  $('#vue').querySelectorAll('[data-chambre]').forEach(i => i.addEventListener('change', async () => { const v = i.value.trim(), ici = vueNotee(() => S.cahier); await majVieScolaire(eleveParId(i.dataset.chambre), { Chambre: /^\d+$/.test(v) ? `CH ${Number(v)}` : v }); if (tri === 'chambre' && ici()) vueCahiers(); }));
   $('#vue').querySelectorAll('[data-remarque]').forEach(i => i.addEventListener('change', () => majVieScolaire(eleveParId(i.dataset.remarque), { Remarque: i.value.trim() })));
   const sous = `${desc} · ${L.length} élèves${S.cClasse ? ` · ${courtClasse(S.cClasse)}` : ''}`;
   $('#c-csv').addEventListener('click', () => telechargerCSV(titre, (pdf.csv || pdf).entetes, (pdf.csv || pdf).lignes));
@@ -786,7 +789,9 @@ const weDe = e => S.we.get(String(e[COL.dossier])) || { nuits: new Set(), annee:
 // lecture était en cours au départ, a commencé ou a fini pendant l'écriture (deux cases cochées coup sur coup). Une écriture refusée laisse la
 // copie telle qu'elle vient d'être relue. Lecture d'avant écriture restée sans réponse alors que la table existe : rien n'est écrit (comme
 // majVieScolaire).
-async function majWeekend(e, fn) {
+// P141 (alpha 0.73.12) : mis en file comme majVieScolaire (deux nuits cochées coup sur coup : la seconde lecture voit la première nuit écrite)
+const majWeekend = (e, fn) => enFile(T_WE, () => majWeekendSeule(e, fn));
+async function majWeekendSeule(e, fn) {
   try {
     await assurerTableWeekends(); const lue = await chargerWeekends();
     if (!lue) await arreterSansLecture(T_WE, 'la table des week-ends n’a pas pu être relue');
@@ -941,9 +946,9 @@ function vueWeekends() {
   $('#we-classe').addEventListener('input', ev => { S.weClasse = ev.target.value; vueWeekends(); });
   $('#vue').querySelectorAll('[data-fiche-vie]').forEach(b => b.addEventListener('click', () => { ouvrirFiche(Number(b.dataset.ficheVie), 'vie'); }));
   $('#vue').querySelectorAll('[data-we-nuit]').forEach(cb => cb.addEventListener('change', async () => {
-    const n = cb.dataset.nuit; await majWeekend(eleveParId(cb.dataset.weNuit), c => { if (cb.checked) c.nuits.add(n); else c.nuits.delete(n); }); vueWeekends();
+    const n = cb.dataset.nuit, ici = vueNotee(() => S.cahier); await majWeekend(eleveParId(cb.dataset.weNuit), c => { if (cb.checked) c.nuits.add(n); else c.nuits.delete(n); }); if (ici()) vueWeekends();
   }));
-  $('#vue').querySelectorAll('[data-we-annee]').forEach(cb => cb.addEventListener('change', async () => { await majWeekend(eleveParId(cb.dataset.weAnnee), c => { c.annee = cb.checked; }); vueWeekends(); }));
+  $('#vue').querySelectorAll('[data-we-annee]').forEach(cb => cb.addEventListener('change', async () => { const ici = vueNotee(() => S.cahier); await majWeekend(eleveParId(cb.dataset.weAnnee), c => { c.annee = cb.checked; }); if (ici()) vueWeekends(); }));
   if ($('#we-trim')) {
     $('#we-trim').addEventListener('input', ev => { S.weTrim = ev.target.value; });
     $('#we-futur').addEventListener('change', ev => { S.weFutur = ev.target.checked; vueWeekends(); });

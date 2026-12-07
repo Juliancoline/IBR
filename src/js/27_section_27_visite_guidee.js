@@ -2,7 +2,7 @@
 // 27. Visite guidée (alpha 0.70) : une visite par espace (accueil, Élèves, Statistiques, Tableaux, Intendance,
 // Vie scolaire, Secrétariat, Infirmerie, Administration). Chaque étape ouvre la bonne page, éclaire un élément
 // réel de l'écran et l'explique dans une bulle. La visite est proposée la première fois qu'on entre dans un
-// espace, et se relance depuis l'aide ou le pied de page de l'espace.
+// espace, et se relance depuis l'aide ou la carte « Visite guidée » du bas de l'espace (P130).
 // Ce que chacun a vu est rangé dans la table des notes (ligne « _visites » par personne, comme « _abonnement ») ;
 // sans cette table, le navigateur s'en souvient.
 // =====================================================================
@@ -140,7 +140,7 @@ const marquerVisite = (id, champ) => { const P = prefsVisites(); if (P[champ].in
 // Visite proposée : sur l'accueil, celle du service affiché ; ailleurs, celle de la page (registre des pages, module 04)
 function visiteDuContexte() { if (S.page === 'menu') return S.service || 'accueil'; return (pageDuWidget(S.page) || {}).visite || null; }
 function proposerVisite() {
-  if (!S.visitesChargees || S.visite || !S.pret || S.premiersPas) return;
+  if (!S.visitesChargees || S.visite || !S.pret || S.premiersPas || S.accOrganiser) return;   // P134 : rien pendant « Organiser l'accueil »
   const P = prefsVisites(), id = visiteDuContexte(), v = id && VISITE[id];
   if (P.ignorer || !v || !visiteOuverte(v) || P.vues.includes(id) || P.faites.includes(id) || (S.visitesPlusTard || []).includes(id)) return;
   const vue = $('#vue'); if (!vue || vue.querySelector('.visite-proposee')) return;
@@ -278,7 +278,7 @@ function fermerVisite(terminee) {
   if (terminee) etat(`Visite « ${VISITE[V.id].titre} » terminée. Tu la retrouves dans l’aide.`);
 }
 
-// ----- Accès : aide, pied de page des espaces, raccourci -----
+// ----- Accès : aide, cartes du bas de l'accueil et des espaces (module 05), raccourci -----
 function visitesAideHTML() {
   const L = visitesPourMoi(), P = prefsVisites(), ici = visiteDuContexte() || (S.aideService && VISITE[S.aideService] ? S.aideService : null);
   if (!L.length) return '';
@@ -287,7 +287,7 @@ function visitesAideHTML() {
     <div class="visites-liste">${L.map(v => { const n = etapesDe(v).length, fait = P.faites.includes(v.id);
       return `<button type="button" class="visite-carte${v.id === ici ? ' ici' : ''}" style="--c:${couleurVisite(v)}" data-visite-lancer="${v.id}"><strong>${esc(v.titre)}</strong><span>${n} étape${n > 1 ? 's' : ''}${fait ? ' · <b>✓ faite</b>' : ''}</span></button>`; }).join('')}</div></section>`;
 }
-const lienVisite = id => (Object.prototype.hasOwnProperty.call(VISITE, id) && visiteOuverte(VISITE[id]) ? ` · <a href="#" data-visite-lancer="${esc(id)}">Visite guidée</a>` : '');
+// P130 (alpha 0.73.12) : le lien « Visite guidée » du pied de l'accueil et des espaces est devenu une carte (cartesOutils, module 05)
 document.addEventListener('click', ev => {
   const b = ev.target.closest && ev.target.closest('[data-visite-lancer]');
   if (b) { ev.preventDefault(); lancerVisite(b.dataset.visiteLancer); return; }

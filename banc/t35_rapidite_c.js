@@ -230,8 +230,10 @@ const outils = E => {
     // 7. « Annuler » une décision : le journal n'est pas relu ; les décisions, les corrections et les élèves hors démarche le sont (saisies d'une autre personne, t36)
     await attendre('assurerTablesSuivi()');
     await attendre(`appliquerActions([['AddRecord', T_DEC, null, { Cle: 'essai|t35', Dossier: 'essai-1', Eleve: 'ESSAI Élève', Champ: 'essai', Decision: 'ignorer' }]])`);
+    // P140 (alpha 0.73.12, adaptation voulue) : annuler une création relit d'abord la table de la ligne créée (ligne complétée depuis ?) : la
+    // table des décisions est lue deux fois (contrôle, puis rechargement) au lieu d'une ; le journal n'est toujours pas relu
     const s0 = photo(); await attendre('annulerDerniere()'); await sleep(300); const s1 = depuis(s0);
-    verifier(s1[TN.dec] === 1 && s1[TN.cor] === 1 && !s1[TN.jou] && s1[TN.hors] === 1 && !A.db[TN.dec].Cle.includes('essai|t35') && J('![...S.decisions.keys()].includes("essai|t35")'), '« ↶ Annuler » une décision : le journal n’est pas relu (avant : décisions, corrections, journal et élèves hors démarche)', JSON.stringify(s1));
+    verifier(s1[TN.dec] === 2 && s1[TN.cor] === 1 && !s1[TN.jou] && s1[TN.hors] === 1 && !A.db[TN.dec].Cle.includes('essai|t35') && J('![...S.decisions.keys()].includes("essai|t35")'), '« ↶ Annuler » une décision : le journal n’est pas relu (avant : décisions, corrections, journal et élèves hors démarche)', JSON.stringify(s1));
     // rechargerTables : chaque table mène à son chargeur, les quatre tables de suivi à leur liste (le journal n'est relu que s'il y figure, les trois autres toujours)
     const s2 = photo(); await attendre('rechargerTables([T_COR, T_CAND])'); const s3 = depuis(s2);
     const s4 = photo(); await attendre('rechargerTables([T_COR, T_JOU, T_CAND])'); const s5 = depuis(s4);

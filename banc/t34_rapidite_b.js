@@ -272,13 +272,15 @@ const essai = async (nom, fn) => { try { await fn(); } catch (e) { verifier(fals
     const memeDsc = async () => { const avant = instantane(); await attendre('chargerDossierScolaire()'); const apres = instantane(); return JSON.stringify(avant) === JSON.stringify(apres) ? '' : JSON.stringify([avant, apres]).slice(0, 600); };
     const ecrire = (d, pid, champs) => attendre(`enregistrerPiece(${eleveDe(d)}, ${piece(pid)}, ${JSON.stringify(champs)})`);
     // compte non reconnu (profils non installés) : relecture après chaque pièce, comme avant
+    // P139 (alpha 0.73.12, adaptation voulue) : la table est aussi lue AVANT chaque pièce (aucune ligne en double à deux) : 4 lectures au lieu de 2
     let n = lus(T_DSC); await ecrire(dossiers[0], P0, { statut: 'recu', note: 'essai 1' }); await ecrire(dossiers[1], P0, { statut: 'recu' });
-    verifier(lus(T_DSC) - n === 2 && J('S.moiExact') === null, `compte non reconnu : la table est relue après chaque pièce, comme avant (${lus(T_DSC) - n} lectures pour 2 pièces créées)`);
+    verifier(lus(T_DSC) - n === 4 && J('S.moiExact') === null, `compte non reconnu : la table est relue après chaque pièce, comme avant, et lue avant (P139) (${lus(T_DSC) - n} lectures pour 2 pièces créées)`);
     // compte reconnu : la première écriture relit la table (elle donne le texte que Grist écrit dans Modifie_par). Ensuite la table n'est plus relue
     // après l'écriture, mais lue juste avant (reprise après relecture : la pièce créée entre-temps par une autre personne ne doit pas l'être deux fois)
     I('window.__sv.moi = [S.moi, S.moiExact]; S.moiExact = "proprietaire@educagri.fr"; S.moi = S.moiExact');
+    // P139 (alpha 0.73.12, adaptation voulue) : la première pièce lit aussi la table avant d'écrire : 2 lectures au lieu de 1
     n = lus(T_DSC); await ecrire(dossiers[2], P0, { statut: 'recu', note: 'essai 2' });
-    verifier(lus(T_DSC) - n === 1, `compte reconnu, première pièce : table relue une fois (${lus(T_DSC) - n})`);
+    verifier(lus(T_DSC) - n === 2, `compte reconnu, première pièce : table lue avant d’écrire (P139) et relue une fois après (${lus(T_DSC) - n})`);
     n = lus(T_DSC);
     for (const d of dossiers.slice(3, 11)) await ecrire(d, P0, { statut: 'recu', lien: 'https://exemple.invalid/piece.pdf', note: 'essai série' });
     verifier(lus(T_DSC) - n === 8 && dossiers.slice(3, 11).every(d => A.db[T_DSC].Dossier.filter((x, i) => x === d && A.db[T_DSC].Piece[i] === P0 && A.db[T_DSC].Statut[i] === 'recu').length === 1),
@@ -329,8 +331,9 @@ const essai = async (nom, fn) => { try { await fn(); } catch (e) { verifier(fals
     n = lus(T_DSC); const refus = await ecrire(dossiers[3], P0, { statut: 'recu', note: 'refusée' }); I('appliquerActions = window.__aa');
     verifier(!!refus && lus(T_DSC) - n === 2 && J(`etatPiece(${eleveDe(dossiers[3])}, ${piece(P0)}).statut`) === 'probleme' && !(await memeDsc()), 'écriture refusée : erreur rendue, table relue (une lecture avant, une après le refus), l’état en mémoire reste celui de Grist', `${refus} · ${lus(T_DSC) - n} lectures`);
     // autre compte dans la même session (ne doit pas arriver) : l'auteur appris n'est jamais repris pour un autre
+    // P139 (alpha 0.73.12, adaptation voulue) : la table est aussi lue avant d'écrire pour ce compte non reconnu : 2 lectures au lieu de 1
     I('S.moiExact = "autre@exemple.fr"; S.moi = S.moiExact'); n = lus(T_DSC); await ecrire(dossiers[9], P1, { statut: 'recu' });
-    verifier(lus(T_DSC) - n === 1 && !(await memeDsc()), 'autre compte : la table est relue après l’écriture (le texte d’auteur appris n’est pas repris)', `${lus(T_DSC) - n} lectures`); I('S.moiExact = "proprietaire@educagri.fr"; S.moi = S.moiExact');
+    verifier(lus(T_DSC) - n === 2 && !(await memeDsc()), 'autre compte : la table est relue après l’écriture (le texte d’auteur appris n’est pas repris), et lue avant (P139)', `${lus(T_DSC) - n} lectures`); I('S.moiExact = "proprietaire@educagri.fr"; S.moi = S.moiExact');
     await ecrire(dossiers[9], P1, { statut: 'verifier' });   // réapprend l'auteur
     // une lecture de la table en cours au moment de l'écriture : pas de mise à jour locale (elle pourrait rapporter l'état d'avant)
     const idL = J(`S.dsc.get(${JSON.stringify(`${dossiers[3]}|${P0}`)}).id`);

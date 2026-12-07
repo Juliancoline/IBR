@@ -93,7 +93,7 @@ function chiffresGardes() {
 // calcul : fonction sans effet de bord ; si elle échoue (donnée non lisible), rien n'est gardé
 function garder(nom, calcul) { const M = chiffresGardes(); if (!M.has(nom)) M.set(nom, calcul()); return M.get(nom); }
 const chiffreTuile = p => (CHIFFRES_GARDES.has(p) ? garder(p, TUILES[p][3]) : TUILES[p][3]());
-function vueMenu() { _santesMenu = {}; try { return dessinerMenu(); } finally { _santesMenu = null; } }
+function vueMenu() { _santesMenu = {}; try { return S.accOrganiser ? dessinerOrganiser() : dessinerMenu(); } finally { _santesMenu = null; } }
 function dessinerMenu() {
   const inscrits = S.eleves.filter(estInscrit);
   const sync = S.sync ? `, synchronisé avec ${SERVICE_INSCRIPTION} le ${new Date(S.sync).toLocaleString('fr-FR', { dateStyle: 'long', timeStyle: 'short' })}` : '';
@@ -128,14 +128,13 @@ function dessinerMenu() {
   const bloquantes = `${alerteCompte}${alerteProtection}${synchroEchec ? synchro : ''}${alerteCorrections}`;
   const alertes = `${premiersPas}${alerteClasses}${synchroEchec ? '' : synchro}`;
   const anneeSco = anneeScolaire();   // P101 : « 2026-2027 », comme les autres titres
-  const liens = `<p class="liens-pied"><a href="#" id="lien-acces">Mon accès : vérifier ce que mon profil me permet de voir</a>
-    · <a href="#" id="lien-corbeille">Corbeille</a> · <a href="#" id="lien-filtres" title="Les filtres, onglets et tris choisis sont retenus d’une visite à l’autre sur ce navigateur">Effacer mes filtres mémorisés</a>
-    ${lienVisite(service ? service.id : 'accueil')}
-    <button class="bouton second petit" id="menu-annuler" hidden style="margin-left:8px"></button></p>`;
-  const pied = `<footer class="pied-menu">
+  // P130 (alpha 0.73.12) : le bas de l'accueil et de chaque espace reprend la présentation du menu (un titre de section, des cartes) ;
+  // seules les cartes utiles au profil sont écrites, dans une grille : rien ne laisse de trou. « ↶ Annuler la dernière action » reste sous les cartes.
+  const annuler = '<div class="annuler-pied"><button class="bouton second petit" id="menu-annuler" hidden></button></div>';
+  const pied = `<footer class="pied-menu">${cartesOutils(service)}
     <p class="infos-accueil">${nomEtab() ? `${esc(nomEtab())} · ` : ''}${inscrits.length} élèves inscrits sur ${S.eleves.length} dossiers${esc(sync)} · <span class="version-accueil" title="Nom de la mise à jour installée">${esc(VERSION_WIDGET)}</span></p>
     <p class="note connecte">${S.profilsActifs ? `Connecté${S.moi ? ` : ${esc(S.moi)}` : ''} · profil <strong>${esc(S.profil || '–')}</strong>` : 'Profils non activés : tout le monde voit tous les chapitres (voir Administration).'}</p>
-    ${liens}</footer>`;
+    ${annuler}</footer>`;
   // Les trois derniers changements importants saisis (démission, arrivée, classe, régime)
   let derniers = ''; try { if (!service && peutVoir('eleves')) { const ev = garder('_derniers', () => evenementsImportants().filter(v => v.le).slice(0, 3));
     if (ev.length) derniers = `<section class="dernieres" aria-label="Dernières modifications importantes"><div class="dernieres-tete">${monoIBR(22, COULEURS_ESPACE.eleves)}<h2>Dernières modifications</h2>
@@ -145,14 +144,20 @@ function dessinerMenu() {
         <span class="quoi">${esc(v.texte)}</span><span class="quand">le ${esc(dateSaisie(v.le))}${v.auteur ? ` par ${esc(v.auteur)}` : ''}</span></li>`).join('')}</ul></section>`; } } catch (e) { /* facultatif */ }
   if (service) {
     // Accueil d'un espace (alpha 0.66) : logo de l'espace, description, une tuile par sous-espace
+    // P134 : dans l'ordre réglé, sans les tuiles masquées (aucun chiffre n'est calculé pour elles) ; toutes masquées : pas de grille (la visite saute son étape)
+    const org = tuilesDeSection(service), nM = org.masquees.length;
+    const masquees = nM ? `<p class="note tuiles-masquees">${org.affichees.length ? `${nM} tuile${nM > 1 ? 's' : ''} masquée${nM > 1 ? 's' : ''} sur ton accueil.` : 'Toutes les tuiles de cet espace sont masquées sur ton accueil.'}
+      ${nM > 1 ? 'Elles restent ouvertes' : 'Elle reste ouverte'}${rechercheAccueil() ? ` : la recherche de l’accueil ${nM > 1 ? 'les' : 'la'} trouve` : ''}. <button type="button" class="lien-bouton" data-org-ouvrir>Organiser cet espace</button></p>` : '';
     $('#vue').innerHTML = `<div class="menu espace-ibr-accueil" style="--c:${service.c}">
       <header class="tete-espace">${lockupIBR(service.id, 78, service.c)}<p class="desc-espace">${esc(service.desc)}</p></header>
-      <div class="tuiles">${service.tuiles.map(tuile).join('')}</div>
-      <footer class="pied-menu pied-espace">${liens}</footer>
+      ${org.affichees.length ? `<div class="tuiles">${org.affichees.map(tuile).join('')}</div>` : ''}${masquees}
+      <footer class="pied-menu pied-espace">${cartesOutils(service)}${annuler}</footer>
     </div>`;
   } else {
     // Accueil (alpha 0.66) : la page de présentation de l'identité, puis les alertes bloquantes, la recherche, les trois dernières modifications et les rappels
-    const infoEspace = s => { const n = s.general ? chiffreDe(s.pages[0]) : `${s.tuiles.length} espace${s.tuiles.length > 1 ? 's' : ''} : ${s.tuiles.map(k => T[k][1]).join(', ')}`; return `${s.desc}${n ? ` · ${n}` : ''}`; };
+    // P134 : la description d'un service cite ses tuiles dans l'ordre réglé, sans les tuiles masquées
+    const infoEspace = s => { const A = s.general ? null : tuilesDeSection(s).affichees;
+      const n = s.general ? chiffreDe(s.pages[0]) : A.length ? `${A.length} espace${A.length > 1 ? 's' : ''} : ${A.map(k => T[k][1]).join(', ')}` : 'tuiles masquées sur ton accueil'; return `${s.desc}${n ? ` · ${n}` : ''}`; };
     const puces = [...ESPACES.map(s => `<button class="espace-puce" style="--c:${s.c}" data-espace="${s.id}" title="${esc(infoEspace(s))}"><i aria-hidden="true"></i>${esc(s.titre)}</button>`),
       ...(peutVoir('admin') ? [`<button class="espace-puce" style="--c:${COULEURS_ESPACE.admin}" data-espace="admin" title="${esc(`Utilisateurs, profils, droits et réglages · ${chiffreDe('admin')}`)}"><i aria-hidden="true"></i>Administration</button>`] : [])].join('');
     $('#vue').innerHTML = `<div class="menu accueil-ibr">
@@ -180,11 +185,213 @@ function dessinerMenu() {
   if ($('#voir-classes')) $('#voir-classes').addEventListener('click', ev => { ev.preventDefault(); S.adminOnglet = 'classes'; S.classesBrouillon = null; aller('admin'); });
   if ($('#voir-cas')) $('#voir-cas').addEventListener('click', ev => { ev.preventDefault(); S.ongletStats = 'ensemble'; S.statClasse = ''; S.statListe = 'cas'; S.statTriCas = 'saisie'; aller('stats'); });
   if ($('#lien-acces')) $('#lien-acces').addEventListener('click', ev => { ev.preventDefault(); aller('acces'); });
+  if ($('#lien-aide')) $('#lien-aide').addEventListener('click', ev => { ev.preventDefault(); S.aideRecherche = ''; S.aideService = rubriqueAide('menu', S.service); ouvrir('aide'); });
+  $('#vue').querySelectorAll('[data-org-ouvrir]').forEach(b => b.addEventListener('click', ev => { ev.preventDefault(); ouvrirOrganiser(); }));
   if ($('#lien-corbeille')) $('#lien-corbeille').addEventListener('click', ev => { ev.preventDefault(); aller('corbeille'); });
   if ($('#lien-filtres')) $('#lien-filtres').addEventListener('click', ev => { ev.preventDefault(); oublierFiltres(); etat('Filtres mémorisés effacés : ils reviendront à leur valeur par défaut à la prochaine ouverture.'); });
   if ($('#menu-annuler')) $('#menu-annuler').addEventListener('click', annulerDerniere);
   $('#vue').querySelectorAll('[data-voir-synchro]').forEach(a => a.addEventListener('click', ev => { ev.preventDefault(); S.adminOnglet = 'synchro'; aller('admin'); }));
   brancherRecherche(); brancherCarteNotes();
+}
+
+// ----- P130 (alpha 0.73.12) : bas de l'accueil et de chaque espace, présenté comme le menu -----
+// Un titre de section et une grille de cartes, présentées comme les tuiles (classe à part : « .tuile » reste réservée aux sous-espaces). Une carte
+// n'est écrite que si elle sert au profil (visite ouverte, espace à organiser) : la grille se referme d'elle-même, sans trou, sur petit écran comme
+// sur grand. Les identifiants des anciens liens sont gardés (lien-acces, lien-corbeille, lien-filtres, data-visite-lancer).
+function cartesOutils(service) {
+  const id = service ? service.id : 'accueil', c = service ? service.c : COULEURS_ESPACE.accueil;
+  // des liens, comme les anciens liens du pied (Entrée les ouvre au clavier) ; le code qui les branche empêche d'aller à « # »
+  const carte = (attrs, titre, texte) => `<a href="#" class="carte-outil" style="--c:${c}" ${attrs}><strong>${esc(titre)}</strong><span>${esc(texte)}</span></a>`;
+  const visite = Object.prototype.hasOwnProperty.call(VISITE, id) && visiteOuverte(VISITE[id]);
+  const organiser = service ? service.tuiles.length > 0 : sectionsPerso().length > 0 || peutReglerAccueilProfils();
+  const L = [
+    carte('id="lien-aide"', 'Aide', 'Les réponses aux questions courantes, rangées par service.'),
+    visite ? carte(`data-visite-lancer="${esc(id)}"`, 'Visite guidée', service ? 'Découvrir cet espace pas à pas.' : 'Découvrir l’interface pas à pas, en deux minutes.') : '',
+    carte('id="lien-acces"', 'Mon accès', 'Vérifier ce que ton profil te permet de voir.'),
+    organiser ? carte('id="lien-organiser" data-org-ouvrir', service ? 'Organiser cet espace' : 'Organiser l’accueil', 'Changer l’ordre des tuiles, masquer celles dont tu ne te sers pas.') : '',
+    carte('id="lien-corbeille"', 'Corbeille', 'Retrouver et restaurer ce que tu as supprimé.'),
+    carte('id="lien-filtres"', 'Effacer mes filtres mémorisés', 'Les filtres, onglets et tris choisis sont retenus sur ce navigateur : reviens à ceux de départ.'),
+  ].filter(Boolean);
+  return `<section class="outils-accueil" aria-labelledby="outils-titre"><h2 class="menu-section" id="outils-titre">Outils et aide</h2><div class="cartes-outils">${L.join('')}</div></section>`;
+}
+
+// ----- P134 (alpha 0.73.12) : organiser l'accueil -----
+// Une section par service (SERVICES_DEF, module 04) ; le réglage d'une section est { ordre: [tuiles], masquees: [tuiles] }. Deux niveaux :
+//   - le réglage d'un profil, posé par l'administration pour toutes les personnes de ce profil : Parametres_generaux, clé « accueil_profils »
+//     ({ profil : { section : réglage } }) ; la règle existante de la table réserve à l'administration toute clé autre que « messagerie » et
+//     les effectifs : aucune règle nouvelle ;
+//   - la préférence de la personne (S.accueilPerso, { section : réglage }), gardée avec les filtres mémorisés (FILTRES_MEMO, module 20) ;
+//     elle l'emporte, section par section, sur le réglage du profil.
+// Masquer n'est pas interdire : le réglage ne range et ne masque que les tuiles que le profil voit déjà (servicesVisibles, module 04). Une tuile
+// inconnue, d'un autre espace ou non ouverte au profil est ignorée (aucun droit ajouté) ; une tuile absente du réglage (ajoutée par une mise à
+// jour) vient à la fin de sa section, affichée. Une tuile masquée n'est pas dessinée, donc son chiffre n'est pas calculé ; sa page reste ouverte,
+// et la recherche de l'accueil la trouve (tuilesMasqueesTrouvees). Les réglages relus sont nettoyés (table et navigateur modifiables hors du widget).
+const aCle = (o, k) => !!o && typeof o === 'object' && Object.prototype.hasOwnProperty.call(o, k);
+const SECTIONS_ACCUEIL = SERVICES_DEF.map(s => s[0]);
+const ORGA_MAX_TUILES = 60, ORGA_MAX_PROFILS = 100, ORGA_MAX_TAILLE = 60000;
+const nomsDeTuiles = v => (Array.isArray(v) ? [...new Set(v.filter(k => typeof k === 'string' && aCle(TUILES, k)))].slice(0, ORGA_MAX_TUILES) : []);
+const reglageSection = r => (estDicoJSON(r) ? { ordre: nomsDeTuiles(r.ordre), masquees: nomsDeTuiles(r.masquees) } : null);
+function nettoyerOrganisation(o) {
+  if (!estDicoJSON(o)) return null;
+  const L = SECTIONS_ACCUEIL.filter(id => aCle(o, id)).map(id => [id, reglageSection(o[id])]).filter(([, r]) => r);
+  return L.length ? Object.fromEntries(L) : null;
+}
+const nomProfilSur = p => typeof p === 'string' && p.length > 0 && p.length <= 80 && !['__proto__', 'constructor', 'prototype'].includes(p);
+function nettoyerAccueilProfils(o) {
+  if (!estDicoJSON(o)) return null;
+  const L = Object.keys(o).filter(nomProfilSur).slice(0, ORGA_MAX_PROFILS).map(p => [p, nettoyerOrganisation(o[p])]).filter(([, r]) => r);
+  return L.length ? Object.fromEntries(L) : null;
+}
+// Lignes de Parametres_generaux déjà lues (chargerAnnee au démarrage, chargerHistorique après « ↶ Annuler » ou une restauration) : aucune lecture de plus
+function lireAccueilProfils(lignes) {
+  const l = (lignes || []).find(r => r.Cle === 'accueil_profils') || null; let v = null;
+  try { v = l && l.Valeur ? JSON.parse(l.Valeur) : null; } catch (e) { v = null; }
+  S.accueilProfilsLigne = l; S.accueilProfils = nettoyerAccueilProfils(v);
+}
+const reglageProfil = (profil, id, R = S.accueilProfils) => (nomProfilSur(profil) && aCle(R, profil) && aCle(R[profil], id) ? R[profil][id] : null);
+const profilDuCompte = () => (S.profilsActifs && nomProfilSur(S.profil) ? S.profil : null);
+// Réglage en vigueur d'une section : la préférence de la personne, sinon le réglage de son profil, sinon aucun (ordre d'origine)
+function reglageEnVigueur(id) {
+  const perso = nettoyerOrganisation(S.accueilPerso);
+  if (aCle(perso, id)) return { r: perso[id], source: 'perso' };
+  const r = reglageProfil(profilDuCompte(), id);
+  return r ? { r, source: 'profil' } : { r: null, source: '' };
+}
+// tuiles : celles que le profil voit, dans l'ordre du registre ; le réglage ne fait que les ranger et en masquer
+function organiserTuiles(tuiles, r) {
+  if (!r) return { ordre: [...tuiles], affichees: [...tuiles], masquees: [] };
+  const rang = k => (r.ordre.includes(k) ? r.ordre.indexOf(k) : r.ordre.length + tuiles.indexOf(k)), M = new Set(r.masquees);
+  const ordre = [...tuiles].sort((a, b) => rang(a) - rang(b));
+  return { ordre, affichees: ordre.filter(k => !M.has(k)), masquees: ordre.filter(k => M.has(k)) };
+}
+const tuilesDeSection = s => organiserTuiles(s.tuiles, reglageEnVigueur(s.id).r);
+// Ce que la personne voit sans préférence : le réglage de son profil, sinon l'ordre d'origine
+const arrangementProfil = sec => organiserTuiles(sec.tuiles, reglageProfil(profilDuCompte(), sec.id));
+const peutReglerAccueilProfils = () => !!S.profilsActifs && peutModifier('Administration') && S.profil !== 'compte non déclaré';
+const profilsOrganisables = () => [...new Set((S.droitsProfils || []).map(p => p && p.Profil).filter(nomProfilSur))];
+// Sections réglables : pour soi, les services que le profil voit ; pour un profil (administration), tous les services et toutes leurs tuiles
+const sectionsPerso = () => servicesVisibles().filter(s => s.tuiles.length).map(({ id, titre, c, tuiles }) => ({ id, titre, c, tuiles }));
+const sectionsToutes = () => SERVICES_DEF.map(([id, titre, c, , , tuiles]) => ({ id, titre, c, tuiles: [...tuiles] }));
+function sectionsOrganiser() { const O = S.accOrganiser, L = O.profil ? sectionsToutes() : sectionsPerso(), U = O.section ? L.filter(s => s.id === O.section) : []; return U.length ? U : L; }
+
+// Mode « Organiser l'accueil » (S.accOrganiser) : { service : espace où il a été ouvert (aller et ouvrir le ferment ailleurs, module 04), section : espace réglé
+// (null : tous), profil : null pour son propre accueil, sinon le profil réglé, brouillon : { section : { ordre, masquees } }, touchees, modifie }
+let _orgGlisse = null, _orgAverti = false;
+function ouvrirOrganiser(section = S.service) {
+  S.accOrganiser = { service: S.service, section: section || null, profil: null, brouillon: null, touchees: [], modifie: false };
+  preparerBrouillonOrganiser(); aller('menu'); if ($('#vue')) $('#vue').scrollTop = 0;
+  const h = $('#vue h1'); if (h) h.focus();
+}
+function preparerBrouillonOrganiser() {
+  const O = S.accOrganiser;
+  O.brouillon = Object.fromEntries(sectionsOrganiser().map(sec => { const a = O.profil ? organiserTuiles(sec.tuiles, reglageProfil(O.profil, sec.id)) : tuilesDeSection(sec); return [sec.id, { ordre: a.ordre, masquees: a.masquees }]; }));
+  O.touchees = []; O.modifie = false; _orgAverti = false;
+}
+// Changer de niveau (son accueil, un profil) avec une organisation non enregistrée demande un second choix. Quitter la page, elle, ne la retient
+// pas (pas de garde P44 : la navigation reste celle d'avant P134) ; le brouillon est alors laissé de côté, rien n'est enregistré.
+function gardeOrganiser() {
+  if (!S.accOrganiser || !S.accOrganiser.modifie || _orgAverti) { _orgAverti = false; return true; }
+  _orgAverti = true; erreur('L’organisation affichée n’est pas enregistrée : « Enregistrer », ou choisis de nouveau pour la laisser de côté.'); return false;
+}
+function toucherOrg(id) { const O = S.accOrganiser; if (!O.touchees.includes(id)) O.touchees.push(id); O.modifie = true; _orgAverti = false; }
+// Déplace une tuile à l'intérieur de sa section (jamais d'une section à une autre) ; faux si rien n'a bougé
+function deplacerTuileOrg(id, k, vers) {
+  const B = (S.accOrganiser.brouillon || {})[id]; if (!B) return false;
+  const i = B.ordre.indexOf(k); if (i < 0 || vers < 0 || vers >= B.ordre.length || vers === i) return false;
+  B.ordre.splice(i, 1); B.ordre.splice(vers, 0, k); toucherOrg(id); return true;
+}
+function basculerTuileOrg(id, k) {
+  const B = (S.accOrganiser.brouillon || {})[id]; if (!B || !B.ordre.includes(k)) return;
+  B.masquees = B.masquees.includes(k) ? B.masquees.filter(x => x !== k) : [...B.masquees, k]; toucherOrg(id);
+}
+const memeArrangement = (B, a) => B.ordre.join('|') === a.ordre.join('|') && [...B.masquees].sort().join('|') === [...a.masquees].sort().join('|');
+const reglageDuBrouillon = B => ({ ordre: [...B.ordre], masquees: B.ordre.filter(k => B.masquees.includes(k)) });
+// Enregistre les sections modifiées. Pour soi : une section revenue à ce que donne le profil n'a plus de préférence (elle suivra le profil) ;
+// pour un profil : une section revenue à l'ordre d'origine n'a plus de réglage (une tuile nouvelle y prendra sa place d'origine)
+async function enregistrerOrganiser() {
+  const O = S.accOrganiser; if (!O || !O.modifie) return;
+  const secs = sectionsOrganiser().filter(sec => O.touchees.includes(sec.id) && O.brouillon[sec.id]);
+  if (!O.profil) {
+    const P = { ...(nettoyerOrganisation(S.accueilPerso) || {}) };
+    secs.forEach(sec => { const B = O.brouillon[sec.id]; if (memeArrangement(B, arrangementProfil(sec))) delete P[sec.id]; else P[sec.id] = reglageDuBrouillon(B); });
+    S.accueilPerso = Object.keys(P).length ? P : null; memoriserFiltres();
+    return finOrganiser('Ton accueil est enregistré sur ce navigateur.');
+  }
+  if (!peutReglerAccueilProfils()) return erreur('Seule l’administration peut régler l’accueil d’un profil.');
+  const profil = O.profil;
+  try {
+    // relu juste avant d'écrire : un réglage posé entre-temps pour un autre profil est gardé
+    const lu = await paramLire('accueil_profils'); if (lu.echec) throw new Error('les réglages généraux n’ont pas pu être lus');
+    let R = null; try { R = nettoyerAccueilProfils(lu.valeur ? JSON.parse(lu.valeur) : null); } catch (e) { R = null; }
+    const P = { ...(aCle(R, profil) ? R[profil] : {}) };
+    secs.forEach(sec => { const B = O.brouillon[sec.id]; if (memeArrangement(B, organiserTuiles(sec.tuiles, null))) delete P[sec.id]; else P[sec.id] = reglageDuBrouillon(B); });
+    const N = Object.fromEntries([...Object.entries(R || {}).filter(([p]) => p !== profil), ...(Object.keys(P).length ? [[profil, P]] : [])]);
+    const valeur = JSON.stringify(N); if (valeur.length > ORGA_MAX_TAILLE) return erreur('Ce réglage est trop long pour être enregistré : retire le réglage de profils qui n’existent plus.');
+    await paramEcrire('accueil_profils', valeur, lu.ligne);
+    const relu = await paramLire('accueil_profils').catch(() => ({ echec: true }));
+    if (relu.echec) { S.accueilProfils = nettoyerAccueilProfils(N); } else lireAccueilProfils(relu.lignes);
+    finOrganiser(`Accueil du profil « ${profil} » enregistré.`);
+  } catch (e) { erreur('Enregistrement impossible (droits insuffisants ?) : ' + String(e.message || e).slice(0, 160)); }
+}
+function finOrganiser(msg) { etat(msg); if (!S.accOrganiser) return; preparerBrouillonOrganiser(); if (S.page === 'menu') rendre(); }
+function dessinerOrganiser() {
+  const O = S.accOrganiser, admin = peutReglerAccueilProfils(), profils = admin ? profilsOrganisables() : [];
+  if (O.profil && !profils.includes(O.profil)) { O.profil = null; preparerBrouillonOrganiser(); }
+  if (!O.brouillon) preparerBrouillonOrganiser();
+  const secs = sectionsOrganiser(), perso = !O.profil, persoActuel = nettoyerOrganisation(S.accueilPerso);
+  const titreSec = O.section && secs.length === 1 ? secs[0].titre : '';
+  const source = sec => { if (!perso) return reglageProfil(O.profil, sec.id) ? 'Réglé pour ce profil.' : 'Ordre d’origine.';
+    const v = reglageEnVigueur(sec.id).source; return v === 'perso' ? 'Ta préférence.' : v === 'profil' ? 'Réglage de ton profil.' : 'Ordre d’origine.'; };
+  const ligne = (sec, k, i, n, B) => { const m = B.masquees.includes(k), t = TUILES[k][1];
+    return `<li class="org-tuile${m ? ' masquee' : ''}" draggable="true" data-org-s="${esc(sec.id)}" data-org-k="${esc(k)}" style="--c:${sec.c}">
+      <span class="org-poignee" aria-hidden="true" title="Glisser pour déplacer">⠿</span><span class="org-nom">${monoIBR(18, sec.c)}<strong>${esc(t)}</strong>${m ? '<em>masquée</em>' : ''}</span>
+      <span class="org-actions"><button type="button" class="bouton second petit" data-org-haut aria-label="Monter « ${esc(t)} »"${i === 0 ? ' disabled' : ''}>↑</button><button type="button" class="bouton second petit" data-org-bas aria-label="Descendre « ${esc(t)} »"${i === n - 1 ? ' disabled' : ''}>↓</button><button type="button" class="bouton second petit" data-org-masquer aria-pressed="${m}" aria-label="${m ? 'Afficher' : 'Masquer'} « ${esc(t)} »">${m ? 'Afficher' : 'Masquer'}</button></span></li>`; };
+  const niveau = admin && profils.length ? `<p class="org-niveau"><label for="org-niveau">Régler</label> <select id="org-niveau"><option value="">mon accueil (sur ce navigateur)</option>${profils.map(p => `<option value="${esc(p)}"${O.profil === p ? ' selected' : ''}>l’accueil du profil « ${esc(p)} »</option>`).join('')}</select></p>`
+    : `<p class="note">${S.profilsActifs ? 'Tu règles ton accueil, sur ce navigateur. Seule l’administration peut régler l’accueil de tout un profil.' : 'Tu règles ton accueil, sur ce navigateur.'}</p>`;
+  $('#vue').innerHTML = `<div class="menu organiser-accueil">
+    <h1 tabindex="-1">${titreSec ? `Organiser l’espace ${esc(titreSec)}` : 'Organiser l’accueil'}</h1>
+    <p class="intro">Change l’ordre des tuiles ${titreSec ? 'de cet espace' : 'de chaque espace'} (glisse une tuile, ou boutons ↑ ↓), ou masque celles dont tu ne te sers pas. Masquer ne retire aucun droit : la page reste ouverte${rechercheAccueil() ? ', et la recherche de l’accueil la trouve toujours' : ', et tu peux la réafficher ici'}.</p>
+    ${niveau}${perso ? '' : `<p class="note">Ce réglage vaut pour toutes les personnes du profil « ${esc(O.profil)} » ; chacune ne voit que les tuiles ouvertes à son profil, et peut régler son propre accueil par-dessus.</p>`}
+    ${secs.length ? secs.map(sec => { const B = O.brouillon[sec.id] || { ordre: [], masquees: [] };
+      return `<section class="org-section" aria-labelledby="org-t-${esc(sec.id)}"><h2 class="menu-section" id="org-t-${esc(sec.id)}">${esc(sec.titre)}</h2><p class="note">${source(sec)}</p>
+      <ol class="org-liste">${B.ordre.map((k, i) => ligne(sec, k, i, B.ordre.length, B)).join('')}</ol></section>`; }).join('') : '<p class="vide">Aucun espace à organiser pour ton profil.</p>'}
+    <div class="org-boutons"><button type="button" class="bouton" id="org-enregistrer"${O.modifie ? '' : ' disabled'}>Enregistrer</button><button type="button" class="bouton second" id="org-origine">Revenir à l’ordre d’origine</button>${perso && (persoActuel || O.modifie) && secs.some(sec => reglageProfil(profilDuCompte(), sec.id)) ? '<button type="button" class="bouton second" id="org-profil">Revenir au réglage du profil</button>' : ''}<button type="button" class="bouton second" id="org-fermer">Fermer</button></div>
+  </div>`;
+  const v = $('#vue');
+  const refaire = (id, k, quoi) => { rendre(); const li = $(`#vue .org-tuile[data-org-s="${id}"][data-org-k="${k}"]`); const b = li && (li.querySelector(`${quoi}:not([disabled])`) || li.querySelector('[data-org-masquer]')); if (b) b.focus(); };
+  v.querySelectorAll('.org-tuile').forEach(li => {
+    const id = li.dataset.orgS, k = li.dataset.orgK, B = () => O.brouillon[id], t = (TUILES[k] || [])[1];
+    const bouger = (d, quoi) => { const i = B().ordre.indexOf(k); if (deplacerTuileOrg(id, k, i + d)) { etat(`« ${t} » en position ${i + d + 1} sur ${B().ordre.length}.`); refaire(id, k, quoi); } };
+    li.querySelector('[data-org-haut]').addEventListener('click', () => bouger(-1, '[data-org-haut]'));
+    li.querySelector('[data-org-bas]').addEventListener('click', () => bouger(1, '[data-org-bas]'));
+    li.querySelector('[data-org-masquer]').addEventListener('click', () => { basculerTuileOrg(id, k); etat(`« ${t} » ${B().masquees.includes(k) ? 'masquée' : 'affichée'} (à enregistrer).`); refaire(id, k, '[data-org-masquer]'); });
+    // glisser-déposer : seulement à l'intérieur de la même section
+    li.addEventListener('dragstart', ev => { _orgGlisse = { id, k }; li.classList.add('org-glisse'); try { ev.dataTransfer.effectAllowed = 'move'; ev.dataTransfer.setData('text/plain', k); } catch (e) { /* navigateur sans dataTransfer */ } });
+    li.addEventListener('dragend', () => { _orgGlisse = null; v.querySelectorAll('.org-glisse, .org-cible').forEach(x => x.classList.remove('org-glisse', 'org-cible')); });
+    li.addEventListener('dragover', ev => { if (_orgGlisse && _orgGlisse.id === id && _orgGlisse.k !== k) { ev.preventDefault(); li.classList.add('org-cible'); } });
+    li.addEventListener('dragleave', () => li.classList.remove('org-cible'));
+    li.addEventListener('drop', ev => { const g = _orgGlisse; _orgGlisse = null; if (!g || g.id !== id) return; ev.preventDefault();
+      const vers = B().ordre.indexOf(k); if (deplacerTuileOrg(id, g.k, vers)) { etat(`« ${(TUILES[g.k] || [])[1]} » en position ${vers + 1} sur ${B().ordre.length}.`); rendre(); } });
+  });
+  const sel = $('#org-niveau');
+  // un profil choisi : son réglage est relu dans Grist avant de préparer le brouillon (une autre personne a pu le changer depuis le démarrage)
+  if (sel) sel.addEventListener('change', async () => { if (!gardeOrganiser()) { sel.value = O.profil || ''; return; } O.profil = sel.value || null; sel.disabled = true;
+    if (O.profil) { try { const lu = await paramLire('accueil_profils'); if (!lu.echec) lireAccueilProfils(lu.lignes); } catch (e) { /* le réglage déjà lu sert */ } }
+    if (S.accOrganiser !== O) return; preparerBrouillonOrganiser(); if (S.page === 'menu') rendre(); });
+  $('#org-enregistrer').addEventListener('click', enregistrerOrganiser);
+  $('#org-origine').addEventListener('click', () => { sectionsOrganiser().forEach(sec => { O.brouillon[sec.id] = { ordre: [...sec.tuiles], masquees: [] }; toucherOrg(sec.id); }); etat('Ordre d’origine rétabli (à enregistrer).'); rendre(); });
+  if ($('#org-profil')) $('#org-profil').addEventListener('click', () => { sectionsOrganiser().forEach(sec => { const a = arrangementProfil(sec); O.brouillon[sec.id] = { ordre: a.ordre, masquees: a.masquees }; toucherOrg(sec.id); }); etat('Réglage du profil rétabli (à enregistrer).'); rendre(); });
+  $('#org-fermer').addEventListener('click', () => { S.accOrganiser = null; rendre(); });
+}
+// Page ouverte par une tuile (recherche de l'accueil) : comme un clic sur la tuile, onglet compris (infirmerie, examens)
+function ouvrirTuile(k) { if (!aCle(TUILES, k)) return; const p = pageTuile(k), o = TUILES[k][4]; if (o) { if (p === 'examens') S.exaOnglet = o; else S.infOnglet = o; } ouvrir(p); }
+const descTuile = k => { const d = TUILES[k][2]; try { return typeof d === 'function' ? d() : d; } catch (e) { return ''; } };
+// Tuiles masquées sur l'accueil de la personne dont le titre ou la description contient le texte cherché (seulement celles que son profil ouvre)
+function tuilesMasqueesTrouvees(q) {
+  const n = norm(q).trim(); if (n.length < 2) return '';
+  const L = servicesVisibles().flatMap(s => tuilesDeSection(s).masquees.map(k => [s, k])).filter(([, k]) => norm(`${TUILES[k][1]} ${descTuile(k)}`).includes(n));
+  if (!L.length) return '';
+  return `<div class="tuiles-trouvees"><p class="note">Masquée${L.length > 1 ? 's' : ''} sur ton accueil, toujours ouverte${L.length > 1 ? 's' : ''} :</p><ul class="liste-simple">${L.map(([s, k]) => `<li><button type="button" class="lien-eleve" data-acc-tuile="${esc(k)}"><strong>${esc(TUILES[k][1])}</strong></button> <span class="note">${esc(s.titre)}</span></li>`).join('')}</ul></div>`;
 }
 
 // ----- Recherche depuis l'accueil (élèves ; tiers payeurs et responsables pour l'intendance ; P118 : venue du module 20) -----
@@ -241,6 +448,8 @@ function resultatsRecherche(q, mode) {
   return `<ul class="liste-simple" style="columns:1">${res.map(e => `<li><button class="lien-eleve" data-acc-eleve="${idSur(e.id)}"><strong>${esc(maj(e[COL.nom]))}</strong>&nbsp;${esc(e[COL.prenom] || '')}</button>
     <span class="note">${esc(e[COL.classe] || '')} · ${esc(e[COL.regime] || '')}${e[P.statut] ? ` · <span style="color:var(--rouge)">${esc(e[P.statut].toLowerCase())}</span>` : ''} · dossier n°${esc(e[COL.dossier])}</span></li>`).join('')}</ul>`;
 }
+// P134 : l'accueil a-t-il sa recherche (droit Élèves, ou recherche des tiers) ? Sinon, les textes sur les tuiles masquées ne la citent pas.
+const rechercheAccueil = () => peutVoir('eleves') || rechercheTiersPermise();
 function zoneRecherche() {
   const eleves = peutVoir('eleves'), tiers = rechercheTiersPermise();
   if (!eleves && !tiers) return '';
@@ -248,7 +457,7 @@ function zoneRecherche() {
   return `<div class="recherche-accueil">
     ${eleves && tiers ? `<div class="recherche-modes" role="tablist" aria-label="Que chercher ?"><button role="tab" style="--c:${COULEURS_ESPACE.eleves}" data-acc-mode="eleves" aria-selected="${mode === 'eleves'}">Élèves</button><button role="tab" style="--c:${COULEURS_ESPACE.intendance}" data-acc-mode="tiers" aria-selected="${mode === 'tiers'}">Tiers payeurs et responsables</button></div>` : ''}
     <input type="search" id="acc-q" autocomplete="off" value="${esc(S.accQ || '')}" placeholder="${mode === 'tiers' ? 'Nom d’un parent ou d’un tiers payeur, courriel, téléphone, nom de l’élève…' : 'Rechercher un élève : nom, prénom ou numéro de dossier…'}">
-    <div id="acc-res" aria-live="polite">${resultatsRecherche(S.accQ || '', mode)}</div></div>`;
+    <div id="acc-res" aria-live="polite">${resultatsRecherche(S.accQ || '', mode)}${tuilesMasqueesTrouvees(S.accQ || '')}</div></div>`;
 }
 function brancherRecherche() {
   const q = $('#acc-q'); if (!q) return;
@@ -259,14 +468,15 @@ function brancherRecherche() {
       const e = eleveParId(b.dataset.accPension); if (!e) return;
       Object.assign(S, { qPension: `${e[COL.nom] || ''}`.trim(), pClasse: '', pRegime: '', pDem: '', pCas: false, pLot: 'tous', pOuvert: e.id }); aller('pension');
     }));
+    $('#acc-res').querySelectorAll('[data-acc-tuile]').forEach(b => b.addEventListener('click', () => ouvrirTuile(b.dataset.accTuile)));
   };
   const maj_ = async () => {
     S.accQ = q.value;
     if (mode() === 'tiers' && !chapitrePret('recherche')) { $('#acc-res').innerHTML = '<p class="vide">Chargement des données de l’intendance…</p>'; await chargerChapitre('recherche'); }
-    if ($('#acc-res')) { $('#acc-res').innerHTML = resultatsRecherche(q.value, mode()); brancherRes(); }
+    if ($('#acc-res')) { $('#acc-res').innerHTML = resultatsRecherche(q.value, mode()) + tuilesMasqueesTrouvees(q.value); brancherRes(); }
   };
   q.addEventListener('input', maj_);
-  q.addEventListener('keydown', ev => { if (ev.key === 'Enter') { const b = $('#acc-res [data-acc-eleve], #acc-res [data-acc-pension]'); if (b) b.click(); } });
+  q.addEventListener('keydown', ev => { if (ev.key === 'Enter') { const b = $('#acc-res [data-acc-eleve], #acc-res [data-acc-pension], #acc-res [data-acc-tuile]'); if (b) b.click(); } });
   document.querySelectorAll('[data-acc-mode]').forEach(b => b.addEventListener('click', () => { S.accMode = b.dataset.accMode; rendre(); const z = $('#acc-q'); if (z) { z.focus(); maj_(); } }));
   brancherRes();
 }

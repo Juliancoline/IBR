@@ -15,6 +15,125 @@ Dans cette note, les menus de Grist sont nommés comme dans Grist en français. 
 ---
 
 
+## Publication alpha 0.73.12 (remarques du propriétaire P130, P132 à P134, P137 ; défauts P138 à P141)
+
+Cette publication réalise cinq des huit remarques faites par le propriétaire le 4 décembre 2026 (P130, P132, P133, P134 et P137 de `docs/PROPOSITIONS.md`) et corrige quatre défauts anciens d’enregistrement (P138 à P141). Contrairement aux deux publications précédentes, **elle change ce que l’on voit** : le bas de l’accueil, l’organisation des tuiles, l’aide, les premiers pas, les tableaux de travail et « ↶ Annuler ». Tout le reste est identique à l’alpha 0.73.11 : mêmes pages, mêmes droits, mêmes écritures dans Grist. **Les fichiers exportés (CSV, PDF, Excel) ne changent pas** tant que personne ne règle de total dans un tableau de travail : par défaut, aucun tableau n’a de total.
+
+Trois remarques sont reportées, comme convenu : P131 (listes d’envoi et publipostage), P135 (visites guidées) et P136 (INE et INA dans FREGATA). Voir « Points laissés ouverts ».
+
+**Aucune règle Grist à changer, rien à installer** : pas de « Compléter l’installation », aucune table, aucune colonne ni aucune règle d’accès nouvelle. Les deux nouveaux réglages (organisation de l’accueil des profils, questions de l’aide) sont rangés dans la table `Parametres_generaux`, qui existe déjà, et seulement quand quelqu’un les enregistre. La règle déjà en place de cette table les réserve à l’administration. Le navigateur garde une chose de plus : la façon dont chaque personne a organisé son propre accueil, avec ses filtres mémorisés. Le widget ne contacte aucun site nouveau : l’adresse d’OTP est seulement écrite, sans lien. Rechargez le document (Ctrl + F5 si besoin) et vérifiez que la barre affiche « alpha 0.73.12 ».
+
+### Ce qui change à l’écran
+
+- **Le bas de l’accueil et de chaque espace (P130).** La ligne de liens est remplacée par un titre « Outils et aide » et des cartes, présentées comme les tuiles du menu : Aide, Visite guidée, Mon accès, Organiser l’accueil (ou « Organiser cet espace »), Corbeille, Effacer mes filtres mémorisés. Seules les cartes utiles au profil sont affichées : aucun trou. La carte « Aide » est nouvelle (elle ouvre la rubrique de l’espace, comme le bouton « ? »). Sur un petit écran, les cartes passent sur une seule colonne. Le bouton « ↶ Annuler la dernière action » reste sous les cartes. Le nom de l’établissement, la version et « Connecté » ne bougent pas.
+- **Organiser l’accueil (P134).** La carte « Organiser l’accueil » (ou « Organiser cet espace ») ouvre une liste des tuiles, espace par espace. Pour chaque tuile : une poignée pour la glisser, des boutons ↑ ↓ (clavier, tablette) et un bouton « Masquer » / « Afficher ». Une tuile ne change jamais d’espace. Puis « Enregistrer », « Revenir à l’ordre d’origine », « Revenir au réglage du profil » et « Fermer ».
+  - **Deux niveaux.** L’administration règle l’accueil de tout un profil (choix « l’accueil du profil « … » » en haut de la liste) : ce réglage est enregistré dans Grist et vaut pour toutes les personnes de ce profil. Chaque personne peut ensuite régler son propre accueil par-dessus : ce choix est gardé sur son navigateur seulement, comme ses filtres. Elle peut revenir au réglage de son profil.
+  - **Masquer n’est pas interdire.** Une tuile masquée ne retire aucun droit : la page reste ouverte, et la recherche de l’accueil la retrouve (« Masquée sur ton accueil, toujours ouverte »). Une tuile masquée ne fait calculer aucun chiffre. Une tuile ajoutée par une mise à jour du widget apparaît à la fin de son espace, même si l’ordre a été réglé avant. Un espace dont toutes les tuiles sont masquées affiche un message, et la visite guidée saute l’étape de la grille.
+  - **Consultation seule** : on peut régler son propre accueil, pas celui d’un profil.
+- **L’aide se règle (P132).** Dans chaque chapitre de l’aide, l’administration voit un bouton « Modifier ce chapitre ». Elle peut corriger une question fournie avec le widget, la masquer (personne ne la voit plus, recherche comprise), ajouter ses propres questions (30 au plus par chapitre), et « Revenir au texte d’origine ». Une question qui n’a pas été modifiée reçoit les corrections des mises à jour du widget. Une question modifiée garde le texte de l’établissement ; si le texte d’origine change ensuite avec une mise à jour, l’aide le signale à l’administration (une note dans le chapitre et sur la question, une pastille sur l’onglet), avec le nouveau texte et un bouton « Garder mon texte ». Tout texte saisi est affiché comme du texte simple. Le chapitre « Notre établissement » (alpha 0.73.8) ne change pas : son contenu est repris tel quel.
+- **Les premiers pas commencent par « Installer OTP » (P133).** Une étape s’ajoute entre « Bienvenue » et « Les dossiers » : les premiers pas passent de sept à huit étapes. Elle explique, en quatre parties, comment installer OTP (le widget qui copie les dossiers de Démarche Numérique dans le document), créer le jeton d’API de Démarche Numérique (lecture seule, une seule démarche, réseaux d’OTP, durée de moins d’un an), créer la clé d’API de Grist, puis les saisir dans OTP et lancer la première synchronisation. **Le widget n’a aucun champ pour ces clés** : il dit seulement où les saisir, dans OTP. L’adresse d’OTP et les deux réseaux à autoriser sont écrits « à vérifier dans la documentation d’OTP ». L’étape se coche d’elle-même quand la table « Demarche_<numéro>_champs » existe et contient des dossiers ; un bouton « Vérifier de nouveau » refait le contrôle. Une fois faite, elle rappelle le nombre de dossiers, la date de la dernière synchronisation et l’expiration du jeton. L’aide (chapitre « Mise en place ») reprend la même procédure en cinq questions, dont « La synchronisation s’est arrêtée ».
+- **Totaux dans les tableaux de travail (P137).** Dans « Modifier colonnes, élèves et partage », une nouvelle partie « Totaux et colonnes calculées (facultatif) » permet de choisir, colonne par colonne, un total en bas du tableau : somme, moyenne, nombre de cases remplies, ou nombre de « oui ». On peut ajouter un sous-total par classe, et jusqu’à dix colonnes calculées : la somme ou la différence de deux colonnes « Nombre », choisies dans des listes. **Il n’y a aucune formule à écrire.**
+  - À l’écran, le total porte sur les lignes affichées et le dit : « Total des 12 lignes affichées (2nde B) · filtre « … » ». Il se met à jour après chaque saisie.
+  - Le PDF, l’Excel et le CSV ont les mêmes totaux, écrits comme des valeurs. Ils portent sur toutes les lignes exportées : le filtre des lignes n’est pas suivi par les exports, comme avant.
+  - Une information protégée n’a jamais de total ; une colonne que Grist refuse au profil donne « non communiqué ».
+  - Avec des sous-totaux, l’onglet « Toutes » ne se trie plus par un clic sur un en-tête, et la feuille Excel « Toutes les classes » n’a pas de filtre automatique : un tri mélangerait les sous-totaux et les élèves. L’onglet d’une classe se trie comme avant.
+- **« ↶ Annuler » un ajout que quelqu’un a complété depuis (P140).** Annuler un ajout supprime la ligne ajoutée. Désormais, le widget relit d’abord cette ligne. Si une autre personne l’a complétée entre-temps, l’annulation est refusée et rien n’est effacé : « Annulation refusée (…). Une autre personne a complété cette ligne depuis : elle n’est pas supprimée. Corrige-la à la main si besoin. » Si la ligne n’a pas changé, l’annulation se fait comme avant. Pour les dates limites d’inscription aux examens, seule la date posée est retirée : les dates posées depuis par d’autres personnes restent.
+- **Deux saisies coup sur coup (P141).** Une chambre puis une remarque, deux nuits de week-end, un double clic sur une pièce du dossier scolaire ou sur une dispense d’EPS : les enregistrements d’une même table attendent maintenant le précédent. Il n’y a plus de ligne en double ni de saisie perdue. Si un enregistrement ne reçoit aucune réponse de Grist pendant 20 secondes (connexion perdue), le suivant part quand même, avec ce message : « Un enregistrement précédent ne répond pas (connexion à Grist ?). Le suivant part quand même : vérifie ensuite ce qui a été enregistré. »
+- **Dossier scolaire (P139).** Le widget lit la table du dossier scolaire avant chaque enregistrement d’une pièce ou d’une date limite, même au premier enregistrement de la session et pour un compte non reconnu. Deux personnes ne peuvent plus créer la même ligne. En échange, il y a une lecture de plus dans ces deux cas.
+- **Recherches (P138).** Dans six pages (autorisations, cahiers, options, publipostage, dossier scolaire, examens), taper dans la recherche puis changer de page très vite ne redessine plus l’ancienne page par-dessus la nouvelle.
+
+### Ce qu’il faut régler, et par qui
+
+**Dans Grist : rien d’obligatoire.** Rechargez et contrôlez le numéro de version, puis faites les contrôles ci-dessous.
+
+**Accueil des profils** (facultatif, avec le profil Administrateur) :
+
+1. En bas de l’accueil, carte « Organiser l’accueil ».
+2. En haut, dans « Régler », choisissez « l’accueil du profil « Secrétariat » » (par exemple).
+3. Rangez et masquez les tuiles, puis « Enregistrer ». Le réglage vaut pour toutes les personnes de ce profil ; chacune peut régler le sien par-dessus.
+
+Ce choix n’apparaît que pour un profil qui a l’administration en modification, une fois les profils activés. La règle Grist déjà en place refuse l’écriture à tout autre compte.
+
+**Aide** (facultatif, avec le profil Administrateur) : ouvrez l’aide, puis chaque chapitre utile, « Modifier ce chapitre ». Masquez ce qui ne concerne pas l’établissement, corrigez ce qui y est fait autrement, ajoutez vos consignes. Après chaque mise à jour du widget, regardez si une pastille signale qu’un texte d’origine a changé.
+- Avant l’activation des profils, toute personne voit « Modifier ce chapitre », comme pour « Notre établissement » : seules les règles Grist protègent alors le réglage. Activez les profils et posez les règles avant d’inviter des utilisateurs.
+
+**Prévenez les services**, en quelques phrases : les liens du bas de l’accueil sont devenus des cartes ; chacun peut organiser son accueil sans perdre de droit ; « ↶ Annuler » peut refuser de supprimer une ligne qu’une autre personne a complétée ; les tableaux de travail peuvent avoir des totaux.
+
+**Pour la personne qui publie :** le numéro se change à un seul endroit (`VERSION_WIDGET`, module 01), puis `node construire.js`. Un nouveau test, `banc/t39_remarques.js`, est inscrit dans `npm test` et dans le relevé ; comme `t38`, il a besoin de l’historique git (`git show 888a698`) ou de `REF_07311=<copie de dist/widget_eleves_JS.js de l’alpha 0.73.11>`. Les tests `t23`, `t28`, `t34` et `t35` ont été adaptés là où une proposition change volontairement ce qu’ils vérifient (une étape de plus dans les premiers pas, une lecture de plus) ; aucune vérification n’a été retirée ni affaiblie.
+
+### Ce qui a été vérifié
+
+- **Photographie complète du comportement** (outil `banc/instantanes.js`, document d’essai inventé, aucune donnée réelle), prise sur l’alpha 0.73.11 publiée puis sur cette version, avec la même couverture : 13 profils, 27 pages et leurs onglets, 2 204 étapes, 246 fiches d’élèves, 210 exports, 188 écritures dans Grist, 513 messages. **344 écarts, tous expliqués** :
+  - bas de l’accueil (P130) : 71 ; bas des espaces, avec « Organiser cet espace » (P130, P134) : 67 ;
+  - aide : 117 (textes accordés aux cartes, question sur l’organisation de l’accueil, questions OTP, bouton « Modifier ce chapitre » pour les quatre comptes qui peuvent régler l’aide) ;
+  - premiers pas (P133) : 8 ; éditeur de tableau, partie « Totaux et colonnes calculées » (P137) : 45 ;
+  - lectures de Grist : 36 écarts dans l’ordre des lectures, pour la lecture d’avant écriture d’une pièce (P139) et la relecture d’une ligne avant d’annuler sa création (P140). Il y a 1 052 lectures au lieu de 1 047, et les écritures sont les mêmes, une à une, dans le même ordre.
+  - **Aucun écart dans les exports** (contenu exact des CSV, PDF et feuilles Excel, et leur nom), dans les messages ni dans les avertissements. Sans réglage, les tuiles de chaque espace, leur ordre, leur texte et leurs chiffres sont identiques.
+- **Nouveau test `t39`** : 194 vérifications, aucune en échec. Parmi elles :
+  - sans réglage, l’accueil de chacun des huit profils est celui de l’alpha 0.73.11 ;
+  - le réglage d’un profil est refusé par les règles Grist simulées pour un compte Secrétariat et pour un lecteur ;
+  - une tuile masquée ne fait calculer aucun chiffre ; une tuile inconnue est ignorée et n’ajoute aucun droit ;
+  - un texte d’aide piégé (une balise `<img src=x onerror=…>`) reste du texte ;
+  - aucun champ de jeton ou de clé n’existe dans le widget ;
+  - les totaux sont les mêmes à l’écran et dans les trois exports, et une cellule de total CSV est protégée contre les formules ;
+  - chaque cas des défauts P138 à P141 a été rejoué, à deux sessions quand il le fallait.
+- **Relevé complet du banc d’essai** : 39 tests et l’essai dans un vrai navigateur, 2 229 vérifications comptées (2 033 en alpha 0.73.11), aucun échec, aucun test hors délai ; le contrôle des bibliothèques (`npm run verifier`) est au vert. Par rapport à l’alpha 0.73.11, sept tests diffèrent, sans régression :
+  - la page d’accueil est plus longue (`t1`) ;
+  - deux tests à clics au hasard (`t2`, `t3`) suivent un autre chemin ;
+  - `t23` et `t28` ont une vérification de plus sur « Installer OTP », et `t34` trois libellés changés (lecture de plus de P139) ;
+  - `t38` compte trois vérifications de plus que dans le relevé de référence, pris avant sa version publiée en alpha 0.73.11 ;
+  - `t39` est nouveau.
+- **Essai dans un vrai navigateur (Chromium)** : 41 vérifications réussies, aucune violation de la barrière de sécurité. Les premiers pas ont été contrôlés à 400 pixels de large : plus aucun débordement.
+- Ces essais ont tourné sur le banc, pas dans le vrai Grist : d’où les contrôles ci-dessous.
+
+### À savoir
+
+- **« Effacer mes filtres mémorisés » efface aussi l’accueil organisé par la personne** (il est gardé au même endroit que les filtres). Elle retrouve alors l’accueil de son profil. Voir « Points laissés ouverts ».
+- **L’organisation personnelle est propre au navigateur** : sur un autre poste, la personne retrouve l’accueil de son profil.
+- **Une saisie dont la demande s’est perdue** (réseau coupé) peut, si elle arrive enfin à Grist, s’écrire après la saisie suivante. Après le message « Un enregistrement précédent ne répond pas… », vérifiez la ligne concernée.
+- **Annulation refusée** : la ligne reste telle que l’autre personne l’a laissée. Rien n’est mis à la corbeille ; il faut la corriger à la main si besoin.
+- **Colonne ajoutée par l’établissement dans une table du widget** : si c’est une formule, elle ne bloque pas l’annulation d’un ajout, à condition que le widget puisse lire la description des tables du document. Sinon, par prudence, l’annulation est refusée.
+- **Taille des réglages** : 60 000 caractères au plus pour l’accueil des profils, 100 000 pour les questions de l’aide. Au-delà, l’enregistrement est refusé avec un message.
+
+### Points laissés ouverts
+
+1. **P131 (listes d’envoi et publipostage), reporté.** À découper : listes d’envoi d’abord, ergonomie du publipostage ensuite, sur des cas réels.
+2. **P135 (visites guidées), reporté.** La liste des points à détailler est à établir avec le propriétaire, visite par visite (étapes à ajouter, écrans changés depuis leur écriture, visite des nouveautés). Une étape qui vise une tuile masquée est déjà sautée.
+3. **P136 (INE et INA dans FREGATA), reporté.** Une étude d’abord : quelles informations suivent l’élève d’une année à l’autre, service par service. Puis la saisine du DPO, car l’INE est un identifiant national.
+4. **À décider : « Effacer mes filtres mémorisés » et l’accueil organisé (P134).** Soit le protéger de l’effacement, soit le dire sur la carte et dans l’aide. Un défaut ancien s’y ajoute, présent dès l’alpha 0.73.11 : ce bouton vide la mémoire du navigateur sans remettre à zéro les filtres en cours, que l’écran suivant réécrit. Il mérite une proposition à part.
+5. **À décider : OTP dans la liste de mise en place de l’administration et dans l’onglet Synchronisation (P133).** Seuls les premiers pas et l’aide ont l’étape OTP. L’ajouter à la liste changerait le nombre d’étapes de cette liste et le rappel de l’accueil.
+6. **À compléter : ce qu’OTP écrit dans `Sync_metadata`.** Le widget en lit une ligne : `demarche_number`, `last_sync_at`, `last_sync_status`, `last_sync_duration`, `filters_hash` et `force_full_sync`. Les autres colonnes, les valeurs possibles du statut et le sens exact de `filters_hash` restent à décrire d’après la documentation d’OTP.
+7. **À vérifier : l’adresse d’OTP et les deux réseaux à autoriser**, dans la documentation d’OTP, et la procédure face aux écrans réels d’OTP et de Démarche Numérique.
+
+### Contrôles à faire après la publication
+
+| Où | À faire | Résultat attendu |
+|---|---|---|
+| Barre du haut | Recharger le document (Ctrl + F5) | « alpha 0.73.12 ». Le widget s’ouvre sur l’accueil. |
+| Accueil, puis un espace | Regarder le bas de la page, sur grand écran puis sur une fenêtre étroite (moins de 560 pixels) | Titre « Outils et aide », cartes alignées sans trou, une seule colonne sur fenêtre étroite, aucun défilement horizontal. Chaque carte s’ouvre au clic et avec la touche Entrée. |
+| Accueil, profil Administrateur | « Organiser l’accueil » › « l’accueil du profil « Secrétariat » » : masquer une tuile, en monter une, « Enregistrer » | Message « Accueil du profil « Secrétariat » enregistré. » |
+| Accueil, compte Secrétariat | Recharger | Tuile masquée absente, ordre réglé. La recherche de l’accueil trouve la page masquée et l’ouvre. |
+| Accueil, compte Secrétariat | « Organiser l’accueil » | Pas de choix de profil. Ranger son accueil, « Enregistrer », recharger : le choix est gardé ; « Revenir au réglage du profil » le défait. |
+| Compte Secrétariat ou lecteur Grist | Essayer d’écrire la clé `accueil_profils` ou `aide_questions` (par exemple en modifiant la table `Parametres_generaux` dans Grist) | Refus de Grist. |
+| Organiser l’accueil | Glisser une tuile dans Chrome, Firefox et Edge ; sur tablette, utiliser ↑ ↓ et « Masquer » | Le glisser marche dans un même espace, pas d’un espace à l’autre. Les boutons marchent au doigt (le glisser n’est pas attendu au tactile). |
+| Organiser l’accueil, puis « ↶ Annuler » | Enregistrer le réglage d’un profil, puis annuler | L’accueil revient au réglage précédent. |
+| Aide, profil Administrateur | Un chapitre › « Modifier ce chapitre » : corriger une question, en masquer une, en ajouter une, « Enregistrer » | Le chapitre montre le texte modifié et la question ajoutée ; la question masquée n’est plus trouvée par la recherche. Avec un compte Enseignant : même chapitre, sans bouton. |
+| Aide | « Revenir au texte d’origine » sur la question modifiée, « Afficher » sur la question masquée, ✕ sur la question ajoutée, « Enregistrer » | Le chapitre est de nouveau celui du widget. |
+| Premiers pas, dans un document d’essai neuf | Ouvrir le widget avant d’installer OTP, puis après la première synchronisation, « Vérifier de nouveau » | « n’existe pas encore », puis « ne contient encore aucun dossier », puis « ✓ OTP est installé » sans recharger. Aucun champ pour une clé. Les adresses sont du texte, sans lien. |
+| Premiers pas, fenêtre étroite | Étape « Installer OTP » | Adresses longues coupées, aucun débordement. |
+| Tableaux de travail › un tableau d’essai | Ajouter une colonne « Nombre », régler une somme et un sous-total par classe, ajouter une colonne calculée, saisir des valeurs | Total et sous-totaux mis à jour après chaque saisie ; « Total des N lignes affichées » ; un filtre change le total et le dit. |
+| Le même tableau | Exporter en PDF, Excel et CSV | Mêmes totaux dans les trois ; sous-totaux en gras dans le PDF ; feuille Excel « Toutes les classes » sans filtre automatique, onglets de classe avec filtre, ligne de total hors du filtre. |
+| Un tableau existant, sans total | Exporter en PDF, Excel et CSV | Fichiers identiques à ceux d’avant la mise à jour. |
+| Deux postes, deux comptes | Poste 1 : ajouter une pièce du dossier scolaire. Poste 2 : la compléter (note, lien). Poste 1 : « ↶ Annuler » | Annulation refusée avec le message ; la pièce garde la saisie du poste 2. |
+| Un poste | Ajouter une pièce, puis « ↶ Annuler » tout de suite | La pièce est supprimée, comme avant. |
+| Vie scolaire › Cahier d’internat | Couper le réseau, saisir une chambre, puis une remarque ; attendre 20 secondes ; rétablir le réseau | Le message « Un enregistrement précédent ne répond pas… » s’affiche, puis la remarque est enregistrée. Vérifier ensuite la ligne de l’élève. |
+| Lecteur d’écran (si possible) | Boutons ↑ ↓ et « Masquer » du mode « Organiser », champs de l’édition de l’aide | Libellés « Monter « … » », « Masquer la question N » ; état « appuyé » annoncé ; la position est annoncée après un déplacement. |
+
+Si la barre affiche encore « alpha 0.73.11 » après Ctrl + F5, attendez quelques minutes : GitHub Pages met un peu de temps à servir la nouvelle page.
+
+---
+
+
 ## Publication alpha 0.73.11 (propositions P120 à P129 : suites du lot 5)
 
 Cette publication referme les points laissés ouverts après le lot de sécurité 5 (propositions P120 à P129 de `docs/PROPOSITIONS.md`, où l’état de chacune est noté). Elle change le comportement du widget **à cinq endroits seulement** : les noms à lettres étrangères dans les PDF, les numéros de téléphone français dans les CSV, la liste des webmails autorisés, le contenu du lien du webmail dans les signalements, et la barrière de sécurité de la page (« Content-Security-Policy »). Tout le reste est identique à l’alpha 0.73.10 : mêmes écrans, mêmes textes, mêmes écritures dans Grist dans le même ordre, mêmes fichiers exportés.

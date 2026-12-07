@@ -16,7 +16,22 @@ function normaliserConfigTableau(conf) {
     classes: textesRelus(conf.classes), regimes: textesRelus(conf.regimes), cible: conf.cible === 'eleves' ? 'eleves' : 'classes', eleves: textesRelus(conf.eleves), dossier: typeof conf.dossier === 'string' ? conf.dossier : '',
     // propriétaire illisible : gardé « inconnu » plutôt qu'absent, pour que le partage reste réservé à l'administration
     proprietaire: !pr ? null : estDicoJSON(pr) ? { email: texteRelu(pr.email), profil: texteRelu(pr.profil) } : { email: '', profil: '' },
-    partage: { mode: P.mode === 'profils' ? 'profils' : 'tous', lecture: textesRelus(P.lecture), modification: textesRelus(P.modification) }, couleur: couleurSure(conf.couleur) };
+    partage: { mode: P.mode === 'profils' ? 'profils' : 'tous', lecture: textesRelus(P.lecture), modification: textesRelus(P.modification) }, couleur: couleurSure(conf.couleur),
+    ...normaliserTotauxTableau(conf) };
+}
+// P137 (alpha 0.73.12) : totaux, sous-totaux par classe et colonnes calculées, gardés dans la même Config. Ce qui est relu est ramené à des
+// valeurs connues : sorte de total de la liste TOTAUX_TAB, clé « s: », « c: » ou « k: » suivie d'un identifiant sans caractère spécial,
+// opération « somme » ou « difference » entre deux identifiants de colonne. Aucune formule n'est lue, gardée ni calculée : seulement ces choix.
+// Sortes de total : libellé dans l'éditeur, puis mot écrit devant la valeur dans la ligne de total (écran et exports)
+const TOTAUX_TAB = { somme: ['Somme', 'Somme'], moyenne: ['Moyenne', 'Moyenne'], remplies: ['Nombre de cases remplies', 'Remplies'], oui: ['Nombre de « oui »', 'Oui'] };
+const RE_CLE_TOTAL = /^[sck]:[A-Za-z0-9_-]{1,80}$/, CALCULEES_MAX = 10;
+function normaliserTotauxTableau(conf) {
+  const T = estDicoJSON(conf.totaux) ? conf.totaux : {}, totaux = {};
+  Object.keys(T).filter(k => RE_CLE_TOTAL.test(k) && typeof T[k] === 'string' && Object.prototype.hasOwnProperty.call(TOTAUX_TAB, T[k])).slice(0, 200).forEach(k => { totaux[k] = T[k]; });
+  const calculees = (Array.isArray(conf.calculees) ? conf.calculees : []).filter(k => estDicoJSON(k) && typeof k.id === 'string' && RE_ID_COLONNE.test(k.id)
+    && typeof k.a === 'string' && RE_ID_COLONNE.test(k.a) && typeof k.b === 'string' && RE_ID_COLONNE.test(k.b)).slice(0, CALCULEES_MAX)
+    .map(k => ({ id: k.id, nom: texteRelu(k.nom).slice(0, 80), op: k.op === 'difference' ? 'difference' : 'somme', a: k.a, b: k.b }));
+  return { totaux, sousTotaux: conf.sousTotaux === true, calculees };
 }
 function normaliserDossiersTab(conf) {
   const c = estDicoJSON(conf) ? conf : {};
@@ -79,6 +94,7 @@ async function relireValeursTableau() {
     const avant = el.value; el.value = v; if (el.value !== avant) n++;
   });
   if (n) etat(`${n} case${n > 1 ? 's' : ''} mise${n > 1 ? 's' : ''} à jour : saisie d’une autre personne`);
+  const t = (S.tableaux || []).find(x => x.id === id); if (t && (totauxTableau(t) || calculeesTableau(t).length)) majTotauxTableau(t);   // P137
   return true;
 }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') relireValeursTableau(); });
@@ -135,7 +151,9 @@ async function ecrireDossiers(liste, couleurs = (S.dossiersTab || {}).couleurs |
 // de valeurs, qui ne change que la date du tableau (P36)
 const signatureTableau = (nom, conf) => `${String(nom || 'Sans titre')}\n${configTableau({ ...normaliserConfigTableau(conf), dossier: '' })}`;
 // alpha 0.70 : « cible » eleves = élèves choisis un par un (numéros de dossier dans « eleves »), sinon classes et régimes cochés
-const configTableau = t => JSON.stringify({ sources: t.sources, colonnes: t.colonnes, classes: t.classes, regimes: t.regimes, cible: t.cible === 'eleves' ? 'eleves' : 'classes', eleves: t.cible === 'eleves' ? (t.eleves || []).map(String) : [], dossier: t.dossier || '', proprietaire: t.proprietaire || null, partage: t.partage || { mode: 'tous', lecture: [], modification: [] }, couleur: t.couleur || '' });
+const configTableau = t => JSON.stringify({ sources: t.sources, colonnes: t.colonnes, classes: t.classes, regimes: t.regimes, cible: t.cible === 'eleves' ? 'eleves' : 'classes', eleves: t.cible === 'eleves' ? (t.eleves || []).map(String) : [], dossier: t.dossier || '', proprietaire: t.proprietaire || null, partage: t.partage || { mode: 'tous', lecture: [], modification: [] }, couleur: t.couleur || '',
+  // P137 : écrits seulement s'ils servent ; un tableau sans total garde exactement la Config d'avant
+  ...(t.totaux && Object.keys(t.totaux).length ? { totaux: t.totaux } : {}), ...(t.sousTotaux ? { sousTotaux: true } : {}), ...(t.calculees && t.calculees.length ? { calculees: t.calculees } : {}) });
 // renommer ou supprimer un dossier : les tableaux et sous-dossiers suivent (supprimer remonte le contenu d'un niveau), leurs couleurs aussi
 async function deplacerDossier(ancien, nouveau) {
   const conv = d => (d === ancien ? nouveau : d.startsWith(ancien + '/') ? (nouveau ? nouveau + d.slice(ancien.length) : d.slice(ancien.length + 1)) : d);
@@ -254,6 +272,7 @@ const sourceProposee = s => !s.prot || voitProtege(s.prot), sourceVue = id => !!
 function vueEditeur() {
   const B = S.brouillon;
   if (!B) return aller('tableaux');
+  B.totaux = B.totaux || {}; B.calculees = B.calculees || [];   // P137
   const classes = classesPresentes(S.eleves);
   const regimes = regimesPresents(S.eleves);
   const groupes = [...new Set(SOURCES.filter(sourceProposee).map(s => s.groupe))];
@@ -298,6 +317,7 @@ function vueEditeur() {
           <button class="bouton danger" data-retirer="${i}">Retirer</button></span></div>`).join('')}</div>
       ${retirees.length ? `<p class="motifs-cas">${retirees.map(({ c, n }) => `Colonne « ${esc(c.nom)} » retirée${n ? ` : ses ${n} valeur${n > 1 ? 's' : ''} saisie${n > 1 ? 's' : ''} seront supprimées à l’enregistrement` : ' (aucune valeur saisie)'}`).join('<br>')}.</p>` : ''}
       <button class="bouton second" id="ed-ajouter">Ajouter une colonne</button></fieldset>
+    <fieldset class="ed-totaux"><legend>Totaux et colonnes calculées (facultatif)</legend><div id="ed-totaux">${totauxEditeurHTML(B)}</div></fieldset>
     <div class="actions">
       <button class="bouton" id="ed-enregistrer">${B.id ? 'Enregistrer les modifications' : 'Créer le tableau'}</button>
       <button class="bouton second" id="ed-annuler">Annuler</button>
@@ -316,6 +336,7 @@ function vueEditeur() {
   $('#vue').querySelectorAll('[data-liste]').forEach(cb => cb.addEventListener('change', () => {
     const l = B[cb.dataset.liste];
     if (cb.checked) { if (!l.includes(cb.value)) l.push(cb.value); } else l.splice(l.indexOf(cb.value), 1);
+    if (cb.dataset.liste === 'sources') rafraichirTotauxEditeur();   // P137 : une information cochée ou décochée a ou perd sa liste de total
   }));
   // alpha 0.70 : passer aux élèves choisis reprend les élèves des classes et régimes cochés, pour n'avoir plus qu'à ajouter ou retirer
   $('#vue').querySelectorAll('[data-ed-cible]').forEach(b => b.addEventListener('click', () => {
@@ -328,7 +349,9 @@ function vueEditeur() {
     const ligne = ev.target.closest('.col-travail'); if (!ligne) return;
     const c = B.colonnes[Number(ligne.dataset.i)]; c[ev.target.dataset.champ] = ev.target.value;
     if (ev.target.dataset.champ === 'type') ligne.querySelector('[data-champ=choix]').hidden = c.type !== 'choix';
+    if (ev.target.dataset.champ !== 'choix') rafraichirTotauxEditeur();   // P137 : nom et type d'une colonne dans les listes des totaux
   });
+  brancherTotauxEditeur(B);
   $('#ed-colonnes').addEventListener('click', ev => {
     const b = ev.target.closest('button'); if (!b) return;
     if (b.dataset.retirer !== undefined) { B.colonnes.splice(Number(b.dataset.retirer), 1); B.confirme = null; return vueEditeur(); }
@@ -357,6 +380,51 @@ function vueEditeur() {
   });
 }
 
+// ----- P137 : totaux et colonnes calculées dans l'éditeur. Tout se choisit dans des listes : aucune formule n'est écrite ni lue -----
+function totauxEditeurHTML(B) {
+  const T = B.totaux || {}, opt = (v, l, x) => `<option value="${v}" ${x === v ? 'selected' : ''}>${l}</option>`;
+  const choixTotal = (cle, nombre, lib, aria) => `<select data-total="${esc(cle)}" aria-label="${esc(aria)}">${opt('', 'Aucun total', T[cle] || '')}${totauxPermis({ nombre }).map(k => opt(k, esc(TOTAUX_TAB[k][0]), T[cle])).join('')}</select>`;
+  const ligne = (cle, nombre, lib) => `<label class="champ"><div class="lbl">${esc(lib)}</div>${choixTotal(cle, nombre, lib, `Total de la colonne ${lib}`)}</label>`;
+  // une information protégée n'a jamais de total (elle n'est pas proposée ici)
+  const infos = SOURCES.filter(x => B.sources.includes(x.id) && sourceProposee(x) && !x.prot), nomCol = (c, i) => c.nom.trim() || `Colonne n° ${i + 1}`;
+  const nombres = B.colonnes.map((c, i) => [c, i]).filter(([c]) => c.type === 'nombre');
+  const choixCol = (k, champ, aria) => `<select data-calc-champ="${champ}" aria-label="${esc(aria)}">${nombres.some(([c]) => c.id === k[champ]) ? '' : `<option value="${esc(k[champ] || '')}" selected>(colonne retirée ou qui n’est plus un nombre)</option>`}${nombres.map(([c, i]) => `<option value="${esc(c.id)}" ${c.id === k[champ] ? 'selected' : ''}>${esc(nomCol(c, i))}</option>`).join('')}</select>`;
+  return `<p class="aide">Par défaut, aucun total. Choisis un total pour chaque colonne utile : il s’affiche en bas du tableau. À l’écran, il porte sur les lignes affichées (classe et filtre). Dans les exports PDF, Excel et CSV, il porte sur toutes les lignes exportées : le filtre n’y est pas suivi.</p>
+    ${infos.length || B.colonnes.length ? `<div class="totaux-liste">${infos.map(x => ligne(`s:${x.id}`, SOURCES_NOMBRE.has(x.id), x.label)).join('')}${B.colonnes.map((c, i) => ligne(`c:${c.id}`, c.type === 'nombre', nomCol(c, i))).join('')}</div>` : '<p class="note">Choisis d’abord des informations ou des colonnes.</p>'}
+    <label style="display:block;margin-top:8px"><input type="checkbox" id="ed-soustotaux" ${B.sousTotaux ? 'checked' : ''}> Ajouter un sous-total par classe (quand le tableau en compte plusieurs)</label>
+    <h4>Colonnes calculées</h4>
+    <p class="aide">Somme ou différence de deux colonnes « Nombre » de ce tableau, pour chaque élève. Une case vide compte pour 0 ; le résultat reste vide si les deux cases sont vides ou si l’une ne contient pas un nombre. Une colonne calculée ne se saisit pas.</p>
+    ${B.calculees.map((k, i) => `<div class="col-calcul" data-k="${i}">
+      <input type="text" data-calc-champ="nom" value="${esc(k.nom)}" maxlength="80" placeholder="Nom de la colonne calculée" aria-label="Nom de la colonne calculée n° ${i + 1}">
+      ${choixCol(k, 'a', `Première colonne de la colonne calculée n° ${i + 1}`)}
+      <select data-calc-champ="op" aria-label="Opération de la colonne calculée n° ${i + 1}">${opt('somme', '+ (somme)', k.op)}${opt('difference', '− (différence)', k.op)}</select>
+      ${choixCol(k, 'b', `Seconde colonne de la colonne calculée n° ${i + 1}`)}
+      <label class="col-calcul-total">Total : ${choixTotal(`k:${k.id}`, true, '', `Total de la colonne calculée n° ${i + 1}`)}</label>
+      <button type="button" class="bouton danger" data-calc-retirer="${i}" aria-label="Retirer la colonne calculée n° ${i + 1}">Retirer</button></div>`).join('')}
+    ${nombres.length ? `<button type="button" class="bouton second" id="ed-calc-ajouter" ${B.calculees.length >= CALCULEES_MAX ? 'disabled' : ''}>Ajouter une colonne calculée</button>` : '<p class="note">Pour une colonne calculée, ajoute d’abord une colonne de travail de type « Nombre ».</p>'}`;
+}
+function rafraichirTotauxEditeur() { const z = $('#ed-totaux'); if (z && S.brouillon) z.innerHTML = totauxEditeurHTML(S.brouillon); }
+function brancherTotauxEditeur(B) {
+  const z = $('#ed-totaux'); if (!z) return;
+  z.addEventListener('change', ev => {
+    const el = ev.target;
+    if (el.dataset.total !== undefined) { if (Object.prototype.hasOwnProperty.call(TOTAUX_TAB, el.value)) B.totaux[el.dataset.total] = el.value; else delete B.totaux[el.dataset.total]; return; }
+    if (el.id === 'ed-soustotaux') { B.sousTotaux = el.checked; return; }
+    const k = el.closest('.col-calcul'); if (k && ['a', 'b', 'op'].includes(el.dataset.calcChamp)) B.calculees[Number(k.dataset.k)][el.dataset.calcChamp] = el.value;
+  });
+  z.addEventListener('input', ev => { const k = ev.target.closest('.col-calcul'); if (k && ev.target.dataset.calcChamp === 'nom') B.calculees[Number(k.dataset.k)].nom = ev.target.value; });
+  z.addEventListener('click', ev => {
+    const b = ev.target.closest('button'); if (!b) return;
+    if (b.dataset.calcRetirer !== undefined) { const [k] = B.calculees.splice(Number(b.dataset.calcRetirer), 1); if (k) delete B.totaux[`k:${k.id}`]; rafraichirTotauxEditeur(); const f = $('#ed-calc-ajouter'); if (f) f.focus(); return; }
+    if (b.id === 'ed-calc-ajouter' && B.calculees.length < CALCULEES_MAX) {
+      const n = B.colonnes.filter(c => c.type === 'nombre'), pris = new Set([...B.colonnes, ...B.calculees].map(x => x.id));
+      let id; do { id = 'k' + nouvelId().slice(1); } while (pris.has(id));
+      B.calculees.push({ id, nom: '', op: 'somme', a: (n[0] || {}).id || '', b: (n[1] || n[0] || {}).id || '' }); rafraichirTotauxEditeur();
+      const x = [...document.querySelectorAll('#ed-totaux .col-calcul [data-calc-champ=nom]')].pop(); if (x) x.focus();
+    }
+  });
+}
+
 // Colonnes de l'ancienne configuration (en mémoire) absentes du brouillon, avec le nombre de valeurs non vides saisies dans chacune
 function colonnesRetirees(B) {
   const ancien = B.id ? S.tableaux.find(t => t.id === B.id) : null; if (!ancien) return [];
@@ -374,6 +442,17 @@ async function enregistrerTableau() {
   if (sansNom.length) return erreur(`Colonne ${sansNom.map(([c, i]) => `n° ${i + 1}${(ancien.colonnes.find(x => x.id === c.id) || {}).nom ? ` (« ${(ancien.colonnes.find(x => x.id === c.id) || {}).nom} »)` : ''}`).join(', ')} sans nom : donne-lui un nom, ou clique sur « Retirer » si elle doit disparaître avec ses valeurs.`);
   B.colonnes = B.colonnes.filter(c => c.nom.trim());
   if (!B.sources.length && !B.colonnes.length) return erreur('Choisis au moins une information ou une colonne.');
+  // P137 : une colonne calculée laissée sans nom est ignorée (comme une colonne de travail) ; ses deux colonnes doivent être des nombres du tableau.
+  // Totaux gardés pour les seules colonnes du tableau, et seulement s'ils leur sont permis (jamais pour une information protégée) ; celui d'une
+  // information du formulaire inconnue en ce moment (formulaire pas encore lu) est gardé tel quel, sans être affiché
+  const nombres = new Set(B.colonnes.filter(c => c.type === 'nombre').map(c => c.id)), calc = (B.calculees || []).filter(k => String(k.nom || '').trim());
+  const casse = calc.find(k => !nombres.has(k.a) || !nombres.has(k.b));
+  if (casse) return erreur(`Colonne calculée « ${String(casse.nom).trim()} » : choisis deux colonnes de type « Nombre » du tableau (une colonne a été retirée ou n’est plus un nombre), ou retire-la.`);
+  B.calculees = calc.slice(0, CALCULEES_MAX).map(k => ({ id: k.id, nom: String(k.nom).trim().slice(0, 80), op: k.op === 'difference' ? 'difference' : 'somme', a: k.a, b: k.b }));
+  const tot = B.totaux || {}, permis = [...B.sources.map(id => ({ cle: `s:${id}`, inconnue: !SOURCE[id], prot: !!(SOURCE[id] || {}).prot, nombre: SOURCES_NOMBRE.has(id) })),
+    ...B.colonnes.map(c => ({ cle: `c:${c.id}`, nombre: c.type === 'nombre' })), ...B.calculees.map(k => ({ cle: `k:${k.id}`, nombre: true }))]
+    .filter(d => (d.inconnue ? Object.prototype.hasOwnProperty.call(TOTAUX_TAB, tot[d.cle]) : totauxPermis(d).includes(tot[d.cle])));
+  B.totaux = Object.fromEntries(permis.map(d => [d.cle, tot[d.cle]])); B.sousTotaux = !!B.sousTotaux;
   if (B.cible === 'eleves' && !(B.eleves || []).length) return erreur('Élèves choisis un par un : ajoute au moins un élève, ou reviens à « Par classe et régime ».');
   B.sources = SOURCES.map(s => s.id).filter(id => B.sources.includes(id)); // ordre logique
   if (B.partage) B.partage.lecture = [...new Set([...(B.partage.lecture || []), ...(B.partage.modification || [])])];   // modifier, c'est aussi voir
@@ -446,28 +525,82 @@ function feuillesTableau(t) {
   const L = lignesTableau(t), classes = [...new Set(L.map(e => e[COL.classe] || 'Sans classe'))].sort(triClasses);
   return classes.map(c => [c, L.filter(e => (e[COL.classe] || 'Sans classe') === c)]);
 }
+// ----- P137 (alpha 0.73.12) : un peu de tableur. Ligne de total en pied, sous-totaux par classe, colonnes calculées (somme ou différence de deux
+// colonnes « Nombre » choisies dans des listes). Aucune formule n'est saisie : ni eval, ni formule envoyée à Grist ou écrite dans un fichier ;
+// chaque total est calculé ici et écrit comme une valeur (texte), le même à l'écran et dans les trois exports (P26).
+// Un total ne porte que sur ce que le profil lit : une information protégée (prot) n'a jamais de total, et une valeur « non communiqué »
+// (colonne refusée par Grist) donne « non communiqué », jamais un nombre. Sans total ni colonne calculée, rien ne change à l'écran ni dans les exports.
+// Nombre saisi (la virgule est acceptée, comme à la saisie) : null si la case est vide, NaN si ce n'est pas un nombre
+const nombreTableau = v => { if (typeof v === 'number') return Number.isFinite(v) ? v : NaN; const x = String(v ?? '').trim(); if (!x) return null; const n = Number(x.replace(',', '.')); return Number.isFinite(n) ? n : NaN; };
+// Écriture française, sans les restes du calcul en virgule flottante (0,1 + 0,2 donne 0,3)
+const nombreFr = (n, dec = 6) => { const r = Number(n.toFixed(dec)); return String(Object.is(r, -0) ? 0 : r).replace('.', ','); };
+const SOURCES_NOMBRE = new Set(['age']);   // informations élève qui sont des nombres (somme et moyenne proposées)
+// Colonne calculée : vide si les deux cases sont vides ou si l'une ne contient pas un nombre ; une case vide compte pour 0 si l'autre est remplie
+function valeurCalculee(t, e, k) {
+  const v = id => nombreTableau((S.valeurs.get(cleValeurTableau(t.id, e[COL.dossier], id)) || {}).valeur), a = v(k.a), b = v(k.b);
+  if ((a === null && b === null) || Number.isNaN(a) || Number.isNaN(b)) return '';
+  return nombreFr(k.op === 'difference' ? (a || 0) - (b || 0) : (a || 0) + (b || 0));
+}
+// Colonnes calculées en état de marche : leurs deux colonnes existent encore et sont des nombres (sinon, la colonne n'est pas affichée)
+const calculeesTableau = t => (t.calculees || []).filter(k => [k.a, k.b].every(id => t.colonnes.some(c => c.id === id && c.type === 'nombre')));
+const totauxPermis = d => (d.prot ? [] : d.nombre ? ['somme', 'moyenne', 'remplies'] : ['remplies', 'oui']);
+// Colonnes affichées, dans l'ordre du tableau (informations lues, colonnes de travail, colonnes calculées) ; val(e) : la valeur comptée
+function colonnesTotaux(t) {
+  return [...t.sources.filter(sourceVue).map(id => ({ cle: `s:${id}`, prot: !!SOURCE[id].prot, nombre: SOURCES_NOMBRE.has(id), val: e => SOURCE[id].get(e) })),
+    ...t.colonnes.map(c => ({ cle: `c:${c.id}`, nombre: c.type === 'nombre', val: e => (S.valeurs.get(cleValeurTableau(t.id, e[COL.dossier], c.id)) || {}).valeur ?? '' })),
+    ...calculeesTableau(t).map(k => ({ cle: `k:${k.id}`, nombre: true, val: e => valeurCalculee(t, e, k) }))];
+}
+// Sorte de total de chaque colonne affichée ('' : aucun) ; null si le tableau n'a aucun total
+function totauxTableau(t) {
+  const T = t.totaux || {}, L = colonnesTotaux(t).map(d => (totauxPermis(d).includes(T[d.cle]) ? T[d.cle] : ''));
+  return L.some(Boolean) ? L : null;
+}
+function texteTotal(d, sorte, L) {
+  const V = L.map(d.val), lib = TOTAUX_TAB[sorte][1];
+  if (V.some(v => v === NON_COMMUNIQUE)) return NON_COMMUNIQUE;
+  if (sorte === 'remplies') return `${lib} : ${V.filter(v => String(v ?? '').trim() !== '').length}`;
+  if (sorte === 'oui') return `${lib} : ${V.filter(v => norm(v).trim() === 'oui').length}`;
+  const N = V.map(nombreTableau).filter(n => n !== null && !Number.isNaN(n)), s = N.reduce((a, b) => a + b, 0);
+  return sorte === 'somme' ? `${lib} : ${nombreFr(s)}` : `${lib} : ${N.length ? nombreFr(s / N.length, 2) : '–'}`;
+}
+const totalDe = (n, affichees) => `Total de${n > 1 ? 's' : ''} ${n} ligne${n > 1 ? 's' : ''}${affichees ? ` affichée${n > 1 ? 's' : ''}` : ''}`;
+const sousTotalDe = (c, n) => `Sous-total ${courtClasse(c)} : ${n} ligne${n > 1 ? 's' : ''}`;
+// Ligne de total des élèves L : le libellé occupe la première case, suivi du total de cette colonne s'il y en a un
+function ligneTotalTableau(t, L, libelle, sortes = totauxTableau(t)) {
+  if (!sortes) return null;
+  return colonnesTotaux(t).map((d, i) => { const x = sortes[i] ? texteTotal(d, sortes[i], L) : ''; return i ? x : [libelle, x].filter(Boolean).join(' · '); });
+}
+
 // P26 : PDF, Excel et CSV passent par la même préparation. Mêmes colonnes, mêmes valeurs (une case cochée vaut « X »), même règle pour les lignes :
 // la classe de l'onglet affiché si un onglet est choisi, sinon toutes les classes. Le filtre de recherche des lignes n'est suivi par aucun export
 // (les infobulles des boutons le disent). L'onglet ne compte que pour le tableau affiché.
 function preparerExportTableau(t) {
   const feuille = S.tabFeuilleDe === t.id ? (S.tabFeuille || '') : '';
-  const sources = t.sources.filter(sourceVue), entetes = [...sources.map(id => SOURCE[id].label), ...t.colonnes.map(c => c.nom)];
-  const ligne = e => [...sources.map(id => SOURCE[id].get(e) ?? ''), ...t.colonnes.map(c => valeurTravail(t, e, c))];
+  const sources = t.sources.filter(sourceVue), K = calculeesTableau(t), entetes = [...sources.map(id => SOURCE[id].label), ...t.colonnes.map(c => c.nom), ...K.map(k => k.nom)];
+  const ligne = e => [...sources.map(id => SOURCE[id].get(e) ?? ''), ...t.colonnes.map(c => valeurTravail(t, e, c)), ...K.map(k => valeurCalculee(t, e, k))];
   const feuilles = feuillesTableau(t).filter(([c]) => !feuille || c === feuille);
-  return { feuille, sources, entetes, ligne, feuilles, total: feuilles.reduce((n, [, l]) => n + l.length, 0), nom: `${t.nom}${feuille ? ` ${courtClasse(feuille)}` : ''}` };
+  // P137 : lignes des élèves de F (liste de [classe, élèves]), avec un sous-total après chaque classe si F en compte plusieurs (réglage du tableau),
+  // puis le total des lignes exportées. Sans total demandé : exactement les lignes d'avant
+  const sortes = totauxTableau(t), sous = !!(sortes && t.sousTotaux);
+  const corps = F => [...F.flatMap(([c, l]) => [...l.map(ligne), ...(sous && F.length > 1 ? [ligneTotalTableau(t, l, sousTotalDe(c, l.length), sortes)] : [])]),
+    ...(sortes ? [(L => ligneTotalTableau(t, L, totalDe(L.length), sortes))(F.flatMap(([, l]) => l))] : [])];
+  return { feuille, sources, entetes, ligne, feuilles, sortes, sous, corps, total: feuilles.reduce((n, [, l]) => n + l.length, 0), nom: `${t.nom}${feuille ? ` ${courtClasse(feuille)}` : ''}` };
 }
 // Ce que les exports contiennent, pour les infobulles des boutons
 function contenuExportTableau(t) {
   const X = preparerExportTableau(t), n = feuillesTableau(t).length;
-  return `${X.feuille ? `la classe affichée (${courtClasse(X.feuille)}) ; pour toutes les classes, reviens sur l’onglet « Toutes »` : n > 1 ? `les ${n} classes du tableau` : 'tous les élèves du tableau'}. Le filtre des lignes n’est pas suivi. Une case cochée vaut « X ».`;
+  return `${X.feuille ? `la classe affichée (${courtClasse(X.feuille)}) ; pour toutes les classes, reviens sur l’onglet « Toutes »` : n > 1 ? `les ${n} classes du tableau` : 'tous les élèves du tableau'}. Le filtre des lignes n’est pas suivi. Une case cochée vaut « X ».${X.sortes ? ' Les totaux portent sur toutes les lignes exportées.' : ''}`;
 }
 async function pdfTableau(t, parPage) {
   const O = await optionsDoc('tableau-travail');
-  const X = preparerExportTableau(t), { sources, entetes, feuilles, total } = X, ligne = e => X.ligne(e).map(v => String(v ?? ''));
+  const X = preparerExportTableau(t), { sources, entetes, feuilles, total, sortes } = X, ligne = e => X.ligne(e).map(v => String(v ?? ''));
   if (parPage === undefined) parPage = O.parClasse !== 'non';
   // Les colonnes à remplir à la main gardent une largeur confortable ; lignes et colonnes vides : modèle « Tableaux de travail »
   const largeurs = Object.fromEntries(t.colonnes.map((c, i) => [sources.length + i, c.type === 'case' ? 14 : c.type === 'date' ? 22 : undefined]).filter(([, w]) => w));
-  const sections = sectionsTravail(t.nom, entetes, feuilles.map(([c, l]) => [c, l.map(ligne)]), parPage, O, largeurs);
+  // P137 : sous-totaux (en gras, après les élèves de chaque classe) et total (pied du dernier tableau), les mêmes que dans le CSV et Excel
+  const totaux = sortes ? { sous: X.sous && feuilles.length > 1 ? feuilles.map(([c, l]) => ligneTotalTableau(t, l, sousTotalDe(c, l.length), sortes)) : null,
+    total: (L => ligneTotalTableau(t, L, totalDe(L.length), sortes))(feuilles.flatMap(([, l]) => l)) } : null;
+  const sections = sectionsTravail(t.nom, entetes, feuilles.map(([c, l]) => [c, l.map(ligne)]), parPage, O, largeurs, totaux);
   exporterPDF({ modele: 'tableau-travail', nom: X.nom, titre: t.nom, paysage: entetes.length + (Number(O.colonnesVides) || 0) > 5, bordsNets: t.colonnes.length > 0 || Number(O.colonnesVides) > 0,
     sousTitre: `${total} élève${total > 1 ? 's' : ''}${X.feuille ? ` · ${X.feuille}` : feuilles.length > 1 ? ` · ${feuilles.length} classes${parPage ? ', une par page' : ''}` : ''}`, sections });
 }
@@ -477,14 +610,16 @@ async function excelTableau(t) {
     // SheetJS 0.18.5 (lib/xlsx, alpha 0.73.5) : écriture seule. Ses failles connues touchent la LECTURE d'un classeur : ne jamais ajouter
     // XLSX.read ou readFile avec cette version (passer d'abord à 0.20.3 ou plus, voir lib/LISEZ-MOI.txt)
     if (!window.XLSX) await chargerLib('xlsx/0.18.5/xlsx.full.min.js');
-    const { entetes, ligne, feuilles, feuille, nom } = preparerExportTableau(t);
+    const { entetes, corps, feuilles, feuille, nom, sortes, sous } = preparerExportTableau(t);
     const wb = window.XLSX.utils.book_new(), noms = new Set();
     const nomFeuille = n => { let b = String(n).replace(/[[\]:*?/\\]/g, ' ').slice(0, 31).trim() || 'Feuille', x = b, k = 2; while (noms.has(x)) x = `${b.slice(0, 28)} ${k++}`; noms.add(x); return x; };
-    const ajouter = (nom, lignes) => { const ws = window.XLSX.utils.aoa_to_sheet([entetes, ...lignes]);
+    // P137 : la ligne de total (dernière ligne) reste hors du filtre automatique ; les cellules de total sont des textes, jamais des formules.
+    // Une feuille avec des sous-totaux par classe n'a pas de filtre automatique : un tri dans Excel mêlerait les sous-totaux aux élèves.
+    const ajouter = (nom, lignes, sousTotaux = false) => { const ws = window.XLSX.utils.aoa_to_sheet([entetes, ...lignes]);
       ws['!cols'] = entetes.map((h, i) => ({ wch: Math.min(40, Math.max(String(h).length, ...lignes.map(l => String(l[i] ?? '').length)) + 2) }));
-      ws['!autofilter'] = { ref: ws['!ref'] }; window.XLSX.utils.book_append_sheet(wb, ws, nomFeuille(nom)); };
-    if (feuilles.length > 1) ajouter('Toutes les classes', feuilles.flatMap(([, l]) => l).map(ligne));
-    feuilles.forEach(([c, l]) => ajouter(courtClasse(c), l.map(ligne)));
+      if (!sousTotaux) ws['!autofilter'] = { ref: sortes ? window.XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: lignes.length - 1, c: entetes.length - 1 } }) : ws['!ref'] }; window.XLSX.utils.book_append_sheet(wb, ws, nomFeuille(nom)); };
+    if (feuilles.length > 1) ajouter('Toutes les classes', corps(feuilles), sous);
+    feuilles.forEach(([c, l]) => ajouter(courtClasse(c), corps([[c, l]])));
     window.XLSX.writeFile(wb, `${nomDeFichier(nom)}.xlsx`);
     etat(`Classeur téléchargé : ${feuille ? `la classe affichée (${courtClasse(feuille)})` : `${feuilles.length} onglet${feuilles.length > 1 ? 's' : ''} de classe`}`);
   } catch (err) { etat(''); erreur(`Création du fichier Excel impossible : ${err.message}. Tu peux utiliser le CSV.`); }
@@ -498,6 +633,9 @@ async function vueTableau() {
   if (S.tabFeuilleDe !== t.id) { S.tabFeuille = ''; S.tabFeuilleDe = t.id; S.tabElevesOuvert = false; }
   const feuilles = feuillesTableau(t);
   if (S.tabFeuille && !feuilles.some(([c]) => c === S.tabFeuille)) S.tabFeuille = '';
+  // P137 : avec des sous-totaux par classe (onglet « Toutes »), le tableau ne se trie pas par un clic sur un en-tête, ni par un tri mémorisé :
+  // les lignes de sous-total, dans le même corps que les élèves, seraient mêlées aux élèves. L'onglet d'une classe (sans sous-total) se trie.
+  const sousTotauxPossibles = !!(totauxTableau(t) && t.sousTotaux && !S.tabFeuille && feuilles.length > 1);
   $('#vue').innerHTML = `<div class="page page-classeur" style="max-width:none">
     <h1>${esc(t.nom)} ${pastilleProfil(t)}</h1>
     ${t.cible === 'eleves' ? `<p class="note">${resumeElevesTab(t)}</p>` : ''}
@@ -517,10 +655,10 @@ async function vueTableau() {
     </div>
     ${S.tabEditable && t.cible === 'eleves' && S.tabElevesOuvert ? `<section class="tab-eleves-panneau" aria-label="Élèves du tableau">${choixElevesHTML('tv', 'tv', t.eleves, { quoi: 'au tableau', titre: 'Élèves du tableau' })}
       <p class="note">Chaque ajout ou retrait est enregistré aussitôt ; les valeurs déjà saisies pour un élève retiré sont gardées s’il revient.</p></section>` : ''}
-    <div class="conteneur-table"><table class="travail"><thead><tr>
+    <div class="conteneur-table"><table class="travail${sousTotauxPossibles ? ' sans-tri' : ''}"><thead><tr>
       ${t.sources.filter(sourceVue).map(id => `<th>${esc(SOURCE[id].label)} <span class="cadenas" title="Donnée ${SERVICE_INSCRIPTION}, non modifiable">(lecture seule)</span></th>`).join('')}
-      ${t.colonnes.map(c => `<th class="t">${esc(c.nom)}</th>`).join('')}
-    </tr></thead><tbody id="tab-corps"></tbody></table></div>
+      ${t.colonnes.map(c => `<th class="t">${esc(c.nom)}</th>`).join('')}${calculeesTableau(t).map(k => `<th>${esc(k.nom)} <span class="cadenas" title="${esc(`Colonne calculée : ${nomColonneTab(t, k.a)} ${k.op === 'difference' ? '−' : '+'} ${nomColonneTab(t, k.b)}`)}">(calculée)</span></th>`).join('')}
+    </tr></thead><tbody id="tab-corps"></tbody>${totauxTableau(t) ? '<tfoot id="tab-pied"></tfoot>' : ''}</table></div>
     ${feuilles.length > 1 ? `<nav class="onglets-feuilles" aria-label="Classes">${[['', `Toutes (${feuilles.reduce((n, [, l]) => n + l.length, 0)})`], ...feuilles.map(([c, l]) => [c, `${courtClasse(c)} (${l.length})`])].map(([c, l]) =>
       `<button data-feuille="${esc(c)}" aria-pressed="${S.tabFeuille === c}">${esc(l)}</button>`).join('')}</nav>` : ''}</div>`;
   remplirCorps(t);
@@ -529,6 +667,7 @@ async function vueTableau() {
   if ($('#tab-modifier')) $('#tab-modifier').addEventListener('click', () => {
     S.brouillon = { id: t.id, nom: t.nom, classes: [...t.classes], regimes: [...t.regimes], cible: t.cible, eleves: [...(t.eleves || [])], sources: [...t.sources], colonnes: t.colonnes.map(c => ({ ...c })),
       dossier: t.dossier || '', proprietaire: t.proprietaire, partage: { mode: 'tous', lecture: [], modification: [], ...cloner(t.partage || {}) }, couleur: t.couleur || '',
+      totaux: { ...(t.totaux || {}) }, sousTotaux: !!t.sousTotaux, calculees: (t.calculees || []).map(k => ({ ...k })),   // P137 : totaux et colonnes calculées du tableau
       modifie: t.modifie || '', dossierOuvert: t.dossier || '', signature: signatureTableau(t.nom, t) };   // alpha 0.73 (lot 3) : date de la version ouverte, comparée à celle de Grist à l'enregistrement (P36 : et sa composition)
     aller('editeur');
   });
@@ -536,9 +675,13 @@ async function vueTableau() {
   // sinon les deux tableaux partageraient leurs valeurs ; les informations que le profil ne lit pas ne sont pas copiées
   if ($('#tab-dupliquer')) $('#tab-dupliquer').addEventListener('click', () => {
     const pris = new Set(t.colonnes.map(c => c.id)), neuf = () => { let x; do { x = nouvelId(); } while (pris.has(x)); pris.add(x); return x; };
+    const nouv = new Map(), colonnes = t.colonnes.map(c => { const id = neuf(); nouv.set(c.id, id); return { ...c, id }; });
+    // P137 : totaux et colonnes calculées suivent les nouveaux identifiants ; pas de total copié pour une information que le profil ne lit pas
+    const totaux = Object.fromEntries(Object.entries(t.totaux || {}).filter(([k]) => !k.startsWith('s:') || sourceVue(k.slice(2))).map(([k, v]) => [k.startsWith('c:') ? `c:${nouv.get(k.slice(2)) || k.slice(2)}` : k, v]));
     S.brouillon = { id: null, nom: `${t.nom} (copie)`, classes: [...t.classes], regimes: [...t.regimes], cible: t.cible, eleves: [...(t.eleves || [])], sources: t.sources.filter(sourceVue),
-      colonnes: t.colonnes.map(c => ({ ...c, id: neuf() })), dossier: t.dossier || '', proprietaire: { email: S.moi || '', profil: S.profil || '' },
-      partage: { mode: 'tous', lecture: [], modification: [], ...cloner(t.partage || {}) }, couleur: t.couleur || '' };
+      colonnes, dossier: t.dossier || '', proprietaire: { email: S.moi || '', profil: S.profil || '' },
+      partage: { mode: 'tous', lecture: [], modification: [], ...cloner(t.partage || {}) }, couleur: t.couleur || '',
+      totaux, sousTotaux: !!t.sousTotaux, calculees: (t.calculees || []).map(k => ({ ...k, a: nouv.get(k.a) || k.a, b: nouv.get(k.b) || k.b })) };
     aller('editeur');
   });
   if ($('#tab-eleves')) $('#tab-eleves').addEventListener('click', () => { S.tabElevesOuvert = !S.tabElevesOuvert; vueTableau(); if (S.tabElevesOuvert) { const x = $('[data-tv-cherche]'); if (x) x.focus(); } });
@@ -564,14 +707,16 @@ async function vueTableau() {
     el.style.borderColor = ''; el.removeAttribute('aria-invalid');
     if (S.tabMsgNombre && $('#erreur').textContent === S.tabMsgNombre) erreur('');
     S.tabMsgNombre = null;
-    enregistrerValeur(t.id, td.dataset.dossier, td.dataset.col, v);
+    const fait = enregistrerValeur(t.id, td.dataset.dossier, td.dataset.col, v);
+    if (totauxTableau(t) || calculeesTableau(t).length) fait.then(() => majTotauxTableau(t));   // P137 : totaux et colonnes calculées suivent la saisie
   };
   corps.addEventListener('change', sauver);
   corps.addEventListener('keydown', ev => {
     if (ev.key !== 'Enter' || ev.target.tagName !== 'INPUT') return;
     ev.preventDefault();
     const td = ev.target.closest('td'), tr = td.parentElement, idx = [...tr.children].indexOf(td);
-    const suivant = tr.nextElementSibling && tr.nextElementSibling.children[idx].querySelector('input,select');
+    let tr2 = tr.nextElementSibling; while (tr2 && tr2.classList.contains('ligne-total')) tr2 = tr2.nextElementSibling;   // P137 : un sous-total est sauté
+    const suivant = tr2 && tr2.children[idx] && tr2.children[idx].querySelector('input,select');
     ev.target.blur(); if (suivant) suivant.focus();
   });
 }
@@ -592,18 +737,45 @@ function celluleTravail(t, c, e) {
 
 function remplirCorps(t) {
   const q = norm(S.qTab).trim();
-  const sources = t.sources.filter(sourceVue);
+  const sources = t.sources.filter(sourceVue), K = calculeesTableau(t);
   const lignes = lignesTableau(t).filter(e => (!S.tabFeuille || (e[COL.classe] || 'Sans classe') === S.tabFeuille) && (!q || norm(sources.map(id => SOURCE[id].get(e)).join(' ') + ' ' +
     t.colonnes.map(c => (S.valeurs.get(cleValeurTableau(t.id, e[COL.dossier], c.id)) || {}).valeur || '').join(' ')).includes(q)));
   $('#tab-compteur').textContent = `${lignes.length} élève${lignes.length > 1 ? 's' : ''}`;
-  $('#tab-corps').innerHTML = lignes.map(e => `<tr>${sources.map(id => `<td class="s">${esc(SOURCE[id].get(e))}</td>`).join('')}${t.colonnes.map(c => celluleTravail(t, c, e)).join('')}</tr>`).join('')
-    || `<tr><td colspan="${sources.length + t.colonnes.length}" class="vide">Aucun élève.</td></tr>`;
+  const tr = e => `<tr>${sources.map(id => `<td class="s">${esc(SOURCE[id].get(e))}</td>`).join('')}${t.colonnes.map(c => celluleTravail(t, c, e)).join('')}${K.map(k => `<td class="s calc" data-calc="${esc(k.id)}" data-dossier="${esc(e[COL.dossier])}">${esc(valeurCalculee(t, e, k))}</td>`).join('')}</tr>`;
+  // P137 : lignes affichées gardées pour mettre à jour totaux et colonnes calculées après une saisie, sans refaire le tableau (le curseur reste en place)
+  S.tabAffiches = lignes;
+  const Z = totauxEcranTableau(t, lignes);
+  $('#tab-corps').innerHTML = (Z && Z.groupes ? Z.groupes.map(([c, l]) => l.map(tr).join('') + ligneTotalHTML(Z.sous(c, l), `data-sous-total="${esc(c)}"`)).join('') : lignes.map(tr).join(''))
+    || `<tr><td colspan="${sources.length + t.colonnes.length + K.length}" class="vide">Aucun élève.</td></tr>`;
+  if (Z && $('#tab-pied')) $('#tab-pied').innerHTML = ligneTotalHTML(Z.total);
+}
+// ----- P137 : totaux à l'écran. Ils portent sur les lignes affichées (onglet de classe et filtre) et le disent ; sous-totaux par classe sur
+// l'onglet « Toutes », quand les lignes affichées sont de plusieurs classes -----
+const nomColonneTab = (t, id) => (t.colonnes.find(c => c.id === id) || {}).nom || '?';
+const ligneTotalHTML = (L, attr = '') => `<tr class="ligne-total"${attr ? ` ${attr}` : ''}>${L.map((x, i) => (i ? `<td>${esc(x)}</td>` : `<th scope="row">${esc(x)}</th>`)).join('')}</tr>`;
+function totauxEcranTableau(t, lignes) {
+  const sortes = totauxTableau(t); if (!sortes) return null;
+  const G = t.sousTotaux && !S.tabFeuille ? feuillesTableau(t).map(([c]) => [c, lignes.filter(e => (e[COL.classe] || 'Sans classe') === c)]).filter(([, l]) => l.length) : [];
+  const q = String(S.qTab || '').trim();
+  return { groupes: G.length > 1 ? G : null, sous: (c, l) => ligneTotalTableau(t, l, sousTotalDe(c, l.length), sortes),
+    total: ligneTotalTableau(t, lignes, `${totalDe(lignes.length, true)}${S.tabFeuille ? ` (${courtClasse(S.tabFeuille)})` : ''}${q ? ` · filtre « ${q} »` : ''}`, sortes) };
+}
+// Après une saisie ou une relecture : colonnes calculées des lignes affichées, sous-totaux et total, mis à jour sur place
+function majTotauxTableau(t) {
+  if (S.page !== 'tableau' || S.tableauId !== t.id || !$('#tab-corps')) return;
+  const K = calculeesTableau(t), L = S.tabAffiches || [];
+  if (K.length) { const parDossier = new Map(L.map(e => [String(e[COL.dossier]), e]));
+    $('#tab-corps').querySelectorAll('td[data-calc]').forEach(td => { const e = parDossier.get(td.dataset.dossier), k = K.find(x => x.id === td.dataset.calc); if (e && k) td.textContent = valeurCalculee(t, e, k); }); }
+  const Z = totauxEcranTableau(t, L); if (!Z) return;
+  if (Z.groupes) $('#tab-corps').querySelectorAll('tr[data-sous-total]').forEach(r => { const g = Z.groupes.find(([c]) => c === r.dataset.sousTotal); if (g) r.outerHTML = ligneTotalHTML(Z.sous(...g), `data-sous-total="${esc(g[0])}"`); });
+  if ($('#tab-pied')) $('#tab-pied').innerHTML = ligneTotalHTML(Z.total);
 }
 
 // Même fichier que les autres CSV (telechargerCSV, module 02 : cellules neutralisées, alpha 0.73.5) ; nom de fichier : sa propre règle, gardée (P98) ; mêmes lignes et mêmes valeurs que le PDF et Excel (P26)
 function exporterCSV(t) {
-  const { entetes, ligne, feuilles, nom } = preparerExportTableau(t);
-  telechargerCSV(nom.replace(/[\\/:*?"<>|]/g, '_'), entetes, feuilles.flatMap(([, l]) => l).map(ligne));
+  const { entetes, corps, feuilles, nom } = preparerExportTableau(t);
+  // P137 : une cellule de total passe par celluleCSV comme les autres (telechargerCSV)
+  telechargerCSV(nom.replace(/[\\/:*?"<>|]/g, '_'), entetes, corps(feuilles));
 }
 
 // ----- Réponses du formulaire proposées comme colonnes (alpha 0.72 ; P117 : venu du module 28, appelé par appliquerFormulaire) -----

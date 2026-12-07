@@ -27,7 +27,10 @@ function actionDonneesExamen(e, piece, data) {
 // alpha 0.73 (lot 3) : le dossier scolaire est relu juste avant d'écrire ; fn s'applique à la version de Grist, pas à la copie en mémoire
 // P86 : il n'est plus relu une seconde fois après l'écriture ; la copie qui vient d'être lue reçoit ce qui a été écrit (ecrireDsc, section Dossier scolaire).
 // Lecture sans réponse (demande perdue) : rien n'est écrit (lireDscPourEcrire), la ligne de l'élève serait créée une seconde fois d'après une copie vide.
-async function majDonneesExamen(e, piece, fn) {
+// P141 (alpha 0.73.12) : mis en file avec les autres enregistrements du dossier scolaire (enFile, module 02) : une dispense d'EPS cochée deux fois
+// de suite, ou deux aménagements ajoutés coup sur coup, se suivent au lieu de lire tous deux la table avant l'écriture de l'autre.
+const majDonneesExamen = (e, piece, fn) => enFile(T_DSC, () => majDonneesExamenSeule(e, piece, fn));
+async function majDonneesExamenSeule(e, piece, fn) {
   await assurerTableDossier(); const lue = await lireDscPourEcrire();
   const data = cloner(donneesExamen(e, piece)); fn(data);
   const a = actionDonneesExamen(e, piece, data);
@@ -52,17 +55,31 @@ const majDispense = (e, v) => majDonneesExamen(e, 'examen:eps', d => { if (v && 
 // Dates limites par classe
 const reglagesExamens = () => (S.exaRef && typeof S.exaRef === 'object' ? S.exaRef : {});
 const dateLimiteExamen = c => { const v = ((reglagesExamens().classes || {})[c] || {}).dateLimite; return typeof v === 'string' ? v : ''; };
-async function enregistrerDateLimite(c, fr) {
+// P141 (alpha 0.73.12) : dans la même file que les autres enregistrements du dossier scolaire (enFile, module 02)
+const enregistrerDateLimite = (c, fr) => enFile(T_DSC, () => enregistrerDateLimiteSeule(c, fr));
+// P140 (alpha 0.73.12) : annuler la date qui a CRÉÉ la ligne des dates limites supprimait la ligne, avec les dates posées depuis par d'autres
+// personnes. Si la ligne relue a changé depuis sa création, seule la date posée est retirée des dates relues (la ligne et les autres dates
+// restent) ; si une autre personne a depuis changé la date de cette même classe, l'annulation est refusée (annulerDerniere, module 20).
+function retirerDatePosee(c, fr) {
+  return r => {
+    let R = null; try { R = JSON.parse(r.Donnees || 'null'); } catch (err) { R = null; }
+    if (!R || typeof R !== 'object' || Array.isArray(R) || !R.classes || typeof R.classes !== 'object' || !R.classes[c] || R.classes[c].dateLimite !== fr) return null;
+    const N = cloner(R); delete N.classes[c].dateLimite;
+    return ['UpdateRecord', T_DSC, r.id, { Donnees: JSON.stringify(N) }];
+  };
+}
+async function enregistrerDateLimiteSeule(c, fr) {
   await assurerTableDossier();
   // P86 : la copie en mémoire est mise à jour par l'écriture (ecrireDsc), sans relire tout le dossier scolaire après ; la table est alors lue juste
   // avant (lireAvantDsc, section Dossier scolaire) : la date est posée sur les dates que Grist vient de donner, et la ligne des dates limites créée
   // entre-temps par une autre personne est modifiée, pas créée une seconde fois. Lecture sans réponse : rien n'est écrit (lireAvantDsc)
+  // P139 (alpha 0.73.12) : la table est lue dans tous les cas (premier enregistrement de la session, compte non reconnu compris)
   const lue = await lireAvantDsc();
   const R = cloner(reglagesExamens()); R.classes = R.classes || {}; R.classes[c] = { ...(R.classes[c] || {}), dateLimite: fr }; if (!fr) delete R.classes[c].dateLimite;
   const json = JSON.stringify(R);
   await ecrireDsc(S.exaRefLigne ? ['UpdateRecord', T_DSC, S.exaRefLigne.id, { Donnees: json }]
     : ['AddRecord', T_DSC, null, { Dossier: '_examens', Piece: '_examens', Libelle: 'Examens : dates limites d’inscription par classe', Service: '', Statut: '', Lien: '', Validite: '', Note: '', Donnees: json }],
-  { libelle: `date limite d’inscription (${courtClasse(c)})`, ...(lue ? { avant: { [T_DSC]: lue } } : {}) });
+  { libelle: `date limite d’inscription (${courtClasse(c)})`, ...(lue ? { avant: { [T_DSC]: lue } } : {}), ...(S.exaRefLigne || !fr ? {} : { siLigneChangee: retirerDatePosee(c, fr) }) });
 }
 const joursAvant = s => { const d = dmy(s); return d ? Math.round((d - aujourdhuiUTC()) / 864e5) : null; };
 const badgeLimite = s => { const j = joursAvant(s); if (j === null) return '<span class="limite vide">date limite non fixée</span>';
@@ -172,7 +189,8 @@ function vueInscriptionsExamens() {
   v.querySelectorAll('[data-exa-classe]').forEach(b => b.addEventListener('click', () => { S.exaClasse = b.dataset.exaClasse || null; S.exaQ = ''; vueExamens(); }));
   v.querySelectorAll('[data-exa-limite]').forEach(i => i.addEventListener('change', async () => {
     const cl = i.dataset.exaLimite, fr = frDeIso(i.value);
-    try { await enregistrerDateLimite(cl, fr); etat(fr ? `Date limite d’inscription de ${courtClasse(cl)} : ${fr}` : `Date limite de ${courtClasse(cl)} retirée`); vueExamens(); }
+    const ici = vueNotee();
+    try { await enregistrerDateLimite(cl, fr); etat(fr ? `Date limite d’inscription de ${courtClasse(cl)} : ${fr}` : `Date limite de ${courtClasse(cl)} retirée`); if (ici()) vueExamens(); }
     catch (err) { erreur('Enregistrement impossible (droits insuffisants ?) : ' + err.message); } }));
   v.querySelectorAll('[data-exa-ajout-piece]').forEach(b => b.addEventListener('click', async () => {
     try { await ajouterPieceDossier(b.dataset.exaAjoutPiece); etat('Pièce ajoutée à la liste du dossier scolaire'); vueExamens(); } catch (err) { erreur('Ajout impossible (droits insuffisants ?) : ' + err.message); } }));

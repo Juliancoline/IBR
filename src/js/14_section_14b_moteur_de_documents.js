@@ -277,14 +277,19 @@ function sectionsStatistiques(chiffres, graphes, O = {}) {
         : { titre: g.titre, entetes: ['', 'Élèves', '%'], lignes: g.d.map(([l, n]) => [l, String(n), `${Math.round(n / tot * 100)} %`]), largeurs: { 0: 90, 1: 20, 2: 18 }, droite: [1, 2], note: g.note }; })];
 }
 // Tableau de travail : une section par classe (ou une seule, séparée par classe), lignes et colonnes vides du modèle
-function sectionsTravail(nomT, entetes, feuilles, parPage, O = {}, largeurs = {}) {
+// P137 (alpha 0.73.12) : totaux facultatifs { sous: une ligne par classe ou null, total } (tableaux de travail, module 08). Le sous-total d'une classe
+// suit ses élèves (avant les lignes vides), en gras ; le total est le pied du dernier tableau. Sans totaux, les sections sont celles d'avant.
+function sectionsTravail(nomT, entetes, feuilles, parPage, O = {}, largeurs = {}, totaux = null) {
   const nv = Math.max(0, Math.min(4, Number(O.colonnesVides) || 0)), lv = Math.max(0, Math.min(15, Number(O.lignesVides) || 0));
   const ent = [...entetes, ...Array.from({ length: nv }, (_, i) => (O.titreColonnesVides ? `${O.titreColonnesVides}${nv > 1 ? ` ${i + 1}` : ''}` : ' '))];
   const comp = l => [...l, ...Array(nv).fill('')], vides = () => Array.from({ length: lv }, () => Array(ent.length).fill(''));
   const lg = { ...largeurs, ...Object.fromEntries(Array.from({ length: nv }, (_, i) => [entetes.length + i, 26])) };
-  if (parPage) return feuilles.map(([c, l], i) => ({ titre: `${i ? `${nomT} · ` : ''}${c} (${l.length} élève${l.length > 1 ? 's' : ''})`, nouvellePage: i > 0, entetes: ent, lignes: [...l.map(comp), ...vides()], largeurs: lg }));
-  const f = feuilles.flatMap(([c, l]) => Array(l.length + lv).fill(c));
-  return [{ entetes: ent, lignes: feuilles.flatMap(([, l]) => [...l.map(comp), ...vides()]), largeurs: lg, separer: i => f[i] || '' }];
+  const st = i => (totaux && totaux.sous ? [comp(totaux.sous[i])] : []), pied = totaux ? { pied: comp(totaux.total), piedFinal: true } : {};
+  if (parPage) return feuilles.map(([c, l], i) => ({ titre: `${i ? `${nomT} · ` : ''}${c} (${l.length} élève${l.length > 1 ? 's' : ''})`, nouvellePage: i > 0, entetes: ent, lignes: [...l.map(comp), ...st(i), ...vides()], largeurs: lg,
+    ...(totaux && totaux.sous ? { gras: r => r === l.length } : {}), ...(i === feuilles.length - 1 ? pied : {}) }));
+  const f = feuilles.flatMap(([c, l], i) => Array(l.length + st(i).length + lv).fill(c));
+  const gras = new Set(); let r = 0; feuilles.forEach(([, l], i) => { r += l.length; if (st(i).length) gras.add(r++); r += lv; });
+  return [{ entetes: ent, lignes: feuilles.flatMap(([, l], i) => [...l.map(comp), ...st(i), ...vides()]), largeurs: lg, separer: i => f[i] || '', ...(gras.size ? { gras: i => gras.has(i) } : {}), ...pied }];
 }
 
 // ----- Aperçu en direct : le vrai PDF, avec des données d'exemple, affiché page par page (pdf.js) -----

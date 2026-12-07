@@ -47,7 +47,8 @@ function nettoyerOctobre(o) {
 async function chargerHistorique() {
   S.historique = {}; S.historiqueLigne = null;
   try {
-    const { ligne, valeur } = await paramLire('effectifs_historiques');
+    const { ligne, valeur, lignes, echec } = await paramLire('effectifs_historiques');
+    if (!echec) { lireAccueilProfils(lignes); lireAideQuestions(lignes); }   // P134, P132 (alpha 0.73.12) : même table, relue ici après « ↶ Annuler » ou une restauration (registre des tables)
     S.historiqueLigne = ligne; if (valeur) { try { S.historique = nettoyerHistorique(JSON.parse(valeur || '{}')); } catch (e) { /* ignoré */ } }
     S.historique = (valeur ? S.historique : null) || {};
   } catch (e) { /* facultatif */ }

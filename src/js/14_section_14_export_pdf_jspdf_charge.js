@@ -169,9 +169,12 @@ function decouperParGroupe(sc) {
   sc.lignes.forEach((l, i) => { let g = ''; try { g = sc.separer(i); } catch (e) { g = ''; }
     if (!cur || g !== cur.g) { const debut = i;
       cur = { ...sc, g, lignes: [], separer: null, nouvellePage: out.length > 0, titre: [sc.titre, g].filter(Boolean).join(' · '),
-        griser: sc.griser ? (r, c) => sc.griser(debut + r, c) : null, barres: sc.barres ? { ...sc.barres, valeurs: sc.barres.valeurs.slice(debut) } : null };
+        griser: sc.griser ? (r, c) => sc.griser(debut + r, c) : null, barres: sc.barres ? { ...sc.barres, valeurs: sc.barres.valeurs.slice(debut) } : null,
+        ...(sc.gras ? { gras: r => sc.gras(debut + r) } : {}) };
       out.push(cur); }
     cur.lignes.push(l); });
+  // P137 (alpha 0.73.12) : un pied « final » (total d'un tableau de travail) ne se répète pas sous chaque groupe : seulement sous le dernier
+  if (sc.piedFinal) out.forEach((x, i) => { if (i < out.length - 1) x.pied = null; });
   return out;
 }
 
@@ -234,7 +237,8 @@ async function exporterPDF({ modele = '', nom, titre, sousTitre = '', entetes, l
           bodyStyles: sc.hauteur || minH ? { minCellHeight: Math.max(sc.hauteur || 0, minH), valign: 'middle' } : {},
           columnStyles: Object.fromEntries([...dr.map(i => [i, { halign: 'right' }]), ...Object.entries(lg).map(([i, w]) => [i, { cellWidth: w, ...(dr.includes(Number(i)) ? { halign: 'right' } : {}) }])]),
           // Case grisée (ex. mercredi soir pour les élèves qui rentrent chez eux)
-          didParseCell: d => { try { if (d.section === 'body' && sc.griser && sc.griser(d.row.index, d.column.index)) d.cell.styles.fillColor = [190, 190, 190]; } catch (e) { /* ignoré */ } },
+          didParseCell: d => { try { if (d.section === 'body' && sc.griser && sc.griser(d.row.index, d.column.index)) d.cell.styles.fillColor = [190, 190, 190];
+            if (d.section === 'body' && sc.gras && sc.gras(d.row.index)) d.cell.styles.fontStyle = 'bold'; } catch (e) { /* ignoré */ } },   // P137 : sous-totaux en gras
           didDrawCell: d => {
             // Barre proportionnelle (PDF des statistiques)
             if (d.section === 'body' && sc.barres && d.column.index === sc.barres.col) {

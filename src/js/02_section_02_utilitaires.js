@@ -125,8 +125,30 @@ async function arreterSansLecture(table, quoi) {
 // tôt de remplacer la copie d'une lecture partie plus tard : depart() rend ce numéro, arrivee(n) dit si la lecture n peut poser sa copie (aucune
 // lecture partie après elle n'a déjà posé la sienne). Une lecture écartée est refaite par son appelant (dans le doute, relire).
 const ordreLectures = () => { let parti = 0, pose = 0; return { depart: () => ++parti, arrivee: n => (n > pose ? ((pose = n), true) : false) }; };
+// P141 (alpha 0.73.12) : enregistrements d'une même table mis en file. Deux saisies coup sur coup (chambre puis remarque, deux nuits de week-end,
+// double clic sur une pièce ou une dispense) lisaient la table avant que l'écriture de la première soit revenue : la seconde créait une seconde
+// ligne, ou écrasait la première saisie. enFile(cle, fn) lance fn seulement quand l'enregistrement précédent de la même file est fini, réussi
+// ou non : un échec ne bloque pas les suivants, et chaque appelant reçoit son propre résultat (ou sa propre erreur). Pas de file dans une file
+// (fn ne doit pas rappeler enFile avec la même clé : elle s'attendrait elle-même).
+// L'attente est bornée (delaiFile) : une demande à Grist qui ne revient jamais (connexion perdue) bloquerait sinon toutes les saisies suivantes
+// de la table jusqu'au rechargement, sans message. Passé ce délai, l'enregistrement suivant part quand même et le bandeau le dit ; il relit la
+// table avant d'écrire, comme toujours (lecture d'avant écriture de chaque enregistrement).
+let delaiFile = 20000;
+const MSG_FILE_BLOQUEE = 'Un enregistrement précédent ne répond pas (connexion à Grist ?). Le suivant part quand même : vérifie ensuite ce qui a été enregistré.';
+const _files = new Map();
+function enFile(cle, fn) {
+  const avant = _files.get(cle);
+  const depart = !avant ? Promise.resolve() : new Promise(fini => {
+    const m = setTimeout(() => { erreur(MSG_FILE_BLOQUEE); fini(); }, delaiFile);
+    avant.then(() => { clearTimeout(m); fini(); });
+  });
+  const p = depart.then(() => fn());
+  const fin = p.then(() => {}, () => {});
+  _files.set(cle, fin); fin.then(() => { if (_files.get(cle) === fin) _files.delete(cle); });
+  return p;
+}
 // Toute écriture passe par ici : les suppressions vont dans la corbeille et l'action peut être annulée
-// (opts : sansAnnulation, sansCorbeille, libelle, colonnesSauvegardees)
+// (opts : sansAnnulation, sansCorbeille, libelle, colonnesSauvegardees ; avant et siLigneChangee : voir executerSuivi et annulerDerniere, module 20)
 // Retirer une colonne efface son contenu hors corbeille et hors « Annuler » : refusé tant que l'appelant n'a pas sauvegardé ce contenu (lot 3)
 function appliquerActions(actions, opts = {}) {
   if (actions.some(a => a[0] === 'AddTable' || a[0] === 'RemoveTable' || a[0] === 'RenameTable')) { _tables = null; return grist.docApi.applyUserActions(actions); }
@@ -142,12 +164,19 @@ function erreur(msg) {
 }
 // P18 : le ✕ du bandeau d'erreur le ferme sans attendre un changement de page
 if ($('#erreur-fermer')) $('#erreur-fermer').addEventListener('click', () => erreur(''));
+// P141 (alpha 0.73.12) : vue notée avant un enregistrement mis en file ; la file peut faire attendre (saisies précédentes de la même table), et
+// la page peut avoir changé entre-temps : ici() dit si la même page (et le même cahier, le même plan…) est encore
+// affichée (etat : ce qui distingue la vue dans la page, relu avant et après). Sinon, rien n'est redessiné (l'ancienne page le serait par-dessus
+// la nouvelle, comme P138 pour les recherches).
+const vueNotee = (etat = () => null) => { const page = S.page, v = etat(); return () => S.page === page && etat() === v; };
 // Recherche à la frappe (alpha 0.67) : la page n'est redessinée qu'une fois la frappe posée, le curseur reste en place
 // P76 : « surPlace » pour un champ que l'affichage ne refait pas (annuaire, filtre des lignes d'un tableau de travail) : même attente, mais le champ
 // restant en place il n'y a pas de curseur à remettre ; celui qui est déjà passé à un autre champ (touche Tab) n'est pas ramené dans la recherche.
+// P138 (alpha 0.73.12) : la page affichée au moment de la frappe est notée ; si une autre page a été ouverte avant la fin de l'attente, rien n'est
+// redessiné (l'ancienne page aurait été dessinée par-dessus la nouvelle). Une page à onglets (examens) garde son nom de page : sa recherche marche.
 function rechercheVive(sel, fixer, rendre, delai = 140, surPlace = false) {
   const i = $(sel); if (!i) return; let m = null;
-  i.addEventListener('input', ev => { fixer(ev.target.value); clearTimeout(m); m = setTimeout(async () => { if (surPlace) return rendre();
+  i.addEventListener('input', ev => { fixer(ev.target.value); clearTimeout(m); const page = S.page; m = setTimeout(async () => { if (S.page !== page) return; if (surPlace) return rendre();
     const avant = $(sel), p = avant ? avant.selectionStart : null; await rendre();
     const j = $(sel); if (j && p !== null) { j.focus(); try { j.setSelectionRange(p, p); } catch (e) { /* type sans curseur */ } } }, delai); });
 }

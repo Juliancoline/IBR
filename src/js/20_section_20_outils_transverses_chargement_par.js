@@ -117,6 +117,8 @@ async function chargerAnnee() {
     [S.regimesLigne, S.refRegimesSauve] = lire('regimes');
     // P67 : service des notes de chaque profil ({ profil : service }) ; autre chose qu'un objet : aucun réglage
     [S.servNotesLigne, S.servicesProfils] = lire('services_notes'); if (!estDicoJSON(S.servicesProfils)) S.servicesProfils = null;
+    lireAccueilProfils(lignes);   // P134 (alpha 0.73.12) : organisation de l'accueil de chaque profil (module 05)
+    lireAideQuestions(lignes);   // P132 (alpha 0.73.12) : questions de l'aide réglées par l'établissement (module 05 bis)
     appliquerClasses();
   } catch (e) { /* réglages par défaut */ }
 }
@@ -266,9 +268,11 @@ function preparerTris(v, seulement = null) {
     });
   });
 }
+// P134 (alpha 0.73.12) : « accueilPerso », organisation de l'accueil choisie par la personne (nettoyée à chaque lecture, module 05)
 const FILTRES_MEMO = ['modeElevesMemo', 'fClasse', 'fRegime', 'fStatutE', 'statClasse', 'fStatut', 'fClasseF', 'fChamp', 'pClasse', 'pCas', 'pLot', 'pPeriode', 'pRegime', 'pDem', 'pBoursF', 'pLotT', 'pModeF', 'pVue',
   'ongletStats', 'vuePluri', 'ongletTarifs', 'aOnglet', 'aClasse', 'aRegime', 'aAut', 'aVal', 'aTri', 'cClasse', 'cTri', 'oOnglet', 'oClasse', 'oRegime', 'infOnglet', 'infClasse', 'infRegime',
-  'mapFiltre', 'elOnglet', 'discOnglet', 'weClasse', 'tabParPage', 'ongletJournal', 'accMode', 'tris', 'dscClasse', 'dscMode', 'dscIncomplets', 'exaOnglet', 'exaClasse', 'exaIncomplets', 'amClasse', 'amExamens', 'ppGroupe'];
+  'mapFiltre', 'elOnglet', 'discOnglet', 'weClasse', 'tabParPage', 'ongletJournal', 'accMode', 'tris', 'dscClasse', 'dscMode', 'dscIncomplets', 'exaOnglet', 'exaClasse', 'exaIncomplets', 'amClasse', 'amExamens', 'ppGroupe',
+  'accueilPerso'];
 const cleFiltres = () => `gestion-eleves:filtres:${S.moi || 'anonyme'}`;
 let _filtresMemo = '';
 function memoriserFiltres() {
@@ -397,7 +401,7 @@ function inverser(actions, retours, avant) {
 const tableLue = T => !!T && typeof T === 'object' && Array.isArray(T.id);
 async function executerSuivi(actions, opts) {
   const suivies = actions.filter(a => OPS_LIGNES.has(a[0]) && !HORS_SUIVI.has(a[1]));
-  if (!suivies.length || (opts.sansAnnulation && opts.sansCorbeille)) return grist.docApi.applyUserActions(actions);
+  if (!suivies.length || (opts.sansAnnulation && opts.sansCorbeille)) return grist.docApi.applyUserActions(actions).then(r => { if (opts.sansAnnulation) noterSurCreations(suivies); return r; });
   const versCorbeille = a => /Remove/.test(a[0]) && !HORS_CORBEILLE.has(a[1]);
   const corbeille = !opts.sansCorbeille && suivies.some(versCorbeille) && (await listerTables().catch(() => [])).includes(T_CORB);
   // État d'avant pour les lignes modifiées ou supprimées (une lecture par table concernée)
@@ -413,11 +417,14 @@ async function executerSuivi(actions, opts) {
   }
   const toutes = corb.length ? [...actions, ['BulkAddRecord', T_CORB, corb.map(() => null), Object.fromEntries(['Table', 'Domaine', 'Libelle', 'Lot', 'Donnees'].map(k => [k, corb.map(c => c[k])]))]] : actions;
   const r = await grist.docApi.applyUserActions(toutes);
+  if (opts.sansAnnulation) noterSurCreations(suivies);
   if (!opts.sansAnnulation) {
     const inv = inverser(actions, r.retValues || [], avant);
     const idsCorb = corb.length ? (r.retValues || [])[actions.length] : null;
     if (inv.length && Array.isArray(idsCorb) && idsCorb.length) inv.push(['BulkRemoveRecord', T_CORB, idsCorb]);   // annuler une suppression la retire aussi de la corbeille
-    if (inv.length) { S.annulations.push({ libelle: opts.libelle || libelleActions(actions), le: new Date(), actions: inv, tables: [...new Set(suivies.map(a => a[1]))] }); if (S.annulations.length > 20) S.annulations.shift(); majBoutonAnnuler(); }
+    // P140 (alpha 0.73.12) : les lignes créées sont notées avec ce qui y a été écrit, pour les relire avant d'annuler (annulerDerniere)
+    const creations = lignesCreees(actions, r.retValues || [], opts.siLigneChangee);
+    if (inv.length) { S.annulations.push({ libelle: opts.libelle || libelleActions(actions), le: new Date(), actions: inv, tables: [...new Set(suivies.map(a => a[1]))], ...(creations.length ? { creations } : {}) }); if (S.annulations.length > 20) S.annulations.shift(); majBoutonAnnuler(); }
   }
   return corb.length ? { ...r, retValues: (r.retValues || []).slice(0, actions.length) } : r;
 }
@@ -438,11 +445,94 @@ function majBoutonAnnuler() {
   const m = $('#menu-annuler'); if (m) { m.hidden = !d; if (d) m.textContent = `↶ Annuler la dernière action (${d.libelle})`; }
   if (typeof ajusterBarre === 'function') ajusterBarre();
 }
+// ----- P140 (alpha 0.73.12) : annuler une création, c'est supprimer la ligne créée ; elle est d'abord relue -----
+// Une autre personne a pu compléter la ligne entre-temps (pièce du dossier scolaire, ligne de vie scolaire…) : sa saisie disparaîtrait avec elle,
+// sans corbeille. Chaque ligne créée par une action annulable est donc notée avec les valeurs envoyées (lignesCreees, appelée par executerSuivi),
+// puis relue juste avant l'annulation (une lecture par table, seulement quand l'action à annuler a créé des lignes) :
+//  - ligne telle qu'elle a été créée : elle est supprimée, comme avant ;
+//  - ligne changée depuis : l'annulation est refusée en entier (rien n'est écrit) et le message le dit, sauf si l'appelant a donné une autre façon
+//    d'annuler (opts.siLigneChangee(ligne relue) → une action à la place de la suppression, ou null pour refuser ; dates limites d'examen, module 25) ;
+//  - ligne absente de la lecture (déjà supprimée, ou non lue par ce profil) : rien ne change par rapport à avant (la suppression est tentée).
+// « Changée » : une colonne envoyée à la création n'a plus la même valeur ; une colonne non envoyée n'est plus vide (une autre personne y a
+// écrit) ; ou Modifie_par désigne une autre adresse que celle de la personne connectée (quand elle est connue). Ne sont pas comparées : les
+// colonnes de formule connues (FORMULES_CONNUES, comme pour la restauration), les colonnes de trace remplies par Grist (« …_le », « …_par »,
+// Le, Auteur, Email, Date_heure, sauf si elles ont été envoyées), ni Modifie_le, dont la valeur à la création n'est pas connue sans une lecture
+// de plus à chaque création (une modification par une autre personne change de toute façon le contenu ou Modifie_par). Une colonne refusée
+// par les règles est absente de la lecture : elle n'est pas comparée.
+// Reprise de l'alpha 0.73.12 après relecture : (1) une écriture sans annulation faite ensuite par la même personne sur la ligne créée (date de
+// saisie d'un tableau de travail, renumérotation d'un avoir) met à jour les valeurs notées (noterSurCreations) : elle n'est plus prise pour la
+// saisie d'une autre personne ; (2) une colonne non envoyée remplie n'est comptée comme saisie que si Grist ne la calcule pas : une colonne de
+// formule ajoutée par l'établissement dans une table du widget ne bloque plus l'annulation (colonnesFormules, lue seulement dans ce cas).
+const MSG_LIGNE_COMPLETEE = 'Une autre personne a complété cette ligne depuis : elle n’est pas supprimée. Corrige-la à la main si besoin.';
+const colonneDeTrace = k => /_(le|par)$/i.test(k) || ['Le', 'Auteur', 'Email', 'Date_heure'].includes(k);
+const valeurComparee = v => { const x = v === null || v === undefined ? '' : typeof v === 'object' ? JSON.stringify(v) : String(v); return /^(true|false)$/i.test(x) ? x.toLowerCase() : x; };
+const VIDES = new Set(['', '0', 'false', '[]', '["L"]']);
+const memeValeur = (a, b) => { const x = valeurComparee(a), y = valeurComparee(b); return x === y || (VIDES.has(x) && VIDES.has(y)); };
+function lignesCreees(actions, retours, siLigneChangee) {
+  const L = [];
+  actions.forEach((a, i) => {
+    const [op, t] = a; if (HORS_SUIVI.has(t) || t === T_JOU) return;
+    if (op === 'AddRecord' && retours[i]) L.push({ t, id: retours[i], champs: a[3] || {}, siLigneChangee });
+    else if (op === 'BulkAddRecord' && Array.isArray(retours[i])) retours[i].forEach((id, j) => { if (id) L.push({ t, id, champs: Object.fromEntries(Object.entries(a[3] || {}).map(([k, v]) => [k, (v || [])[j]])) }); });
+  });
+  return L;
+}
+// Rend true (ligne changée), ou la liste des colonnes non envoyées qui ne sont plus vides ([] : ligne telle qu'elle a été créée). Ces colonnes
+// sont jugées par actionsAnnulation : une colonne de formule ajoutée par l'établissement (Grist la remplit lui-même) n'est pas une saisie.
+function ligneChangee(t, r, champs) {
+  const data = colonnesRestituables(t, r);
+  if (Object.entries(champs).some(([k, v]) => k in data && !memeValeur(v, data[k]))) return true;
+  const par = typeof r.Modifie_par === 'string' ? r.Modifie_par.trim().toLowerCase() : '';
+  if (!('Modifie_par' in champs) && !!S.moi && !!par && !par.endsWith(`(${S.moi})`)) return true;
+  return Object.entries(data).filter(([k, v]) => !(k in champs) && !colonneDeTrace(k) && !VIDES.has(valeurComparee(v))).map(([k]) => k);
+}
+// Colonnes de la table t calculées par Grist (formule, ou formule de déclenchement), d'après la description des tables (_grist_Tables,
+// _grist_Tables_column) : lue seulement quand une colonne non envoyée est remplie, une fois par annulation. null : description non lisible, table
+// inconnue ou colonnes masquées par Grist ; dans le doute, ces colonnes restent comptées comme saisies (l'annulation est refusée, rien n'est perdu).
+async function colonnesFormules(t, memo) {
+  if (!('meta' in memo)) { try { memo.meta = { t: enLignes(await grist.docApi.fetchTable('_grist_Tables')), c: enLignes(await grist.docApi.fetchTable('_grist_Tables_column')) }; } catch (e) { memo.meta = null; } }
+  const M = memo.meta; if (!M || M.c.some(c => !c.colId || !c.parentId)) return null;
+  const ref = (M.t.find(x => x.tableId === t) || {}).id; if (!ref) return null;
+  return new Set(M.c.filter(c => c.parentId === ref && (c.isFormula || String(c.formula || '').trim())).map(c => String(c.colId)));
+}
+// Écriture sans annulation (date de saisie d'un tableau, renumérotation d'un avoir…) faite par la personne elle-même sur une ligne qu'elle a
+// créée : ce qui a été écrit est ajouté à la ligne notée, pour que l'annulation de la création ne la prenne pas pour une saisie d'une autre personne.
+function noterSurCreations(actions) {
+  const C = S.annulations.flatMap(d => d.creations || []); if (!C.length) return;
+  actions.forEach(a => {
+    const [op, t] = a; if (op !== 'UpdateRecord' && op !== 'BulkUpdateRecord') return;
+    const ids = op === 'UpdateRecord' ? [a[2]] : a[2];
+    ids.forEach((id, j) => C.filter(c => c.t === t && c.id === id).forEach(c => {
+      Object.entries(a[3] || {}).forEach(([k, v]) => { c.champs[k] = op === 'UpdateRecord' ? v : (v || [])[j]; }); }));
+  });
+}
+// Actions à appliquer pour annuler d (null : annulation refusée, une ligne créée a été changée depuis). Lecture impossible : l'erreur remonte.
+async function actionsAnnulation(d) {
+  const C = d.creations || []; if (!C.length) return d.actions;
+  const tables = [...new Set(C.map(c => c.t))], lues = {};
+  await Promise.all(tables.map(async t => { lues[t] = await grist.docApi.fetchTable(t); }));
+  let actions = d.actions; const memo = {};
+  for (const c of C) {
+    const T = lues[c.t], i = T && Array.isArray(T.id) ? T.id.indexOf(c.id) : -1; if (i < 0) continue;
+    const r = Object.fromEntries(Object.keys(T).map(k => [k, T[k][i]]));
+    const ecart = ligneChangee(c.t, r, c.champs);
+    if (ecart !== true) { if (!ecart.length) continue; const F = await colonnesFormules(c.t, memo); if (F && ecart.every(k => F.has(k))) continue; }
+    const autre = typeof c.siLigneChangee === 'function' ? c.siLigneChangee(r) : null;
+    if (!autre || !actions.some(a => a[0] === 'RemoveRecord' && a[1] === c.t && a[2] === c.id)) return null;
+    actions = actions.map(a => (a[0] === 'RemoveRecord' && a[1] === c.t && a[2] === c.id ? autre : a));
+  }
+  return actions;
+}
 async function annulerDerniere() {
   const d = S.annulations.pop(); majBoutonAnnuler(); if (!d) return;
   try {
     etat('Annulation…');
-    await appliquerActions(d.actions, { sansAnnulation: true, sansCorbeille: true });
+    let actions;
+    try { actions = await actionsAnnulation(d); }
+    catch (err) { S.annulations.push(d); majBoutonAnnuler(); etat(''); erreur(`Annulation impossible (${d.libelle}) : la ligne créée n’a pas pu être relue, rien n’a été annulé. Réessaie.`); return; }
+    // refusée : rien n'est écrit ; les tables sont relues pour montrer la ligne telle que l'autre personne l'a laissée
+    if (!actions) { await rechargerTables(d.tables); etat(''); rendre(); erreur(`Annulation refusée (${d.libelle}). ${MSG_LIGNE_COMPLETEE}`); return; }
+    await appliquerActions(actions, { sansAnnulation: true, sansCorbeille: true });
     await rechargerTables(d.tables); etat(`Action annulée : ${d.libelle}`); rendre();
   } catch (err) { etat(''); erreur(`Annulation impossible (${d.libelle}) : ${err.message}. Les données ont pu être modifiées entre-temps.`); }
 }

@@ -12,6 +12,12 @@ const S = {
   // Accueil et aide (modules 05, 05 bis) : recherche de l'accueil, rubrique et recherche de l'aide, chiffres et alertes de l'accueil
   accQ: '', accMode: 'eleves', aideService: undefined, aideRecherche: undefined, aideBrouillon: undefined, _aTraiter: undefined, _mvtFregata: 0,
   alerteProtection: undefined,
+  // P134 (alpha 0.73.12) : organisation de l'accueil (module 05) : réglage de chaque profil (Parametres_generaux, clé « accueil_profils ») et sa
+  // ligne, préférence de la personne (filtres mémorisés, FILTRES_MEMO, module 20), mode « Organiser l'accueil » en cours ; null : aucun
+  accueilProfils: null, accueilProfilsLigne: null, accueilPerso: null, accOrganiser: null,
+  // P132 (alpha 0.73.12) : questions de l'aide modifiées, masquées ou ajoutées par l'établissement (Parametres_generaux, clé « aide_questions »,
+  // module 05 bis) et sa ligne ; brouillon de l'édition d'un chapitre ; null : aucun
+  aideQuestions: null, aideQuestionsLigne: null, aideQBrouillon: null,
   // Connexion, profils et droits (modules 17, 30) : personne connectée, profils, utilisateurs, onglet de l'administration, installation ;
   // nomMoi n'est jamais rempli (lu seulement par la corbeille des notes, module 26, qui se rabat sur moi)
   moi: null, moiExact: null, nomMoi: undefined, droits: null, profil: null, profilsActifs: false, utilisateurs: [], droitsProfils: [],
@@ -35,6 +41,7 @@ const S = {
   // Tableaux de travail (module 08) : tableaux, valeurs, tableau ouvert, brouillon, file d'écriture, saisies en cours, dossiers, tri et recherche
   tablesPretes: false, tableaux: [], valeurs: new Map(), tableauId: null, brouillon: null, qTab: '', confirmer: false, file: new Map(),
   tabFeuille: '', tabFeuilleDe: null, tabParPage: null, tabSaisies: 0, tabEnCours: 0, tabDates: null, valeursLuesLe: 0, tabMsgNombre: null,
+  tabAffiches: null,   // P137 (alpha 0.73.12) : élèves des lignes affichées du tableau ouvert (totaux et colonnes calculées mis à jour après une saisie)
   _minuteurTableau: null, tabDossier: undefined, tabQ: undefined, tabTri: undefined, dossiersTab: undefined, confDossier: undefined,
   tabEditable: undefined, tabElevesOuvert: undefined,
   // FREGATA et suivi des modifications (modules 05 ter, 09, 10) : export lu, décisions, corrections, journal, filtres, intégration, messagerie
@@ -344,6 +351,8 @@ function aller(page) {
   if (S.premiersPas && S.pret) { if (page !== 'premiers' && elevesReconnus()) S.premiersPas = false; else if (!PAGES_PREMIERS_PAS.has(page)) page = 'premiers'; }
   memoriserPage(page);
   if (!peutVoir(page)) { etat('Ce chapitre n’est pas ouvert à ton profil.'); page = 'menu'; }
+  // P134 : le mode « Organiser l'accueil » se ferme quand on quitte l'accueil ou l'espace où il a été ouvert
+  if (S.accOrganiser && (page !== 'menu' || S.service !== S.accOrganiser.service)) S.accOrganiser = null;
   const nouvelle = S.page !== page;   // une autre page s'ouvre en haut, pas à la hauteur de la précédente (alpha 0.67)
   S.page = page; S.confirmer = false; S.esConfSuppr = null; if (page !== 'menu' && serviceDePage(page)) S.service = serviceDePage(page); else if (page !== 'menu') S.service = null;
   $('#barre').classList.add('visible'); rendreBarre();
@@ -392,7 +401,7 @@ function appliquerProfil() {
     if (!peutModifier('Intendance')) v.querySelectorAll('[data-boursier]').forEach(x => { x.disabled = true; x.title = 'Ton profil ne permet pas de modifier cette information'; });
   }
 }
-function ouvrir(page) { if (!peutQuitterPage()) return; if (page === 'infirmerie') S.infFiche = null; if (page === 'eleves') { S.modeEleves = MODES_ELEVES.includes(S.modeElevesMemo) ? S.modeElevesMemo : 'effectifs'; S.classeListe = null; S.ficheDirecte = false; } if (page === 'cahiers') S.cahier = null; if (page === 'plans') { S.planCourant = null; S.planTemp = null; S.planEdition = null; } aller(page); }
+function ouvrir(page) { if (!peutQuitterPage()) return; S.accOrganiser = null; if (page === 'infirmerie') S.infFiche = null; if (page === 'eleves') { S.modeEleves = MODES_ELEVES.includes(S.modeElevesMemo) ? S.modeElevesMemo : 'effectifs'; S.classeListe = null; S.ficheDirecte = false; } if (page === 'cahiers') S.cahier = null; if (page === 'plans') { S.planCourant = null; S.planTemp = null; S.planEdition = null; } aller(page); }
 // Ouvre la fiche d'un élève sur l'onglet voulu (sans effet si le profil n'ouvre pas la page Élèves)
 function ouvrirFiche(id, onglet = 'eleve') { if (!peutQuitterPage()) return; S.ficheDirecte = true; S.selection = id; S.edition = false; S.confSuppr = false; S.modeEleves = 'fiches'; S.fStatutE = 'tous'; S.q = ''; S.fClasse = ''; S.fRegime = ''; S.onglet = onglet; aller('eleves'); }
 document.querySelectorAll('#barre [data-aller]').forEach(b => b.addEventListener('click', () => { if (b.dataset.aller === 'menu') S.service = null; ouvrir(b.dataset.aller); }));

@@ -1,4 +1,4 @@
-// Onglet JavaScript du widget : Gestion des élèves alpha 0.73.11 (Interface Beau Regard : sécurité renforcée, installation par URL)
+// Onglet JavaScript du widget : Gestion des élèves alpha 0.73.12 (Interface Beau Regard : sécurité renforcée, installation par URL)
 // Source du widget : table Demarche_<numéro>_champs de l'établissement (synchronisée depuis Démarche Numérique, jamais modifiée ici)
 // Niveau d'accès requis : « Accès complet » (pour créer et remplir les tableaux de travail)
 
@@ -67,7 +67,7 @@ const titreEtab = () => (ETAB.titre || ETAB.nom || 'Gestion des élèves').toUpp
 // Nom de la mise à jour, affiché dans la barre et sur l'accueil (historique : document « Versions et tests »). Seule source du numéro (P95) :
 // construire.js le recopie dans l'en-tête de dist/widget_eleves_JS.js et dans le commentaire de tête de index.html (marque {VERSION_WIDGET}
 // de 00_en_tete.js et de src/widget.html), et s'arrête si README.md ou LISEZ-MOI.txt annoncent une autre série (alpha 0.73).
-const VERSION_WIDGET = 'alpha 0.73.11';
+const VERSION_WIDGET = 'alpha 0.73.12';
 // Identité « Interface Beau Regard » (alpha 0.65, espaces complétés en alpha 0.66) : une couleur de pastille par espace, le monogramme reste en bleu France
 const COULEURS_ESPACE = { accueil: '#6A6AF4', eleves: '#CF96A5', stats: '#868696', tableaux: '#A3876A', intendance: '#B5830A', viesco: '#00877A', secretariat: '#6B3D96', infirmerie: '#A3305A', admin: '#6A6AF4' };
 const SANS_OBJET = 'sans objet';
@@ -321,8 +321,30 @@ async function arreterSansLecture(table, quoi) {
 // tôt de remplacer la copie d'une lecture partie plus tard : depart() rend ce numéro, arrivee(n) dit si la lecture n peut poser sa copie (aucune
 // lecture partie après elle n'a déjà posé la sienne). Une lecture écartée est refaite par son appelant (dans le doute, relire).
 const ordreLectures = () => { let parti = 0, pose = 0; return { depart: () => ++parti, arrivee: n => (n > pose ? ((pose = n), true) : false) }; };
+// P141 (alpha 0.73.12) : enregistrements d'une même table mis en file. Deux saisies coup sur coup (chambre puis remarque, deux nuits de week-end,
+// double clic sur une pièce ou une dispense) lisaient la table avant que l'écriture de la première soit revenue : la seconde créait une seconde
+// ligne, ou écrasait la première saisie. enFile(cle, fn) lance fn seulement quand l'enregistrement précédent de la même file est fini, réussi
+// ou non : un échec ne bloque pas les suivants, et chaque appelant reçoit son propre résultat (ou sa propre erreur). Pas de file dans une file
+// (fn ne doit pas rappeler enFile avec la même clé : elle s'attendrait elle-même).
+// L'attente est bornée (delaiFile) : une demande à Grist qui ne revient jamais (connexion perdue) bloquerait sinon toutes les saisies suivantes
+// de la table jusqu'au rechargement, sans message. Passé ce délai, l'enregistrement suivant part quand même et le bandeau le dit ; il relit la
+// table avant d'écrire, comme toujours (lecture d'avant écriture de chaque enregistrement).
+let delaiFile = 20000;
+const MSG_FILE_BLOQUEE = 'Un enregistrement précédent ne répond pas (connexion à Grist ?). Le suivant part quand même : vérifie ensuite ce qui a été enregistré.';
+const _files = new Map();
+function enFile(cle, fn) {
+  const avant = _files.get(cle);
+  const depart = !avant ? Promise.resolve() : new Promise(fini => {
+    const m = setTimeout(() => { erreur(MSG_FILE_BLOQUEE); fini(); }, delaiFile);
+    avant.then(() => { clearTimeout(m); fini(); });
+  });
+  const p = depart.then(() => fn());
+  const fin = p.then(() => {}, () => {});
+  _files.set(cle, fin); fin.then(() => { if (_files.get(cle) === fin) _files.delete(cle); });
+  return p;
+}
 // Toute écriture passe par ici : les suppressions vont dans la corbeille et l'action peut être annulée
-// (opts : sansAnnulation, sansCorbeille, libelle, colonnesSauvegardees)
+// (opts : sansAnnulation, sansCorbeille, libelle, colonnesSauvegardees ; avant et siLigneChangee : voir executerSuivi et annulerDerniere, module 20)
 // Retirer une colonne efface son contenu hors corbeille et hors « Annuler » : refusé tant que l'appelant n'a pas sauvegardé ce contenu (lot 3)
 function appliquerActions(actions, opts = {}) {
   if (actions.some(a => a[0] === 'AddTable' || a[0] === 'RemoveTable' || a[0] === 'RenameTable')) { _tables = null; return grist.docApi.applyUserActions(actions); }
@@ -338,12 +360,19 @@ function erreur(msg) {
 }
 // P18 : le ✕ du bandeau d'erreur le ferme sans attendre un changement de page
 if ($('#erreur-fermer')) $('#erreur-fermer').addEventListener('click', () => erreur(''));
+// P141 (alpha 0.73.12) : vue notée avant un enregistrement mis en file ; la file peut faire attendre (saisies précédentes de la même table), et
+// la page peut avoir changé entre-temps : ici() dit si la même page (et le même cahier, le même plan…) est encore
+// affichée (etat : ce qui distingue la vue dans la page, relu avant et après). Sinon, rien n'est redessiné (l'ancienne page le serait par-dessus
+// la nouvelle, comme P138 pour les recherches).
+const vueNotee = (etat = () => null) => { const page = S.page, v = etat(); return () => S.page === page && etat() === v; };
 // Recherche à la frappe (alpha 0.67) : la page n'est redessinée qu'une fois la frappe posée, le curseur reste en place
 // P76 : « surPlace » pour un champ que l'affichage ne refait pas (annuaire, filtre des lignes d'un tableau de travail) : même attente, mais le champ
 // restant en place il n'y a pas de curseur à remettre ; celui qui est déjà passé à un autre champ (touche Tab) n'est pas ramené dans la recherche.
+// P138 (alpha 0.73.12) : la page affichée au moment de la frappe est notée ; si une autre page a été ouverte avant la fin de l'attente, rien n'est
+// redessiné (l'ancienne page aurait été dessinée par-dessus la nouvelle). Une page à onglets (examens) garde son nom de page : sa recherche marche.
 function rechercheVive(sel, fixer, rendre, delai = 140, surPlace = false) {
   const i = $(sel); if (!i) return; let m = null;
-  i.addEventListener('input', ev => { fixer(ev.target.value); clearTimeout(m); m = setTimeout(async () => { if (surPlace) return rendre();
+  i.addEventListener('input', ev => { fixer(ev.target.value); clearTimeout(m); const page = S.page; m = setTimeout(async () => { if (S.page !== page) return; if (surPlace) return rendre();
     const avant = $(sel), p = avant ? avant.selectionStart : null; await rendre();
     const j = $(sel); if (j && p !== null) { j.focus(); try { j.setSelectionRange(p, p); } catch (e) { /* type sans curseur */ } } }, delai); });
 }
@@ -625,6 +654,12 @@ const S = {
   // Accueil et aide (modules 05, 05 bis) : recherche de l'accueil, rubrique et recherche de l'aide, chiffres et alertes de l'accueil
   accQ: '', accMode: 'eleves', aideService: undefined, aideRecherche: undefined, aideBrouillon: undefined, _aTraiter: undefined, _mvtFregata: 0,
   alerteProtection: undefined,
+  // P134 (alpha 0.73.12) : organisation de l'accueil (module 05) : réglage de chaque profil (Parametres_generaux, clé « accueil_profils ») et sa
+  // ligne, préférence de la personne (filtres mémorisés, FILTRES_MEMO, module 20), mode « Organiser l'accueil » en cours ; null : aucun
+  accueilProfils: null, accueilProfilsLigne: null, accueilPerso: null, accOrganiser: null,
+  // P132 (alpha 0.73.12) : questions de l'aide modifiées, masquées ou ajoutées par l'établissement (Parametres_generaux, clé « aide_questions »,
+  // module 05 bis) et sa ligne ; brouillon de l'édition d'un chapitre ; null : aucun
+  aideQuestions: null, aideQuestionsLigne: null, aideQBrouillon: null,
   // Connexion, profils et droits (modules 17, 30) : personne connectée, profils, utilisateurs, onglet de l'administration, installation ;
   // nomMoi n'est jamais rempli (lu seulement par la corbeille des notes, module 26, qui se rabat sur moi)
   moi: null, moiExact: null, nomMoi: undefined, droits: null, profil: null, profilsActifs: false, utilisateurs: [], droitsProfils: [],
@@ -648,6 +683,7 @@ const S = {
   // Tableaux de travail (module 08) : tableaux, valeurs, tableau ouvert, brouillon, file d'écriture, saisies en cours, dossiers, tri et recherche
   tablesPretes: false, tableaux: [], valeurs: new Map(), tableauId: null, brouillon: null, qTab: '', confirmer: false, file: new Map(),
   tabFeuille: '', tabFeuilleDe: null, tabParPage: null, tabSaisies: 0, tabEnCours: 0, tabDates: null, valeursLuesLe: 0, tabMsgNombre: null,
+  tabAffiches: null,   // P137 (alpha 0.73.12) : élèves des lignes affichées du tableau ouvert (totaux et colonnes calculées mis à jour après une saisie)
   _minuteurTableau: null, tabDossier: undefined, tabQ: undefined, tabTri: undefined, dossiersTab: undefined, confDossier: undefined,
   tabEditable: undefined, tabElevesOuvert: undefined,
   // FREGATA et suivi des modifications (modules 05 ter, 09, 10) : export lu, décisions, corrections, journal, filtres, intégration, messagerie
@@ -957,6 +993,8 @@ function aller(page) {
   if (S.premiersPas && S.pret) { if (page !== 'premiers' && elevesReconnus()) S.premiersPas = false; else if (!PAGES_PREMIERS_PAS.has(page)) page = 'premiers'; }
   memoriserPage(page);
   if (!peutVoir(page)) { etat('Ce chapitre n’est pas ouvert à ton profil.'); page = 'menu'; }
+  // P134 : le mode « Organiser l'accueil » se ferme quand on quitte l'accueil ou l'espace où il a été ouvert
+  if (S.accOrganiser && (page !== 'menu' || S.service !== S.accOrganiser.service)) S.accOrganiser = null;
   const nouvelle = S.page !== page;   // une autre page s'ouvre en haut, pas à la hauteur de la précédente (alpha 0.67)
   S.page = page; S.confirmer = false; S.esConfSuppr = null; if (page !== 'menu' && serviceDePage(page)) S.service = serviceDePage(page); else if (page !== 'menu') S.service = null;
   $('#barre').classList.add('visible'); rendreBarre();
@@ -1005,7 +1043,7 @@ function appliquerProfil() {
     if (!peutModifier('Intendance')) v.querySelectorAll('[data-boursier]').forEach(x => { x.disabled = true; x.title = 'Ton profil ne permet pas de modifier cette information'; });
   }
 }
-function ouvrir(page) { if (!peutQuitterPage()) return; if (page === 'infirmerie') S.infFiche = null; if (page === 'eleves') { S.modeEleves = MODES_ELEVES.includes(S.modeElevesMemo) ? S.modeElevesMemo : 'effectifs'; S.classeListe = null; S.ficheDirecte = false; } if (page === 'cahiers') S.cahier = null; if (page === 'plans') { S.planCourant = null; S.planTemp = null; S.planEdition = null; } aller(page); }
+function ouvrir(page) { if (!peutQuitterPage()) return; S.accOrganiser = null; if (page === 'infirmerie') S.infFiche = null; if (page === 'eleves') { S.modeEleves = MODES_ELEVES.includes(S.modeElevesMemo) ? S.modeElevesMemo : 'effectifs'; S.classeListe = null; S.ficheDirecte = false; } if (page === 'cahiers') S.cahier = null; if (page === 'plans') { S.planCourant = null; S.planTemp = null; S.planEdition = null; } aller(page); }
 // Ouvre la fiche d'un élève sur l'onglet voulu (sans effet si le profil n'ouvre pas la page Élèves)
 function ouvrirFiche(id, onglet = 'eleve') { if (!peutQuitterPage()) return; S.ficheDirecte = true; S.selection = id; S.edition = false; S.confSuppr = false; S.modeEleves = 'fiches'; S.fStatutE = 'tous'; S.q = ''; S.fClasse = ''; S.fRegime = ''; S.onglet = onglet; aller('eleves'); }
 document.querySelectorAll('#barre [data-aller]').forEach(b => b.addEventListener('click', () => { if (b.dataset.aller === 'menu') S.service = null; ouvrir(b.dataset.aller); }));
@@ -1114,7 +1152,7 @@ function chiffresGardes() {
 // calcul : fonction sans effet de bord ; si elle échoue (donnée non lisible), rien n'est gardé
 function garder(nom, calcul) { const M = chiffresGardes(); if (!M.has(nom)) M.set(nom, calcul()); return M.get(nom); }
 const chiffreTuile = p => (CHIFFRES_GARDES.has(p) ? garder(p, TUILES[p][3]) : TUILES[p][3]());
-function vueMenu() { _santesMenu = {}; try { return dessinerMenu(); } finally { _santesMenu = null; } }
+function vueMenu() { _santesMenu = {}; try { return S.accOrganiser ? dessinerOrganiser() : dessinerMenu(); } finally { _santesMenu = null; } }
 function dessinerMenu() {
   const inscrits = S.eleves.filter(estInscrit);
   const sync = S.sync ? `, synchronisé avec ${SERVICE_INSCRIPTION} le ${new Date(S.sync).toLocaleString('fr-FR', { dateStyle: 'long', timeStyle: 'short' })}` : '';
@@ -1149,14 +1187,13 @@ function dessinerMenu() {
   const bloquantes = `${alerteCompte}${alerteProtection}${synchroEchec ? synchro : ''}${alerteCorrections}`;
   const alertes = `${premiersPas}${alerteClasses}${synchroEchec ? '' : synchro}`;
   const anneeSco = anneeScolaire();   // P101 : « 2026-2027 », comme les autres titres
-  const liens = `<p class="liens-pied"><a href="#" id="lien-acces">Mon accès : vérifier ce que mon profil me permet de voir</a>
-    · <a href="#" id="lien-corbeille">Corbeille</a> · <a href="#" id="lien-filtres" title="Les filtres, onglets et tris choisis sont retenus d’une visite à l’autre sur ce navigateur">Effacer mes filtres mémorisés</a>
-    ${lienVisite(service ? service.id : 'accueil')}
-    <button class="bouton second petit" id="menu-annuler" hidden style="margin-left:8px"></button></p>`;
-  const pied = `<footer class="pied-menu">
+  // P130 (alpha 0.73.12) : le bas de l'accueil et de chaque espace reprend la présentation du menu (un titre de section, des cartes) ;
+  // seules les cartes utiles au profil sont écrites, dans une grille : rien ne laisse de trou. « ↶ Annuler la dernière action » reste sous les cartes.
+  const annuler = '<div class="annuler-pied"><button class="bouton second petit" id="menu-annuler" hidden></button></div>';
+  const pied = `<footer class="pied-menu">${cartesOutils(service)}
     <p class="infos-accueil">${nomEtab() ? `${esc(nomEtab())} · ` : ''}${inscrits.length} élèves inscrits sur ${S.eleves.length} dossiers${esc(sync)} · <span class="version-accueil" title="Nom de la mise à jour installée">${esc(VERSION_WIDGET)}</span></p>
     <p class="note connecte">${S.profilsActifs ? `Connecté${S.moi ? ` : ${esc(S.moi)}` : ''} · profil <strong>${esc(S.profil || '–')}</strong>` : 'Profils non activés : tout le monde voit tous les chapitres (voir Administration).'}</p>
-    ${liens}</footer>`;
+    ${annuler}</footer>`;
   // Les trois derniers changements importants saisis (démission, arrivée, classe, régime)
   let derniers = ''; try { if (!service && peutVoir('eleves')) { const ev = garder('_derniers', () => evenementsImportants().filter(v => v.le).slice(0, 3));
     if (ev.length) derniers = `<section class="dernieres" aria-label="Dernières modifications importantes"><div class="dernieres-tete">${monoIBR(22, COULEURS_ESPACE.eleves)}<h2>Dernières modifications</h2>
@@ -1166,14 +1203,20 @@ function dessinerMenu() {
         <span class="quoi">${esc(v.texte)}</span><span class="quand">le ${esc(dateSaisie(v.le))}${v.auteur ? ` par ${esc(v.auteur)}` : ''}</span></li>`).join('')}</ul></section>`; } } catch (e) { /* facultatif */ }
   if (service) {
     // Accueil d'un espace (alpha 0.66) : logo de l'espace, description, une tuile par sous-espace
+    // P134 : dans l'ordre réglé, sans les tuiles masquées (aucun chiffre n'est calculé pour elles) ; toutes masquées : pas de grille (la visite saute son étape)
+    const org = tuilesDeSection(service), nM = org.masquees.length;
+    const masquees = nM ? `<p class="note tuiles-masquees">${org.affichees.length ? `${nM} tuile${nM > 1 ? 's' : ''} masquée${nM > 1 ? 's' : ''} sur ton accueil.` : 'Toutes les tuiles de cet espace sont masquées sur ton accueil.'}
+      ${nM > 1 ? 'Elles restent ouvertes' : 'Elle reste ouverte'}${rechercheAccueil() ? ` : la recherche de l’accueil ${nM > 1 ? 'les' : 'la'} trouve` : ''}. <button type="button" class="lien-bouton" data-org-ouvrir>Organiser cet espace</button></p>` : '';
     $('#vue').innerHTML = `<div class="menu espace-ibr-accueil" style="--c:${service.c}">
       <header class="tete-espace">${lockupIBR(service.id, 78, service.c)}<p class="desc-espace">${esc(service.desc)}</p></header>
-      <div class="tuiles">${service.tuiles.map(tuile).join('')}</div>
-      <footer class="pied-menu pied-espace">${liens}</footer>
+      ${org.affichees.length ? `<div class="tuiles">${org.affichees.map(tuile).join('')}</div>` : ''}${masquees}
+      <footer class="pied-menu pied-espace">${cartesOutils(service)}${annuler}</footer>
     </div>`;
   } else {
     // Accueil (alpha 0.66) : la page de présentation de l'identité, puis les alertes bloquantes, la recherche, les trois dernières modifications et les rappels
-    const infoEspace = s => { const n = s.general ? chiffreDe(s.pages[0]) : `${s.tuiles.length} espace${s.tuiles.length > 1 ? 's' : ''} : ${s.tuiles.map(k => T[k][1]).join(', ')}`; return `${s.desc}${n ? ` · ${n}` : ''}`; };
+    // P134 : la description d'un service cite ses tuiles dans l'ordre réglé, sans les tuiles masquées
+    const infoEspace = s => { const A = s.general ? null : tuilesDeSection(s).affichees;
+      const n = s.general ? chiffreDe(s.pages[0]) : A.length ? `${A.length} espace${A.length > 1 ? 's' : ''} : ${A.map(k => T[k][1]).join(', ')}` : 'tuiles masquées sur ton accueil'; return `${s.desc}${n ? ` · ${n}` : ''}`; };
     const puces = [...ESPACES.map(s => `<button class="espace-puce" style="--c:${s.c}" data-espace="${s.id}" title="${esc(infoEspace(s))}"><i aria-hidden="true"></i>${esc(s.titre)}</button>`),
       ...(peutVoir('admin') ? [`<button class="espace-puce" style="--c:${COULEURS_ESPACE.admin}" data-espace="admin" title="${esc(`Utilisateurs, profils, droits et réglages · ${chiffreDe('admin')}`)}"><i aria-hidden="true"></i>Administration</button>`] : [])].join('');
     $('#vue').innerHTML = `<div class="menu accueil-ibr">
@@ -1201,11 +1244,213 @@ function dessinerMenu() {
   if ($('#voir-classes')) $('#voir-classes').addEventListener('click', ev => { ev.preventDefault(); S.adminOnglet = 'classes'; S.classesBrouillon = null; aller('admin'); });
   if ($('#voir-cas')) $('#voir-cas').addEventListener('click', ev => { ev.preventDefault(); S.ongletStats = 'ensemble'; S.statClasse = ''; S.statListe = 'cas'; S.statTriCas = 'saisie'; aller('stats'); });
   if ($('#lien-acces')) $('#lien-acces').addEventListener('click', ev => { ev.preventDefault(); aller('acces'); });
+  if ($('#lien-aide')) $('#lien-aide').addEventListener('click', ev => { ev.preventDefault(); S.aideRecherche = ''; S.aideService = rubriqueAide('menu', S.service); ouvrir('aide'); });
+  $('#vue').querySelectorAll('[data-org-ouvrir]').forEach(b => b.addEventListener('click', ev => { ev.preventDefault(); ouvrirOrganiser(); }));
   if ($('#lien-corbeille')) $('#lien-corbeille').addEventListener('click', ev => { ev.preventDefault(); aller('corbeille'); });
   if ($('#lien-filtres')) $('#lien-filtres').addEventListener('click', ev => { ev.preventDefault(); oublierFiltres(); etat('Filtres mémorisés effacés : ils reviendront à leur valeur par défaut à la prochaine ouverture.'); });
   if ($('#menu-annuler')) $('#menu-annuler').addEventListener('click', annulerDerniere);
   $('#vue').querySelectorAll('[data-voir-synchro]').forEach(a => a.addEventListener('click', ev => { ev.preventDefault(); S.adminOnglet = 'synchro'; aller('admin'); }));
   brancherRecherche(); brancherCarteNotes();
+}
+
+// ----- P130 (alpha 0.73.12) : bas de l'accueil et de chaque espace, présenté comme le menu -----
+// Un titre de section et une grille de cartes, présentées comme les tuiles (classe à part : « .tuile » reste réservée aux sous-espaces). Une carte
+// n'est écrite que si elle sert au profil (visite ouverte, espace à organiser) : la grille se referme d'elle-même, sans trou, sur petit écran comme
+// sur grand. Les identifiants des anciens liens sont gardés (lien-acces, lien-corbeille, lien-filtres, data-visite-lancer).
+function cartesOutils(service) {
+  const id = service ? service.id : 'accueil', c = service ? service.c : COULEURS_ESPACE.accueil;
+  // des liens, comme les anciens liens du pied (Entrée les ouvre au clavier) ; le code qui les branche empêche d'aller à « # »
+  const carte = (attrs, titre, texte) => `<a href="#" class="carte-outil" style="--c:${c}" ${attrs}><strong>${esc(titre)}</strong><span>${esc(texte)}</span></a>`;
+  const visite = Object.prototype.hasOwnProperty.call(VISITE, id) && visiteOuverte(VISITE[id]);
+  const organiser = service ? service.tuiles.length > 0 : sectionsPerso().length > 0 || peutReglerAccueilProfils();
+  const L = [
+    carte('id="lien-aide"', 'Aide', 'Les réponses aux questions courantes, rangées par service.'),
+    visite ? carte(`data-visite-lancer="${esc(id)}"`, 'Visite guidée', service ? 'Découvrir cet espace pas à pas.' : 'Découvrir l’interface pas à pas, en deux minutes.') : '',
+    carte('id="lien-acces"', 'Mon accès', 'Vérifier ce que ton profil te permet de voir.'),
+    organiser ? carte('id="lien-organiser" data-org-ouvrir', service ? 'Organiser cet espace' : 'Organiser l’accueil', 'Changer l’ordre des tuiles, masquer celles dont tu ne te sers pas.') : '',
+    carte('id="lien-corbeille"', 'Corbeille', 'Retrouver et restaurer ce que tu as supprimé.'),
+    carte('id="lien-filtres"', 'Effacer mes filtres mémorisés', 'Les filtres, onglets et tris choisis sont retenus sur ce navigateur : reviens à ceux de départ.'),
+  ].filter(Boolean);
+  return `<section class="outils-accueil" aria-labelledby="outils-titre"><h2 class="menu-section" id="outils-titre">Outils et aide</h2><div class="cartes-outils">${L.join('')}</div></section>`;
+}
+
+// ----- P134 (alpha 0.73.12) : organiser l'accueil -----
+// Une section par service (SERVICES_DEF, module 04) ; le réglage d'une section est { ordre: [tuiles], masquees: [tuiles] }. Deux niveaux :
+//   - le réglage d'un profil, posé par l'administration pour toutes les personnes de ce profil : Parametres_generaux, clé « accueil_profils »
+//     ({ profil : { section : réglage } }) ; la règle existante de la table réserve à l'administration toute clé autre que « messagerie » et
+//     les effectifs : aucune règle nouvelle ;
+//   - la préférence de la personne (S.accueilPerso, { section : réglage }), gardée avec les filtres mémorisés (FILTRES_MEMO, module 20) ;
+//     elle l'emporte, section par section, sur le réglage du profil.
+// Masquer n'est pas interdire : le réglage ne range et ne masque que les tuiles que le profil voit déjà (servicesVisibles, module 04). Une tuile
+// inconnue, d'un autre espace ou non ouverte au profil est ignorée (aucun droit ajouté) ; une tuile absente du réglage (ajoutée par une mise à
+// jour) vient à la fin de sa section, affichée. Une tuile masquée n'est pas dessinée, donc son chiffre n'est pas calculé ; sa page reste ouverte,
+// et la recherche de l'accueil la trouve (tuilesMasqueesTrouvees). Les réglages relus sont nettoyés (table et navigateur modifiables hors du widget).
+const aCle = (o, k) => !!o && typeof o === 'object' && Object.prototype.hasOwnProperty.call(o, k);
+const SECTIONS_ACCUEIL = SERVICES_DEF.map(s => s[0]);
+const ORGA_MAX_TUILES = 60, ORGA_MAX_PROFILS = 100, ORGA_MAX_TAILLE = 60000;
+const nomsDeTuiles = v => (Array.isArray(v) ? [...new Set(v.filter(k => typeof k === 'string' && aCle(TUILES, k)))].slice(0, ORGA_MAX_TUILES) : []);
+const reglageSection = r => (estDicoJSON(r) ? { ordre: nomsDeTuiles(r.ordre), masquees: nomsDeTuiles(r.masquees) } : null);
+function nettoyerOrganisation(o) {
+  if (!estDicoJSON(o)) return null;
+  const L = SECTIONS_ACCUEIL.filter(id => aCle(o, id)).map(id => [id, reglageSection(o[id])]).filter(([, r]) => r);
+  return L.length ? Object.fromEntries(L) : null;
+}
+const nomProfilSur = p => typeof p === 'string' && p.length > 0 && p.length <= 80 && !['__proto__', 'constructor', 'prototype'].includes(p);
+function nettoyerAccueilProfils(o) {
+  if (!estDicoJSON(o)) return null;
+  const L = Object.keys(o).filter(nomProfilSur).slice(0, ORGA_MAX_PROFILS).map(p => [p, nettoyerOrganisation(o[p])]).filter(([, r]) => r);
+  return L.length ? Object.fromEntries(L) : null;
+}
+// Lignes de Parametres_generaux déjà lues (chargerAnnee au démarrage, chargerHistorique après « ↶ Annuler » ou une restauration) : aucune lecture de plus
+function lireAccueilProfils(lignes) {
+  const l = (lignes || []).find(r => r.Cle === 'accueil_profils') || null; let v = null;
+  try { v = l && l.Valeur ? JSON.parse(l.Valeur) : null; } catch (e) { v = null; }
+  S.accueilProfilsLigne = l; S.accueilProfils = nettoyerAccueilProfils(v);
+}
+const reglageProfil = (profil, id, R = S.accueilProfils) => (nomProfilSur(profil) && aCle(R, profil) && aCle(R[profil], id) ? R[profil][id] : null);
+const profilDuCompte = () => (S.profilsActifs && nomProfilSur(S.profil) ? S.profil : null);
+// Réglage en vigueur d'une section : la préférence de la personne, sinon le réglage de son profil, sinon aucun (ordre d'origine)
+function reglageEnVigueur(id) {
+  const perso = nettoyerOrganisation(S.accueilPerso);
+  if (aCle(perso, id)) return { r: perso[id], source: 'perso' };
+  const r = reglageProfil(profilDuCompte(), id);
+  return r ? { r, source: 'profil' } : { r: null, source: '' };
+}
+// tuiles : celles que le profil voit, dans l'ordre du registre ; le réglage ne fait que les ranger et en masquer
+function organiserTuiles(tuiles, r) {
+  if (!r) return { ordre: [...tuiles], affichees: [...tuiles], masquees: [] };
+  const rang = k => (r.ordre.includes(k) ? r.ordre.indexOf(k) : r.ordre.length + tuiles.indexOf(k)), M = new Set(r.masquees);
+  const ordre = [...tuiles].sort((a, b) => rang(a) - rang(b));
+  return { ordre, affichees: ordre.filter(k => !M.has(k)), masquees: ordre.filter(k => M.has(k)) };
+}
+const tuilesDeSection = s => organiserTuiles(s.tuiles, reglageEnVigueur(s.id).r);
+// Ce que la personne voit sans préférence : le réglage de son profil, sinon l'ordre d'origine
+const arrangementProfil = sec => organiserTuiles(sec.tuiles, reglageProfil(profilDuCompte(), sec.id));
+const peutReglerAccueilProfils = () => !!S.profilsActifs && peutModifier('Administration') && S.profil !== 'compte non déclaré';
+const profilsOrganisables = () => [...new Set((S.droitsProfils || []).map(p => p && p.Profil).filter(nomProfilSur))];
+// Sections réglables : pour soi, les services que le profil voit ; pour un profil (administration), tous les services et toutes leurs tuiles
+const sectionsPerso = () => servicesVisibles().filter(s => s.tuiles.length).map(({ id, titre, c, tuiles }) => ({ id, titre, c, tuiles }));
+const sectionsToutes = () => SERVICES_DEF.map(([id, titre, c, , , tuiles]) => ({ id, titre, c, tuiles: [...tuiles] }));
+function sectionsOrganiser() { const O = S.accOrganiser, L = O.profil ? sectionsToutes() : sectionsPerso(), U = O.section ? L.filter(s => s.id === O.section) : []; return U.length ? U : L; }
+
+// Mode « Organiser l'accueil » (S.accOrganiser) : { service : espace où il a été ouvert (aller et ouvrir le ferment ailleurs, module 04), section : espace réglé
+// (null : tous), profil : null pour son propre accueil, sinon le profil réglé, brouillon : { section : { ordre, masquees } }, touchees, modifie }
+let _orgGlisse = null, _orgAverti = false;
+function ouvrirOrganiser(section = S.service) {
+  S.accOrganiser = { service: S.service, section: section || null, profil: null, brouillon: null, touchees: [], modifie: false };
+  preparerBrouillonOrganiser(); aller('menu'); if ($('#vue')) $('#vue').scrollTop = 0;
+  const h = $('#vue h1'); if (h) h.focus();
+}
+function preparerBrouillonOrganiser() {
+  const O = S.accOrganiser;
+  O.brouillon = Object.fromEntries(sectionsOrganiser().map(sec => { const a = O.profil ? organiserTuiles(sec.tuiles, reglageProfil(O.profil, sec.id)) : tuilesDeSection(sec); return [sec.id, { ordre: a.ordre, masquees: a.masquees }]; }));
+  O.touchees = []; O.modifie = false; _orgAverti = false;
+}
+// Changer de niveau (son accueil, un profil) avec une organisation non enregistrée demande un second choix. Quitter la page, elle, ne la retient
+// pas (pas de garde P44 : la navigation reste celle d'avant P134) ; le brouillon est alors laissé de côté, rien n'est enregistré.
+function gardeOrganiser() {
+  if (!S.accOrganiser || !S.accOrganiser.modifie || _orgAverti) { _orgAverti = false; return true; }
+  _orgAverti = true; erreur('L’organisation affichée n’est pas enregistrée : « Enregistrer », ou choisis de nouveau pour la laisser de côté.'); return false;
+}
+function toucherOrg(id) { const O = S.accOrganiser; if (!O.touchees.includes(id)) O.touchees.push(id); O.modifie = true; _orgAverti = false; }
+// Déplace une tuile à l'intérieur de sa section (jamais d'une section à une autre) ; faux si rien n'a bougé
+function deplacerTuileOrg(id, k, vers) {
+  const B = (S.accOrganiser.brouillon || {})[id]; if (!B) return false;
+  const i = B.ordre.indexOf(k); if (i < 0 || vers < 0 || vers >= B.ordre.length || vers === i) return false;
+  B.ordre.splice(i, 1); B.ordre.splice(vers, 0, k); toucherOrg(id); return true;
+}
+function basculerTuileOrg(id, k) {
+  const B = (S.accOrganiser.brouillon || {})[id]; if (!B || !B.ordre.includes(k)) return;
+  B.masquees = B.masquees.includes(k) ? B.masquees.filter(x => x !== k) : [...B.masquees, k]; toucherOrg(id);
+}
+const memeArrangement = (B, a) => B.ordre.join('|') === a.ordre.join('|') && [...B.masquees].sort().join('|') === [...a.masquees].sort().join('|');
+const reglageDuBrouillon = B => ({ ordre: [...B.ordre], masquees: B.ordre.filter(k => B.masquees.includes(k)) });
+// Enregistre les sections modifiées. Pour soi : une section revenue à ce que donne le profil n'a plus de préférence (elle suivra le profil) ;
+// pour un profil : une section revenue à l'ordre d'origine n'a plus de réglage (une tuile nouvelle y prendra sa place d'origine)
+async function enregistrerOrganiser() {
+  const O = S.accOrganiser; if (!O || !O.modifie) return;
+  const secs = sectionsOrganiser().filter(sec => O.touchees.includes(sec.id) && O.brouillon[sec.id]);
+  if (!O.profil) {
+    const P = { ...(nettoyerOrganisation(S.accueilPerso) || {}) };
+    secs.forEach(sec => { const B = O.brouillon[sec.id]; if (memeArrangement(B, arrangementProfil(sec))) delete P[sec.id]; else P[sec.id] = reglageDuBrouillon(B); });
+    S.accueilPerso = Object.keys(P).length ? P : null; memoriserFiltres();
+    return finOrganiser('Ton accueil est enregistré sur ce navigateur.');
+  }
+  if (!peutReglerAccueilProfils()) return erreur('Seule l’administration peut régler l’accueil d’un profil.');
+  const profil = O.profil;
+  try {
+    // relu juste avant d'écrire : un réglage posé entre-temps pour un autre profil est gardé
+    const lu = await paramLire('accueil_profils'); if (lu.echec) throw new Error('les réglages généraux n’ont pas pu être lus');
+    let R = null; try { R = nettoyerAccueilProfils(lu.valeur ? JSON.parse(lu.valeur) : null); } catch (e) { R = null; }
+    const P = { ...(aCle(R, profil) ? R[profil] : {}) };
+    secs.forEach(sec => { const B = O.brouillon[sec.id]; if (memeArrangement(B, organiserTuiles(sec.tuiles, null))) delete P[sec.id]; else P[sec.id] = reglageDuBrouillon(B); });
+    const N = Object.fromEntries([...Object.entries(R || {}).filter(([p]) => p !== profil), ...(Object.keys(P).length ? [[profil, P]] : [])]);
+    const valeur = JSON.stringify(N); if (valeur.length > ORGA_MAX_TAILLE) return erreur('Ce réglage est trop long pour être enregistré : retire le réglage de profils qui n’existent plus.');
+    await paramEcrire('accueil_profils', valeur, lu.ligne);
+    const relu = await paramLire('accueil_profils').catch(() => ({ echec: true }));
+    if (relu.echec) { S.accueilProfils = nettoyerAccueilProfils(N); } else lireAccueilProfils(relu.lignes);
+    finOrganiser(`Accueil du profil « ${profil} » enregistré.`);
+  } catch (e) { erreur('Enregistrement impossible (droits insuffisants ?) : ' + String(e.message || e).slice(0, 160)); }
+}
+function finOrganiser(msg) { etat(msg); if (!S.accOrganiser) return; preparerBrouillonOrganiser(); if (S.page === 'menu') rendre(); }
+function dessinerOrganiser() {
+  const O = S.accOrganiser, admin = peutReglerAccueilProfils(), profils = admin ? profilsOrganisables() : [];
+  if (O.profil && !profils.includes(O.profil)) { O.profil = null; preparerBrouillonOrganiser(); }
+  if (!O.brouillon) preparerBrouillonOrganiser();
+  const secs = sectionsOrganiser(), perso = !O.profil, persoActuel = nettoyerOrganisation(S.accueilPerso);
+  const titreSec = O.section && secs.length === 1 ? secs[0].titre : '';
+  const source = sec => { if (!perso) return reglageProfil(O.profil, sec.id) ? 'Réglé pour ce profil.' : 'Ordre d’origine.';
+    const v = reglageEnVigueur(sec.id).source; return v === 'perso' ? 'Ta préférence.' : v === 'profil' ? 'Réglage de ton profil.' : 'Ordre d’origine.'; };
+  const ligne = (sec, k, i, n, B) => { const m = B.masquees.includes(k), t = TUILES[k][1];
+    return `<li class="org-tuile${m ? ' masquee' : ''}" draggable="true" data-org-s="${esc(sec.id)}" data-org-k="${esc(k)}" style="--c:${sec.c}">
+      <span class="org-poignee" aria-hidden="true" title="Glisser pour déplacer">⠿</span><span class="org-nom">${monoIBR(18, sec.c)}<strong>${esc(t)}</strong>${m ? '<em>masquée</em>' : ''}</span>
+      <span class="org-actions"><button type="button" class="bouton second petit" data-org-haut aria-label="Monter « ${esc(t)} »"${i === 0 ? ' disabled' : ''}>↑</button><button type="button" class="bouton second petit" data-org-bas aria-label="Descendre « ${esc(t)} »"${i === n - 1 ? ' disabled' : ''}>↓</button><button type="button" class="bouton second petit" data-org-masquer aria-pressed="${m}" aria-label="${m ? 'Afficher' : 'Masquer'} « ${esc(t)} »">${m ? 'Afficher' : 'Masquer'}</button></span></li>`; };
+  const niveau = admin && profils.length ? `<p class="org-niveau"><label for="org-niveau">Régler</label> <select id="org-niveau"><option value="">mon accueil (sur ce navigateur)</option>${profils.map(p => `<option value="${esc(p)}"${O.profil === p ? ' selected' : ''}>l’accueil du profil « ${esc(p)} »</option>`).join('')}</select></p>`
+    : `<p class="note">${S.profilsActifs ? 'Tu règles ton accueil, sur ce navigateur. Seule l’administration peut régler l’accueil de tout un profil.' : 'Tu règles ton accueil, sur ce navigateur.'}</p>`;
+  $('#vue').innerHTML = `<div class="menu organiser-accueil">
+    <h1 tabindex="-1">${titreSec ? `Organiser l’espace ${esc(titreSec)}` : 'Organiser l’accueil'}</h1>
+    <p class="intro">Change l’ordre des tuiles ${titreSec ? 'de cet espace' : 'de chaque espace'} (glisse une tuile, ou boutons ↑ ↓), ou masque celles dont tu ne te sers pas. Masquer ne retire aucun droit : la page reste ouverte${rechercheAccueil() ? ', et la recherche de l’accueil la trouve toujours' : ', et tu peux la réafficher ici'}.</p>
+    ${niveau}${perso ? '' : `<p class="note">Ce réglage vaut pour toutes les personnes du profil « ${esc(O.profil)} » ; chacune ne voit que les tuiles ouvertes à son profil, et peut régler son propre accueil par-dessus.</p>`}
+    ${secs.length ? secs.map(sec => { const B = O.brouillon[sec.id] || { ordre: [], masquees: [] };
+      return `<section class="org-section" aria-labelledby="org-t-${esc(sec.id)}"><h2 class="menu-section" id="org-t-${esc(sec.id)}">${esc(sec.titre)}</h2><p class="note">${source(sec)}</p>
+      <ol class="org-liste">${B.ordre.map((k, i) => ligne(sec, k, i, B.ordre.length, B)).join('')}</ol></section>`; }).join('') : '<p class="vide">Aucun espace à organiser pour ton profil.</p>'}
+    <div class="org-boutons"><button type="button" class="bouton" id="org-enregistrer"${O.modifie ? '' : ' disabled'}>Enregistrer</button><button type="button" class="bouton second" id="org-origine">Revenir à l’ordre d’origine</button>${perso && (persoActuel || O.modifie) && secs.some(sec => reglageProfil(profilDuCompte(), sec.id)) ? '<button type="button" class="bouton second" id="org-profil">Revenir au réglage du profil</button>' : ''}<button type="button" class="bouton second" id="org-fermer">Fermer</button></div>
+  </div>`;
+  const v = $('#vue');
+  const refaire = (id, k, quoi) => { rendre(); const li = $(`#vue .org-tuile[data-org-s="${id}"][data-org-k="${k}"]`); const b = li && (li.querySelector(`${quoi}:not([disabled])`) || li.querySelector('[data-org-masquer]')); if (b) b.focus(); };
+  v.querySelectorAll('.org-tuile').forEach(li => {
+    const id = li.dataset.orgS, k = li.dataset.orgK, B = () => O.brouillon[id], t = (TUILES[k] || [])[1];
+    const bouger = (d, quoi) => { const i = B().ordre.indexOf(k); if (deplacerTuileOrg(id, k, i + d)) { etat(`« ${t} » en position ${i + d + 1} sur ${B().ordre.length}.`); refaire(id, k, quoi); } };
+    li.querySelector('[data-org-haut]').addEventListener('click', () => bouger(-1, '[data-org-haut]'));
+    li.querySelector('[data-org-bas]').addEventListener('click', () => bouger(1, '[data-org-bas]'));
+    li.querySelector('[data-org-masquer]').addEventListener('click', () => { basculerTuileOrg(id, k); etat(`« ${t} » ${B().masquees.includes(k) ? 'masquée' : 'affichée'} (à enregistrer).`); refaire(id, k, '[data-org-masquer]'); });
+    // glisser-déposer : seulement à l'intérieur de la même section
+    li.addEventListener('dragstart', ev => { _orgGlisse = { id, k }; li.classList.add('org-glisse'); try { ev.dataTransfer.effectAllowed = 'move'; ev.dataTransfer.setData('text/plain', k); } catch (e) { /* navigateur sans dataTransfer */ } });
+    li.addEventListener('dragend', () => { _orgGlisse = null; v.querySelectorAll('.org-glisse, .org-cible').forEach(x => x.classList.remove('org-glisse', 'org-cible')); });
+    li.addEventListener('dragover', ev => { if (_orgGlisse && _orgGlisse.id === id && _orgGlisse.k !== k) { ev.preventDefault(); li.classList.add('org-cible'); } });
+    li.addEventListener('dragleave', () => li.classList.remove('org-cible'));
+    li.addEventListener('drop', ev => { const g = _orgGlisse; _orgGlisse = null; if (!g || g.id !== id) return; ev.preventDefault();
+      const vers = B().ordre.indexOf(k); if (deplacerTuileOrg(id, g.k, vers)) { etat(`« ${(TUILES[g.k] || [])[1]} » en position ${vers + 1} sur ${B().ordre.length}.`); rendre(); } });
+  });
+  const sel = $('#org-niveau');
+  // un profil choisi : son réglage est relu dans Grist avant de préparer le brouillon (une autre personne a pu le changer depuis le démarrage)
+  if (sel) sel.addEventListener('change', async () => { if (!gardeOrganiser()) { sel.value = O.profil || ''; return; } O.profil = sel.value || null; sel.disabled = true;
+    if (O.profil) { try { const lu = await paramLire('accueil_profils'); if (!lu.echec) lireAccueilProfils(lu.lignes); } catch (e) { /* le réglage déjà lu sert */ } }
+    if (S.accOrganiser !== O) return; preparerBrouillonOrganiser(); if (S.page === 'menu') rendre(); });
+  $('#org-enregistrer').addEventListener('click', enregistrerOrganiser);
+  $('#org-origine').addEventListener('click', () => { sectionsOrganiser().forEach(sec => { O.brouillon[sec.id] = { ordre: [...sec.tuiles], masquees: [] }; toucherOrg(sec.id); }); etat('Ordre d’origine rétabli (à enregistrer).'); rendre(); });
+  if ($('#org-profil')) $('#org-profil').addEventListener('click', () => { sectionsOrganiser().forEach(sec => { const a = arrangementProfil(sec); O.brouillon[sec.id] = { ordre: a.ordre, masquees: a.masquees }; toucherOrg(sec.id); }); etat('Réglage du profil rétabli (à enregistrer).'); rendre(); });
+  $('#org-fermer').addEventListener('click', () => { S.accOrganiser = null; rendre(); });
+}
+// Page ouverte par une tuile (recherche de l'accueil) : comme un clic sur la tuile, onglet compris (infirmerie, examens)
+function ouvrirTuile(k) { if (!aCle(TUILES, k)) return; const p = pageTuile(k), o = TUILES[k][4]; if (o) { if (p === 'examens') S.exaOnglet = o; else S.infOnglet = o; } ouvrir(p); }
+const descTuile = k => { const d = TUILES[k][2]; try { return typeof d === 'function' ? d() : d; } catch (e) { return ''; } };
+// Tuiles masquées sur l'accueil de la personne dont le titre ou la description contient le texte cherché (seulement celles que son profil ouvre)
+function tuilesMasqueesTrouvees(q) {
+  const n = norm(q).trim(); if (n.length < 2) return '';
+  const L = servicesVisibles().flatMap(s => tuilesDeSection(s).masquees.map(k => [s, k])).filter(([, k]) => norm(`${TUILES[k][1]} ${descTuile(k)}`).includes(n));
+  if (!L.length) return '';
+  return `<div class="tuiles-trouvees"><p class="note">Masquée${L.length > 1 ? 's' : ''} sur ton accueil, toujours ouverte${L.length > 1 ? 's' : ''} :</p><ul class="liste-simple">${L.map(([s, k]) => `<li><button type="button" class="lien-eleve" data-acc-tuile="${esc(k)}"><strong>${esc(TUILES[k][1])}</strong></button> <span class="note">${esc(s.titre)}</span></li>`).join('')}</ul></div>`;
 }
 
 // ----- Recherche depuis l'accueil (élèves ; tiers payeurs et responsables pour l'intendance ; P118 : venue du module 20) -----
@@ -1262,6 +1507,8 @@ function resultatsRecherche(q, mode) {
   return `<ul class="liste-simple" style="columns:1">${res.map(e => `<li><button class="lien-eleve" data-acc-eleve="${idSur(e.id)}"><strong>${esc(maj(e[COL.nom]))}</strong>&nbsp;${esc(e[COL.prenom] || '')}</button>
     <span class="note">${esc(e[COL.classe] || '')} · ${esc(e[COL.regime] || '')}${e[P.statut] ? ` · <span style="color:var(--rouge)">${esc(e[P.statut].toLowerCase())}</span>` : ''} · dossier n°${esc(e[COL.dossier])}</span></li>`).join('')}</ul>`;
 }
+// P134 : l'accueil a-t-il sa recherche (droit Élèves, ou recherche des tiers) ? Sinon, les textes sur les tuiles masquées ne la citent pas.
+const rechercheAccueil = () => peutVoir('eleves') || rechercheTiersPermise();
 function zoneRecherche() {
   const eleves = peutVoir('eleves'), tiers = rechercheTiersPermise();
   if (!eleves && !tiers) return '';
@@ -1269,7 +1516,7 @@ function zoneRecherche() {
   return `<div class="recherche-accueil">
     ${eleves && tiers ? `<div class="recherche-modes" role="tablist" aria-label="Que chercher ?"><button role="tab" style="--c:${COULEURS_ESPACE.eleves}" data-acc-mode="eleves" aria-selected="${mode === 'eleves'}">Élèves</button><button role="tab" style="--c:${COULEURS_ESPACE.intendance}" data-acc-mode="tiers" aria-selected="${mode === 'tiers'}">Tiers payeurs et responsables</button></div>` : ''}
     <input type="search" id="acc-q" autocomplete="off" value="${esc(S.accQ || '')}" placeholder="${mode === 'tiers' ? 'Nom d’un parent ou d’un tiers payeur, courriel, téléphone, nom de l’élève…' : 'Rechercher un élève : nom, prénom ou numéro de dossier…'}">
-    <div id="acc-res" aria-live="polite">${resultatsRecherche(S.accQ || '', mode)}</div></div>`;
+    <div id="acc-res" aria-live="polite">${resultatsRecherche(S.accQ || '', mode)}${tuilesMasqueesTrouvees(S.accQ || '')}</div></div>`;
 }
 function brancherRecherche() {
   const q = $('#acc-q'); if (!q) return;
@@ -1280,14 +1527,15 @@ function brancherRecherche() {
       const e = eleveParId(b.dataset.accPension); if (!e) return;
       Object.assign(S, { qPension: `${e[COL.nom] || ''}`.trim(), pClasse: '', pRegime: '', pDem: '', pCas: false, pLot: 'tous', pOuvert: e.id }); aller('pension');
     }));
+    $('#acc-res').querySelectorAll('[data-acc-tuile]').forEach(b => b.addEventListener('click', () => ouvrirTuile(b.dataset.accTuile)));
   };
   const maj_ = async () => {
     S.accQ = q.value;
     if (mode() === 'tiers' && !chapitrePret('recherche')) { $('#acc-res').innerHTML = '<p class="vide">Chargement des données de l’intendance…</p>'; await chargerChapitre('recherche'); }
-    if ($('#acc-res')) { $('#acc-res').innerHTML = resultatsRecherche(q.value, mode()); brancherRes(); }
+    if ($('#acc-res')) { $('#acc-res').innerHTML = resultatsRecherche(q.value, mode()) + tuilesMasqueesTrouvees(q.value); brancherRes(); }
   };
   q.addEventListener('input', maj_);
-  q.addEventListener('keydown', ev => { if (ev.key === 'Enter') { const b = $('#acc-res [data-acc-eleve], #acc-res [data-acc-pension]'); if (b) b.click(); } });
+  q.addEventListener('keydown', ev => { if (ev.key === 'Enter') { const b = $('#acc-res [data-acc-eleve], #acc-res [data-acc-pension], #acc-res [data-acc-tuile]'); if (b) b.click(); } });
   document.querySelectorAll('[data-acc-mode]').forEach(b => b.addEventListener('click', () => { S.accMode = b.dataset.accMode; rendre(); const z = $('#acc-q'); if (z) { z.focus(); maj_(); } }));
   brancherRes();
 }
@@ -1295,106 +1543,147 @@ function brancherRecherche() {
 // 5 bis. Aide (P109 : sortie du module « Menu »)
 // =====================================================================
 // Questions fréquentes par service, chapitre « Notre établissement » et page d'aide (vueAide, appelée par rendre, module 04).
+// ----- P133 (alpha 0.73.12) : installer OTP, le widget qui copie les dossiers de Démarche Numérique dans le document (d'après docs/INSTALLATION_OTP.md) -----
+// Une seule rédaction, reprise par l'étape « Installer OTP » des premiers pas (module 29) et par les questions de l'aide (chapitre « Mise en place »).
+// Texte simple, toujours affiché échappé. Le widget ne demande, n'affiche ni ne garde aucune des deux clés : il dit seulement où les saisir, dans OTP.
+// Les adresses d'OTP peuvent changer : elles sont données « à vérifier dans la documentation d'OTP ». Ce sont des textes : aucun lien, rien n'est contacté.
+const OTP_ADRESSE = 'https://grist-otp-adn-prod.osc-secnum-fr1.scalingo.io/', OTP_RESEAUX = '148.253.96.190/32 et 148.253.97.14/32';
+const OTP_PROCEDURE = [
+  ['Ajouter OTP au document Grist', [
+    'OTP et ce widget vont dans le même document Grist : celui-ci. Pour un nouvel établissement, pars d’un document vide (« Nouveau » › « Créer un document vide ») : renomme la table créée par défaut, puis la page (« Données sources »).',
+    '« Nouveau » › « Ajouter une vue à la page » : choisis la vue « Personnalisée » et, comme données source, la table renommée, puis « Ajouter à la page ».',
+    `« Choisir un widget personnalisé » › « URL personnalisée » : colle l’adresse d’OTP, à vérifier dans la documentation d’OTP (aujourd’hui ${OTP_ADRESSE}).`,
+    'Lis l’avertissement « Attention aux vues personnalisées de source inconnue », coche la case et confirme.',
+    'Panneau de droite › « Niveau d’accès » : accepte l’accès complet au document demandé par OTP.',
+    'Supprime la vue « table » restée sur la page : OTP occupe toute la page.']],
+  [`Créer le jeton d’API de ${SERVICE_INSCRIPTION}`, [
+    `Connecte-toi à ${SERVICE_INSCRIPTION} (demarche.numerique.gouv.fr) avec ton compte d’agent : menu du compte › « Voir mon profil ».`,
+    '« Jetons d’identification de l’API (token) » › « Créer un nouveau jeton ». Donne-lui un nom clair, par exemple « OTP — lecture ».',
+    'Accès : « certaines de mes démarches », avec seulement la démarche de l’établissement. Permissions : « de lire uniquement ».',
+    `Filtrage réseau : « Saisie manuelle des réseaux autorisés », avec les adresses de l’hébergement d’OTP, à vérifier dans la documentation d’OTP (aujourd’hui ${OTP_RESEAUX}).`,
+    'Durée de vie : limitée, moins d’un an. Note la date d’expiration : après, la synchronisation s’arrête.',
+    'Le jeton ne s’affiche qu’une fois : copie-le dans un coffre de mots de passe.']],
+  ['Créer la clé d’API de Grist', [
+    'Sur grist.numerique.gouv.fr : page « API Grist » de ton compte, puis crée la clé (ou copie-la si elle existe déjà).',
+    'Sur une autre instance de Grist : menu du compte › « Account settings » › « Developer », puis crée ou copie la clé.']],
+  ['Relier OTP et lancer la première synchronisation', [
+    'Dans OTP, première partie (API de la démarche) : colle le jeton et le numéro de la démarche, puis « Tester la connexion ».',
+    'Dans la partie Grist d’OTP : colle la clé d’API de Grist.',
+    'Lance la première synchronisation : OTP crée la table des dossiers (« Demarche_<numéro>_champs ») et la remplit.']]];
+const OTP_CLES = 'Le jeton et la clé se saisissent seulement dans OTP. Ne les écris jamais dans un courriel, dans une table Grist ou dans ce widget : il ne les demande pas et ne les garde pas.';
+const etapesOTP = n => OTP_PROCEDURE[n][1].map((e, i) => `${i + 1}. ${e}`).join(' ');
 // ----- Aide : questions fréquentes par service, mise en place et recherche (alpha 0.62) -----
+// P132 (alpha 0.73.12) : chaque question a un identifiant stable, en troisième place (« mep01 »…) : l'administration s'en sert pour modifier ou
+// masquer une question (réglage « aide_questions », plus bas). Ne jamais changer ni réutiliser un identifiant ; une question nouvelle prend le
+// numéro suivant de son chapitre, même si elle est rangée ailleurs dans la liste.
 const FAQ = {
   miseenplace: ['Mise en place', '#000091', [
-    ['Quelles sont les étapes pour installer le widget ?', 'Ajouter un widget personnalisé, choisir « URL personnalisée » et saisir l’adresse https://juliancoline.github.io/IBR/, accorder l’accès complet et brancher la source sur la table « Demarche_<numéro>_champs » (Données source). Le widget s’ouvre alors sur les Premiers pas, une étape à la fois : dossiers reçus, tables du widget, établissement, année scolaire, formulaire de la démarche. Le menu apparaît dès que les élèves sont reconnus ; la suite (classes, régimes, tarifs, utilisateurs, règles Grist) est rappelée sur l’accueil.'],
-    ['Pourquoi le menu n’apparaît-il pas ?', 'Tant que les élèves ne sont pas reconnus (aucun dossier reçu, ou formulaire de la démarche pas encore relié), le widget n’affiche que les Premiers pas, pour ne pas montrer des pages vides. Termine l’étape en cours : le menu apparaît avec « Ouvrir le widget ». « Administration complète », en bas de l’écran, reste ouvert pour un réglage particulier (restaurer une sauvegarde…).'],
-    ['Comment mettre à jour le widget ?', 'Il n’y a rien à copier : une nouvelle version est mise en ligne à la même adresse. Recharge la page du document (F5, ou Ctrl + F5 si l’ancienne version s’affiche encore). Le nom de la mise à jour s’affiche dans la barre. Si elle ajoute une table, le propriétaire clique sur « Compléter l’installation » et ajoute ses règles (onglet Règles Grist).'],
-    ['Comment donner accès à une nouvelle personne ?', 'D’abord, vérifier que les règles Grist sont au vert (Administration › Règles Grist) : avant, toute personne invitée lit toutes les données, quel que soit son profil. Ensuite, l’inviter sur le document avec le rôle Éditeur, puis la déclarer dans Administration › Utilisateurs avec son profil. Elle vérifie ce qu’elle voit avec « Mon accès ».'],
-    ['Que faire au changement d’année scolaire ?', 'Sauvegarder (Administration › Données et RGPD), régler la nouvelle date de rentrée et la démarche (Année scolaire), vérifier la correspondance avec le formulaire (Administration › Formulaire), mettre à jour calendrier, vacances et tarifs, valider les classes et régimes nouveaux.'],
-    ['Notre démarche n’est pas celle de Beauregard : comment brancher le widget ?', 'Administration › Formulaire : le widget lit le texte de chaque question et propose d’office la correspondance (en orange). Vérifie-la groupe par groupe en regardant la « Réponse lue » d’un ou plusieurs dossiers (flèches ◀ ▶), corrige ce qui ne va pas, puis « Enregistrer la correspondance ». Seuls le nom, le prénom, la classe et le numéro de dossier sont indispensables ; le reste est facultatif.'],
-    ['Un autre établissement utilise le même formulaire que nous.', 'Administration › Formulaire › « Sauvegarder ou partager la correspondance » › « Exporter » donne un fichier qui ne contient que les réglages (aucune réponse, aucune donnée d’élève) ; l’autre établissement l’ouvre avec « Importer ». Les questions sont retrouvées par leur texte, même si la synchronisation a nommé les colonnes autrement ; il ne reste qu’à vérifier et enregistrer. Le même fichier sert à reprendre la correspondance l’année suivante, quand la démarche change de numéro.'],
-    ['Où se trouve la documentation complète ?', 'Dans le cahier des charges du widget (présentation, mise en place, fonctions par service, données, limites), tenu à jour avec l’historique des versions.'],
+    ['Quelles sont les étapes pour installer le widget ?', 'D’abord installer OTP, qui copie les dossiers de la démarche dans le document (questions suivantes). Puis ajouter un widget personnalisé, choisir « URL personnalisée » et saisir l’adresse https://juliancoline.github.io/IBR/, accorder l’accès complet et brancher la source sur la table « Demarche_<numéro>_champs » (Données source). Le widget s’ouvre alors sur les Premiers pas, une étape à la fois : OTP installé, dossiers reçus, tables du widget, établissement, année scolaire, formulaire de la démarche. Le menu apparaît dès que les élèves sont reconnus ; la suite (classes, régimes, tarifs, utilisateurs, règles Grist) est rappelée sur l’accueil.', 'mep01'],
+    // P133 (alpha 0.73.12) : installer OTP (même rédaction que l'étape « Installer OTP » des premiers pas, OTP_PROCEDURE)
+    ['Comment installer OTP, qui copie les dossiers de ' + SERVICE_INSCRIPTION + ' dans Grist ?', 'OTP est le widget qui synchronise la démarche dans le document ; ce widget-ci ne lit que le résultat, la table « Demarche_<numéro>_champs ». ' + etapesOTP(0) + ' Ensuite : le jeton d’API de ' + SERVICE_INSCRIPTION + ', la clé d’API de Grist, puis la première synchronisation (questions suivantes).', 'mep09'],
+    ['Comment créer le jeton d’API de ' + SERVICE_INSCRIPTION + ' pour OTP ?', etapesOTP(1) + ' ' + OTP_CLES, 'mep10'],
+    ['Comment créer la clé d’API de Grist pour OTP ?', etapesOTP(2) + ' ' + OTP_CLES, 'mep11'],
+    ['Où saisir le jeton et la clé ? Comment lancer la première synchronisation ?', etapesOTP(3) + ' L’étape « Installer OTP » des premiers pas se coche alors d’elle-même. ' + OTP_CLES, 'mep12'],
+    ['La synchronisation s’est arrêtée.', 'Le jeton de ' + SERVICE_INSCRIPTION + ' a peut-être expiré : crée un nouveau jeton, avec les mêmes réglages, et colle-le dans OTP. Le jeton et la clé sont personnels à l’agent qui les a créés : prévois qui les renouvelle s’il quitte l’établissement. Administration › Synchronisation montre la date et l’état de la dernière synchronisation.', 'mep13'],
+    ['Pourquoi le menu n’apparaît-il pas ?', 'Tant que les élèves ne sont pas reconnus (aucun dossier reçu, ou formulaire de la démarche pas encore relié), le widget n’affiche que les Premiers pas, pour ne pas montrer des pages vides. Termine l’étape en cours : le menu apparaît avec « Ouvrir le widget ». « Administration complète », en bas de l’écran, reste ouvert pour un réglage particulier (restaurer une sauvegarde…).', 'mep02'],
+    ['Comment mettre à jour le widget ?', 'Il n’y a rien à copier : une nouvelle version est mise en ligne à la même adresse. Recharge la page du document (F5, ou Ctrl + F5 si l’ancienne version s’affiche encore). Le nom de la mise à jour s’affiche dans la barre. Si elle ajoute une table, le propriétaire clique sur « Compléter l’installation » et ajoute ses règles (onglet Règles Grist).', 'mep03'],
+    ['Comment donner accès à une nouvelle personne ?', 'D’abord, vérifier que les règles Grist sont au vert (Administration › Règles Grist) : avant, toute personne invitée lit toutes les données, quel que soit son profil. Ensuite, l’inviter sur le document avec le rôle Éditeur, puis la déclarer dans Administration › Utilisateurs avec son profil. Elle vérifie ce qu’elle voit avec « Mon accès ».', 'mep04'],
+    ['Que faire au changement d’année scolaire ?', 'Sauvegarder (Administration › Données et RGPD), régler la nouvelle date de rentrée et la démarche (Année scolaire), vérifier la correspondance avec le formulaire (Administration › Formulaire), mettre à jour calendrier, vacances et tarifs, valider les classes et régimes nouveaux.', 'mep05'],
+    ['Notre démarche n’est pas celle de Beauregard : comment brancher le widget ?', 'Administration › Formulaire : le widget lit le texte de chaque question et propose d’office la correspondance (en orange). Vérifie-la groupe par groupe en regardant la « Réponse lue » d’un ou plusieurs dossiers (flèches ◀ ▶), corrige ce qui ne va pas, puis « Enregistrer la correspondance ». Seuls le nom, le prénom, la classe et le numéro de dossier sont indispensables ; le reste est facultatif.', 'mep06'],
+    ['Un autre établissement utilise le même formulaire que nous.', 'Administration › Formulaire › « Sauvegarder ou partager la correspondance » › « Exporter » donne un fichier qui ne contient que les réglages (aucune réponse, aucune donnée d’élève) ; l’autre établissement l’ouvre avec « Importer ». Les questions sont retrouvées par leur texte, même si la synchronisation a nommé les colonnes autrement ; il ne reste qu’à vérifier et enregistrer. Le même fichier sert à reprendre la correspondance l’année suivante, quand la démarche change de numéro.', 'mep07'],
+    ['Où se trouve la documentation complète ?', 'Dans le cahier des charges du widget (présentation, mise en place, fonctions par service, données, limites), tenu à jour avec l’historique des versions.', 'mep08'],
   ]],
   general: ['Général', COULEURS_ESPACE.accueil, [
-    ['Comment me déplacer dans le widget ?', 'L’accueil présente tous les espaces : Élèves, Statistiques, Tableaux de travail, Intendance, Vie scolaire, Secrétariat, Infirmerie et Administration. La barre du haut donne les mêmes espaces, toujours à portée. Un service ouvre son accueil, avec une tuile par sous-espace ; le petit logo en tête de chaque page ramène à l’accueil de son espace, et « ← Retour » revient à la page précédente.'],
-    ['Comment suivre une visite guidée ?', 'Chaque espace a sa visite : elle ouvre les pages et éclaire, étape par étape, ce qu’il faut connaître. Elle est proposée la première fois que tu entres dans un espace ; ensuite, Aide › « Visites guidées », ou le lien « Visite guidée » en bas de l’accueil et de chaque service. Flèches du clavier pour avancer ou reculer, Échap pour quitter. « Ne plus me proposer de visites » arrête les propositions ; l’aide permet de les proposer à nouveau.'],
-    ['Je ne vois pas un chapitre dont j’ai besoin.', 'Ton profil ne l’ouvre pas. « Mon accès », en bas de l’accueil, montre ce que ton profil permet ; l’administrateur règle les droits dans Administration › Profils et droits.'],
-    ['J’ai fait une erreur : comment revenir en arrière ?', 'Le bouton « ↶ Annuler » de la barre annule la dernière action enregistrée (jusqu’à 20). Une suppression passe par la Corbeille (lien en bas de l’accueil), d’où l’on peut restaurer jusqu’à la purge par l’administration (proposée après 30 jours).'],
-    ['Mes filtres reviennent à chaque visite.', 'Les filtres, onglets et tris sont retenus sur ce navigateur. « Effacer mes filtres mémorisés », en bas de l’accueil, les remet à zéro.'],
-    ['Comment retrouver vite un élève ?', 'Le champ de recherche de l’accueil, sous le logo, cherche par nom, prénom ou numéro de dossier ; Entrée ouvre la fiche du premier élève trouvé.'],
-    ['Comment laisser un message à un autre service ?', 'Bouton « ✉ Notes » de la barre, ou carte « Notes entre services » de l’accueil › « Écrire une note » : choisis le service (ou « Tout le monde »), écris le message, ajoute si besoin l’élève concerné, puis « Envoyer » (Ctrl + Entrée). Les personnes de ce service voient un compteur rouge sur « Notes » tant qu’elles n’ont pas ouvert la note.'],
-    ['Quelles notes vais-je recevoir ?', 'Celles adressées à « Tout le monde » et aux services de ton profil. Dans le panneau des notes, « Tes services … changer » te permet de t’abonner à d’autres services. Les notes pour l’infirmerie ne sont lues que par les profils qui ont le droit Infirmerie.'],
-    ['Comment supprimer une note ?', 'Dans le panneau des notes, « Supprimer » sur la note (son auteur, ou une personne du service à qui elle est adressée) : elle passe dans l’onglet « Corbeille », d’où on peut la restaurer. Son auteur ou l’administration peut l’y effacer définitivement.'],
-    ['Que représente le logo en haut à gauche ?', '« ibr », pour Interface Beau Regard. Dans un espace, le logo prend le nom de l’espace et le point du i sa couleur : vieux rose pour les élèves, gris pour les statistiques, beige marron pour les tableaux de travail, ocre pour l’intendance, turquoise pour la vie scolaire, encre violette pour le secrétariat, bordeaux rosé pour l’infirmerie, bleu clair pour l’accueil et l’administration. Un clic sur le logo ramène à l’accueil.'],
-    ['Que signifie le nom affiché à droite de la barre ?', 'C’est le nom de la mise à jour installée (alpha 0.xx). L’historique des mises à jour et des tests est tenu dans le document « Versions et tests ».'],
+    ['Comment me déplacer dans le widget ?', 'L’accueil présente tous les espaces : Élèves, Statistiques, Tableaux de travail, Intendance, Vie scolaire, Secrétariat, Infirmerie et Administration. La barre du haut donne les mêmes espaces, toujours à portée. Un service ouvre son accueil, avec une tuile par sous-espace ; le petit logo en tête de chaque page ramène à l’accueil de son espace, et « ← Retour » revient à la page précédente.', 'gen01'],
+    ['Comment suivre une visite guidée ?', 'Chaque espace a sa visite : elle ouvre les pages et éclaire, étape par étape, ce qu’il faut connaître. Elle est proposée la première fois que tu entres dans un espace ; ensuite, Aide › « Visites guidées », ou la carte « Visite guidée » en bas de l’accueil et de chaque service. Flèches du clavier pour avancer ou reculer, Échap pour quitter. « Ne plus me proposer de visites » arrête les propositions ; l’aide permet de les proposer à nouveau.', 'gen02'],
+    ['Je ne vois pas un chapitre dont j’ai besoin.', 'Ton profil ne l’ouvre pas. « Mon accès », en bas de l’accueil, montre ce que ton profil permet ; l’administrateur règle les droits dans Administration › Profils et droits. S’il est seulement masqué sur ton accueil, la recherche de l’accueil le trouve, et « Organiser l’accueil » le réaffiche.', 'gen03'],
+    ['J’ai fait une erreur : comment revenir en arrière ?', 'Le bouton « ↶ Annuler » de la barre annule la dernière action enregistrée (jusqu’à 20). Une suppression passe par la Corbeille (carte en bas de l’accueil), d’où l’on peut restaurer jusqu’à la purge par l’administration (proposée après 30 jours). Si tu annules un ajout qu’une autre personne a complété depuis, l’annulation est refusée : la ligne garde sa saisie, corrige-la à la main si besoin.', 'gen04'],
+    ['Mes filtres reviennent à chaque visite.', 'Les filtres, onglets et tris sont retenus sur ce navigateur. « Effacer mes filtres mémorisés », en bas de l’accueil, les remet à zéro.', 'gen05'],
+    // P134 (alpha 0.73.12)
+    ['Comment changer l’ordre des tuiles, ou en masquer ?', 'En bas de l’accueil ou d’un espace, « Organiser l’accueil » : glisse une tuile, ou utilise ses boutons ↑ ↓, à l’intérieur de son espace ; « Masquer » retire une tuile dont tu ne te sers pas, « Afficher » la remet. « Enregistrer » garde ton choix sur ce navigateur ; « Revenir à l’ordre d’origine » ou « Revenir au réglage du profil » défait. L’administration peut régler l’accueil de tout un profil ; ton choix passe par-dessus. Masquer ne retire aucun droit : la page reste ouverte, et la recherche de l’accueil la trouve toujours (tape le nom de la page).', 'gen12'],
+    ['Comment retrouver vite un élève ?', 'Le champ de recherche de l’accueil, sous le logo, cherche par nom, prénom ou numéro de dossier ; Entrée ouvre la fiche du premier élève trouvé.', 'gen06'],
+    ['Comment laisser un message à un autre service ?', 'Bouton « ✉ Notes » de la barre, ou carte « Notes entre services » de l’accueil › « Écrire une note » : choisis le service (ou « Tout le monde »), écris le message, ajoute si besoin l’élève concerné, puis « Envoyer » (Ctrl + Entrée). Les personnes de ce service voient un compteur rouge sur « Notes » tant qu’elles n’ont pas ouvert la note.', 'gen07'],
+    ['Quelles notes vais-je recevoir ?', 'Celles adressées à « Tout le monde » et aux services de ton profil. Dans le panneau des notes, « Tes services … changer » te permet de t’abonner à d’autres services. Les notes pour l’infirmerie ne sont lues que par les profils qui ont le droit Infirmerie.', 'gen08'],
+    ['Comment supprimer une note ?', 'Dans le panneau des notes, « Supprimer » sur la note (son auteur, ou une personne du service à qui elle est adressée) : elle passe dans l’onglet « Corbeille », d’où on peut la restaurer. Son auteur ou l’administration peut l’y effacer définitivement.', 'gen09'],
+    ['Que représente le logo en haut à gauche ?', '« ibr », pour Interface Beau Regard. Dans un espace, le logo prend le nom de l’espace et le point du i sa couleur : vieux rose pour les élèves, gris pour les statistiques, beige marron pour les tableaux de travail, ocre pour l’intendance, turquoise pour la vie scolaire, encre violette pour le secrétariat, bordeaux rosé pour l’infirmerie, bleu clair pour l’accueil et l’administration. Un clic sur le logo ramène à l’accueil.', 'gen10'],
+    ['Que signifie le nom affiché à droite de la barre ?', 'C’est le nom de la mise à jour installée (alpha 0.xx). L’historique des mises à jour et des tests est tenu dans le document « Versions et tests ».', 'gen11'],
   ]],
   eleves: ['Élèves et tableaux', COULEURS_ESPACE.eleves, [
-    ['Comment corriger une information d’un élève ?', 'Fiche de l’élève › « Modifier les données ». Les données ' + SERVICE_INSCRIPTION + ' ne sont jamais écrasées : chaque changement devient une correction, visible et annulable dans « Modifications ».'],
-    ['Comment modifier l’adresse d’un responsable ?', 'Fiche › « Modifier les données » : chaque responsable et l’élève ont trois champs d’adresse (numéro et rue, code postal, commune).'],
-    ['Un élève change de classe ou de régime.', 'Fiche › « Modifier les données » : nouvelle classe ou nouveau régime avec sa date d’effet. Effectifs mensuels et pensions en tiennent compte à cette date.'],
-    ['Un élève démissionne ou n’est jamais venu.', 'Fiche › « Modifier les données » › Statut, avec la date de sortie ; ou « Marquer non venu ».'],
-    ['Un élève n’a pas de dossier d’inscription.', 'S’il figure dans FREGATA : Secrétariat › FREGATA, écart « Présence dans ' + SERVICE_INSCRIPTION + ' », bouton « Intégrer l’élève ». Sa fiche porte la mention « Sans dossier ' + SERVICE_INSCRIPTION + ' ».'],
-    ['Mon tableau ne concerne que quelques élèves de classes différentes.', 'Dans le tableau, « Modifier colonnes, élèves et partage » › Élèves concernés › « Élèves choisis un par un » : cherche chaque élève par son nom (Entrée ajoute le premier trouvé) ou ajoute toute une classe d’un coup, puis retire ceux qui ne sont pas concernés avec ✕. Si des classes étaient cochées, leurs élèves sont repris. Ensuite, le bouton « Élèves » du tableau ajoute ou retire un élève sans quitter la page ; les valeurs saisies pour un élève retiré sont gardées s’il revient.'],
-    ['Comment refaire le même tableau pour une autre classe ou une autre période ?', 'Dans le tableau, « Dupliquer » ouvre un nouveau tableau avec les mêmes élèves, informations et colonnes, sans les valeurs saisies ; son nom est suivi de « (copie) ». Change les classes ou les élèves, puis « Créer le tableau ». Dans l’éditeur, les flèches ↑ et ↓ changent l’ordre des colonnes.'],
-    ['Comment ranger les tableaux de travail ?', 'Tableaux de travail : les dossiers s’affichent sous « Créer un tableau ici », au-dessus des tableaux. « Nouveau dossier » crée un dossier dans le dossier ouvert (sous-dossiers possibles) ; on y range un tableau en glissant sa carte sur le dossier, ou par « Modifier colonnes, élèves et partage › Dossier ». Supprimer un dossier fait remonter son contenu d’un niveau.'],
-    ['Comment donner une couleur à un dossier ou à un tableau ?', 'Dossier : ouvre-le, puis choisis une pastille de couleur dans sa barre (à côté de « Renommer »). Tableau : « Modifier colonnes, élèves et partage › Rangement et couleur ». La recherche, en haut à droite, retrouve un tableau dans tous les dossiers.'],
-    ['Comment choisir qui voit mon tableau de travail ?', 'Dans le tableau, « Modifier colonnes, élèves et partage » › Partage : « Seulement les profils cochés », puis « Voir » ou « Modifier » par profil. Le créateur et l’administration gardent toujours l’accès ; la pastille de couleur indique le profil du créateur.'],
-    ['Je ne vois pas les PAP, PAI, PPS ou la situation familiale d’un élève.', 'Ces réponses sont protégées par des droits à part : « Besoins particuliers » (PAI, PAP, PPS, leurs dates, aménagements d’épreuve : administration, direction, secrétariat, CPE et infirmerie) et « Situation familiale et pièces » (situation familiale, autorité parentale, profession des responsables, résidence, émancipation, jugements, aide sociale à l’enfance, pièces d’identité : administration, direction, secrétariat et CPE). Sans ce droit, Grist n’envoie pas la réponse : le widget n’affiche rien, ou « non communiqué », jamais « Non ».'],
-    ['Comment ajouter une année ou une ancienne classe aux effectifs d’octobre ?', 'Statistiques › Effectifs d’octobre : « Ajouter l’année » ou « Ajouter la classe » sous le tableau, puis Enregistrer. Le ✕ retire une année ou une ancienne classe.'],
+    ['Comment corriger une information d’un élève ?', 'Fiche de l’élève › « Modifier les données ». Les données ' + SERVICE_INSCRIPTION + ' ne sont jamais écrasées : chaque changement devient une correction, visible et annulable dans « Modifications ».', 'elv01'],
+    ['Comment modifier l’adresse d’un responsable ?', 'Fiche › « Modifier les données » : chaque responsable et l’élève ont trois champs d’adresse (numéro et rue, code postal, commune).', 'elv02'],
+    ['Un élève change de classe ou de régime.', 'Fiche › « Modifier les données » : nouvelle classe ou nouveau régime avec sa date d’effet. Effectifs mensuels et pensions en tiennent compte à cette date.', 'elv03'],
+    ['Un élève démissionne ou n’est jamais venu.', 'Fiche › « Modifier les données » › Statut, avec la date de sortie ; ou « Marquer non venu ».', 'elv04'],
+    ['Un élève n’a pas de dossier d’inscription.', 'S’il figure dans FREGATA : Secrétariat › FREGATA, écart « Présence dans ' + SERVICE_INSCRIPTION + ' », bouton « Intégrer l’élève ». Sa fiche porte la mention « Sans dossier ' + SERVICE_INSCRIPTION + ' ».', 'elv05'],
+    ['Mon tableau ne concerne que quelques élèves de classes différentes.', 'Dans le tableau, « Modifier colonnes, élèves et partage » › Élèves concernés › « Élèves choisis un par un » : cherche chaque élève par son nom (Entrée ajoute le premier trouvé) ou ajoute toute une classe d’un coup, puis retire ceux qui ne sont pas concernés avec ✕. Si des classes étaient cochées, leurs élèves sont repris. Ensuite, le bouton « Élèves » du tableau ajoute ou retire un élève sans quitter la page ; les valeurs saisies pour un élève retiré sont gardées s’il revient.', 'elv06'],
+    ['Comment refaire le même tableau pour une autre classe ou une autre période ?', 'Dans le tableau, « Dupliquer » ouvre un nouveau tableau avec les mêmes élèves, informations et colonnes, sans les valeurs saisies ; son nom est suivi de « (copie) ». Change les classes ou les élèves, puis « Créer le tableau ». Dans l’éditeur, les flèches ↑ et ↓ changent l’ordre des colonnes.', 'elv07'],
+    ['Comment ranger les tableaux de travail ?', 'Tableaux de travail : les dossiers s’affichent sous « Créer un tableau ici », au-dessus des tableaux. « Nouveau dossier » crée un dossier dans le dossier ouvert (sous-dossiers possibles) ; on y range un tableau en glissant sa carte sur le dossier, ou par « Modifier colonnes, élèves et partage › Dossier ». Supprimer un dossier fait remonter son contenu d’un niveau.', 'elv08'],
+    ['Comment donner une couleur à un dossier ou à un tableau ?', 'Dossier : ouvre-le, puis choisis une pastille de couleur dans sa barre (à côté de « Renommer »). Tableau : « Modifier colonnes, élèves et partage › Rangement et couleur ». La recherche, en haut à droite, retrouve un tableau dans tous les dossiers.', 'elv09'],
+    ['Comment choisir qui voit mon tableau de travail ?', 'Dans le tableau, « Modifier colonnes, élèves et partage » › Partage : « Seulement les profils cochés », puis « Voir » ou « Modifier » par profil. Le créateur et l’administration gardent toujours l’accès ; la pastille de couleur indique le profil du créateur.', 'elv10'],
+    ['Je ne vois pas les PAP, PAI, PPS ou la situation familiale d’un élève.', 'Ces réponses sont protégées par des droits à part : « Besoins particuliers » (PAI, PAP, PPS, leurs dates, aménagements d’épreuve : administration, direction, secrétariat, CPE et infirmerie) et « Situation familiale et pièces » (situation familiale, autorité parentale, profession des responsables, résidence, émancipation, jugements, aide sociale à l’enfance, pièces d’identité : administration, direction, secrétariat et CPE). Sans ce droit, Grist n’envoie pas la réponse : le widget n’affiche rien, ou « non communiqué », jamais « Non ».', 'elv11'],
+    ['Comment ajouter une année ou une ancienne classe aux effectifs d’octobre ?', 'Statistiques › Effectifs d’octobre : « Ajouter l’année » ou « Ajouter la classe » sous le tableau, puis Enregistrer. Le ✕ retire une année ou une ancienne classe.', 'elv12'],
+    ['Comment ajouter un total ou une colonne calculée à un tableau de travail ?', 'Dans le tableau, « Modifier colonnes, élèves et partage » › « Totaux et colonnes calculées » : choisis un total par colonne (somme, moyenne, nombre de cases remplies, nombre de « oui »), et au besoin un sous-total par classe. Une colonne calculée fait la somme ou la différence de deux colonnes « Nombre », choisies dans des listes : il n’y a aucune formule à écrire. À l’écran, le total porte sur les lignes affichées (classe et filtre) et le dit ; les exports PDF, Excel et CSV ont les mêmes totaux, calculés sur les lignes exportées. Une information protégée n’a pas de total.', 'elv13'],
   ]],
   intendance: ['Intendance', COULEURS_ESPACE.intendance, [
-    ['Où régler les tarifs ?', 'Intendance › Tarifs : calendrier et vacances, tarif annuel et remise de stage par régime, semaines de stage par classe, photocopies, prolongation, modules de facturation facultatifs (popinette, sorties, matériel…). Pense à « Enregistrer les tarifs ».'],
-    ['Comment ajouter des frais particuliers (popinette, sortie, matériel, adhésion) ?', 'Tarifs › « Modules de facturation » › « Ajouter un module » : nom, type « Frais à payer », montant, trimestres, classes et régimes concernés (aucun coché = tous), éventuellement « nouveaux inscrits seulement » et « une seule fois » (facturé au premier trimestre de présence). Le module apparaît dans la pension des élèves concernés (colonne « Autres frais et aides ») ; son montant se corrige élève par élève dans le détail de la pension. Un module qui n’a plus lieu d’être se supprime : la popinette, par exemple, est un module comme les autres.'],
-    ['Comment déduire une aide (fonds social, collectivité, association) de la pension ?', 'Tarifs › « Modules de facturation » › « Ajouter un module », type « Aide déduite » : le montant par trimestre coché est retiré de la pension. La bourse garde son propre calcul ; ce module sert aux autres aides.'],
-    ['Un module ne concerne que quelques élèves de classes différentes.', 'Dans le module, « Concerne » › « Des élèves choisis » : cherche chaque élève par son nom (Entrée ajoute le premier trouvé) ou ajoute toute une classe d’un coup, puis retire au besoin un élève avec ✕. Enregistre les tarifs.'],
-    ['Un régime ou une classe apparaît « à compléter ».', 'Il vient d’arriver dans la démarche et n’a pas encore de tarif enregistré : saisis ses montants puis enregistre. Les catégories de régimes se règlent dans Administration › Régimes.'],
-    ['Comment est calculée une pension en cas d’arrivée ou de départ ?', 'Toute semaine de cours commencée est due ; les vacances saisies dans Tarifs sont retirées du décompte (sauf pour une classe dont la case « Vacances scolaires » est décochée dans Administration › Classes).'],
-    ['Une classe est en apprentissage.', 'Administration › Classes : coche « Apprentissage », puis clique dans le calendrier d’alternance sur les semaines où la classe est en entreprise (ou saisis les périodes au jour près). La pension de ses élèves se calcule sur leurs semaines au lycée (tarif hebdomadaire × semaines), sans remise de stage ; Tarifs l’indique par la mention « apprentissage ».'],
-    ['Où sont la fiche d’engagement, le mandat et le RIB ?', 'Dans le dossier scolaire de l’élève, rubrique Intendance : leurs gommettes s’affichent dans Pensions, sous le tiers payeur, et dans le détail de l’élève. Un clic ouvre le document ; « Modifier » change son état ou son lien.'],
-    ['D’où vient le mode de paiement (prélevé ou facturé) ?', 'Dans l’ordre : la saisie faite dans le widget, sinon la question « mode de paiement » de la démarche, sinon FREGATA. Il n’y a plus de tableau annexe à importer.'],
-    ['Comment figer les montants transmis à l’agence comptable ?', 'Pensions : choisir le lot et le trimestre, puis « Verrouiller ». Les élèves arrivés ensuite forment un lot complémentaire.'],
-    ['Un trop-perçu ou une bourse à régulariser ?', 'Pensions › onglet Avoirs : l’avoir est plafonné à la facture, le reste devient un reliquat ou un reversement.'],
+    ['Où régler les tarifs ?', 'Intendance › Tarifs : calendrier et vacances, tarif annuel et remise de stage par régime, semaines de stage par classe, photocopies, prolongation, modules de facturation facultatifs (popinette, sorties, matériel…). Pense à « Enregistrer les tarifs ».', 'int01'],
+    ['Comment ajouter des frais particuliers (popinette, sortie, matériel, adhésion) ?', 'Tarifs › « Modules de facturation » › « Ajouter un module » : nom, type « Frais à payer », montant, trimestres, classes et régimes concernés (aucun coché = tous), éventuellement « nouveaux inscrits seulement » et « une seule fois » (facturé au premier trimestre de présence). Le module apparaît dans la pension des élèves concernés (colonne « Autres frais et aides ») ; son montant se corrige élève par élève dans le détail de la pension. Un module qui n’a plus lieu d’être se supprime : la popinette, par exemple, est un module comme les autres.', 'int02'],
+    ['Comment déduire une aide (fonds social, collectivité, association) de la pension ?', 'Tarifs › « Modules de facturation » › « Ajouter un module », type « Aide déduite » : le montant par trimestre coché est retiré de la pension. La bourse garde son propre calcul ; ce module sert aux autres aides.', 'int03'],
+    ['Un module ne concerne que quelques élèves de classes différentes.', 'Dans le module, « Concerne » › « Des élèves choisis » : cherche chaque élève par son nom (Entrée ajoute le premier trouvé) ou ajoute toute une classe d’un coup, puis retire au besoin un élève avec ✕. Enregistre les tarifs.', 'int04'],
+    ['Un régime ou une classe apparaît « à compléter ».', 'Il vient d’arriver dans la démarche et n’a pas encore de tarif enregistré : saisis ses montants puis enregistre. Les catégories de régimes se règlent dans Administration › Régimes.', 'int05'],
+    ['Comment est calculée une pension en cas d’arrivée ou de départ ?', 'Toute semaine de cours commencée est due ; les vacances saisies dans Tarifs sont retirées du décompte (sauf pour une classe dont la case « Vacances scolaires » est décochée dans Administration › Classes).', 'int06'],
+    ['Une classe est en apprentissage.', 'Administration › Classes : coche « Apprentissage », puis clique dans le calendrier d’alternance sur les semaines où la classe est en entreprise (ou saisis les périodes au jour près). La pension de ses élèves se calcule sur leurs semaines au lycée (tarif hebdomadaire × semaines), sans remise de stage ; Tarifs l’indique par la mention « apprentissage ».', 'int07'],
+    ['Où sont la fiche d’engagement, le mandat et le RIB ?', 'Dans le dossier scolaire de l’élève, rubrique Intendance : leurs gommettes s’affichent dans Pensions, sous le tiers payeur, et dans le détail de l’élève. Un clic ouvre le document ; « Modifier » change son état ou son lien.', 'int08'],
+    ['D’où vient le mode de paiement (prélevé ou facturé) ?', 'Dans l’ordre : la saisie faite dans le widget, sinon la question « mode de paiement » de la démarche, sinon FREGATA. Il n’y a plus de tableau annexe à importer.', 'int09'],
+    ['Comment figer les montants transmis à l’agence comptable ?', 'Pensions : choisir le lot et le trimestre, puis « Verrouiller ». Les élèves arrivés ensuite forment un lot complémentaire.', 'int10'],
+    ['Un trop-perçu ou une bourse à régulariser ?', 'Pensions › onglet Avoirs : l’avoir est plafonné à la facture, le reste devient un reliquat ou un reversement.', 'int11'],
   ]],
   viesco: ['Vie scolaire', COULEURS_ESPACE.viesco, [
-    ['Comment imprimer une feuille d’appel ?', 'Cahiers › choisir le cahier (internat, étude, étude du soir, mercredi midi, week-end), puis PDF.'],
-    ['Quelles classes ont les autorisations « présent dès 8h / jusqu’à 17h » ?', 'Les classes encadrées toute la journée, réglables dans Cahiers › Cahier d’étude.'],
-    ['Comment attribuer une chambre ?', 'Plans : choisir le plan d’internat puis placer les élèves internes dans les chambres ; un plan temporaire accueille des invités.'],
-    ['Qui figure à l’étude du soir et à l’internat ?', 'Les élèves dont le régime est rangé dans la catégorie « interne » (ou « interne-externé » pour les cahiers d’internat), selon le référentiel des régimes.'],
-    ['Comment recruter un maître au pair ?', 'Maîtres au pair : décision « Recruter » ; le régime de l’élève passe en maître au pair à la date choisie.'],
-    ['Où voir l’assurance scolaire ou la carte grise d’un élève ?', 'Fiche de l’élève › onglet Vie scolaire › Pièces du dossier scolaire : un clic sur la gommette ouvre le document numérisé. Les pièces de la rubrique Vie scolaire du dossier scolaire s’y affichent.'],
+    ['Comment imprimer une feuille d’appel ?', 'Cahiers › choisir le cahier (internat, étude, étude du soir, mercredi midi, week-end), puis PDF.', 'vsc01'],
+    ['Quelles classes ont les autorisations « présent dès 8h / jusqu’à 17h » ?', 'Les classes encadrées toute la journée, réglables dans Cahiers › Cahier d’étude.', 'vsc02'],
+    ['Comment attribuer une chambre ?', 'Plans : choisir le plan d’internat puis placer les élèves internes dans les chambres ; un plan temporaire accueille des invités.', 'vsc03'],
+    ['Qui figure à l’étude du soir et à l’internat ?', 'Les élèves dont le régime est rangé dans la catégorie « interne » (ou « interne-externé » pour les cahiers d’internat), selon le référentiel des régimes.', 'vsc04'],
+    ['Comment recruter un maître au pair ?', 'Maîtres au pair : décision « Recruter » ; le régime de l’élève passe en maître au pair à la date choisie.', 'vsc05'],
+    ['Où voir l’assurance scolaire ou la carte grise d’un élève ?', 'Fiche de l’élève › onglet Vie scolaire › Pièces du dossier scolaire : un clic sur la gommette ouvre le document numérisé. Les pièces de la rubrique Vie scolaire du dossier scolaire s’y affichent.', 'vsc06'],
   ]],
   secretariat: ['Secrétariat', COULEURS_ESPACE.secretariat, [
-    ['Comment comparer avec FREGATA ?', 'Secrétariat › FREGATA : importe l’export FREGATA (seul fichier importé par le widget), puis traite chaque écart (corriger, laisser tel quel, ou signaler à corriger dans FREGATA).'],
-    ['Un apprenant est dans FREGATA mais pas dans ' + SERVICE_INSCRIPTION + '.', 'Bouton « Intégrer l’élève » sur l’écart : choisis sa classe et son régime ; sa fiche est créée à partir de FREGATA, sans dossier d’inscription.'],
-    ['Où retrouver qui a modifié quoi ?', 'Secrétariat › Modifications : le journal de tous les changements, avec l’auteur et la date.'],
-    ['Comment produire des certificats de scolarité ?', 'Secrétariat › Publipostage : choisir le courrier, filtrer les élèves, puis PDF (une page par élève) ou courriels.'],
-    ['Quelle différence entre « Lettre (PDF) » et « Courriel » ?', 'La lettre est le courrier imprimé : en-tête, adresse du destinataire, signature, une page par destinataire (bouton PDF). Le courriel est le message envoyé par le bouton « Courriels » : objet et texte simple, sans mise en page. Par défaut, le courriel reprend le texte de la lettre ; décoche « Le message reprend le texte de la lettre » pour écrire un message différent (par exemple « vous trouverez ci-joint… »).'],
-    ['Pourquoi {Civilité du destinataire} et plus {appel} ?', 'Depuis l’alpha 0.69, les informations s’écrivent en clair entre accolades, avec leur vrai nom. Les anciens noms ({appel}, {eleve_prenom}…) fonctionnent toujours ; ils sont signalés sous le texte avec « Les écrire en clair », qui les remplace d’un clic. Accents et majuscules ne comptent pas.'],
-    ['Comment mettre une colonne d’un tableau de travail dans un courrier ?', 'Publipostage › « Insérer une information » › « Tableaux de travail » : chaque colonne de chaque tableau a sa puce, sous le nom du tableau (par exemple {Sortie ski › Acompte versé}). Chaque courrier reçoit la valeur de son élève ; une case cochée donne « oui ». Les modules de facturation sont dans « Intendance ».'],
-    ['Comment mettre l’estimation annuelle (ou une autre information) dans un courrier ?', 'Publipostage › Lettre (PDF) › « Insérer une information » : choisis le service (Élève, Famille, Scolarité, Intendance, Vie scolaire, Dossier scolaire et examens, Établissement), ou cherche (« pension », « responsable »…), puis clique sur l’information : elle s’insère à l’endroit du curseur. Au survol, sa valeur pour le destinataire de l’aperçu. Un champ mal écrit est signalé sous le texte, avec « Corriger ».'],
-    ['Comment inscrire les élèves aux examens ?', 'Indique d’abord l’examen de chaque classe concernée (Administration › Classes, colonne « Examen »). Puis Secrétariat › Inscription aux examens : la date limite par classe, et pour chaque élève la pièce d’identité et l’attestation JDC du dossier scolaire, la langue vivante, les options, la dispense d’EPS, les aménagements et le scan de la fiche d’inscription signée (un clic sur la pastille). Récapitulatif, PDF et CSV.'],
-    ['Comment suivre les aménagements d’épreuve ?', 'Secrétariat › Aménagement d’épreuve : « + Nouvel aménagement », choisis l’élève (l’examen de sa classe est proposé), le dispositif (PAP, PPS, PAI, avis médical), les mesures et le statut. Les élèves avec un dispositif sans aménagement sont signalés « à examiner ». L’infirmerie les voit dans la fiche santé. Réservé aux profils qui ont le droit « Besoins particuliers ».'],
-    ['Comment personnaliser les courriers et PDF ?', 'Secrétariat › Modèles de documents : choisis le document dans la liste de gauche, puis règle sa mise en page (orientation, éléments par page, deux colonnes, marges, taille du texte, hauteur des lignes, style des tableaux), son contenu et ses textes. L’aperçu, à droite, se met à jour à chaque réglage ; « Enregistrer le modèle » l’applique à toutes les impressions. Logos, adresse et pied de page : onglet « Réglages communs ».'],
-    ['Comment mettre plusieurs graphiques par page dans le PDF des statistiques ?', 'Modèles de documents › Statistiques (page complète) : « Éléments par page » (1, 2, 3, 4 ou à la suite) et « Disposition » (deux colonnes, côte à côte). Dans « Contenu », décoche les graphiques à ne pas imprimer. Enregistre le modèle.'],
-    ['Comment fonctionne le dossier scolaire ?', 'Secrétariat › Dossier scolaire : une gommette par pièce et par élève, classe par classe. Le dossier papier est numérisé sur Fichiers ; on ne garde ici que le lien de partage. Un clic sur une gommette ouvre le document. En mode « Compléter le dossier », un clic ouvre la saisie : colle le lien, choisis l’état (reçue, à vérifier, non conforme, manquante, non concerné) ; Entrée enregistre et passe à l’élève suivant.'],
-    ['Comment ajouter une pièce au dossier scolaire ?', 'Dossier scolaire › Pièces et rubriques : « Ajouter une pièce » dans une rubrique, son nom, son libellé court, une date de validité si besoin, et les élèves concernés (véhiculés, internes, familles prélevées…, ou certaines classes). Un document propre à un seul élève se range avec le trombone de sa ligne (pièces annexes).'],
-    ['Qui voit les pièces du dossier scolaire ?', 'Le droit « Dossier scolaire » (secrétariat) voit tout le dossier. Chaque rubrique est rattachée à un service : l’intendance voit ses pièces dans Pensions, l’infirmerie dans ses listes et fiches santé, la vie scolaire dans la fiche élève. Les règles Grist appliquent la même séparation.'],
-    ['Comment relancer les familles pour les pièces manquantes ?', 'Dossier scolaire › « PDF des pièces manquantes » : une liste par classe des pièces à réclamer (et, au choix, des pièces à vérifier ou non conformes). Le filtre « Dossiers incomplets seulement » montre les élèves à relancer.'],
-    ['Comment préparer un conseil de discipline ?', 'Conseil de discipline : composition, puis nouveau conseil (élève, motifs), convocations, décision et notification.'],
+    ['Comment comparer avec FREGATA ?', 'Secrétariat › FREGATA : importe l’export FREGATA (seul fichier importé par le widget), puis traite chaque écart (corriger, laisser tel quel, ou signaler à corriger dans FREGATA).', 'sec01'],
+    ['Un apprenant est dans FREGATA mais pas dans ' + SERVICE_INSCRIPTION + '.', 'Bouton « Intégrer l’élève » sur l’écart : choisis sa classe et son régime ; sa fiche est créée à partir de FREGATA, sans dossier d’inscription.', 'sec02'],
+    ['Où retrouver qui a modifié quoi ?', 'Secrétariat › Modifications : le journal de tous les changements, avec l’auteur et la date.', 'sec03'],
+    ['Comment produire des certificats de scolarité ?', 'Secrétariat › Publipostage : choisir le courrier, filtrer les élèves, puis PDF (une page par élève) ou courriels.', 'sec04'],
+    ['Quelle différence entre « Lettre (PDF) » et « Courriel » ?', 'La lettre est le courrier imprimé : en-tête, adresse du destinataire, signature, une page par destinataire (bouton PDF). Le courriel est le message envoyé par le bouton « Courriels » : objet et texte simple, sans mise en page. Par défaut, le courriel reprend le texte de la lettre ; décoche « Le message reprend le texte de la lettre » pour écrire un message différent (par exemple « vous trouverez ci-joint… »).', 'sec05'],
+    ['Pourquoi {Civilité du destinataire} et plus {appel} ?', 'Depuis l’alpha 0.69, les informations s’écrivent en clair entre accolades, avec leur vrai nom. Les anciens noms ({appel}, {eleve_prenom}…) fonctionnent toujours ; ils sont signalés sous le texte avec « Les écrire en clair », qui les remplace d’un clic. Accents et majuscules ne comptent pas.', 'sec06'],
+    ['Comment mettre une colonne d’un tableau de travail dans un courrier ?', 'Publipostage › « Insérer une information » › « Tableaux de travail » : chaque colonne de chaque tableau a sa puce, sous le nom du tableau (par exemple {Sortie ski › Acompte versé}). Chaque courrier reçoit la valeur de son élève ; une case cochée donne « oui ». Les modules de facturation sont dans « Intendance ».', 'sec07'],
+    ['Comment mettre l’estimation annuelle (ou une autre information) dans un courrier ?', 'Publipostage › Lettre (PDF) › « Insérer une information » : choisis le service (Élève, Famille, Scolarité, Intendance, Vie scolaire, Dossier scolaire et examens, Établissement), ou cherche (« pension », « responsable »…), puis clique sur l’information : elle s’insère à l’endroit du curseur. Au survol, sa valeur pour le destinataire de l’aperçu. Un champ mal écrit est signalé sous le texte, avec « Corriger ».', 'sec08'],
+    ['Comment inscrire les élèves aux examens ?', 'Indique d’abord l’examen de chaque classe concernée (Administration › Classes, colonne « Examen »). Puis Secrétariat › Inscription aux examens : la date limite par classe, et pour chaque élève la pièce d’identité et l’attestation JDC du dossier scolaire, la langue vivante, les options, la dispense d’EPS, les aménagements et le scan de la fiche d’inscription signée (un clic sur la pastille). Récapitulatif, PDF et CSV.', 'sec09'],
+    ['Comment suivre les aménagements d’épreuve ?', 'Secrétariat › Aménagement d’épreuve : « + Nouvel aménagement », choisis l’élève (l’examen de sa classe est proposé), le dispositif (PAP, PPS, PAI, avis médical), les mesures et le statut. Les élèves avec un dispositif sans aménagement sont signalés « à examiner ». L’infirmerie les voit dans la fiche santé. Réservé aux profils qui ont le droit « Besoins particuliers ».', 'sec10'],
+    ['Comment personnaliser les courriers et PDF ?', 'Secrétariat › Modèles de documents : choisis le document dans la liste de gauche, puis règle sa mise en page (orientation, éléments par page, deux colonnes, marges, taille du texte, hauteur des lignes, style des tableaux), son contenu et ses textes. L’aperçu, à droite, se met à jour à chaque réglage ; « Enregistrer le modèle » l’applique à toutes les impressions. Logos, adresse et pied de page : onglet « Réglages communs ».', 'sec11'],
+    ['Comment mettre plusieurs graphiques par page dans le PDF des statistiques ?', 'Modèles de documents › Statistiques (page complète) : « Éléments par page » (1, 2, 3, 4 ou à la suite) et « Disposition » (deux colonnes, côte à côte). Dans « Contenu », décoche les graphiques à ne pas imprimer. Enregistre le modèle.', 'sec12'],
+    ['Comment fonctionne le dossier scolaire ?', 'Secrétariat › Dossier scolaire : une gommette par pièce et par élève, classe par classe. Le dossier papier est numérisé sur Fichiers ; on ne garde ici que le lien de partage. Un clic sur une gommette ouvre le document. En mode « Compléter le dossier », un clic ouvre la saisie : colle le lien, choisis l’état (reçue, à vérifier, non conforme, manquante, non concerné) ; Entrée enregistre et passe à l’élève suivant.', 'sec13'],
+    ['Comment ajouter une pièce au dossier scolaire ?', 'Dossier scolaire › Pièces et rubriques : « Ajouter une pièce » dans une rubrique, son nom, son libellé court, une date de validité si besoin, et les élèves concernés (véhiculés, internes, familles prélevées…, ou certaines classes). Un document propre à un seul élève se range avec le trombone de sa ligne (pièces annexes).', 'sec14'],
+    ['Qui voit les pièces du dossier scolaire ?', 'Le droit « Dossier scolaire » (secrétariat) voit tout le dossier. Chaque rubrique est rattachée à un service : l’intendance voit ses pièces dans Pensions, l’infirmerie dans ses listes et fiches santé, la vie scolaire dans la fiche élève. Les règles Grist appliquent la même séparation.', 'sec15'],
+    ['Comment relancer les familles pour les pièces manquantes ?', 'Dossier scolaire › « PDF des pièces manquantes » : une liste par classe des pièces à réclamer (et, au choix, des pièces à vérifier ou non conformes). Le filtre « Dossiers incomplets seulement » montre les élèves à relancer.', 'sec16'],
+    ['Comment préparer un conseil de discipline ?', 'Conseil de discipline : composition, puis nouveau conseil (élève, motifs), convocations, décision et notification.', 'sec17'],
   ]],
   infirmerie: ['Infirmerie', COULEURS_ESPACE.infirmerie, [
-    ['Qui voit les informations de santé ?', 'La page Infirmerie et ses fiches santé : les profils qui ont le droit « Infirmerie » (par défaut le CPE et l’infirmerie). Les réponses de santé du formulaire (antécédents, allergies, traitements) : le droit « Données médicales ». PAI, PAP, PPS et aménagements d’épreuve : le droit « Besoins particuliers » (administration, direction, secrétariat, CPE et infirmerie). Chaque consultation de ces données est tracée.'],
-    ['Comment indiquer qu’un élève est dispensé d’EPS ?', 'Fiche santé › Éducation physique et sportive : coche « Dispensé d’EPS », précise totale ou partielle et la période, puis colle le lien du certificat dans la pastille. Le secrétariat le voit dans l’inscription aux examens.'],
-    ['Où sont passés les aménagements d’épreuve ?', 'Depuis l’alpha 0.68, ils sont suivis par le secrétariat (Secrétariat › Aménagement d’épreuve) et restent visibles dans la fiche santé. Ceux saisis à l’infirmerie dans une ancienne version du widget se transfèrent d’un clic depuis la page de l’infirmerie.'],
-    ['Comment tenir le carnet de bord ?', 'Infirmerie › Carnet de bord : chaque passage est daté et rattaché à l’élève.'],
-    ['Comment repérer les autorisations manquantes ?', 'Infirmerie › Listes par classe : « dossiers de santé incomplets ». Les documents (autorisation d’hospitalisation, carnet de vaccination, sécurité sociale…) viennent du dossier scolaire, rubrique Infirmerie : un clic sur une gommette ouvre le document, « Modifier » dans la fiche santé change son lien ou son état.'],
+    ['Qui voit les informations de santé ?', 'La page Infirmerie et ses fiches santé : les profils qui ont le droit « Infirmerie » (par défaut le CPE et l’infirmerie). Les réponses de santé du formulaire (antécédents, allergies, traitements) : le droit « Données médicales ». PAI, PAP, PPS et aménagements d’épreuve : le droit « Besoins particuliers » (administration, direction, secrétariat, CPE et infirmerie). Chaque consultation de ces données est tracée.', 'inf01'],
+    ['Comment indiquer qu’un élève est dispensé d’EPS ?', 'Fiche santé › Éducation physique et sportive : coche « Dispensé d’EPS », précise totale ou partielle et la période, puis colle le lien du certificat dans la pastille. Le secrétariat le voit dans l’inscription aux examens.', 'inf02'],
+    ['Où sont passés les aménagements d’épreuve ?', 'Depuis l’alpha 0.68, ils sont suivis par le secrétariat (Secrétariat › Aménagement d’épreuve) et restent visibles dans la fiche santé. Ceux saisis à l’infirmerie dans une ancienne version du widget se transfèrent d’un clic depuis la page de l’infirmerie.', 'inf03'],
+    ['Comment tenir le carnet de bord ?', 'Infirmerie › Carnet de bord : chaque passage est daté et rattaché à l’élève.', 'inf04'],
+    ['Comment repérer les autorisations manquantes ?', 'Infirmerie › Listes par classe : « dossiers de santé incomplets ». Les documents (autorisation d’hospitalisation, carnet de vaccination, sécurité sociale…) viennent du dossier scolaire, rubrique Infirmerie : un clic sur une gommette ouvre le document, « Modifier » dans la fiche santé change son lien ou son état.', 'inf05'],
   ]],
   admin: ['Administration', COULEURS_ESPACE.admin, [
-    ['Par où commencer dans un nouvel établissement ?', 'À la première ouverture, le widget guide la mise en place pas à pas (dossiers, tables, établissement, année, formulaire). Ensuite, Administration › Liste de mise en place reprend toutes les étapes, qui se cochent d’elles-mêmes (classes, régimes, tarifs, utilisateurs, règles…).'],
-    ['Une classe ou un régime nouveau arrive dans la démarche.', 'Il est ajouté de lui-même et ne bloque rien. Vérifie-le dans Administration › Classes ou › Régimes, puis enregistre.'],
-    ['Une classe a un calendrier différent (apprentissage, cours pendant les vacances).', 'Administration › Classes : la colonne « Apprentissage » ouvre le calendrier d’alternance de la classe (semaines en entreprise) ; décocher « Vacances scolaires » garde ses élèves présents pendant les vacances saisies dans Tarifs. Les pensions suivent la présence au lycée.'],
-    ['Une question de la démarche a changé de nom.', 'Le widget la retrouve seul quand seule l’année ou un suffixe a changé. Sinon, Administration › Formulaire signale l’information « à relier » : « choisir la question », tape quelques mots de la question, Entrée, puis « Enregistrer la correspondance ».'],
-    ['Une information est répartie sur plusieurs questions du formulaire.', 'Administration › Formulaire, « autre façon… » sous la question : « La première réponse donnée parmi plusieurs questions » pour des questions conditionnelles (une filière par niveau, un régime pour les BTS…), « Plusieurs questions mises bout à bout » (rue, code postal, commune), « Oui si une de ces questions est remplie » (une pièce jointe déposée), « Oui si la réponse contient un mot » (une case dans une question à choix multiples), « Le déposant du dossier », ou « La même valeur pour tous les dossiers ».'],
-    ['Les réponses du formulaire ne sont pas écrites comme le widget les attend.', 'Administration › Formulaire › « Réponses » sous l’information : chaque réponse trouvée dans les dossiers, ce que le widget en comprend, et la traduction à choisir (par exemple « déjà inscrit : oui » → Réinscription, « Masculin » → M). Les cases à cocher, oui/non, sexe et liens de parenté (Mère → Mme) sont compris d’office.'],
-    ['Une question utile du formulaire n’apparaît nulle part.', 'Administration › Formulaire › « Toutes les informations » › « Questions que le widget n’utilise pas » : « + sur la fiche de l’élève » l’ajoute à la fiche (onglet au choix), aux tableaux de travail et aux courriers ; « + autorisation » en fait une autorisation suivie par la vie scolaire ; « Ignorer » la retire de la liste. Une information de santé n’est montrée qu’aux profils qui lisent les données médicales.'],
-    ['À quoi sert chaque information reliée ?', 'Toute information reliée se lit sur la fiche de l’élève et peut devenir une colonne d’un tableau de travail ou un champ de courrier. Les groupes protégés ne s’affichent qu’aux profils qui ont le droit du même nom : la santé et la banque restent sur la fiche (et à l’infirmerie, à l’intendance) ; les besoins particuliers et la situation familiale et pièces peuvent aussi devenir une colonne ou un champ de courrier, vides ou « non communiqué » pour les autres profils. Certaines servent aussi ailleurs : la profession des responsables donne l’origine sociale dans les Statistiques (profils qui ont le droit « Situation familiale et pièces », tout l’établissement, à partir de 10 élèves), le destinataire des factures choisit le tiers payeur tant que l’intendance n’en a pas désigné, le RIB du formulaire s’affiche pour le prélèvement, le pays du responsable s’ajoute à l’adresse des courriers, le médecin traitant et la fiche d’urgence s’affichent à l’infirmerie.'],
-    ['Comment retirer ou renommer quelque chose dans Formulaire ?', '✕ au bout d’une ligne : l’information n’est plus lue (« pas dans ce formulaire ») ; une autorisation ou une information ajoutée est supprimée. ✕ sur une question la retire de l’information. « renommer » change le nom d’une autorisation de départ dans tout le widget. « Effacer les traductions » remet les réponses telles quelles. ✕ dans « Colonnes protégées » rend une colonne lisible par tous. « Tout recommencer » efface la correspondance et refait les propositions ; rien n’est enregistré avant « Enregistrer ».'],
-    ['Quelles colonnes sont protégées par les règles de Grist ?', 'Celles des quatre groupes protégés : santé, banque, besoins particuliers (PAI, PAP, PPS, aménagement d’épreuve) et situation familiale et pièces (situation familiale, jugements, aide sociale à l’enfance, autorité parentale, profession, pièces d’identité). Ce sont les questions reliées à ces informations, plus celles ajoutées dans Administration › Formulaire › « Colonnes protégées » (médecin, urgence, IBAN du second responsable…) ; une information ajoutée prend le groupe de sa question. L’onglet Règles Grist donne la liste à jour : après un changement, recopie-la dans la règle de colonnes du groupe.'],
-    ['Comment vérifier les règles d’accès de Grist ?', 'Administration › Règles Grist : la vérification compare les règles installées aux règles attendues et explique chaque écart.'],
-    ['Le widget n’affiche aucun élève.', 'Vérifie que la vue du widget est branchée sur la table « Demarche_<numéro>_champs » (panneau de droite › Données source), puis Administration › Synchronisation.'],
-    ['Comment sauvegarder les données ?', 'Administration › Données et RGPD › Sauvegarde : un fichier .json de toutes les tables du widget, restaurable table par table.'],
+    ['Par où commencer dans un nouvel établissement ?', 'À la première ouverture, le widget guide la mise en place pas à pas (OTP, dossiers, tables, établissement, année, formulaire). Ensuite, Administration › Liste de mise en place reprend toutes les étapes, qui se cochent d’elles-mêmes (classes, régimes, tarifs, utilisateurs, règles…).', 'adm01'],
+    ['Une classe ou un régime nouveau arrive dans la démarche.', 'Il est ajouté de lui-même et ne bloque rien. Vérifie-le dans Administration › Classes ou › Régimes, puis enregistre.', 'adm02'],
+    ['Une classe a un calendrier différent (apprentissage, cours pendant les vacances).', 'Administration › Classes : la colonne « Apprentissage » ouvre le calendrier d’alternance de la classe (semaines en entreprise) ; décocher « Vacances scolaires » garde ses élèves présents pendant les vacances saisies dans Tarifs. Les pensions suivent la présence au lycée.', 'adm03'],
+    ['Une question de la démarche a changé de nom.', 'Le widget la retrouve seul quand seule l’année ou un suffixe a changé. Sinon, Administration › Formulaire signale l’information « à relier » : « choisir la question », tape quelques mots de la question, Entrée, puis « Enregistrer la correspondance ».', 'adm04'],
+    ['Une information est répartie sur plusieurs questions du formulaire.', 'Administration › Formulaire, « autre façon… » sous la question : « La première réponse donnée parmi plusieurs questions » pour des questions conditionnelles (une filière par niveau, un régime pour les BTS…), « Plusieurs questions mises bout à bout » (rue, code postal, commune), « Oui si une de ces questions est remplie » (une pièce jointe déposée), « Oui si la réponse contient un mot » (une case dans une question à choix multiples), « Le déposant du dossier », ou « La même valeur pour tous les dossiers ».', 'adm05'],
+    ['Les réponses du formulaire ne sont pas écrites comme le widget les attend.', 'Administration › Formulaire › « Réponses » sous l’information : chaque réponse trouvée dans les dossiers, ce que le widget en comprend, et la traduction à choisir (par exemple « déjà inscrit : oui » → Réinscription, « Masculin » → M). Les cases à cocher, oui/non, sexe et liens de parenté (Mère → Mme) sont compris d’office.', 'adm06'],
+    ['Une question utile du formulaire n’apparaît nulle part.', 'Administration › Formulaire › « Toutes les informations » › « Questions que le widget n’utilise pas » : « + sur la fiche de l’élève » l’ajoute à la fiche (onglet au choix), aux tableaux de travail et aux courriers ; « + autorisation » en fait une autorisation suivie par la vie scolaire ; « Ignorer » la retire de la liste. Une information de santé n’est montrée qu’aux profils qui lisent les données médicales.', 'adm07'],
+    ['À quoi sert chaque information reliée ?', 'Toute information reliée se lit sur la fiche de l’élève et peut devenir une colonne d’un tableau de travail ou un champ de courrier. Les groupes protégés ne s’affichent qu’aux profils qui ont le droit du même nom : la santé et la banque restent sur la fiche (et à l’infirmerie, à l’intendance) ; les besoins particuliers et la situation familiale et pièces peuvent aussi devenir une colonne ou un champ de courrier, vides ou « non communiqué » pour les autres profils. Certaines servent aussi ailleurs : la profession des responsables donne l’origine sociale dans les Statistiques (profils qui ont le droit « Situation familiale et pièces », tout l’établissement, à partir de 10 élèves), le destinataire des factures choisit le tiers payeur tant que l’intendance n’en a pas désigné, le RIB du formulaire s’affiche pour le prélèvement, le pays du responsable s’ajoute à l’adresse des courriers, le médecin traitant et la fiche d’urgence s’affichent à l’infirmerie.', 'adm08'],
+    ['Comment retirer ou renommer quelque chose dans Formulaire ?', '✕ au bout d’une ligne : l’information n’est plus lue (« pas dans ce formulaire ») ; une autorisation ou une information ajoutée est supprimée. ✕ sur une question la retire de l’information. « renommer » change le nom d’une autorisation de départ dans tout le widget. « Effacer les traductions » remet les réponses telles quelles. ✕ dans « Colonnes protégées » rend une colonne lisible par tous. « Tout recommencer » efface la correspondance et refait les propositions ; rien n’est enregistré avant « Enregistrer ».', 'adm09'],
+    ['Quelles colonnes sont protégées par les règles de Grist ?', 'Celles des quatre groupes protégés : santé, banque, besoins particuliers (PAI, PAP, PPS, aménagement d’épreuve) et situation familiale et pièces (situation familiale, jugements, aide sociale à l’enfance, autorité parentale, profession, pièces d’identité). Ce sont les questions reliées à ces informations, plus celles ajoutées dans Administration › Formulaire › « Colonnes protégées » (médecin, urgence, IBAN du second responsable…) ; une information ajoutée prend le groupe de sa question. L’onglet Règles Grist donne la liste à jour : après un changement, recopie-la dans la règle de colonnes du groupe.', 'adm10'],
+    ['Comment vérifier les règles d’accès de Grist ?', 'Administration › Règles Grist : la vérification compare les règles installées aux règles attendues et explique chaque écart.', 'adm11'],
+    ['Le widget n’affiche aucun élève.', 'Vérifie que la vue du widget est branchée sur la table « Demarche_<numéro>_champs » (panneau de droite › Données source), puis Administration › Synchronisation. Si cette table n’existe pas ou est vide, OTP n’est pas installé ou n’a pas encore synchronisé : voir le chapitre « Mise en place », question sur l’installation d’OTP.', 'adm12'],
+    ['Comment sauvegarder les données ?', 'Administration › Données et RGPD › Sauvegarde : un fichier .json de toutes les tables du widget, restaurable table par table.', 'adm13'],
   ]],
 };
 // Rubrique de l'aide ouverte depuis une page (« ? » de la barre, module 04) : sur l'accueil, celle du service affiché ; ailleurs, celle du service
@@ -1417,18 +1706,153 @@ function aideEtab() {
 }
 const aideEtabVide = a => !a.contact && !a.lien && !a.questions.length;
 const peutReglerAide = () => peutModifier('Administration');
+// ----- P132 (alpha 0.73.12) : questions de l'aide écrites, modifiées ou masquées par l'administration, dans n'importe quel chapitre du widget -----
+// Réglage de Parametres_generaux, clé « aide_questions » : la règle existante de cette table la réserve à l'administration (toute clé autre que
+// « messagerie » et les effectifs) ; lisible par tous ; lu sans lecture de plus avec les autres réglages (chargerAnnee au démarrage,
+// chargerHistorique après « ↶ Annuler » ou une restauration) :
+//   { modifiees: { identifiant: { q, r, origine } }, masquees: [identifiant…], ajoutees: { chapitre: [[question, réponse]…] } }
+// « origine » : empreinte du texte d'origine (FAQ) au moment de la modification. Une question non modifiée suit les corrections des mises à jour ;
+// une question modifiée garde le texte de l'établissement, et l'aide signale à l'administration quand le texte d'origine a changé depuis.
+// Le chapitre « Notre établissement » (P74, clé « etablissement », champ « aide ») reste à part, inchangé. Tout texte saisi est affiché échappé.
+const AIDE_Q_MAX = 300, AIDE_R_MAX = 4000, AIDE_REGLAGE_MAX = 100000;
+// Empreinte courte d'un texte (FNV-1a sur 32 bits, en hexadécimal) : sert seulement à voir qu'un texte d'origine a changé
+const empreinteTexte = s => { let h = 0x811c9dc5; const t = String(s); for (let i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; } return h.toString(16).padStart(8, '0'); };
+// Question fournie avec le widget, par son identifiant : son chapitre et son texte d'origine (FAQ, avant toute adaptation à l'établissement)
+function questionFournie(id) {
+  for (const [cle, [, , L]] of Object.entries(FAQ)) { const x = L.find(y => y[2] === id); if (x) return { cle, q: x[0], r: x[1] }; }
+  return null;
+}
+const empreinteQuestion = f => empreinteTexte(`${f.q}\n${f.r}`);
+const texteAide = (v, n) => (typeof v === 'string' ? v.trim().slice(0, n) : '');
+const lireJSONAide = v => { try { return v ? JSON.parse(v) : null; } catch (e) { return null; } };
+// Réglage relu (Grist, ou modifié hors du widget) : identifiants connus, chapitres du widget, textes bornés ; le reste est écarté sans erreur.
+// null : aucun réglage (l'aide est celle du widget)
+function nettoyerAideQuestions(o) {
+  if (!estDicoJSON(o)) return null;
+  const ids = new Set(Object.values(FAQ).flatMap(([, , L]) => L.map(x => x[2])));
+  const modifiees = {}, M = estDicoJSON(o.modifiees) ? o.modifiees : {};
+  Object.keys(M).filter(id => ids.has(id) && estDicoJSON(M[id])).forEach(id => { const q = texteAide(M[id].q, AIDE_Q_MAX), r = texteAide(M[id].r, AIDE_R_MAX);
+    if (q && r) modifiees[id] = { q, r, origine: typeof M[id].origine === 'string' && /^[0-9a-f]{8}$/.test(M[id].origine) ? M[id].origine : '' }; });
+  const masquees = Array.isArray(o.masquees) ? [...new Set(o.masquees.filter(id => typeof id === 'string' && ids.has(id)))] : [];
+  const ajoutees = {}, A = estDicoJSON(o.ajoutees) ? o.ajoutees : {};
+  Object.keys(FAQ).filter(k => aCle(A, k) && Array.isArray(A[k])).forEach(k => {
+    const L = A[k].filter(Array.isArray).map(x => [texteAide(x[0], AIDE_Q_MAX), texteAide(x[1], AIDE_R_MAX)]).filter(([q, r]) => q && r).slice(0, AIDE_ETAB_MAX);
+    if (L.length) ajoutees[k] = L; });
+  return Object.keys(modifiees).length || masquees.length || Object.keys(ajoutees).length ? { modifiees, masquees, ajoutees } : null;
+}
+// Lignes de Parametres_generaux déjà lues : aucune lecture de plus
+function lireAideQuestions(lignes) {
+  const l = (lignes || []).find(r => r.Cle === 'aide_questions') || null;
+  S.aideQuestionsLigne = l; S.aideQuestions = nettoyerAideQuestions(lireJSONAide(l && l.Valeur));
+}
+// Question modifiée dont le texte d'origine a changé depuis sa modification (mise à jour du widget)
+const origineChangee = (id, R = S.aideQuestions) => { const m = R && aCle(R.modifiees, id) ? R.modifiees[id] : null, f = m && questionFournie(id); return !!f && m.origine !== empreinteQuestion(f); };
+// Chapitres du widget avec le réglage de l'établissement : questions masquées retirées, modifiées remplacées, ajoutées à la fin du chapitre. Chaque
+// question : [question, réponse, identifiant (vide pour une question ajoutée), « modifiee » ou « ajoutee » (rien : texte d'origine)]. Sans réglage : F tel quel.
+function faqEtablissement(F, R = S.aideQuestions) {
+  if (!R) return F;
+  const M = new Set(R.masquees), mod = id => (aCle(R.modifiees, id) ? R.modifiees[id] : null);
+  return Object.fromEntries(Object.entries(F).map(([k, [t, c, L]]) => [k, [t, c, [
+    ...L.filter(x => !M.has(x[2])).map(x => { const m = mod(x[2]); return m ? [m.q, m.r, x[2], 'modifiee'] : x; }),
+    ...(aCle(R.ajoutees, k) ? R.ajoutees[k] : []).map(([q, r]) => [q, r, '', 'ajoutee'])]]]));
+}
+// Questions d'un chapitre (identifiants) masquées, et modifiées dont le texte d'origine a changé : ce que l'administration doit savoir
+function etatAideChapitre(cle, R = S.aideQuestions) {
+  const ids = ((FAQ[cle] || [])[2] || []).map(x => x[2]);
+  return { masquees: R ? ids.filter(id => R.masquees.includes(id)).length : 0, changees: R ? ids.filter(id => !R.masquees.includes(id) && origineChangee(id, R)).length : 0 };
+}
+// Brouillon de l'édition d'un chapitre (S.aideQBrouillon) : { cle, fournies: [{ id, oq, or, q, r, masquee, touchee, relue }], ajoutees: [[q, r]…] }.
+// oq, or : le texte d'origine tel que l'aide l'affiche (adapté à l'établissement, faqAdaptee) ; une question est modifiée si son texte en diffère.
+function brouillonAideChapitre(cle) {
+  const R = S.aideQuestions, F = faqAdaptee(aideEtab())[cle], M = new Set(R ? R.masquees : []);
+  return { cle, fournies: F[2].map(([oq, or, id]) => { const m = R && aCle(R.modifiees, id) ? R.modifiees[id] : null;
+    return { id, oq, or, q: m ? m.q : oq, r: m ? m.r : or, masquee: M.has(id), touchee: false, relue: false }; }),
+  ajoutees: (R && aCle(R.ajoutees, cle) ? R.ajoutees[cle] : []).map(x => [...x]) };
+}
+const aideModifiee = f => f.q.trim() !== f.oq.trim() || f.r.trim() !== f.or.trim();
+function editionAideChapitreHTML(titre, c) {
+  const B = S.aideQBrouillon;
+  const carte = (f, i) => { const mod = aideModifiee(f), change = mod && !f.touchee && !f.relue && origineChangee(f.id);
+    const etat = f.masquee ? 'Masquée : personne ne la voit dans l’aide.' : mod ? 'Modifiée par l’établissement : elle ne reçoit plus les corrections des mises à jour.' : 'Texte d’origine : il suit les corrections des mises à jour.';
+    return `<div class="champ aide-q-carte${f.masquee ? ' masquee' : ''}" style="margin-bottom:12px${f.masquee ? ';opacity:.7' : ''}">
+      <p class="note" style="margin:0 0 4px">${etat}${f.relue ? ' Ton texte sera gardé.' : ''}</p>
+      ${change ? `<div class="motifs-cas aide-origine-changee" style="margin:0 0 6px"><strong>Le texte d’origine de cette question a changé depuis ta modification</strong> (mise à jour du widget). Texte d’origine actuel : « ${esc(f.oq)} » ${esc(f.or)}
+        <div class="actions" style="margin-top:6px;gap:6px"><button type="button" class="bouton second petit" data-aide-relue="${i}">Garder mon texte</button></div></div>` : ''}
+      <input type="text" data-aide-fq="${i}" value="${esc(f.q)}" maxlength="${AIDE_Q_MAX}" aria-label="Question ${i + 1}" style="width:100%">
+      <textarea data-aide-fr="${i}" rows="3" maxlength="${AIDE_R_MAX}" aria-label="Réponse à la question ${i + 1}" style="width:100%;margin-top:4px;font:inherit">${esc(f.r)}</textarea>
+      <div class="actions" style="gap:6px;margin-top:4px"><button type="button" class="bouton second petit" data-aide-masquer="${i}" aria-pressed="${f.masquee}" aria-label="${f.masquee ? 'Afficher' : 'Masquer'} la question ${i + 1}">${f.masquee ? 'Afficher' : 'Masquer'}</button>
+        <button type="button" class="bouton second petit" data-aide-origine="${i}" aria-label="Revenir au texte d’origine de la question ${i + 1}"${mod ? '' : ' disabled'}>Revenir au texte d’origine</button></div></div>`; };
+  return `<h2 class="section texte-espace" style="--c:${c}">${esc(titre)} : modifier le chapitre</h2>
+    <p class="note">Corrige une question fournie avec le widget, masque-la, ou ajoute tes propres questions. Tout le monde lit ce chapitre tel que tu l’enregistres. Une question que tu ne modifies pas reçoit les corrections des mises à jour du widget ; une question modifiée garde ton texte.</p>
+    <h2 class="section">Questions fournies avec le widget</h2>
+    ${B.fournies.map(carte).join('')}
+    <h2 class="section">Questions de l’établissement</h2>
+    ${B.ajoutees.map(([q, r], i) => `<div class="champ" style="margin-bottom:10px"><div class="actions" style="gap:6px"><input type="text" data-aide-aq="${i}" value="${esc(q)}" maxlength="${AIDE_Q_MAX}" placeholder="Question" aria-label="Question de l’établissement ${i + 1}" style="flex:1">
+      <button type="button" class="retirer" data-aide-aretirer="${i}" title="Retirer cette question" aria-label="Retirer la question de l’établissement ${i + 1}">✕</button></div>
+      <textarea data-aide-ar="${i}" rows="3" maxlength="${AIDE_R_MAX}" placeholder="Réponse" aria-label="Réponse à la question de l’établissement ${i + 1}" style="width:100%;margin-top:4px;font:inherit">${esc(r)}</textarea></div>`).join('') || '<p class="note">Aucune question de l’établissement dans ce chapitre.</p>'}
+    <div class="actions" style="margin-top:8px">${B.ajoutees.length < AIDE_ETAB_MAX ? '<button type="button" class="bouton second" id="aide-q-ajouter">Ajouter une question</button>' : ''}<span style="flex:1"></span>
+      <button type="button" class="bouton second" id="aide-q-annuler">Annuler</button><button type="button" class="bouton" id="aide-q-enregistrer">Enregistrer</button></div>`;
+}
+function brancherEditionAideChapitre() {
+  const B = S.aideQBrouillon, v = $('#vue');
+  // après un nouveau dessin, le focus revient sur l'élément équivalent (clavier)
+  const redessiner = sel => { vueAide(); const el = $('#vue').querySelector(sel); if (el) el.focus(); };
+  const texte = (attr, champ) => v.querySelectorAll(`[data-aide-${attr}]`).forEach(el => el.addEventListener('input', () => {
+    const i = Number(el.getAttribute(`data-aide-${attr}`)), f = B.fournies[i]; f[champ] = el.value; f.touchee = true;
+    const b = v.querySelector(`[data-aide-origine="${i}"]`); if (b) b.disabled = !aideModifiee(f); }));
+  texte('fq', 'q'); texte('fr', 'r');
+  v.querySelectorAll('[data-aide-masquer]').forEach(b => b.addEventListener('click', () => { const i = b.dataset.aideMasquer, f = B.fournies[Number(i)]; f.masquee = !f.masquee; redessiner(`[data-aide-masquer="${i}"]`); }));
+  v.querySelectorAll('[data-aide-origine]').forEach(b => b.addEventListener('click', () => { const i = b.dataset.aideOrigine, f = B.fournies[Number(i)]; f.q = f.oq; f.r = f.or; f.touchee = true; redessiner(`[data-aide-fq="${i}"]`); }));
+  v.querySelectorAll('[data-aide-relue]').forEach(b => b.addEventListener('click', () => { const i = b.dataset.aideRelue; B.fournies[Number(i)].relue = true; redessiner(`[data-aide-fq="${i}"]`); }));
+  v.querySelectorAll('[data-aide-aq]').forEach(el => el.addEventListener('input', () => { B.ajoutees[Number(el.dataset.aideAq)][0] = el.value; }));
+  v.querySelectorAll('[data-aide-ar]').forEach(el => el.addEventListener('input', () => { B.ajoutees[Number(el.dataset.aideAr)][1] = el.value; }));
+  v.querySelectorAll('[data-aide-aretirer]').forEach(b => b.addEventListener('click', () => { B.ajoutees.splice(Number(b.dataset.aideAretirer), 1); redessiner('#aide-q-ajouter'); }));
+  if ($('#aide-q-ajouter')) $('#aide-q-ajouter').addEventListener('click', () => { B.ajoutees.push(['', '']); vueAide(); const n = $('#vue').querySelectorAll('[data-aide-aq]'); if (n.length) n[n.length - 1].focus(); });
+  $('#aide-q-annuler').addEventListener('click', () => { S.aideQBrouillon = null; erreur(''); vueAide(); });
+  $('#aide-q-enregistrer').addEventListener('click', () => enregistrerAideChapitre());
+}
+async function enregistrerAideChapitre() {
+  const B = S.aideQBrouillon; if (!B) return;
+  if (!peutReglerAide()) return erreur('L’aide se règle avec le droit Administration.');
+  if (B.fournies.some(f => !f.q.trim() || !f.r.trim())) return erreur('Une question fournie a besoin de sa question et de sa réponse : complète-la, ou « Revenir au texte d’origine ».');
+  if (B.ajoutees.some(([q, r]) => !!q.trim() !== !!r.trim())) return erreur('Chaque question a besoin de sa réponse (et l’inverse) : complète-la ou retire-la avec ✕.');
+  erreur('');
+  const titre = FAQ[B.cle] ? FAQ[B.cle][0] : '';
+  try {
+    // relu juste avant d'écrire : les autres chapitres gardent ce qui est enregistré dans Grist (une autre personne a pu les régler entre-temps)
+    const lu = await paramLire('aide_questions'); if (lu.echec) throw new Error('les réglages généraux n’ont pas pu être lus');
+    const R = nettoyerAideQuestions(lireJSONAide(lu.valeur)) || { modifiees: {}, masquees: [], ajoutees: {} };
+    const ici = new Set(B.fournies.map(f => f.id));
+    const modifiees = Object.fromEntries(Object.entries(R.modifiees).filter(([id]) => !ici.has(id)));
+    B.fournies.filter(aideModifiee).forEach(f => { const avant = aCle(R.modifiees, f.id) ? R.modifiees[f.id] : null;
+      // l'empreinte du texte d'origine n'est renouvelée que pour un texte repris (modifié, ou « Garder mon texte ») : sinon, le signal reste
+      const origine = avant && !f.touchee && !f.relue ? avant.origine : empreinteQuestion(questionFournie(f.id));
+      modifiees[f.id] = { q: f.q.trim().slice(0, AIDE_Q_MAX), r: f.r.trim().slice(0, AIDE_R_MAX), origine }; });
+    const masquees = [...R.masquees.filter(id => !ici.has(id)), ...B.fournies.filter(f => f.masquee).map(f => f.id)];
+    const ajoutees = Object.fromEntries(Object.entries(R.ajoutees).filter(([k]) => k !== B.cle));
+    const L = B.ajoutees.map(([q, r]) => [q.trim().slice(0, AIDE_Q_MAX), r.trim().slice(0, AIDE_R_MAX)]).filter(([q]) => q); if (L.length) ajoutees[B.cle] = L;
+    const valeur = JSON.stringify({ modifiees, masquees, ajoutees });
+    if (valeur.length > AIDE_REGLAGE_MAX) return erreur(`Les questions de l’aide dépassent ${AIDE_REGLAGE_MAX.toLocaleString('fr-FR')} caractères : raccourcis des réponses ou retire des questions.`);
+    await paramEcrire('aide_questions', valeur, lu.ligne);
+    const relu = await paramLire('aide_questions').catch(() => ({ echec: true }));
+    if (relu.echec) S.aideQuestions = nettoyerAideQuestions(JSON.parse(valeur)); else lireAideQuestions(relu.lignes);
+    S.aideQBrouillon = null; etat(`Chapitre « ${titre} » de l’aide enregistré`);
+  } catch (e) { erreur('Enregistrement impossible (droits insuffisants ?) : ' + String(e.message || e).slice(0, 160)); }
+  if (S.page === 'aide') vueAide();
+}
 // Les chapitres de l'aide : ceux du widget, puis « Notre établissement » s'il est rempli (ou pour l'administration, qui peut le remplir)
 // Deux réponses de l'aide du widget suivent l'établissement : la documentation (le lien saisi, s'il existe) et la question sur les deux
 // autorisations de présence, dont les heures viennent du formulaire (P64). À l'établissement pilote, sans lien saisi, le texte est inchangé.
 function faqAdaptee(a) {
   const m = courtPresence('presentMatin'), so = courtPresence('presentSoir'), pilote = m === 'Présent dès 8h' && so === 'Présent jusqu’à 17h';
   if (!a.lien && pilote) return FAQ;
-  const adapter = ([q, r]) => (a.lien && q === 'Où se trouve la documentation complète ?' ? [q, `${r} La documentation de ton établissement : ${a.lien} (chapitre « Notre établissement »).`]
-    : !pilote && /^Quelles classes ont les autorisations « présent dès 8h/.test(q) ? [`Quelles classes ont les autorisations « ${minuscule(m)} » et « ${minuscule(so)} » ?`, r] : [q, r]);
+  // P132 : l'identifiant de la question (troisième place) est gardé
+  const adapter = ([q, r, ...x]) => (a.lien && q === 'Où se trouve la documentation complète ?' ? [q, `${r} La documentation de ton établissement : ${a.lien} (chapitre « Notre établissement »).`, ...x]
+    : !pilote && /^Quelles classes ont les autorisations « présent dès 8h/.test(q) ? [`Quelles classes ont les autorisations « ${minuscule(m)} » et « ${minuscule(so)} » ?`, r, ...x] : [q, r, ...x]);
   return Object.fromEntries(Object.entries(FAQ).map(([k, [t, c, L]]) => [k, [t, c, L.map(adapter)]]));
 }
 function chapitresAide() {
-  const a = aideEtab(), F = faqAdaptee(a);
+  const a = aideEtab(), F = faqEtablissement(faqAdaptee(a));   // P132 : questions modifiées, masquées ou ajoutées par l'établissement
   if (aideEtabVide(a) && !peutReglerAide()) return F;
   return { ...F, etablissement: ['Notre établissement', '#5d6b64', [...a.questions, ...(a.contact ? [['Qui contacter dans l’établissement ?', a.contact]] : []), ...(a.lien ? [['Où trouver la documentation de l’établissement ?', a.lien]] : [])]] };
 }
@@ -1470,9 +1894,21 @@ function vueAide() {
   const F = chapitresAide(), a = aideEtab();
   const cle = F[S.aideService] ? S.aideService : 'general', q = (S.aideRecherche || '').trim();
   if (cle !== 'etablissement' || !peutReglerAide()) S.aideBrouillon = null;
-  const edition = !q && cle === 'etablissement' && !!S.aideBrouillon;
+  // P132 : édition d'un chapitre du widget, pour l'administration seule ; le brouillon d'un autre chapitre est laissé de côté
+  const admin = peutReglerAide();
+  if (!admin || cle === 'etablissement' || !S.aideQBrouillon || S.aideQBrouillon.cle !== cle) S.aideQBrouillon = null;
+  const edition = !q && cle === 'etablissement' && !!S.aideBrouillon, editionQ = !q && !!S.aideQBrouillon;
   const trouves = q ? Object.entries(F).flatMap(([k, [t, c, L]]) => L.filter(([a, b]) => sansAccents(a + ' ' + b).includes(sansAccents(q))).map(x => [t, c, ...x])) : null;
   const [titre, c, questions] = F[cle];
+  // P132 : un texte saisi par l'établissement garde ses retours à la ligne ; le texte d'origine s'affiche comme avant
+  const reponse = (b, m) => `<p${m ? ' style="white-space:pre-line"' : ''}>${esc(b)}</p>`;
+  const E = admin && cle !== 'etablissement' ? etatAideChapitre(cle) : null;
+  // sans réglage ni droit Administration, le chapitre s'écrit exactement comme avant P132
+  const chapitreWidget = () => `<h2 class="section texte-espace" style="--c:${c}">${esc(titre)}</h2>${E && E.changees ? `<p class="motifs-cas" id="aide-q-signal">${pl(E.changees, 'question modifiée', 'questions modifiées')} par l’établissement : le texte d’origine a changé depuis (mise à jour du widget). « Modifier ce chapitre » pour ${E.changees > 1 ? 'les' : 'la'} relire.</p>` : ''}`
+    + `${E && E.masquees ? `<p class="note">${pl(E.masquees, 'question')} de ce chapitre ${E.masquees > 1 ? 'sont masquées' : 'est masquée'} pour tout l’établissement.</p>` : ''}`
+    + questions.map(([a, b, id, m], i) => `<details ${i === 0 ? 'open' : ''}><summary>${esc(a)}</summary>${reponse(b, m)}${E && m === 'modifiee' && origineChangee(id) ? '<p class="note aide-origine-changee">Le texte d’origine de cette question a changé depuis sa modification.</p>' : ''}</details>`).join('')
+    + (questions.length ? '' : '<p class="note">Aucune question dans ce chapitre.</p>')
+    + (E ? '<div class="actions" style="margin-top:10px"><button type="button" class="bouton second" id="aide-q-modifier">Modifier ce chapitre</button></div>' : '');
   // « Notre établissement » : les questions saisies, puis le contact et le lien ; chaque texte est échappé, les retours à la ligne sont gardés
   const chapitreEtab = () => `<h2 class="section texte-espace" style="--c:${c}">${esc(titre)}</h2>
     ${a.questions.map(([x, y], i) => `<details ${i === 0 ? 'open' : ''}><summary>${esc(x)}</summary><p style="white-space:pre-line">${esc(y)}</p></details>`).join('')}
@@ -1484,14 +1920,16 @@ function vueAide() {
     <p class="intro">Questions fréquentes, par service. Tape un mot pour chercher dans toute l’aide (${esc(VERSION_WIDGET)}).</p>
     ${q ? '' : visitesAideHTML()}
     <input type="search" id="aide-recherche" placeholder="Rechercher dans l’aide…" value="${esc(q)}" style="width:100%;max-width:420px">
-    <div class="faq-services" role="tablist">${Object.entries(F).map(([k, [t, col]]) => `<button role="tab" style="--c:${col}" data-faq="${k}" aria-pressed="${!q && k === cle}">${esc(t)}</button>`).join('')}</div>
-    ${trouves ? `<h2 class="section">${trouves.length} réponse${trouves.length > 1 ? 's' : ''} pour « ${esc(q)} »</h2>${trouves.map(([t, col, a, b]) => `<details open><summary>${esc(a)} <span class="pastille-profil" style="--c:${col}">${esc(t)}</span></summary><p>${esc(b)}</p></details>`).join('') || '<p class="note">Aucune réponse : essaie un autre mot.</p>'}`
-      : edition ? editionAideEtabHTML() : cle === 'etablissement' ? chapitreEtab()
-      : `<h2 class="section texte-espace" style="--c:${c}">${esc(titre)}</h2>${questions.map(([a, b], i) => `<details ${i === 0 ? 'open' : ''}><summary>${esc(a)}</summary><p>${esc(b)}</p></details>`).join('')}`}</div>`;
-  $('#vue').querySelectorAll('[data-faq]').forEach(b => b.addEventListener('click', () => { S.aideService = b.dataset.faq; S.aideRecherche = ''; S.aideBrouillon = null; vueAide(); }));
+    <div class="faq-services" role="tablist">${Object.entries(F).map(([k, [t, col]]) => { const n = admin && k !== 'etablissement' ? etatAideChapitre(k).changees : 0;
+      return `<button role="tab" style="--c:${col}" data-faq="${k}" aria-pressed="${!q && k === cle}">${esc(t)}${n ? ` <span class="compteur-alerte" title="Texte d’origine changé depuis la modification">${n}</span>` : ''}</button>`; }).join('')}</div>
+    ${trouves ? `<h2 class="section">${trouves.length} réponse${trouves.length > 1 ? 's' : ''} pour « ${esc(q)} »</h2>${trouves.map(([t, col, a, b, , m]) => `<details open><summary>${esc(a)} <span class="pastille-profil" style="--c:${col}">${esc(t)}</span></summary>${reponse(b, m)}</details>`).join('') || '<p class="note">Aucune réponse : essaie un autre mot.</p>'}`
+      : edition ? editionAideEtabHTML() : editionQ ? editionAideChapitreHTML(titre, c) : cle === 'etablissement' ? chapitreEtab() : chapitreWidget()}</div>`;
+  $('#vue').querySelectorAll('[data-faq]').forEach(b => b.addEventListener('click', () => { S.aideService = b.dataset.faq; S.aideRecherche = ''; S.aideBrouillon = null; S.aideQBrouillon = null; vueAide(); }));
   // P76 : la page n'est redessinée qu'une fois la frappe posée (rechercheVive garde le curseur) ; rien si l'aide a été quittée entre-temps
   rechercheVive('#aide-recherche', v => { S.aideRecherche = v; }, () => { if ($('#aide-recherche')) vueAide(); });
   if (edition) brancherEditionAideEtab();
+  else if (editionQ) brancherEditionAideChapitre();
+  else if ($('#aide-q-modifier')) $('#aide-q-modifier').addEventListener('click', () => { S.aideQBrouillon = brouillonAideChapitre(cle); vueAide(); const h = $('#vue [data-aide-fq]'); if (h) h.focus(); });
   else if ($('#aide-etab-modifier')) $('#aide-etab-modifier').addEventListener('click', () => { S.aideBrouillon = { contact: a.contact, lien: a.lien, questions: a.questions.map(x => [...x]) }; vueAide(); });
 }
 // =====================================================================
@@ -2406,7 +2844,8 @@ function nettoyerOctobre(o) {
 async function chargerHistorique() {
   S.historique = {}; S.historiqueLigne = null;
   try {
-    const { ligne, valeur } = await paramLire('effectifs_historiques');
+    const { ligne, valeur, lignes, echec } = await paramLire('effectifs_historiques');
+    if (!echec) { lireAccueilProfils(lignes); lireAideQuestions(lignes); }   // P134, P132 (alpha 0.73.12) : même table, relue ici après « ↶ Annuler » ou une restauration (registre des tables)
     S.historiqueLigne = ligne; if (valeur) { try { S.historique = nettoyerHistorique(JSON.parse(valeur || '{}')); } catch (e) { /* ignoré */ } }
     S.historique = (valeur ? S.historique : null) || {};
   } catch (e) { /* facultatif */ }
@@ -2979,7 +3418,22 @@ function normaliserConfigTableau(conf) {
     classes: textesRelus(conf.classes), regimes: textesRelus(conf.regimes), cible: conf.cible === 'eleves' ? 'eleves' : 'classes', eleves: textesRelus(conf.eleves), dossier: typeof conf.dossier === 'string' ? conf.dossier : '',
     // propriétaire illisible : gardé « inconnu » plutôt qu'absent, pour que le partage reste réservé à l'administration
     proprietaire: !pr ? null : estDicoJSON(pr) ? { email: texteRelu(pr.email), profil: texteRelu(pr.profil) } : { email: '', profil: '' },
-    partage: { mode: P.mode === 'profils' ? 'profils' : 'tous', lecture: textesRelus(P.lecture), modification: textesRelus(P.modification) }, couleur: couleurSure(conf.couleur) };
+    partage: { mode: P.mode === 'profils' ? 'profils' : 'tous', lecture: textesRelus(P.lecture), modification: textesRelus(P.modification) }, couleur: couleurSure(conf.couleur),
+    ...normaliserTotauxTableau(conf) };
+}
+// P137 (alpha 0.73.12) : totaux, sous-totaux par classe et colonnes calculées, gardés dans la même Config. Ce qui est relu est ramené à des
+// valeurs connues : sorte de total de la liste TOTAUX_TAB, clé « s: », « c: » ou « k: » suivie d'un identifiant sans caractère spécial,
+// opération « somme » ou « difference » entre deux identifiants de colonne. Aucune formule n'est lue, gardée ni calculée : seulement ces choix.
+// Sortes de total : libellé dans l'éditeur, puis mot écrit devant la valeur dans la ligne de total (écran et exports)
+const TOTAUX_TAB = { somme: ['Somme', 'Somme'], moyenne: ['Moyenne', 'Moyenne'], remplies: ['Nombre de cases remplies', 'Remplies'], oui: ['Nombre de « oui »', 'Oui'] };
+const RE_CLE_TOTAL = /^[sck]:[A-Za-z0-9_-]{1,80}$/, CALCULEES_MAX = 10;
+function normaliserTotauxTableau(conf) {
+  const T = estDicoJSON(conf.totaux) ? conf.totaux : {}, totaux = {};
+  Object.keys(T).filter(k => RE_CLE_TOTAL.test(k) && typeof T[k] === 'string' && Object.prototype.hasOwnProperty.call(TOTAUX_TAB, T[k])).slice(0, 200).forEach(k => { totaux[k] = T[k]; });
+  const calculees = (Array.isArray(conf.calculees) ? conf.calculees : []).filter(k => estDicoJSON(k) && typeof k.id === 'string' && RE_ID_COLONNE.test(k.id)
+    && typeof k.a === 'string' && RE_ID_COLONNE.test(k.a) && typeof k.b === 'string' && RE_ID_COLONNE.test(k.b)).slice(0, CALCULEES_MAX)
+    .map(k => ({ id: k.id, nom: texteRelu(k.nom).slice(0, 80), op: k.op === 'difference' ? 'difference' : 'somme', a: k.a, b: k.b }));
+  return { totaux, sousTotaux: conf.sousTotaux === true, calculees };
 }
 function normaliserDossiersTab(conf) {
   const c = estDicoJSON(conf) ? conf : {};
@@ -3042,6 +3496,7 @@ async function relireValeursTableau() {
     const avant = el.value; el.value = v; if (el.value !== avant) n++;
   });
   if (n) etat(`${n} case${n > 1 ? 's' : ''} mise${n > 1 ? 's' : ''} à jour : saisie d’une autre personne`);
+  const t = (S.tableaux || []).find(x => x.id === id); if (t && (totauxTableau(t) || calculeesTableau(t).length)) majTotauxTableau(t);   // P137
   return true;
 }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') relireValeursTableau(); });
@@ -3098,7 +3553,9 @@ async function ecrireDossiers(liste, couleurs = (S.dossiersTab || {}).couleurs |
 // de valeurs, qui ne change que la date du tableau (P36)
 const signatureTableau = (nom, conf) => `${String(nom || 'Sans titre')}\n${configTableau({ ...normaliserConfigTableau(conf), dossier: '' })}`;
 // alpha 0.70 : « cible » eleves = élèves choisis un par un (numéros de dossier dans « eleves »), sinon classes et régimes cochés
-const configTableau = t => JSON.stringify({ sources: t.sources, colonnes: t.colonnes, classes: t.classes, regimes: t.regimes, cible: t.cible === 'eleves' ? 'eleves' : 'classes', eleves: t.cible === 'eleves' ? (t.eleves || []).map(String) : [], dossier: t.dossier || '', proprietaire: t.proprietaire || null, partage: t.partage || { mode: 'tous', lecture: [], modification: [] }, couleur: t.couleur || '' });
+const configTableau = t => JSON.stringify({ sources: t.sources, colonnes: t.colonnes, classes: t.classes, regimes: t.regimes, cible: t.cible === 'eleves' ? 'eleves' : 'classes', eleves: t.cible === 'eleves' ? (t.eleves || []).map(String) : [], dossier: t.dossier || '', proprietaire: t.proprietaire || null, partage: t.partage || { mode: 'tous', lecture: [], modification: [] }, couleur: t.couleur || '',
+  // P137 : écrits seulement s'ils servent ; un tableau sans total garde exactement la Config d'avant
+  ...(t.totaux && Object.keys(t.totaux).length ? { totaux: t.totaux } : {}), ...(t.sousTotaux ? { sousTotaux: true } : {}), ...(t.calculees && t.calculees.length ? { calculees: t.calculees } : {}) });
 // renommer ou supprimer un dossier : les tableaux et sous-dossiers suivent (supprimer remonte le contenu d'un niveau), leurs couleurs aussi
 async function deplacerDossier(ancien, nouveau) {
   const conv = d => (d === ancien ? nouveau : d.startsWith(ancien + '/') ? (nouveau ? nouveau + d.slice(ancien.length) : d.slice(ancien.length + 1)) : d);
@@ -3217,6 +3674,7 @@ const sourceProposee = s => !s.prot || voitProtege(s.prot), sourceVue = id => !!
 function vueEditeur() {
   const B = S.brouillon;
   if (!B) return aller('tableaux');
+  B.totaux = B.totaux || {}; B.calculees = B.calculees || [];   // P137
   const classes = classesPresentes(S.eleves);
   const regimes = regimesPresents(S.eleves);
   const groupes = [...new Set(SOURCES.filter(sourceProposee).map(s => s.groupe))];
@@ -3261,6 +3719,7 @@ function vueEditeur() {
           <button class="bouton danger" data-retirer="${i}">Retirer</button></span></div>`).join('')}</div>
       ${retirees.length ? `<p class="motifs-cas">${retirees.map(({ c, n }) => `Colonne « ${esc(c.nom)} » retirée${n ? ` : ses ${n} valeur${n > 1 ? 's' : ''} saisie${n > 1 ? 's' : ''} seront supprimées à l’enregistrement` : ' (aucune valeur saisie)'}`).join('<br>')}.</p>` : ''}
       <button class="bouton second" id="ed-ajouter">Ajouter une colonne</button></fieldset>
+    <fieldset class="ed-totaux"><legend>Totaux et colonnes calculées (facultatif)</legend><div id="ed-totaux">${totauxEditeurHTML(B)}</div></fieldset>
     <div class="actions">
       <button class="bouton" id="ed-enregistrer">${B.id ? 'Enregistrer les modifications' : 'Créer le tableau'}</button>
       <button class="bouton second" id="ed-annuler">Annuler</button>
@@ -3279,6 +3738,7 @@ function vueEditeur() {
   $('#vue').querySelectorAll('[data-liste]').forEach(cb => cb.addEventListener('change', () => {
     const l = B[cb.dataset.liste];
     if (cb.checked) { if (!l.includes(cb.value)) l.push(cb.value); } else l.splice(l.indexOf(cb.value), 1);
+    if (cb.dataset.liste === 'sources') rafraichirTotauxEditeur();   // P137 : une information cochée ou décochée a ou perd sa liste de total
   }));
   // alpha 0.70 : passer aux élèves choisis reprend les élèves des classes et régimes cochés, pour n'avoir plus qu'à ajouter ou retirer
   $('#vue').querySelectorAll('[data-ed-cible]').forEach(b => b.addEventListener('click', () => {
@@ -3291,7 +3751,9 @@ function vueEditeur() {
     const ligne = ev.target.closest('.col-travail'); if (!ligne) return;
     const c = B.colonnes[Number(ligne.dataset.i)]; c[ev.target.dataset.champ] = ev.target.value;
     if (ev.target.dataset.champ === 'type') ligne.querySelector('[data-champ=choix]').hidden = c.type !== 'choix';
+    if (ev.target.dataset.champ !== 'choix') rafraichirTotauxEditeur();   // P137 : nom et type d'une colonne dans les listes des totaux
   });
+  brancherTotauxEditeur(B);
   $('#ed-colonnes').addEventListener('click', ev => {
     const b = ev.target.closest('button'); if (!b) return;
     if (b.dataset.retirer !== undefined) { B.colonnes.splice(Number(b.dataset.retirer), 1); B.confirme = null; return vueEditeur(); }
@@ -3320,6 +3782,51 @@ function vueEditeur() {
   });
 }
 
+// ----- P137 : totaux et colonnes calculées dans l'éditeur. Tout se choisit dans des listes : aucune formule n'est écrite ni lue -----
+function totauxEditeurHTML(B) {
+  const T = B.totaux || {}, opt = (v, l, x) => `<option value="${v}" ${x === v ? 'selected' : ''}>${l}</option>`;
+  const choixTotal = (cle, nombre, lib, aria) => `<select data-total="${esc(cle)}" aria-label="${esc(aria)}">${opt('', 'Aucun total', T[cle] || '')}${totauxPermis({ nombre }).map(k => opt(k, esc(TOTAUX_TAB[k][0]), T[cle])).join('')}</select>`;
+  const ligne = (cle, nombre, lib) => `<label class="champ"><div class="lbl">${esc(lib)}</div>${choixTotal(cle, nombre, lib, `Total de la colonne ${lib}`)}</label>`;
+  // une information protégée n'a jamais de total (elle n'est pas proposée ici)
+  const infos = SOURCES.filter(x => B.sources.includes(x.id) && sourceProposee(x) && !x.prot), nomCol = (c, i) => c.nom.trim() || `Colonne n° ${i + 1}`;
+  const nombres = B.colonnes.map((c, i) => [c, i]).filter(([c]) => c.type === 'nombre');
+  const choixCol = (k, champ, aria) => `<select data-calc-champ="${champ}" aria-label="${esc(aria)}">${nombres.some(([c]) => c.id === k[champ]) ? '' : `<option value="${esc(k[champ] || '')}" selected>(colonne retirée ou qui n’est plus un nombre)</option>`}${nombres.map(([c, i]) => `<option value="${esc(c.id)}" ${c.id === k[champ] ? 'selected' : ''}>${esc(nomCol(c, i))}</option>`).join('')}</select>`;
+  return `<p class="aide">Par défaut, aucun total. Choisis un total pour chaque colonne utile : il s’affiche en bas du tableau. À l’écran, il porte sur les lignes affichées (classe et filtre). Dans les exports PDF, Excel et CSV, il porte sur toutes les lignes exportées : le filtre n’y est pas suivi.</p>
+    ${infos.length || B.colonnes.length ? `<div class="totaux-liste">${infos.map(x => ligne(`s:${x.id}`, SOURCES_NOMBRE.has(x.id), x.label)).join('')}${B.colonnes.map((c, i) => ligne(`c:${c.id}`, c.type === 'nombre', nomCol(c, i))).join('')}</div>` : '<p class="note">Choisis d’abord des informations ou des colonnes.</p>'}
+    <label style="display:block;margin-top:8px"><input type="checkbox" id="ed-soustotaux" ${B.sousTotaux ? 'checked' : ''}> Ajouter un sous-total par classe (quand le tableau en compte plusieurs)</label>
+    <h4>Colonnes calculées</h4>
+    <p class="aide">Somme ou différence de deux colonnes « Nombre » de ce tableau, pour chaque élève. Une case vide compte pour 0 ; le résultat reste vide si les deux cases sont vides ou si l’une ne contient pas un nombre. Une colonne calculée ne se saisit pas.</p>
+    ${B.calculees.map((k, i) => `<div class="col-calcul" data-k="${i}">
+      <input type="text" data-calc-champ="nom" value="${esc(k.nom)}" maxlength="80" placeholder="Nom de la colonne calculée" aria-label="Nom de la colonne calculée n° ${i + 1}">
+      ${choixCol(k, 'a', `Première colonne de la colonne calculée n° ${i + 1}`)}
+      <select data-calc-champ="op" aria-label="Opération de la colonne calculée n° ${i + 1}">${opt('somme', '+ (somme)', k.op)}${opt('difference', '− (différence)', k.op)}</select>
+      ${choixCol(k, 'b', `Seconde colonne de la colonne calculée n° ${i + 1}`)}
+      <label class="col-calcul-total">Total : ${choixTotal(`k:${k.id}`, true, '', `Total de la colonne calculée n° ${i + 1}`)}</label>
+      <button type="button" class="bouton danger" data-calc-retirer="${i}" aria-label="Retirer la colonne calculée n° ${i + 1}">Retirer</button></div>`).join('')}
+    ${nombres.length ? `<button type="button" class="bouton second" id="ed-calc-ajouter" ${B.calculees.length >= CALCULEES_MAX ? 'disabled' : ''}>Ajouter une colonne calculée</button>` : '<p class="note">Pour une colonne calculée, ajoute d’abord une colonne de travail de type « Nombre ».</p>'}`;
+}
+function rafraichirTotauxEditeur() { const z = $('#ed-totaux'); if (z && S.brouillon) z.innerHTML = totauxEditeurHTML(S.brouillon); }
+function brancherTotauxEditeur(B) {
+  const z = $('#ed-totaux'); if (!z) return;
+  z.addEventListener('change', ev => {
+    const el = ev.target;
+    if (el.dataset.total !== undefined) { if (Object.prototype.hasOwnProperty.call(TOTAUX_TAB, el.value)) B.totaux[el.dataset.total] = el.value; else delete B.totaux[el.dataset.total]; return; }
+    if (el.id === 'ed-soustotaux') { B.sousTotaux = el.checked; return; }
+    const k = el.closest('.col-calcul'); if (k && ['a', 'b', 'op'].includes(el.dataset.calcChamp)) B.calculees[Number(k.dataset.k)][el.dataset.calcChamp] = el.value;
+  });
+  z.addEventListener('input', ev => { const k = ev.target.closest('.col-calcul'); if (k && ev.target.dataset.calcChamp === 'nom') B.calculees[Number(k.dataset.k)].nom = ev.target.value; });
+  z.addEventListener('click', ev => {
+    const b = ev.target.closest('button'); if (!b) return;
+    if (b.dataset.calcRetirer !== undefined) { const [k] = B.calculees.splice(Number(b.dataset.calcRetirer), 1); if (k) delete B.totaux[`k:${k.id}`]; rafraichirTotauxEditeur(); const f = $('#ed-calc-ajouter'); if (f) f.focus(); return; }
+    if (b.id === 'ed-calc-ajouter' && B.calculees.length < CALCULEES_MAX) {
+      const n = B.colonnes.filter(c => c.type === 'nombre'), pris = new Set([...B.colonnes, ...B.calculees].map(x => x.id));
+      let id; do { id = 'k' + nouvelId().slice(1); } while (pris.has(id));
+      B.calculees.push({ id, nom: '', op: 'somme', a: (n[0] || {}).id || '', b: (n[1] || n[0] || {}).id || '' }); rafraichirTotauxEditeur();
+      const x = [...document.querySelectorAll('#ed-totaux .col-calcul [data-calc-champ=nom]')].pop(); if (x) x.focus();
+    }
+  });
+}
+
 // Colonnes de l'ancienne configuration (en mémoire) absentes du brouillon, avec le nombre de valeurs non vides saisies dans chacune
 function colonnesRetirees(B) {
   const ancien = B.id ? S.tableaux.find(t => t.id === B.id) : null; if (!ancien) return [];
@@ -3337,6 +3844,17 @@ async function enregistrerTableau() {
   if (sansNom.length) return erreur(`Colonne ${sansNom.map(([c, i]) => `n° ${i + 1}${(ancien.colonnes.find(x => x.id === c.id) || {}).nom ? ` (« ${(ancien.colonnes.find(x => x.id === c.id) || {}).nom} »)` : ''}`).join(', ')} sans nom : donne-lui un nom, ou clique sur « Retirer » si elle doit disparaître avec ses valeurs.`);
   B.colonnes = B.colonnes.filter(c => c.nom.trim());
   if (!B.sources.length && !B.colonnes.length) return erreur('Choisis au moins une information ou une colonne.');
+  // P137 : une colonne calculée laissée sans nom est ignorée (comme une colonne de travail) ; ses deux colonnes doivent être des nombres du tableau.
+  // Totaux gardés pour les seules colonnes du tableau, et seulement s'ils leur sont permis (jamais pour une information protégée) ; celui d'une
+  // information du formulaire inconnue en ce moment (formulaire pas encore lu) est gardé tel quel, sans être affiché
+  const nombres = new Set(B.colonnes.filter(c => c.type === 'nombre').map(c => c.id)), calc = (B.calculees || []).filter(k => String(k.nom || '').trim());
+  const casse = calc.find(k => !nombres.has(k.a) || !nombres.has(k.b));
+  if (casse) return erreur(`Colonne calculée « ${String(casse.nom).trim()} » : choisis deux colonnes de type « Nombre » du tableau (une colonne a été retirée ou n’est plus un nombre), ou retire-la.`);
+  B.calculees = calc.slice(0, CALCULEES_MAX).map(k => ({ id: k.id, nom: String(k.nom).trim().slice(0, 80), op: k.op === 'difference' ? 'difference' : 'somme', a: k.a, b: k.b }));
+  const tot = B.totaux || {}, permis = [...B.sources.map(id => ({ cle: `s:${id}`, inconnue: !SOURCE[id], prot: !!(SOURCE[id] || {}).prot, nombre: SOURCES_NOMBRE.has(id) })),
+    ...B.colonnes.map(c => ({ cle: `c:${c.id}`, nombre: c.type === 'nombre' })), ...B.calculees.map(k => ({ cle: `k:${k.id}`, nombre: true }))]
+    .filter(d => (d.inconnue ? Object.prototype.hasOwnProperty.call(TOTAUX_TAB, tot[d.cle]) : totauxPermis(d).includes(tot[d.cle])));
+  B.totaux = Object.fromEntries(permis.map(d => [d.cle, tot[d.cle]])); B.sousTotaux = !!B.sousTotaux;
   if (B.cible === 'eleves' && !(B.eleves || []).length) return erreur('Élèves choisis un par un : ajoute au moins un élève, ou reviens à « Par classe et régime ».');
   B.sources = SOURCES.map(s => s.id).filter(id => B.sources.includes(id)); // ordre logique
   if (B.partage) B.partage.lecture = [...new Set([...(B.partage.lecture || []), ...(B.partage.modification || [])])];   // modifier, c'est aussi voir
@@ -3409,28 +3927,82 @@ function feuillesTableau(t) {
   const L = lignesTableau(t), classes = [...new Set(L.map(e => e[COL.classe] || 'Sans classe'))].sort(triClasses);
   return classes.map(c => [c, L.filter(e => (e[COL.classe] || 'Sans classe') === c)]);
 }
+// ----- P137 (alpha 0.73.12) : un peu de tableur. Ligne de total en pied, sous-totaux par classe, colonnes calculées (somme ou différence de deux
+// colonnes « Nombre » choisies dans des listes). Aucune formule n'est saisie : ni eval, ni formule envoyée à Grist ou écrite dans un fichier ;
+// chaque total est calculé ici et écrit comme une valeur (texte), le même à l'écran et dans les trois exports (P26).
+// Un total ne porte que sur ce que le profil lit : une information protégée (prot) n'a jamais de total, et une valeur « non communiqué »
+// (colonne refusée par Grist) donne « non communiqué », jamais un nombre. Sans total ni colonne calculée, rien ne change à l'écran ni dans les exports.
+// Nombre saisi (la virgule est acceptée, comme à la saisie) : null si la case est vide, NaN si ce n'est pas un nombre
+const nombreTableau = v => { if (typeof v === 'number') return Number.isFinite(v) ? v : NaN; const x = String(v ?? '').trim(); if (!x) return null; const n = Number(x.replace(',', '.')); return Number.isFinite(n) ? n : NaN; };
+// Écriture française, sans les restes du calcul en virgule flottante (0,1 + 0,2 donne 0,3)
+const nombreFr = (n, dec = 6) => { const r = Number(n.toFixed(dec)); return String(Object.is(r, -0) ? 0 : r).replace('.', ','); };
+const SOURCES_NOMBRE = new Set(['age']);   // informations élève qui sont des nombres (somme et moyenne proposées)
+// Colonne calculée : vide si les deux cases sont vides ou si l'une ne contient pas un nombre ; une case vide compte pour 0 si l'autre est remplie
+function valeurCalculee(t, e, k) {
+  const v = id => nombreTableau((S.valeurs.get(cleValeurTableau(t.id, e[COL.dossier], id)) || {}).valeur), a = v(k.a), b = v(k.b);
+  if ((a === null && b === null) || Number.isNaN(a) || Number.isNaN(b)) return '';
+  return nombreFr(k.op === 'difference' ? (a || 0) - (b || 0) : (a || 0) + (b || 0));
+}
+// Colonnes calculées en état de marche : leurs deux colonnes existent encore et sont des nombres (sinon, la colonne n'est pas affichée)
+const calculeesTableau = t => (t.calculees || []).filter(k => [k.a, k.b].every(id => t.colonnes.some(c => c.id === id && c.type === 'nombre')));
+const totauxPermis = d => (d.prot ? [] : d.nombre ? ['somme', 'moyenne', 'remplies'] : ['remplies', 'oui']);
+// Colonnes affichées, dans l'ordre du tableau (informations lues, colonnes de travail, colonnes calculées) ; val(e) : la valeur comptée
+function colonnesTotaux(t) {
+  return [...t.sources.filter(sourceVue).map(id => ({ cle: `s:${id}`, prot: !!SOURCE[id].prot, nombre: SOURCES_NOMBRE.has(id), val: e => SOURCE[id].get(e) })),
+    ...t.colonnes.map(c => ({ cle: `c:${c.id}`, nombre: c.type === 'nombre', val: e => (S.valeurs.get(cleValeurTableau(t.id, e[COL.dossier], c.id)) || {}).valeur ?? '' })),
+    ...calculeesTableau(t).map(k => ({ cle: `k:${k.id}`, nombre: true, val: e => valeurCalculee(t, e, k) }))];
+}
+// Sorte de total de chaque colonne affichée ('' : aucun) ; null si le tableau n'a aucun total
+function totauxTableau(t) {
+  const T = t.totaux || {}, L = colonnesTotaux(t).map(d => (totauxPermis(d).includes(T[d.cle]) ? T[d.cle] : ''));
+  return L.some(Boolean) ? L : null;
+}
+function texteTotal(d, sorte, L) {
+  const V = L.map(d.val), lib = TOTAUX_TAB[sorte][1];
+  if (V.some(v => v === NON_COMMUNIQUE)) return NON_COMMUNIQUE;
+  if (sorte === 'remplies') return `${lib} : ${V.filter(v => String(v ?? '').trim() !== '').length}`;
+  if (sorte === 'oui') return `${lib} : ${V.filter(v => norm(v).trim() === 'oui').length}`;
+  const N = V.map(nombreTableau).filter(n => n !== null && !Number.isNaN(n)), s = N.reduce((a, b) => a + b, 0);
+  return sorte === 'somme' ? `${lib} : ${nombreFr(s)}` : `${lib} : ${N.length ? nombreFr(s / N.length, 2) : '–'}`;
+}
+const totalDe = (n, affichees) => `Total de${n > 1 ? 's' : ''} ${n} ligne${n > 1 ? 's' : ''}${affichees ? ` affichée${n > 1 ? 's' : ''}` : ''}`;
+const sousTotalDe = (c, n) => `Sous-total ${courtClasse(c)} : ${n} ligne${n > 1 ? 's' : ''}`;
+// Ligne de total des élèves L : le libellé occupe la première case, suivi du total de cette colonne s'il y en a un
+function ligneTotalTableau(t, L, libelle, sortes = totauxTableau(t)) {
+  if (!sortes) return null;
+  return colonnesTotaux(t).map((d, i) => { const x = sortes[i] ? texteTotal(d, sortes[i], L) : ''; return i ? x : [libelle, x].filter(Boolean).join(' · '); });
+}
+
 // P26 : PDF, Excel et CSV passent par la même préparation. Mêmes colonnes, mêmes valeurs (une case cochée vaut « X »), même règle pour les lignes :
 // la classe de l'onglet affiché si un onglet est choisi, sinon toutes les classes. Le filtre de recherche des lignes n'est suivi par aucun export
 // (les infobulles des boutons le disent). L'onglet ne compte que pour le tableau affiché.
 function preparerExportTableau(t) {
   const feuille = S.tabFeuilleDe === t.id ? (S.tabFeuille || '') : '';
-  const sources = t.sources.filter(sourceVue), entetes = [...sources.map(id => SOURCE[id].label), ...t.colonnes.map(c => c.nom)];
-  const ligne = e => [...sources.map(id => SOURCE[id].get(e) ?? ''), ...t.colonnes.map(c => valeurTravail(t, e, c))];
+  const sources = t.sources.filter(sourceVue), K = calculeesTableau(t), entetes = [...sources.map(id => SOURCE[id].label), ...t.colonnes.map(c => c.nom), ...K.map(k => k.nom)];
+  const ligne = e => [...sources.map(id => SOURCE[id].get(e) ?? ''), ...t.colonnes.map(c => valeurTravail(t, e, c)), ...K.map(k => valeurCalculee(t, e, k))];
   const feuilles = feuillesTableau(t).filter(([c]) => !feuille || c === feuille);
-  return { feuille, sources, entetes, ligne, feuilles, total: feuilles.reduce((n, [, l]) => n + l.length, 0), nom: `${t.nom}${feuille ? ` ${courtClasse(feuille)}` : ''}` };
+  // P137 : lignes des élèves de F (liste de [classe, élèves]), avec un sous-total après chaque classe si F en compte plusieurs (réglage du tableau),
+  // puis le total des lignes exportées. Sans total demandé : exactement les lignes d'avant
+  const sortes = totauxTableau(t), sous = !!(sortes && t.sousTotaux);
+  const corps = F => [...F.flatMap(([c, l]) => [...l.map(ligne), ...(sous && F.length > 1 ? [ligneTotalTableau(t, l, sousTotalDe(c, l.length), sortes)] : [])]),
+    ...(sortes ? [(L => ligneTotalTableau(t, L, totalDe(L.length), sortes))(F.flatMap(([, l]) => l))] : [])];
+  return { feuille, sources, entetes, ligne, feuilles, sortes, sous, corps, total: feuilles.reduce((n, [, l]) => n + l.length, 0), nom: `${t.nom}${feuille ? ` ${courtClasse(feuille)}` : ''}` };
 }
 // Ce que les exports contiennent, pour les infobulles des boutons
 function contenuExportTableau(t) {
   const X = preparerExportTableau(t), n = feuillesTableau(t).length;
-  return `${X.feuille ? `la classe affichée (${courtClasse(X.feuille)}) ; pour toutes les classes, reviens sur l’onglet « Toutes »` : n > 1 ? `les ${n} classes du tableau` : 'tous les élèves du tableau'}. Le filtre des lignes n’est pas suivi. Une case cochée vaut « X ».`;
+  return `${X.feuille ? `la classe affichée (${courtClasse(X.feuille)}) ; pour toutes les classes, reviens sur l’onglet « Toutes »` : n > 1 ? `les ${n} classes du tableau` : 'tous les élèves du tableau'}. Le filtre des lignes n’est pas suivi. Une case cochée vaut « X ».${X.sortes ? ' Les totaux portent sur toutes les lignes exportées.' : ''}`;
 }
 async function pdfTableau(t, parPage) {
   const O = await optionsDoc('tableau-travail');
-  const X = preparerExportTableau(t), { sources, entetes, feuilles, total } = X, ligne = e => X.ligne(e).map(v => String(v ?? ''));
+  const X = preparerExportTableau(t), { sources, entetes, feuilles, total, sortes } = X, ligne = e => X.ligne(e).map(v => String(v ?? ''));
   if (parPage === undefined) parPage = O.parClasse !== 'non';
   // Les colonnes à remplir à la main gardent une largeur confortable ; lignes et colonnes vides : modèle « Tableaux de travail »
   const largeurs = Object.fromEntries(t.colonnes.map((c, i) => [sources.length + i, c.type === 'case' ? 14 : c.type === 'date' ? 22 : undefined]).filter(([, w]) => w));
-  const sections = sectionsTravail(t.nom, entetes, feuilles.map(([c, l]) => [c, l.map(ligne)]), parPage, O, largeurs);
+  // P137 : sous-totaux (en gras, après les élèves de chaque classe) et total (pied du dernier tableau), les mêmes que dans le CSV et Excel
+  const totaux = sortes ? { sous: X.sous && feuilles.length > 1 ? feuilles.map(([c, l]) => ligneTotalTableau(t, l, sousTotalDe(c, l.length), sortes)) : null,
+    total: (L => ligneTotalTableau(t, L, totalDe(L.length), sortes))(feuilles.flatMap(([, l]) => l)) } : null;
+  const sections = sectionsTravail(t.nom, entetes, feuilles.map(([c, l]) => [c, l.map(ligne)]), parPage, O, largeurs, totaux);
   exporterPDF({ modele: 'tableau-travail', nom: X.nom, titre: t.nom, paysage: entetes.length + (Number(O.colonnesVides) || 0) > 5, bordsNets: t.colonnes.length > 0 || Number(O.colonnesVides) > 0,
     sousTitre: `${total} élève${total > 1 ? 's' : ''}${X.feuille ? ` · ${X.feuille}` : feuilles.length > 1 ? ` · ${feuilles.length} classes${parPage ? ', une par page' : ''}` : ''}`, sections });
 }
@@ -3440,14 +4012,16 @@ async function excelTableau(t) {
     // SheetJS 0.18.5 (lib/xlsx, alpha 0.73.5) : écriture seule. Ses failles connues touchent la LECTURE d'un classeur : ne jamais ajouter
     // XLSX.read ou readFile avec cette version (passer d'abord à 0.20.3 ou plus, voir lib/LISEZ-MOI.txt)
     if (!window.XLSX) await chargerLib('xlsx/0.18.5/xlsx.full.min.js');
-    const { entetes, ligne, feuilles, feuille, nom } = preparerExportTableau(t);
+    const { entetes, corps, feuilles, feuille, nom, sortes, sous } = preparerExportTableau(t);
     const wb = window.XLSX.utils.book_new(), noms = new Set();
     const nomFeuille = n => { let b = String(n).replace(/[[\]:*?/\\]/g, ' ').slice(0, 31).trim() || 'Feuille', x = b, k = 2; while (noms.has(x)) x = `${b.slice(0, 28)} ${k++}`; noms.add(x); return x; };
-    const ajouter = (nom, lignes) => { const ws = window.XLSX.utils.aoa_to_sheet([entetes, ...lignes]);
+    // P137 : la ligne de total (dernière ligne) reste hors du filtre automatique ; les cellules de total sont des textes, jamais des formules.
+    // Une feuille avec des sous-totaux par classe n'a pas de filtre automatique : un tri dans Excel mêlerait les sous-totaux aux élèves.
+    const ajouter = (nom, lignes, sousTotaux = false) => { const ws = window.XLSX.utils.aoa_to_sheet([entetes, ...lignes]);
       ws['!cols'] = entetes.map((h, i) => ({ wch: Math.min(40, Math.max(String(h).length, ...lignes.map(l => String(l[i] ?? '').length)) + 2) }));
-      ws['!autofilter'] = { ref: ws['!ref'] }; window.XLSX.utils.book_append_sheet(wb, ws, nomFeuille(nom)); };
-    if (feuilles.length > 1) ajouter('Toutes les classes', feuilles.flatMap(([, l]) => l).map(ligne));
-    feuilles.forEach(([c, l]) => ajouter(courtClasse(c), l.map(ligne)));
+      if (!sousTotaux) ws['!autofilter'] = { ref: sortes ? window.XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: lignes.length - 1, c: entetes.length - 1 } }) : ws['!ref'] }; window.XLSX.utils.book_append_sheet(wb, ws, nomFeuille(nom)); };
+    if (feuilles.length > 1) ajouter('Toutes les classes', corps(feuilles), sous);
+    feuilles.forEach(([c, l]) => ajouter(courtClasse(c), corps([[c, l]])));
     window.XLSX.writeFile(wb, `${nomDeFichier(nom)}.xlsx`);
     etat(`Classeur téléchargé : ${feuille ? `la classe affichée (${courtClasse(feuille)})` : `${feuilles.length} onglet${feuilles.length > 1 ? 's' : ''} de classe`}`);
   } catch (err) { etat(''); erreur(`Création du fichier Excel impossible : ${err.message}. Tu peux utiliser le CSV.`); }
@@ -3461,6 +4035,9 @@ async function vueTableau() {
   if (S.tabFeuilleDe !== t.id) { S.tabFeuille = ''; S.tabFeuilleDe = t.id; S.tabElevesOuvert = false; }
   const feuilles = feuillesTableau(t);
   if (S.tabFeuille && !feuilles.some(([c]) => c === S.tabFeuille)) S.tabFeuille = '';
+  // P137 : avec des sous-totaux par classe (onglet « Toutes »), le tableau ne se trie pas par un clic sur un en-tête, ni par un tri mémorisé :
+  // les lignes de sous-total, dans le même corps que les élèves, seraient mêlées aux élèves. L'onglet d'une classe (sans sous-total) se trie.
+  const sousTotauxPossibles = !!(totauxTableau(t) && t.sousTotaux && !S.tabFeuille && feuilles.length > 1);
   $('#vue').innerHTML = `<div class="page page-classeur" style="max-width:none">
     <h1>${esc(t.nom)} ${pastilleProfil(t)}</h1>
     ${t.cible === 'eleves' ? `<p class="note">${resumeElevesTab(t)}</p>` : ''}
@@ -3480,10 +4057,10 @@ async function vueTableau() {
     </div>
     ${S.tabEditable && t.cible === 'eleves' && S.tabElevesOuvert ? `<section class="tab-eleves-panneau" aria-label="Élèves du tableau">${choixElevesHTML('tv', 'tv', t.eleves, { quoi: 'au tableau', titre: 'Élèves du tableau' })}
       <p class="note">Chaque ajout ou retrait est enregistré aussitôt ; les valeurs déjà saisies pour un élève retiré sont gardées s’il revient.</p></section>` : ''}
-    <div class="conteneur-table"><table class="travail"><thead><tr>
+    <div class="conteneur-table"><table class="travail${sousTotauxPossibles ? ' sans-tri' : ''}"><thead><tr>
       ${t.sources.filter(sourceVue).map(id => `<th>${esc(SOURCE[id].label)} <span class="cadenas" title="Donnée ${SERVICE_INSCRIPTION}, non modifiable">(lecture seule)</span></th>`).join('')}
-      ${t.colonnes.map(c => `<th class="t">${esc(c.nom)}</th>`).join('')}
-    </tr></thead><tbody id="tab-corps"></tbody></table></div>
+      ${t.colonnes.map(c => `<th class="t">${esc(c.nom)}</th>`).join('')}${calculeesTableau(t).map(k => `<th>${esc(k.nom)} <span class="cadenas" title="${esc(`Colonne calculée : ${nomColonneTab(t, k.a)} ${k.op === 'difference' ? '−' : '+'} ${nomColonneTab(t, k.b)}`)}">(calculée)</span></th>`).join('')}
+    </tr></thead><tbody id="tab-corps"></tbody>${totauxTableau(t) ? '<tfoot id="tab-pied"></tfoot>' : ''}</table></div>
     ${feuilles.length > 1 ? `<nav class="onglets-feuilles" aria-label="Classes">${[['', `Toutes (${feuilles.reduce((n, [, l]) => n + l.length, 0)})`], ...feuilles.map(([c, l]) => [c, `${courtClasse(c)} (${l.length})`])].map(([c, l]) =>
       `<button data-feuille="${esc(c)}" aria-pressed="${S.tabFeuille === c}">${esc(l)}</button>`).join('')}</nav>` : ''}</div>`;
   remplirCorps(t);
@@ -3492,6 +4069,7 @@ async function vueTableau() {
   if ($('#tab-modifier')) $('#tab-modifier').addEventListener('click', () => {
     S.brouillon = { id: t.id, nom: t.nom, classes: [...t.classes], regimes: [...t.regimes], cible: t.cible, eleves: [...(t.eleves || [])], sources: [...t.sources], colonnes: t.colonnes.map(c => ({ ...c })),
       dossier: t.dossier || '', proprietaire: t.proprietaire, partage: { mode: 'tous', lecture: [], modification: [], ...cloner(t.partage || {}) }, couleur: t.couleur || '',
+      totaux: { ...(t.totaux || {}) }, sousTotaux: !!t.sousTotaux, calculees: (t.calculees || []).map(k => ({ ...k })),   // P137 : totaux et colonnes calculées du tableau
       modifie: t.modifie || '', dossierOuvert: t.dossier || '', signature: signatureTableau(t.nom, t) };   // alpha 0.73 (lot 3) : date de la version ouverte, comparée à celle de Grist à l'enregistrement (P36 : et sa composition)
     aller('editeur');
   });
@@ -3499,9 +4077,13 @@ async function vueTableau() {
   // sinon les deux tableaux partageraient leurs valeurs ; les informations que le profil ne lit pas ne sont pas copiées
   if ($('#tab-dupliquer')) $('#tab-dupliquer').addEventListener('click', () => {
     const pris = new Set(t.colonnes.map(c => c.id)), neuf = () => { let x; do { x = nouvelId(); } while (pris.has(x)); pris.add(x); return x; };
+    const nouv = new Map(), colonnes = t.colonnes.map(c => { const id = neuf(); nouv.set(c.id, id); return { ...c, id }; });
+    // P137 : totaux et colonnes calculées suivent les nouveaux identifiants ; pas de total copié pour une information que le profil ne lit pas
+    const totaux = Object.fromEntries(Object.entries(t.totaux || {}).filter(([k]) => !k.startsWith('s:') || sourceVue(k.slice(2))).map(([k, v]) => [k.startsWith('c:') ? `c:${nouv.get(k.slice(2)) || k.slice(2)}` : k, v]));
     S.brouillon = { id: null, nom: `${t.nom} (copie)`, classes: [...t.classes], regimes: [...t.regimes], cible: t.cible, eleves: [...(t.eleves || [])], sources: t.sources.filter(sourceVue),
-      colonnes: t.colonnes.map(c => ({ ...c, id: neuf() })), dossier: t.dossier || '', proprietaire: { email: S.moi || '', profil: S.profil || '' },
-      partage: { mode: 'tous', lecture: [], modification: [], ...cloner(t.partage || {}) }, couleur: t.couleur || '' };
+      colonnes, dossier: t.dossier || '', proprietaire: { email: S.moi || '', profil: S.profil || '' },
+      partage: { mode: 'tous', lecture: [], modification: [], ...cloner(t.partage || {}) }, couleur: t.couleur || '',
+      totaux, sousTotaux: !!t.sousTotaux, calculees: (t.calculees || []).map(k => ({ ...k, a: nouv.get(k.a) || k.a, b: nouv.get(k.b) || k.b })) };
     aller('editeur');
   });
   if ($('#tab-eleves')) $('#tab-eleves').addEventListener('click', () => { S.tabElevesOuvert = !S.tabElevesOuvert; vueTableau(); if (S.tabElevesOuvert) { const x = $('[data-tv-cherche]'); if (x) x.focus(); } });
@@ -3527,14 +4109,16 @@ async function vueTableau() {
     el.style.borderColor = ''; el.removeAttribute('aria-invalid');
     if (S.tabMsgNombre && $('#erreur').textContent === S.tabMsgNombre) erreur('');
     S.tabMsgNombre = null;
-    enregistrerValeur(t.id, td.dataset.dossier, td.dataset.col, v);
+    const fait = enregistrerValeur(t.id, td.dataset.dossier, td.dataset.col, v);
+    if (totauxTableau(t) || calculeesTableau(t).length) fait.then(() => majTotauxTableau(t));   // P137 : totaux et colonnes calculées suivent la saisie
   };
   corps.addEventListener('change', sauver);
   corps.addEventListener('keydown', ev => {
     if (ev.key !== 'Enter' || ev.target.tagName !== 'INPUT') return;
     ev.preventDefault();
     const td = ev.target.closest('td'), tr = td.parentElement, idx = [...tr.children].indexOf(td);
-    const suivant = tr.nextElementSibling && tr.nextElementSibling.children[idx].querySelector('input,select');
+    let tr2 = tr.nextElementSibling; while (tr2 && tr2.classList.contains('ligne-total')) tr2 = tr2.nextElementSibling;   // P137 : un sous-total est sauté
+    const suivant = tr2 && tr2.children[idx] && tr2.children[idx].querySelector('input,select');
     ev.target.blur(); if (suivant) suivant.focus();
   });
 }
@@ -3555,18 +4139,45 @@ function celluleTravail(t, c, e) {
 
 function remplirCorps(t) {
   const q = norm(S.qTab).trim();
-  const sources = t.sources.filter(sourceVue);
+  const sources = t.sources.filter(sourceVue), K = calculeesTableau(t);
   const lignes = lignesTableau(t).filter(e => (!S.tabFeuille || (e[COL.classe] || 'Sans classe') === S.tabFeuille) && (!q || norm(sources.map(id => SOURCE[id].get(e)).join(' ') + ' ' +
     t.colonnes.map(c => (S.valeurs.get(cleValeurTableau(t.id, e[COL.dossier], c.id)) || {}).valeur || '').join(' ')).includes(q)));
   $('#tab-compteur').textContent = `${lignes.length} élève${lignes.length > 1 ? 's' : ''}`;
-  $('#tab-corps').innerHTML = lignes.map(e => `<tr>${sources.map(id => `<td class="s">${esc(SOURCE[id].get(e))}</td>`).join('')}${t.colonnes.map(c => celluleTravail(t, c, e)).join('')}</tr>`).join('')
-    || `<tr><td colspan="${sources.length + t.colonnes.length}" class="vide">Aucun élève.</td></tr>`;
+  const tr = e => `<tr>${sources.map(id => `<td class="s">${esc(SOURCE[id].get(e))}</td>`).join('')}${t.colonnes.map(c => celluleTravail(t, c, e)).join('')}${K.map(k => `<td class="s calc" data-calc="${esc(k.id)}" data-dossier="${esc(e[COL.dossier])}">${esc(valeurCalculee(t, e, k))}</td>`).join('')}</tr>`;
+  // P137 : lignes affichées gardées pour mettre à jour totaux et colonnes calculées après une saisie, sans refaire le tableau (le curseur reste en place)
+  S.tabAffiches = lignes;
+  const Z = totauxEcranTableau(t, lignes);
+  $('#tab-corps').innerHTML = (Z && Z.groupes ? Z.groupes.map(([c, l]) => l.map(tr).join('') + ligneTotalHTML(Z.sous(c, l), `data-sous-total="${esc(c)}"`)).join('') : lignes.map(tr).join(''))
+    || `<tr><td colspan="${sources.length + t.colonnes.length + K.length}" class="vide">Aucun élève.</td></tr>`;
+  if (Z && $('#tab-pied')) $('#tab-pied').innerHTML = ligneTotalHTML(Z.total);
+}
+// ----- P137 : totaux à l'écran. Ils portent sur les lignes affichées (onglet de classe et filtre) et le disent ; sous-totaux par classe sur
+// l'onglet « Toutes », quand les lignes affichées sont de plusieurs classes -----
+const nomColonneTab = (t, id) => (t.colonnes.find(c => c.id === id) || {}).nom || '?';
+const ligneTotalHTML = (L, attr = '') => `<tr class="ligne-total"${attr ? ` ${attr}` : ''}>${L.map((x, i) => (i ? `<td>${esc(x)}</td>` : `<th scope="row">${esc(x)}</th>`)).join('')}</tr>`;
+function totauxEcranTableau(t, lignes) {
+  const sortes = totauxTableau(t); if (!sortes) return null;
+  const G = t.sousTotaux && !S.tabFeuille ? feuillesTableau(t).map(([c]) => [c, lignes.filter(e => (e[COL.classe] || 'Sans classe') === c)]).filter(([, l]) => l.length) : [];
+  const q = String(S.qTab || '').trim();
+  return { groupes: G.length > 1 ? G : null, sous: (c, l) => ligneTotalTableau(t, l, sousTotalDe(c, l.length), sortes),
+    total: ligneTotalTableau(t, lignes, `${totalDe(lignes.length, true)}${S.tabFeuille ? ` (${courtClasse(S.tabFeuille)})` : ''}${q ? ` · filtre « ${q} »` : ''}`, sortes) };
+}
+// Après une saisie ou une relecture : colonnes calculées des lignes affichées, sous-totaux et total, mis à jour sur place
+function majTotauxTableau(t) {
+  if (S.page !== 'tableau' || S.tableauId !== t.id || !$('#tab-corps')) return;
+  const K = calculeesTableau(t), L = S.tabAffiches || [];
+  if (K.length) { const parDossier = new Map(L.map(e => [String(e[COL.dossier]), e]));
+    $('#tab-corps').querySelectorAll('td[data-calc]').forEach(td => { const e = parDossier.get(td.dataset.dossier), k = K.find(x => x.id === td.dataset.calc); if (e && k) td.textContent = valeurCalculee(t, e, k); }); }
+  const Z = totauxEcranTableau(t, L); if (!Z) return;
+  if (Z.groupes) $('#tab-corps').querySelectorAll('tr[data-sous-total]').forEach(r => { const g = Z.groupes.find(([c]) => c === r.dataset.sousTotal); if (g) r.outerHTML = ligneTotalHTML(Z.sous(...g), `data-sous-total="${esc(g[0])}"`); });
+  if ($('#tab-pied')) $('#tab-pied').innerHTML = ligneTotalHTML(Z.total);
 }
 
 // Même fichier que les autres CSV (telechargerCSV, module 02 : cellules neutralisées, alpha 0.73.5) ; nom de fichier : sa propre règle, gardée (P98) ; mêmes lignes et mêmes valeurs que le PDF et Excel (P26)
 function exporterCSV(t) {
-  const { entetes, ligne, feuilles, nom } = preparerExportTableau(t);
-  telechargerCSV(nom.replace(/[\\/:*?"<>|]/g, '_'), entetes, feuilles.flatMap(([, l]) => l).map(ligne));
+  const { entetes, corps, feuilles, nom } = preparerExportTableau(t);
+  // P137 : une cellule de total passe par celluleCSV comme les autres (telechargerCSV)
+  telechargerCSV(nom.replace(/[\\/:*?"<>|]/g, '_'), entetes, corps(feuilles));
 }
 
 // ----- Réponses du formulaire proposées comme colonnes (alpha 0.72 ; P117 : venu du module 28, appelé par appliquerFormulaire) -----
@@ -6409,9 +7020,12 @@ function decouperParGroupe(sc) {
   sc.lignes.forEach((l, i) => { let g = ''; try { g = sc.separer(i); } catch (e) { g = ''; }
     if (!cur || g !== cur.g) { const debut = i;
       cur = { ...sc, g, lignes: [], separer: null, nouvellePage: out.length > 0, titre: [sc.titre, g].filter(Boolean).join(' · '),
-        griser: sc.griser ? (r, c) => sc.griser(debut + r, c) : null, barres: sc.barres ? { ...sc.barres, valeurs: sc.barres.valeurs.slice(debut) } : null };
+        griser: sc.griser ? (r, c) => sc.griser(debut + r, c) : null, barres: sc.barres ? { ...sc.barres, valeurs: sc.barres.valeurs.slice(debut) } : null,
+        ...(sc.gras ? { gras: r => sc.gras(debut + r) } : {}) };
       out.push(cur); }
     cur.lignes.push(l); });
+  // P137 (alpha 0.73.12) : un pied « final » (total d'un tableau de travail) ne se répète pas sous chaque groupe : seulement sous le dernier
+  if (sc.piedFinal) out.forEach((x, i) => { if (i < out.length - 1) x.pied = null; });
   return out;
 }
 
@@ -6474,7 +7088,8 @@ async function exporterPDF({ modele = '', nom, titre, sousTitre = '', entetes, l
           bodyStyles: sc.hauteur || minH ? { minCellHeight: Math.max(sc.hauteur || 0, minH), valign: 'middle' } : {},
           columnStyles: Object.fromEntries([...dr.map(i => [i, { halign: 'right' }]), ...Object.entries(lg).map(([i, w]) => [i, { cellWidth: w, ...(dr.includes(Number(i)) ? { halign: 'right' } : {}) }])]),
           // Case grisée (ex. mercredi soir pour les élèves qui rentrent chez eux)
-          didParseCell: d => { try { if (d.section === 'body' && sc.griser && sc.griser(d.row.index, d.column.index)) d.cell.styles.fillColor = [190, 190, 190]; } catch (e) { /* ignoré */ } },
+          didParseCell: d => { try { if (d.section === 'body' && sc.griser && sc.griser(d.row.index, d.column.index)) d.cell.styles.fillColor = [190, 190, 190];
+            if (d.section === 'body' && sc.gras && sc.gras(d.row.index)) d.cell.styles.fontStyle = 'bold'; } catch (e) { /* ignoré */ } },   // P137 : sous-totaux en gras
           didDrawCell: d => {
             // Barre proportionnelle (PDF des statistiques)
             if (d.section === 'body' && sc.barres && d.column.index === sc.barres.col) {
@@ -6834,14 +7449,19 @@ function sectionsStatistiques(chiffres, graphes, O = {}) {
         : { titre: g.titre, entetes: ['', 'Élèves', '%'], lignes: g.d.map(([l, n]) => [l, String(n), `${Math.round(n / tot * 100)} %`]), largeurs: { 0: 90, 1: 20, 2: 18 }, droite: [1, 2], note: g.note }; })];
 }
 // Tableau de travail : une section par classe (ou une seule, séparée par classe), lignes et colonnes vides du modèle
-function sectionsTravail(nomT, entetes, feuilles, parPage, O = {}, largeurs = {}) {
+// P137 (alpha 0.73.12) : totaux facultatifs { sous: une ligne par classe ou null, total } (tableaux de travail, module 08). Le sous-total d'une classe
+// suit ses élèves (avant les lignes vides), en gras ; le total est le pied du dernier tableau. Sans totaux, les sections sont celles d'avant.
+function sectionsTravail(nomT, entetes, feuilles, parPage, O = {}, largeurs = {}, totaux = null) {
   const nv = Math.max(0, Math.min(4, Number(O.colonnesVides) || 0)), lv = Math.max(0, Math.min(15, Number(O.lignesVides) || 0));
   const ent = [...entetes, ...Array.from({ length: nv }, (_, i) => (O.titreColonnesVides ? `${O.titreColonnesVides}${nv > 1 ? ` ${i + 1}` : ''}` : ' '))];
   const comp = l => [...l, ...Array(nv).fill('')], vides = () => Array.from({ length: lv }, () => Array(ent.length).fill(''));
   const lg = { ...largeurs, ...Object.fromEntries(Array.from({ length: nv }, (_, i) => [entetes.length + i, 26])) };
-  if (parPage) return feuilles.map(([c, l], i) => ({ titre: `${i ? `${nomT} · ` : ''}${c} (${l.length} élève${l.length > 1 ? 's' : ''})`, nouvellePage: i > 0, entetes: ent, lignes: [...l.map(comp), ...vides()], largeurs: lg }));
-  const f = feuilles.flatMap(([c, l]) => Array(l.length + lv).fill(c));
-  return [{ entetes: ent, lignes: feuilles.flatMap(([, l]) => [...l.map(comp), ...vides()]), largeurs: lg, separer: i => f[i] || '' }];
+  const st = i => (totaux && totaux.sous ? [comp(totaux.sous[i])] : []), pied = totaux ? { pied: comp(totaux.total), piedFinal: true } : {};
+  if (parPage) return feuilles.map(([c, l], i) => ({ titre: `${i ? `${nomT} · ` : ''}${c} (${l.length} élève${l.length > 1 ? 's' : ''})`, nouvellePage: i > 0, entetes: ent, lignes: [...l.map(comp), ...st(i), ...vides()], largeurs: lg,
+    ...(totaux && totaux.sous ? { gras: r => r === l.length } : {}), ...(i === feuilles.length - 1 ? pied : {}) }));
+  const f = feuilles.flatMap(([c, l], i) => Array(l.length + st(i).length + lv).fill(c));
+  const gras = new Set(); let r = 0; feuilles.forEach(([, l], i) => { r += l.length; if (st(i).length) gras.add(r++); r += lv; });
+  return [{ entetes: ent, lignes: feuilles.flatMap(([, l], i) => [...l.map(comp), ...st(i), ...vides()]), largeurs: lg, separer: i => f[i] || '', ...(gras.size ? { gras: i => gras.has(i) } : {}), ...pied }];
 }
 
 // ----- Aperçu en direct : le vrai PDF, avec des données d'exemple, affiché page par page (pdf.js) -----
@@ -7080,7 +7700,10 @@ async function assurerTableVieScolaire() {
 // la copie), ligne de l'élève remplacée ou ajoutée entre-temps, table non lue, numéro de ligne non rendu. Dans le doute, relire.
 // Une écriture refusée laisse la copie telle qu'elle vient d'être relue. Lecture d'avant écriture restée sans réponse alors que la table existe
 // (demande perdue) : rien n'est écrit, d'après une copie vide la ligne de l'élève serait créée une seconde fois (arreterSansLecture, module 02).
-async function majVieScolaire(e, champs) {
+// P141 (alpha 0.73.12) : les enregistrements de la table sont mis en file (enFile, module 02) : la lecture d'avant écriture d'une saisie part
+// après le retour de l'écriture précédente (chambre puis remarque coup sur coup pour un élève sans ligne : une seule ligne, les deux saisies gardées).
+const majVieScolaire = (e, champs) => enFile(T_VSC, () => majVieScolaireSeule(e, champs));
+async function majVieScolaireSeule(e, champs) {
   try {
     await assurerTableVieScolaire(); const lue = await chargerVieScolaire();
     if (!lue) await arreterSansLecture(T_VSC, 'la table de la vie scolaire n’a pas pu être relue');
@@ -7492,8 +8115,8 @@ function vuePlan(qui) {
   }
   if ($('#plan-cahier')) $('#plan-cahier').addEventListener('click', () => { S.cahier = CAHIER_PUBLIC[pub]; S.cTri = 'chambre'; aller('cahiers'); });
   $('#vue').querySelectorAll('[data-fiche-vie]').forEach(b => b.addEventListener('click', () => { ouvrirFiche(Number(b.dataset.ficheVie), 'vie'); }));
-  $('#vue').querySelectorAll('[data-placer]').forEach(sl => sl.addEventListener('change', async () => { if (!sl.value) return; await majVieScolaire(eleveParId(sl.value), { Chambre: sl.dataset.placer }); vuePlan(qui); }));
-  $('#vue').querySelectorAll('[data-retirer]').forEach(b => b.addEventListener('click', async () => { await majVieScolaire(eleveParId(b.dataset.retirer), { Chambre: '' }); vuePlan(qui); }));
+  $('#vue').querySelectorAll('[data-placer]').forEach(sl => sl.addEventListener('change', async () => { if (!sl.value) return; const ici = vueNotee(() => S.planCourant); await majVieScolaire(eleveParId(sl.value), { Chambre: sl.dataset.placer }); if (ici()) vuePlan(qui); }));
+  $('#vue').querySelectorAll('[data-retirer]').forEach(b => b.addEventListener('click', async () => { const ici = vueNotee(() => S.planCourant); await majVieScolaire(eleveParId(b.dataset.retirer), { Chambre: '' }); if (ici()) vuePlan(qui); }));
   $('#plan-editer').addEventListener('click', () => { S.brouillonPlan = cloner(S.plans[qui]); S.planAttendu = cloner(S.plans[qui]); S.planEdition = qui; S.peConfSuppr = false; S.peConfEcrase = false; vuePlan(qui); });
   $('#plan-pdf').addEventListener('click', () => pdfPlan(plan, occupants, `${lits} lits · ${places} élèves placés`));
 }
@@ -7674,7 +8297,7 @@ function vueCahiers() {
   $('#c-classe').addEventListener('input', ev => { S.cClasse = ev.target.value; vueCahiers(); });
   if ($('#c-tri')) $('#c-tri').addEventListener('input', ev => { S.cTri = ev.target.value; vueCahiers(); });
   $('#vue').querySelectorAll('[data-fiche-vie]').forEach(b => b.addEventListener('click', () => { ouvrirFiche(Number(b.dataset.ficheVie), 'vie'); }));
-  $('#vue').querySelectorAll('[data-chambre]').forEach(i => i.addEventListener('change', async () => { const v = i.value.trim(); await majVieScolaire(eleveParId(i.dataset.chambre), { Chambre: /^\d+$/.test(v) ? `CH ${Number(v)}` : v }); if (tri === 'chambre') vueCahiers(); }));
+  $('#vue').querySelectorAll('[data-chambre]').forEach(i => i.addEventListener('change', async () => { const v = i.value.trim(), ici = vueNotee(() => S.cahier); await majVieScolaire(eleveParId(i.dataset.chambre), { Chambre: /^\d+$/.test(v) ? `CH ${Number(v)}` : v }); if (tri === 'chambre' && ici()) vueCahiers(); }));
   $('#vue').querySelectorAll('[data-remarque]').forEach(i => i.addEventListener('change', () => majVieScolaire(eleveParId(i.dataset.remarque), { Remarque: i.value.trim() })));
   const sous = `${desc} · ${L.length} élèves${S.cClasse ? ` · ${courtClasse(S.cClasse)}` : ''}`;
   $('#c-csv').addEventListener('click', () => telechargerCSV(titre, (pdf.csv || pdf).entetes, (pdf.csv || pdf).lignes));
@@ -7749,7 +8372,9 @@ const weDe = e => S.we.get(String(e[COL.dossier])) || { nuits: new Set(), annee:
 // lecture était en cours au départ, a commencé ou a fini pendant l'écriture (deux cases cochées coup sur coup). Une écriture refusée laisse la
 // copie telle qu'elle vient d'être relue. Lecture d'avant écriture restée sans réponse alors que la table existe : rien n'est écrit (comme
 // majVieScolaire).
-async function majWeekend(e, fn) {
+// P141 (alpha 0.73.12) : mis en file comme majVieScolaire (deux nuits cochées coup sur coup : la seconde lecture voit la première nuit écrite)
+const majWeekend = (e, fn) => enFile(T_WE, () => majWeekendSeule(e, fn));
+async function majWeekendSeule(e, fn) {
   try {
     await assurerTableWeekends(); const lue = await chargerWeekends();
     if (!lue) await arreterSansLecture(T_WE, 'la table des week-ends n’a pas pu être relue');
@@ -7904,9 +8529,9 @@ function vueWeekends() {
   $('#we-classe').addEventListener('input', ev => { S.weClasse = ev.target.value; vueWeekends(); });
   $('#vue').querySelectorAll('[data-fiche-vie]').forEach(b => b.addEventListener('click', () => { ouvrirFiche(Number(b.dataset.ficheVie), 'vie'); }));
   $('#vue').querySelectorAll('[data-we-nuit]').forEach(cb => cb.addEventListener('change', async () => {
-    const n = cb.dataset.nuit; await majWeekend(eleveParId(cb.dataset.weNuit), c => { if (cb.checked) c.nuits.add(n); else c.nuits.delete(n); }); vueWeekends();
+    const n = cb.dataset.nuit, ici = vueNotee(() => S.cahier); await majWeekend(eleveParId(cb.dataset.weNuit), c => { if (cb.checked) c.nuits.add(n); else c.nuits.delete(n); }); if (ici()) vueWeekends();
   }));
-  $('#vue').querySelectorAll('[data-we-annee]').forEach(cb => cb.addEventListener('change', async () => { await majWeekend(eleveParId(cb.dataset.weAnnee), c => { c.annee = cb.checked; }); vueWeekends(); }));
+  $('#vue').querySelectorAll('[data-we-annee]').forEach(cb => cb.addEventListener('change', async () => { const ici = vueNotee(() => S.cahier); await majWeekend(eleveParId(cb.dataset.weAnnee), c => { c.annee = cb.checked; }); if (ici()) vueWeekends(); }));
   if ($('#we-trim')) {
     $('#we-trim').addEventListener('input', ev => { S.weTrim = ev.target.value; });
     $('#we-futur').addEventListener('change', ev => { S.weFutur = ev.target.checked; vueWeekends(); });
@@ -8130,7 +8755,9 @@ function erreurSi(domaine, msg) { if (niveau(domaine) !== 'Aucun') erreur(msg); 
 // ----- Paramètres : chaque service a sa table (TABLE_PARAM) ; « Compléter l'installation » y range les réglages d'un document antérieur à l'alpha 0.73 -----
 // P126 (alpha 0.73.11) : « webmail_hotes » (hôtes de webmail autorisés, module 10) est une clé de plus de Parametres_generaux, à part de « messagerie » :
 // la règle existante de cette table la réserve à l'administration (toute clé autre que « messagerie » et les effectifs), sans règle nouvelle.
-const TABLE_PARAM = { annee: T_PGEN, formulaire: T_PGEN, classes: T_PGEN, regimes: T_PGEN, etablissement: T_PGEN, options: T_PGEN, sauvegarde: T_PGEN, tarifs: 'Pension_parametres', effectifs_historiques: T_PGEN, messagerie: T_PGEN, webmail_hotes: T_PGEN, plans_internat: T_PVS, plans_icones: T_PVS, effectifs_octobre_classes: T_PGEN, vie_scolaire: T_PVS, services_notes: T_PGEN, discipline: 'Parametres_secretariat' };
+// P134 (alpha 0.73.12) : « accueil_profils » (organisation de l'accueil de chaque profil, module 05), de même réservée à l'administration.
+// P132 (alpha 0.73.12) : « aide_questions » (questions de l'aide modifiées, masquées ou ajoutées par l'établissement, module 05 bis), de même.
+const TABLE_PARAM = { annee: T_PGEN, formulaire: T_PGEN, classes: T_PGEN, regimes: T_PGEN, etablissement: T_PGEN, options: T_PGEN, sauvegarde: T_PGEN, tarifs: 'Pension_parametres', effectifs_historiques: T_PGEN, messagerie: T_PGEN, webmail_hotes: T_PGEN, aide_questions: T_PGEN, plans_internat: T_PVS, plans_icones: T_PVS, effectifs_octobre_classes: T_PGEN, vie_scolaire: T_PVS, services_notes: T_PGEN, discipline: 'Parametres_secretariat', accueil_profils: T_PGEN };
 // ----- P67 : service des notes de chaque profil (notes entre services, module 26) -----
 // Dans l'ordre : le réglage « Service des notes » du profil (Administration › Profils et droits, enregistré dans Parametres_generaux, clé
 // « services_notes » : { nom du profil : service }), puis le service des huit profils de départ (SERVICES_DU_PROFIL, inchangé), puis, pour un
@@ -10368,6 +10995,8 @@ async function chargerAnnee() {
     [S.regimesLigne, S.refRegimesSauve] = lire('regimes');
     // P67 : service des notes de chaque profil ({ profil : service }) ; autre chose qu'un objet : aucun réglage
     [S.servNotesLigne, S.servicesProfils] = lire('services_notes'); if (!estDicoJSON(S.servicesProfils)) S.servicesProfils = null;
+    lireAccueilProfils(lignes);   // P134 (alpha 0.73.12) : organisation de l'accueil de chaque profil (module 05)
+    lireAideQuestions(lignes);   // P132 (alpha 0.73.12) : questions de l'aide réglées par l'établissement (module 05 bis)
     appliquerClasses();
   } catch (e) { /* réglages par défaut */ }
 }
@@ -10517,9 +11146,11 @@ function preparerTris(v, seulement = null) {
     });
   });
 }
+// P134 (alpha 0.73.12) : « accueilPerso », organisation de l'accueil choisie par la personne (nettoyée à chaque lecture, module 05)
 const FILTRES_MEMO = ['modeElevesMemo', 'fClasse', 'fRegime', 'fStatutE', 'statClasse', 'fStatut', 'fClasseF', 'fChamp', 'pClasse', 'pCas', 'pLot', 'pPeriode', 'pRegime', 'pDem', 'pBoursF', 'pLotT', 'pModeF', 'pVue',
   'ongletStats', 'vuePluri', 'ongletTarifs', 'aOnglet', 'aClasse', 'aRegime', 'aAut', 'aVal', 'aTri', 'cClasse', 'cTri', 'oOnglet', 'oClasse', 'oRegime', 'infOnglet', 'infClasse', 'infRegime',
-  'mapFiltre', 'elOnglet', 'discOnglet', 'weClasse', 'tabParPage', 'ongletJournal', 'accMode', 'tris', 'dscClasse', 'dscMode', 'dscIncomplets', 'exaOnglet', 'exaClasse', 'exaIncomplets', 'amClasse', 'amExamens', 'ppGroupe'];
+  'mapFiltre', 'elOnglet', 'discOnglet', 'weClasse', 'tabParPage', 'ongletJournal', 'accMode', 'tris', 'dscClasse', 'dscMode', 'dscIncomplets', 'exaOnglet', 'exaClasse', 'exaIncomplets', 'amClasse', 'amExamens', 'ppGroupe',
+  'accueilPerso'];
 const cleFiltres = () => `gestion-eleves:filtres:${S.moi || 'anonyme'}`;
 let _filtresMemo = '';
 function memoriserFiltres() {
@@ -10648,7 +11279,7 @@ function inverser(actions, retours, avant) {
 const tableLue = T => !!T && typeof T === 'object' && Array.isArray(T.id);
 async function executerSuivi(actions, opts) {
   const suivies = actions.filter(a => OPS_LIGNES.has(a[0]) && !HORS_SUIVI.has(a[1]));
-  if (!suivies.length || (opts.sansAnnulation && opts.sansCorbeille)) return grist.docApi.applyUserActions(actions);
+  if (!suivies.length || (opts.sansAnnulation && opts.sansCorbeille)) return grist.docApi.applyUserActions(actions).then(r => { if (opts.sansAnnulation) noterSurCreations(suivies); return r; });
   const versCorbeille = a => /Remove/.test(a[0]) && !HORS_CORBEILLE.has(a[1]);
   const corbeille = !opts.sansCorbeille && suivies.some(versCorbeille) && (await listerTables().catch(() => [])).includes(T_CORB);
   // État d'avant pour les lignes modifiées ou supprimées (une lecture par table concernée)
@@ -10664,11 +11295,14 @@ async function executerSuivi(actions, opts) {
   }
   const toutes = corb.length ? [...actions, ['BulkAddRecord', T_CORB, corb.map(() => null), Object.fromEntries(['Table', 'Domaine', 'Libelle', 'Lot', 'Donnees'].map(k => [k, corb.map(c => c[k])]))]] : actions;
   const r = await grist.docApi.applyUserActions(toutes);
+  if (opts.sansAnnulation) noterSurCreations(suivies);
   if (!opts.sansAnnulation) {
     const inv = inverser(actions, r.retValues || [], avant);
     const idsCorb = corb.length ? (r.retValues || [])[actions.length] : null;
     if (inv.length && Array.isArray(idsCorb) && idsCorb.length) inv.push(['BulkRemoveRecord', T_CORB, idsCorb]);   // annuler une suppression la retire aussi de la corbeille
-    if (inv.length) { S.annulations.push({ libelle: opts.libelle || libelleActions(actions), le: new Date(), actions: inv, tables: [...new Set(suivies.map(a => a[1]))] }); if (S.annulations.length > 20) S.annulations.shift(); majBoutonAnnuler(); }
+    // P140 (alpha 0.73.12) : les lignes créées sont notées avec ce qui y a été écrit, pour les relire avant d'annuler (annulerDerniere)
+    const creations = lignesCreees(actions, r.retValues || [], opts.siLigneChangee);
+    if (inv.length) { S.annulations.push({ libelle: opts.libelle || libelleActions(actions), le: new Date(), actions: inv, tables: [...new Set(suivies.map(a => a[1]))], ...(creations.length ? { creations } : {}) }); if (S.annulations.length > 20) S.annulations.shift(); majBoutonAnnuler(); }
   }
   return corb.length ? { ...r, retValues: (r.retValues || []).slice(0, actions.length) } : r;
 }
@@ -10689,11 +11323,94 @@ function majBoutonAnnuler() {
   const m = $('#menu-annuler'); if (m) { m.hidden = !d; if (d) m.textContent = `↶ Annuler la dernière action (${d.libelle})`; }
   if (typeof ajusterBarre === 'function') ajusterBarre();
 }
+// ----- P140 (alpha 0.73.12) : annuler une création, c'est supprimer la ligne créée ; elle est d'abord relue -----
+// Une autre personne a pu compléter la ligne entre-temps (pièce du dossier scolaire, ligne de vie scolaire…) : sa saisie disparaîtrait avec elle,
+// sans corbeille. Chaque ligne créée par une action annulable est donc notée avec les valeurs envoyées (lignesCreees, appelée par executerSuivi),
+// puis relue juste avant l'annulation (une lecture par table, seulement quand l'action à annuler a créé des lignes) :
+//  - ligne telle qu'elle a été créée : elle est supprimée, comme avant ;
+//  - ligne changée depuis : l'annulation est refusée en entier (rien n'est écrit) et le message le dit, sauf si l'appelant a donné une autre façon
+//    d'annuler (opts.siLigneChangee(ligne relue) → une action à la place de la suppression, ou null pour refuser ; dates limites d'examen, module 25) ;
+//  - ligne absente de la lecture (déjà supprimée, ou non lue par ce profil) : rien ne change par rapport à avant (la suppression est tentée).
+// « Changée » : une colonne envoyée à la création n'a plus la même valeur ; une colonne non envoyée n'est plus vide (une autre personne y a
+// écrit) ; ou Modifie_par désigne une autre adresse que celle de la personne connectée (quand elle est connue). Ne sont pas comparées : les
+// colonnes de formule connues (FORMULES_CONNUES, comme pour la restauration), les colonnes de trace remplies par Grist (« …_le », « …_par »,
+// Le, Auteur, Email, Date_heure, sauf si elles ont été envoyées), ni Modifie_le, dont la valeur à la création n'est pas connue sans une lecture
+// de plus à chaque création (une modification par une autre personne change de toute façon le contenu ou Modifie_par). Une colonne refusée
+// par les règles est absente de la lecture : elle n'est pas comparée.
+// Reprise de l'alpha 0.73.12 après relecture : (1) une écriture sans annulation faite ensuite par la même personne sur la ligne créée (date de
+// saisie d'un tableau de travail, renumérotation d'un avoir) met à jour les valeurs notées (noterSurCreations) : elle n'est plus prise pour la
+// saisie d'une autre personne ; (2) une colonne non envoyée remplie n'est comptée comme saisie que si Grist ne la calcule pas : une colonne de
+// formule ajoutée par l'établissement dans une table du widget ne bloque plus l'annulation (colonnesFormules, lue seulement dans ce cas).
+const MSG_LIGNE_COMPLETEE = 'Une autre personne a complété cette ligne depuis : elle n’est pas supprimée. Corrige-la à la main si besoin.';
+const colonneDeTrace = k => /_(le|par)$/i.test(k) || ['Le', 'Auteur', 'Email', 'Date_heure'].includes(k);
+const valeurComparee = v => { const x = v === null || v === undefined ? '' : typeof v === 'object' ? JSON.stringify(v) : String(v); return /^(true|false)$/i.test(x) ? x.toLowerCase() : x; };
+const VIDES = new Set(['', '0', 'false', '[]', '["L"]']);
+const memeValeur = (a, b) => { const x = valeurComparee(a), y = valeurComparee(b); return x === y || (VIDES.has(x) && VIDES.has(y)); };
+function lignesCreees(actions, retours, siLigneChangee) {
+  const L = [];
+  actions.forEach((a, i) => {
+    const [op, t] = a; if (HORS_SUIVI.has(t) || t === T_JOU) return;
+    if (op === 'AddRecord' && retours[i]) L.push({ t, id: retours[i], champs: a[3] || {}, siLigneChangee });
+    else if (op === 'BulkAddRecord' && Array.isArray(retours[i])) retours[i].forEach((id, j) => { if (id) L.push({ t, id, champs: Object.fromEntries(Object.entries(a[3] || {}).map(([k, v]) => [k, (v || [])[j]])) }); });
+  });
+  return L;
+}
+// Rend true (ligne changée), ou la liste des colonnes non envoyées qui ne sont plus vides ([] : ligne telle qu'elle a été créée). Ces colonnes
+// sont jugées par actionsAnnulation : une colonne de formule ajoutée par l'établissement (Grist la remplit lui-même) n'est pas une saisie.
+function ligneChangee(t, r, champs) {
+  const data = colonnesRestituables(t, r);
+  if (Object.entries(champs).some(([k, v]) => k in data && !memeValeur(v, data[k]))) return true;
+  const par = typeof r.Modifie_par === 'string' ? r.Modifie_par.trim().toLowerCase() : '';
+  if (!('Modifie_par' in champs) && !!S.moi && !!par && !par.endsWith(`(${S.moi})`)) return true;
+  return Object.entries(data).filter(([k, v]) => !(k in champs) && !colonneDeTrace(k) && !VIDES.has(valeurComparee(v))).map(([k]) => k);
+}
+// Colonnes de la table t calculées par Grist (formule, ou formule de déclenchement), d'après la description des tables (_grist_Tables,
+// _grist_Tables_column) : lue seulement quand une colonne non envoyée est remplie, une fois par annulation. null : description non lisible, table
+// inconnue ou colonnes masquées par Grist ; dans le doute, ces colonnes restent comptées comme saisies (l'annulation est refusée, rien n'est perdu).
+async function colonnesFormules(t, memo) {
+  if (!('meta' in memo)) { try { memo.meta = { t: enLignes(await grist.docApi.fetchTable('_grist_Tables')), c: enLignes(await grist.docApi.fetchTable('_grist_Tables_column')) }; } catch (e) { memo.meta = null; } }
+  const M = memo.meta; if (!M || M.c.some(c => !c.colId || !c.parentId)) return null;
+  const ref = (M.t.find(x => x.tableId === t) || {}).id; if (!ref) return null;
+  return new Set(M.c.filter(c => c.parentId === ref && (c.isFormula || String(c.formula || '').trim())).map(c => String(c.colId)));
+}
+// Écriture sans annulation (date de saisie d'un tableau, renumérotation d'un avoir…) faite par la personne elle-même sur une ligne qu'elle a
+// créée : ce qui a été écrit est ajouté à la ligne notée, pour que l'annulation de la création ne la prenne pas pour une saisie d'une autre personne.
+function noterSurCreations(actions) {
+  const C = S.annulations.flatMap(d => d.creations || []); if (!C.length) return;
+  actions.forEach(a => {
+    const [op, t] = a; if (op !== 'UpdateRecord' && op !== 'BulkUpdateRecord') return;
+    const ids = op === 'UpdateRecord' ? [a[2]] : a[2];
+    ids.forEach((id, j) => C.filter(c => c.t === t && c.id === id).forEach(c => {
+      Object.entries(a[3] || {}).forEach(([k, v]) => { c.champs[k] = op === 'UpdateRecord' ? v : (v || [])[j]; }); }));
+  });
+}
+// Actions à appliquer pour annuler d (null : annulation refusée, une ligne créée a été changée depuis). Lecture impossible : l'erreur remonte.
+async function actionsAnnulation(d) {
+  const C = d.creations || []; if (!C.length) return d.actions;
+  const tables = [...new Set(C.map(c => c.t))], lues = {};
+  await Promise.all(tables.map(async t => { lues[t] = await grist.docApi.fetchTable(t); }));
+  let actions = d.actions; const memo = {};
+  for (const c of C) {
+    const T = lues[c.t], i = T && Array.isArray(T.id) ? T.id.indexOf(c.id) : -1; if (i < 0) continue;
+    const r = Object.fromEntries(Object.keys(T).map(k => [k, T[k][i]]));
+    const ecart = ligneChangee(c.t, r, c.champs);
+    if (ecart !== true) { if (!ecart.length) continue; const F = await colonnesFormules(c.t, memo); if (F && ecart.every(k => F.has(k))) continue; }
+    const autre = typeof c.siLigneChangee === 'function' ? c.siLigneChangee(r) : null;
+    if (!autre || !actions.some(a => a[0] === 'RemoveRecord' && a[1] === c.t && a[2] === c.id)) return null;
+    actions = actions.map(a => (a[0] === 'RemoveRecord' && a[1] === c.t && a[2] === c.id ? autre : a));
+  }
+  return actions;
+}
 async function annulerDerniere() {
   const d = S.annulations.pop(); majBoutonAnnuler(); if (!d) return;
   try {
     etat('Annulation…');
-    await appliquerActions(d.actions, { sansAnnulation: true, sansCorbeille: true });
+    let actions;
+    try { actions = await actionsAnnulation(d); }
+    catch (err) { S.annulations.push(d); majBoutonAnnuler(); etat(''); erreur(`Annulation impossible (${d.libelle}) : la ligne créée n’a pas pu être relue, rien n’a été annulé. Réessaie.`); return; }
+    // refusée : rien n'est écrit ; les tables sont relues pour montrer la ligne telle que l'autre personne l'a laissée
+    if (!actions) { await rechargerTables(d.tables); etat(''); rendre(); erreur(`Annulation refusée (${d.libelle}). ${MSG_LIGNE_COMPLETEE}`); return; }
+    await appliquerActions(actions, { sansAnnulation: true, sansCorbeille: true });
     await rechargerTables(d.tables); etat(`Action annulée : ${d.libelle}`); rendre();
   } catch (err) { etat(''); erreur(`Annulation impossible (${d.libelle}) : ${err.message}. Les données ont pu être modifiées entre-temps.`); }
 }
@@ -12244,8 +12961,6 @@ const pieceDsc = pid => refDossier().pieces.find(x => x.id === pid) || PIECES_EX
 // ----- Lecture et écriture -----
 let _dscEnLecture = 0;   // P86 : lectures de la table en cours
 let _dscLectures = 0;    // P86 : avance au début et à la fin de chaque lecture (ecrireDsc : une lecture a-t-elle touché la copie pendant l'écriture ?)
-let _dscMajLocale = false;   // P86 : la copie en mémoire a reçu une écriture sans être relue depuis (voir lireAvantDsc)
-let _dscDouteuse = false;    // P86 : la dernière lecture posée a échoué : la copie est vide, Grist peut-être pas (lireAvantDsc relit avant d'écrire)
 const _ordreDsc = ordreLectures();
 // La copie d'UNE lecture, construite à part (L : lignes de la table ; aucune : copie vide). Chaque service peut créer des lignes à son propre
 // service (règles Grist) : seules comptent la liste des pièces et les dates d'examen à Service vide (réservées au dossier scolaire et à
@@ -12273,21 +12988,21 @@ function copieDsc(L = []) {
 // P86 : chaque lecture est posée en une fois, à son arrivée (ordreLectures, module 02) : S.dsc, S.dscAnnexes, la liste des pièces et les dates
 // d'examen sont remplacés ensemble, jamais remplis par deux lectures à la fois (une pièce annexe y était alors rangée deux fois). Jusque-là, la
 // copie précédente reste en place (la toute première lecture pose une copie vide à son départ). Lecture échouée ou table absente : copie vide,
-// sans date (S.dscLuLe = 0 : aucune mise à jour locale par-dessus, majLocaleDsc) ; échouée, elle est en plus tenue pour douteuse (lireAvantDsc).
+// sans date (S.dscLuLe = 0 : aucune mise à jour locale par-dessus, majLocaleDsc). (P139 : lireAvantDsc relisant toujours la table, les marques
+// « copie douteuse » et « mise à jour locale depuis la dernière lecture » d'alpha 0.73.9 à 0.73.11 sont retirées.)
 async function chargerDossierScolaire() {
   const n = _ordreDsc.depart(), partie = Date.now();
-  let lue = null, C = null, echec = false;
+  let lue = null, C = null;
   if (!S.dsc) Object.assign(S, copieDsc());
   _dscEnLecture++; _dscLectures++;   // P86 : une copie qu'une lecture va remplacer ne reçoit pas de mise à jour locale (majLocaleDsc)
   try {
     const tables = await listerTables();
     if (tables.includes(T_DSC)) { lue = await grist.docApi.fetchTable(T_DSC); C = copieDsc(enLignes(lue)); }
-  } catch (e) { lue = null; C = null; echec = true; /* table non lisible avec ce profil : les raccourcis restent vides */ }
+  } catch (e) { lue = null; C = null; /* table non lisible avec ce profil : les raccourcis restent vides */ }
   finally { _dscEnLecture--; _dscLectures++; }
   if (!_ordreDsc.arrivee(n)) return chargerDossierScolaire();   // une lecture partie après celle-ci est déjà posée : celle-ci est refaite
   Object.assign(S, C || copieDsc());
   S.dscLuLe = lue ? partie : 0;      // P86 : heure de départ de la lecture posée (voir FRAICHEUR_DSC) ; 0 : copie vide, non datée
-  _dscDouteuse = echec; _dscMajLocale = false;
   return lue;
 }
 async function assurerTableDossier() {
@@ -12312,7 +13027,8 @@ async function assurerTableDossier() {
 // limites d'examen sont créées, modifiées ou retirées, et une ligne créée entre-temps par une autre personne ne doit pas être créée une seconde
 // fois. Quand cette relecture n'a plus lieu, la table est donc lue AVANT d'écrire (lireAvantDsc) : même nombre de lectures qu'avant pour une
 // création, une de moins pour une modification ou un retrait (la table lue sert aussi d'état d'avant pour « ↶ Annuler »), et les saisies d'une
-// autre personne sur les pièces sont vues à chaque enregistrement, comme avant.
+// autre personne sur les pièces sont vues à chaque enregistrement, comme avant. P139 (alpha 0.73.12) : la table est lue avant d'écrire même quand
+// elle est relue après (première écriture de la session, compte non reconnu) : une lecture de plus dans ces deux cas, aucune ligne en double.
 const FRAICHEUR_DSC = 30000;
 // La date de modification écrite en mémoire est l'heure de Grist : l'écart entre son horloge et celle du poste est relevé en même temps que l'auteur.
 let _auteurDsc = null;   // { moi, colonnes, par, decalage } : appris à la première écriture ; jamais repris pour un autre compte
@@ -12363,19 +13079,19 @@ function majLocaleDsc(action, retour) {
   return false;
 }
 // P86 : à appeler juste avant de choisir entre créer, modifier et retirer une ligne d'après la copie en mémoire (pièce, dates limites d'examen).
-// La table est relue quand la copie ne le sera pas après l'écriture (mise à jour locale possible : auteur appris pour ce compte), ne l'a pas
-// été depuis une écriture précédente, ou vient d'une lecture échouée (copie vide, douteuse). Sinon rien n'est lu ici : la table est relue après
-// chaque écriture, comme avant. Rend la table telle que Grist vient de la donner (état d'avant à transmettre, opts.avant du module 20), ou null
-// quand rien n'avait à être lu ou que la table est absente. Une lecture restée sans réponse alors que la table existe (demande perdue, table
-// illisible) arrête l'enregistrement : écrire d'après une copie vide créerait une seconde ligne pour la même pièce, ou une seconde ligne de dates
-// limites (lireDscPourEcrire ; arreterSansLecture, module 02).
-const majLocalePossibleDsc = () => !!_auteurDsc && _auteurDsc.moi === (S.moiExact || null);
+// P139 (alpha 0.73.12) : la table est relue dans tous les cas. Elle ne l'était, en alpha 0.73.9 à 0.73.11, que si la copie ne devait pas être
+// relue après l'écriture (auteur appris pour ce compte), ne l'avait pas été depuis une écriture précédente, ou venait d'une lecture échouée ;
+// au premier enregistrement de la session et pour un compte non reconnu, le choix se faisait d'après la copie lue plus tôt, et deux personnes
+// pouvaient créer chacune la ligne d'une même pièce, ou la ligne « _examens » des dates limites. Une lecture de plus dans ces deux cas.
+// Rend la table telle que Grist vient de la donner (état d'avant à transmettre, opts.avant du module 20), ou null quand la table est absente.
+// Une lecture restée sans réponse alors que la table existe (demande perdue, table illisible) arrête l'enregistrement : écrire d'après une
+// copie vide créerait une seconde ligne pour la même pièce, ou une seconde ligne de dates limites (lireDscPourEcrire ; arreterSansLecture, module 02).
 async function lireDscPourEcrire() {
   const lue = await chargerDossierScolaire();
   if (!lue) await arreterSansLecture(T_DSC, 'le dossier scolaire n’a pas pu être relu');
   return lue;
 }
-async function lireAvantDsc() { return majLocalePossibleDsc() || _dscMajLocale || _dscDouteuse ? lireDscPourEcrire() : null; }
+async function lireAvantDsc() { return lireDscPourEcrire(); }
 // Écrit UNE ligne du dossier scolaire puis met la copie en mémoire à jour (apresEcritureDsc). Écriture refusée : la table est relue, puis l'erreur
 // remonte à l'appelant comme avant.
 async function ecrireDsc(action, opts = {}) {
@@ -12388,7 +13104,7 @@ async function ecrireDsc(action, opts = {}) {
 async function apresEcritureDsc(action, reponse, seule = true) {
   if (!action) return;
   let fait = false; try { fait = seule && majLocaleDsc(action, ((reponse && reponse.retValues) || [])[0]); } catch (e) { fait = false; }
-  if (fait) { _dscMajLocale = true; return; }
+  if (fait) return;
   await chargerDossierScolaire();
   if (!_auteurDsc || _auteurDsc.moi !== (S.moiExact || null)) { _auteurDsc = null; const id = action[0] === 'AddRecord' ? ((reponse && reponse.retValues) || [])[0] : action[0] === 'UpdateRecord' ? action[2] : null; if (id) apprendreAuteurDsc(id); }
 }
@@ -12455,7 +13171,10 @@ function bilanEleve(e, pieces, etatDe = etatPiece) {
   const ok = L.filter(([, s]) => pieceRecue(s)).length;
   return { total: L.length, ok, complet: L.length > 0 && ok === L.length, manque: L.filter(([, s]) => pieceManquante(s)).map(([p]) => p), verif: L.filter(([, s]) => pieceAVerifier(s)).map(([p]) => p) };
 }
-async function enregistrerPiece(e, p, champs) {
+// P141 (alpha 0.73.12) : les enregistrements du dossier scolaire sont mis en file (enFile, module 02 ; même file que majDonneesExamen et
+// enregistrerDateLimite) : une pièce enregistrée deux fois de suite (double clic) est créée une fois, puis modifiée.
+const enregistrerPiece = (e, p, champs) => enFile(T_DSC, () => enregistrerPieceSeule(e, p, champs));
+async function enregistrerPieceSeule(e, p, champs) {
   await assurerTableDossier();
   const d = String(e[COL.dossier]), cle = `${d}|${p.id}`;
   const val = { Statut: champs.statut || '', Lien: String(champs.lien || '').trim(), Validite: champs.validite || '', Note: String(champs.note || '').trim() };
@@ -12463,6 +13182,7 @@ async function enregistrerPiece(e, p, champs) {
   // P86 : plus de relecture de toute la table après chaque pièce (apresEcritureDsc met la copie en mémoire à jour) ; la table est alors lue juste
   // avant (lireAvantDsc) : la ligne de la pièce est cherchée dans ce que Grist vient de donner, pas dans une copie qui a pu vieillir (une pièce
   // créée entre-temps par une autre personne est modifiée, pas créée une seconde fois). Saisie vide sur une pièce sans ligne : rien à lire ni à écrire.
+  // P139 (alpha 0.73.12) : lue dans tous les cas, premier enregistrement de la session et compte non reconnu compris.
   const lue = S.dsc.has(cle) || !vide ? await lireAvantDsc() : null;
   const R = refDossier(), ex = S.dsc.get(cle);
   const rien = vide && !(ex && ex.Donnees);   // une ligne d'examen garde ses données (dispense, aménagements)
@@ -12470,7 +13190,8 @@ async function enregistrerPiece(e, p, champs) {
     : rien ? null : ['AddRecord', T_DSC, null, { Dossier: d, Piece: p.id, Libelle: p.nom, Service: servicePiece(R, p), ...val, Donnees: '' }];
   if (!action) return;   // rien à écrire (pièce sans ligne, saisie vide) : la copie en mémoire n'a pas changé
   // P89 : la table lue à l'instant sert d'état d'avant pour « ↶ Annuler » et la corbeille (rien n'est attendu entre cette lecture et l'écriture)
-  await ecrireDsc(action, ex ? { libelle: `pièce « ${p.nom} »`, ...(lue ? { avant: { [T_DSC]: lue } } : {}) } : {});
+  // P139 (alpha 0.73.12) : transmise aussi pour une création (le libellé d'une création reste celui d'avant)
+  await ecrireDsc(action, { ...(ex ? { libelle: `pièce « ${p.nom} »` } : {}), ...(lue ? { avant: { [T_DSC]: lue } } : {}) });
 }
 async function enregistrerRefDossier(R) {
   await assurerTableDossier();
@@ -12960,7 +13681,10 @@ function actionDonneesExamen(e, piece, data) {
 // alpha 0.73 (lot 3) : le dossier scolaire est relu juste avant d'écrire ; fn s'applique à la version de Grist, pas à la copie en mémoire
 // P86 : il n'est plus relu une seconde fois après l'écriture ; la copie qui vient d'être lue reçoit ce qui a été écrit (ecrireDsc, section Dossier scolaire).
 // Lecture sans réponse (demande perdue) : rien n'est écrit (lireDscPourEcrire), la ligne de l'élève serait créée une seconde fois d'après une copie vide.
-async function majDonneesExamen(e, piece, fn) {
+// P141 (alpha 0.73.12) : mis en file avec les autres enregistrements du dossier scolaire (enFile, module 02) : une dispense d'EPS cochée deux fois
+// de suite, ou deux aménagements ajoutés coup sur coup, se suivent au lieu de lire tous deux la table avant l'écriture de l'autre.
+const majDonneesExamen = (e, piece, fn) => enFile(T_DSC, () => majDonneesExamenSeule(e, piece, fn));
+async function majDonneesExamenSeule(e, piece, fn) {
   await assurerTableDossier(); const lue = await lireDscPourEcrire();
   const data = cloner(donneesExamen(e, piece)); fn(data);
   const a = actionDonneesExamen(e, piece, data);
@@ -12985,17 +13709,31 @@ const majDispense = (e, v) => majDonneesExamen(e, 'examen:eps', d => { if (v && 
 // Dates limites par classe
 const reglagesExamens = () => (S.exaRef && typeof S.exaRef === 'object' ? S.exaRef : {});
 const dateLimiteExamen = c => { const v = ((reglagesExamens().classes || {})[c] || {}).dateLimite; return typeof v === 'string' ? v : ''; };
-async function enregistrerDateLimite(c, fr) {
+// P141 (alpha 0.73.12) : dans la même file que les autres enregistrements du dossier scolaire (enFile, module 02)
+const enregistrerDateLimite = (c, fr) => enFile(T_DSC, () => enregistrerDateLimiteSeule(c, fr));
+// P140 (alpha 0.73.12) : annuler la date qui a CRÉÉ la ligne des dates limites supprimait la ligne, avec les dates posées depuis par d'autres
+// personnes. Si la ligne relue a changé depuis sa création, seule la date posée est retirée des dates relues (la ligne et les autres dates
+// restent) ; si une autre personne a depuis changé la date de cette même classe, l'annulation est refusée (annulerDerniere, module 20).
+function retirerDatePosee(c, fr) {
+  return r => {
+    let R = null; try { R = JSON.parse(r.Donnees || 'null'); } catch (err) { R = null; }
+    if (!R || typeof R !== 'object' || Array.isArray(R) || !R.classes || typeof R.classes !== 'object' || !R.classes[c] || R.classes[c].dateLimite !== fr) return null;
+    const N = cloner(R); delete N.classes[c].dateLimite;
+    return ['UpdateRecord', T_DSC, r.id, { Donnees: JSON.stringify(N) }];
+  };
+}
+async function enregistrerDateLimiteSeule(c, fr) {
   await assurerTableDossier();
   // P86 : la copie en mémoire est mise à jour par l'écriture (ecrireDsc), sans relire tout le dossier scolaire après ; la table est alors lue juste
   // avant (lireAvantDsc, section Dossier scolaire) : la date est posée sur les dates que Grist vient de donner, et la ligne des dates limites créée
   // entre-temps par une autre personne est modifiée, pas créée une seconde fois. Lecture sans réponse : rien n'est écrit (lireAvantDsc)
+  // P139 (alpha 0.73.12) : la table est lue dans tous les cas (premier enregistrement de la session, compte non reconnu compris)
   const lue = await lireAvantDsc();
   const R = cloner(reglagesExamens()); R.classes = R.classes || {}; R.classes[c] = { ...(R.classes[c] || {}), dateLimite: fr }; if (!fr) delete R.classes[c].dateLimite;
   const json = JSON.stringify(R);
   await ecrireDsc(S.exaRefLigne ? ['UpdateRecord', T_DSC, S.exaRefLigne.id, { Donnees: json }]
     : ['AddRecord', T_DSC, null, { Dossier: '_examens', Piece: '_examens', Libelle: 'Examens : dates limites d’inscription par classe', Service: '', Statut: '', Lien: '', Validite: '', Note: '', Donnees: json }],
-  { libelle: `date limite d’inscription (${courtClasse(c)})`, ...(lue ? { avant: { [T_DSC]: lue } } : {}) });
+  { libelle: `date limite d’inscription (${courtClasse(c)})`, ...(lue ? { avant: { [T_DSC]: lue } } : {}), ...(S.exaRefLigne || !fr ? {} : { siLigneChangee: retirerDatePosee(c, fr) }) });
 }
 const joursAvant = s => { const d = dmy(s); return d ? Math.round((d - aujourdhuiUTC()) / 864e5) : null; };
 const badgeLimite = s => { const j = joursAvant(s); if (j === null) return '<span class="limite vide">date limite non fixée</span>';
@@ -13105,7 +13843,8 @@ function vueInscriptionsExamens() {
   v.querySelectorAll('[data-exa-classe]').forEach(b => b.addEventListener('click', () => { S.exaClasse = b.dataset.exaClasse || null; S.exaQ = ''; vueExamens(); }));
   v.querySelectorAll('[data-exa-limite]').forEach(i => i.addEventListener('change', async () => {
     const cl = i.dataset.exaLimite, fr = frDeIso(i.value);
-    try { await enregistrerDateLimite(cl, fr); etat(fr ? `Date limite d’inscription de ${courtClasse(cl)} : ${fr}` : `Date limite de ${courtClasse(cl)} retirée`); vueExamens(); }
+    const ici = vueNotee();
+    try { await enregistrerDateLimite(cl, fr); etat(fr ? `Date limite d’inscription de ${courtClasse(cl)} : ${fr}` : `Date limite de ${courtClasse(cl)} retirée`); if (ici()) vueExamens(); }
     catch (err) { erreur('Enregistrement impossible (droits insuffisants ?) : ' + err.message); } }));
   v.querySelectorAll('[data-exa-ajout-piece]').forEach(b => b.addEventListener('click', async () => {
     try { await ajouterPieceDossier(b.dataset.exaAjoutPiece); etat('Pièce ajoutée à la liste du dossier scolaire'); vueExamens(); } catch (err) { erreur('Ajout impossible (droits insuffisants ?) : ' + err.message); } }));
@@ -13485,7 +14224,7 @@ document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && S.notesP
 // 27. Visite guidée (alpha 0.70) : une visite par espace (accueil, Élèves, Statistiques, Tableaux, Intendance,
 // Vie scolaire, Secrétariat, Infirmerie, Administration). Chaque étape ouvre la bonne page, éclaire un élément
 // réel de l'écran et l'explique dans une bulle. La visite est proposée la première fois qu'on entre dans un
-// espace, et se relance depuis l'aide ou le pied de page de l'espace.
+// espace, et se relance depuis l'aide ou la carte « Visite guidée » du bas de l'espace (P130).
 // Ce que chacun a vu est rangé dans la table des notes (ligne « _visites » par personne, comme « _abonnement ») ;
 // sans cette table, le navigateur s'en souvient.
 // =====================================================================
@@ -13623,7 +14362,7 @@ const marquerVisite = (id, champ) => { const P = prefsVisites(); if (P[champ].in
 // Visite proposée : sur l'accueil, celle du service affiché ; ailleurs, celle de la page (registre des pages, module 04)
 function visiteDuContexte() { if (S.page === 'menu') return S.service || 'accueil'; return (pageDuWidget(S.page) || {}).visite || null; }
 function proposerVisite() {
-  if (!S.visitesChargees || S.visite || !S.pret || S.premiersPas) return;
+  if (!S.visitesChargees || S.visite || !S.pret || S.premiersPas || S.accOrganiser) return;   // P134 : rien pendant « Organiser l'accueil »
   const P = prefsVisites(), id = visiteDuContexte(), v = id && VISITE[id];
   if (P.ignorer || !v || !visiteOuverte(v) || P.vues.includes(id) || P.faites.includes(id) || (S.visitesPlusTard || []).includes(id)) return;
   const vue = $('#vue'); if (!vue || vue.querySelector('.visite-proposee')) return;
@@ -13761,7 +14500,7 @@ function fermerVisite(terminee) {
   if (terminee) etat(`Visite « ${VISITE[V.id].titre} » terminée. Tu la retrouves dans l’aide.`);
 }
 
-// ----- Accès : aide, pied de page des espaces, raccourci -----
+// ----- Accès : aide, cartes du bas de l'accueil et des espaces (module 05), raccourci -----
 function visitesAideHTML() {
   const L = visitesPourMoi(), P = prefsVisites(), ici = visiteDuContexte() || (S.aideService && VISITE[S.aideService] ? S.aideService : null);
   if (!L.length) return '';
@@ -13770,7 +14509,7 @@ function visitesAideHTML() {
     <div class="visites-liste">${L.map(v => { const n = etapesDe(v).length, fait = P.faites.includes(v.id);
       return `<button type="button" class="visite-carte${v.id === ici ? ' ici' : ''}" style="--c:${couleurVisite(v)}" data-visite-lancer="${v.id}"><strong>${esc(v.titre)}</strong><span>${n} étape${n > 1 ? 's' : ''}${fait ? ' · <b>✓ faite</b>' : ''}</span></button>`; }).join('')}</div></section>`;
 }
-const lienVisite = id => (Object.prototype.hasOwnProperty.call(VISITE, id) && visiteOuverte(VISITE[id]) ? ` · <a href="#" data-visite-lancer="${esc(id)}">Visite guidée</a>` : '');
+// P130 (alpha 0.73.12) : le lien « Visite guidée » du pied de l'accueil et des espaces est devenu une carte (cartesOutils, module 05)
 document.addEventListener('click', ev => {
   const b = ev.target.closest && ev.target.closest('[data-visite-lancer]');
   if (b) { ev.preventDefault(); lancerVisite(b.dataset.visiteLancer); return; }
@@ -14749,6 +15488,8 @@ const champsInfosHTML = (e, aff, n) => infosAffichees(e, aff, n).map(([i, t]) =>
 // formulaire). Les élèves reconnus, « Ouvrir le widget » fait apparaître le menu ; la suite (classes, régimes, tarifs, utilisateurs,
 // règles Grist) reste proposée sur l'accueil et dans Administration › Liste de mise en place.
 // P21 : « Premiers pas » ne désigne plus que cet écran ; la visite guidée s'appelle « Découverte de l'interface ».
+// P133 (alpha 0.73.12) : une étape « Installer OTP » avant les dossiers : OTP, le widget qui copie les dossiers de la démarche dans le document,
+// et ses deux clés (jeton de Démarche Numérique, clé d'API de Grist), qui se saisissent dans OTP seulement : ce widget n'a aucun champ pour elles.
 // =====================================================================
 // Pages qui s'ouvrent pendant les premiers pas (registre des pages, module 04 : premiers pas, aide, administration, « Mon accès »)
 const PAGES_PREMIERS_PAS = new Set(PAGES_DU_WIDGET.filter(x => x.premiersPas).map(x => x.p));
@@ -14762,6 +15503,7 @@ function elevesReconnus() {
 }
 const ETAPES_PP = [
   { cle: 'bienvenue', titre: 'Bienvenue', court: 'Bienvenue' },
+  { cle: 'otp', titre: 'Installer OTP', court: 'Installer OTP' },
   { cle: 'source', titre: 'Les dossiers de la démarche', court: 'Les dossiers' },
   { cle: 'tables', titre: 'Les tables du widget', court: 'Les tables' },
   { cle: 'etablissement', titre: 'L’établissement', court: 'L’établissement' },
@@ -14770,11 +15512,25 @@ const ETAPES_PP = [
   { cle: 'fin', titre: 'C’est prêt', court: 'C’est prêt' }];
 // Ce que demande chaque étape avant de pouvoir se faire
 const PREALABLES_PP = { etablissement: ['tables'], annee: ['tables'], formulaire: ['source', 'tables'], fin: ['formulaire'] };
-async function etatPremiersPas() {
+// P133 : OTP est installé quand la table des dossiers (« Demarche_<numéro>_champs ») existe et contient des dossiers. Les dossiers déjà reçus par
+// le widget suffisent ; sinon, la table de la démarche suivie est lue (numéro encore inconnu : les tables « Demarche_<chiffres>_champs », trois au
+// plus). Rend { table, n, existe } : n, le nombre de dossiers (0 : table vide ou absente) ; existe : la table figure dans le document.
+async function etatOTP() {
+  const recus = (S.source || []).length;
+  if (recus && sourceDemarche()) return { table: S.tableSource || tableDS(), n: recus, existe: true };
   const tables = await listerTables().catch(() => []);
+  const cand = (/^\d+$/.test(NUM_DEMARCHE) ? [tableDS()] : tables.filter(t => /^Demarche_\d+_champs$/.test(t))).filter(t => tables.includes(t)).slice(0, 3);
+  for (const t of cand) {
+    try { const n = (((await grist.docApi.fetchTable(t)) || {}).id || []).length; if (n) return { table: t, n, existe: true }; } catch (e) { /* table illisible : la suivante */ }
+  }
+  return { table: cand[0] || tableDS(), n: 0, existe: !!cand.length };
+}
+async function etatPremiersPas() {
+  const tables = await listerTables().catch(() => []), otp = await etatOTP();
   const ok = {
-    source: sourceDemarche(), tables: [T_USR, T_DRT, T_CNX, T_PGEN].every(t => tables.includes(t)),
+    otp: otp.n > 0, source: sourceDemarche(), tables: [T_USR, T_DRT, T_CNX, T_PGEN].every(t => tables.includes(t)),
     etablissement: !!ETAB.nom, annee: !!S.anneeLigne, formulaire: elevesReconnus() };
+  Object.defineProperty(ok, 'otpEtat', { value: otp });   // détail de l'étape OTP (table, dossiers), hors des étapes cochées
   // P19 : « Bienvenue » est passée dès qu'une étape réelle est faite (dossiers reçus, tables créées ou établissement saisi) : après un rechargement
   // du widget, l'écran s'ouvre sur la première étape non faite, sans recliquer « Commencer »
   ok.bienvenue = !!S.ppCommence || ok.source || ok.tables || ok.etablissement;
@@ -14815,12 +15571,27 @@ async function vuePremiersPas() {
     <p class="note pp-pied">Une question ? « ? Aide » en haut à droite. Pour un réglage particulier (restaurer une sauvegarde…) : <button type="button" class="lien-bouton" id="pp-admin">Administration complète</button>.</p></div>`;
   brancherPremiersPas(cle, ok);
 }
+const numeroEtapePP = cle => ETAPES_PP.findIndex(e => e.cle === cle) + 1;
 async function corpsEtapePP(cle, ok) {
   const nbDos = (S.source || []).length;
   if (cle === 'bienvenue') return `<p>Ce widget rassemble les dossiers d’inscription de ta démarche (${SERVICE_INSCRIPTION}, synchronisée dans ce document Grist) pour tous les services : élèves, statistiques, tableaux de travail, intendance, vie scolaire, secrétariat, infirmerie.</p>
-    <p>En cinq étapes, le widget apprend à lire tes dossiers. Compte une dizaine de minutes. Il te faut :</p>
-    <ul class="pp-liste"><li>être <strong>propriétaire</strong> du document Grist (pour créer les tables du widget) ;</li><li>la table des dossiers remplie par la synchronisation (<code>${esc(tableDS())}</code>) ;</li><li>le nom et l’adresse de l’établissement.</li></ul>
+    <p>En six étapes, le widget apprend à lire tes dossiers. Compte une dizaine de minutes, sans l’installation d’OTP. Il te faut :</p>
+    <ul class="pp-liste"><li>être <strong>propriétaire</strong> du document Grist (pour créer les tables du widget) ;</li><li>la table des dossiers remplie par la synchronisation (<code>${esc(tableDS())}</code>) : l’étape suivante explique comment installer OTP, qui la remplit ;</li><li>le nom et l’adresse de l’établissement.</li></ul>
     <p class="note">Rien n’est écrit dans le code : tout ce que tu règles est enregistré dans les tables du document, et se modifie ensuite dans l’Administration.</p>`;
+  if (cle === 'otp') {
+    const o = ok.otpEtat || { table: tableDS(), n: 0, existe: false }, sy = typeof etatSynchro === 'function' ? etatSynchro() : null;
+    // la procédure (OTP_PROCEDURE, module 05 bis) est du texte simple, échappé ; les adresses y sont dites « à vérifier dans la documentation d'OTP »
+    const proc = OTP_PROCEDURE.map(([t, L], k) => `<h3>${k + 1}. ${esc(t)}</h3><ol class="etapes">${L.map(e => `<li>${esc(e)}</li>`).join('')}</ol>`).join('')
+      + `<p class="note"><strong>Les deux clés.</strong> ${esc(OTP_CLES)}</p>`;
+    if (ok.otp) return `<div class="pp-otp"><p class="pp-reussi">✓ OTP est installé : ${pl(o.n, 'dossier')} dans la table <code>${esc(o.table)}</code>.</p>
+      ${sy && sy.le ? `<p class="note">Dernière synchronisation : ${esc(sy.le.toLocaleString('fr-FR', { dateStyle: 'long', timeStyle: 'short' }))}.</p>` : ''}
+      <p class="note">Pense à la date d’expiration du jeton de ${SERVICE_INSCRIPTION} : après, la synchronisation s’arrête et il faut créer un nouveau jeton.</p>
+      <details><summary>Revoir la procédure d’installation</summary>${proc}</details></div>`;
+    return `<div class="pp-otp"><p>OTP est le widget qui copie les dossiers de ${SERVICE_INSCRIPTION} dans ce document Grist. Ce widget-ci ne lit que le résultat : la table <code>${esc(o.table)}</code>. Cette étape se fait dans Grist et dans ${SERVICE_INSCRIPTION} ; elle se coche d’elle-même quand la table contient des dossiers.</p>
+      <p class="motifs-cas">${o.existe ? `La table <code>${esc(o.table)}</code> existe, mais elle ne contient encore aucun dossier : lance la première synchronisation dans OTP.` : `La table <code>${esc(o.table)}</code> n’existe pas encore : OTP n’est pas installé, ou n’a pas encore synchronisé.`}</p>
+      ${proc}
+      <p><button type="button" class="bouton second" id="pp-otp-verifier">Vérifier de nouveau</button></p></div>`;
+  }
   if (cle === 'source') {
     if (ok.source) { const sy = typeof etatSynchro === 'function' ? etatSynchro() : null;
       return `<p class="pp-reussi">✓ ${pl(nbDos, 'dossier')} reçu${nbDos > 1 ? 's' : ''}${NUM_DEMARCHE ? ` de la table <code>${esc(tableDS())}</code> (démarche n°${esc(NUM_DEMARCHE)})` : ''}.</p>
@@ -14857,7 +15628,7 @@ async function corpsEtapePP(cle, ok) {
   if (cle === 'fin') { const classes = new Set((S.eleves || []).map(e => e[COL.classe]).filter(Boolean)).size;
     return `<p class="pp-reussi pp-grand">✓ ${pl((S.eleves || []).length, 'élève')} reconnu${(S.eleves || []).length > 1 ? 's' : ''}, dans ${pl(classes, 'classe')}.</p>
       <p>Le widget est prêt. Quelques réglages restent à faire quand tu veux : ils sont rappelés sur l’accueil et rangés dans Administration › Liste de mise en place.</p>
-      <ul class="pp-liste">${ok.etablissement ? '' : '<li>renseigner l’établissement (étape 4) ;</li>'}${ok.annee ? '' : '<li>régler l’année scolaire (étape 5) ;</li>'}<li>valider les classes et les régimes (libellés courts, internat, facturation) ;</li><li>saisir le calendrier et les tarifs ;</li><li>déclarer les utilisateurs et leurs profils ;</li><li>protéger les données dans les règles de Grist.</li></ul>
+      <ul class="pp-liste">${ok.etablissement ? '' : `<li>renseigner l’établissement (étape ${numeroEtapePP('etablissement')}) ;</li>`}${ok.annee ? '' : `<li>régler l’année scolaire (étape ${numeroEtapePP('annee')}) ;</li>`}<li>valider les classes et les régimes (libellés courts, internat, facturation) ;</li><li>saisir le calendrier et les tarifs ;</li><li>déclarer les utilisateurs et leurs profils ;</li><li>protéger les données dans les règles de Grist.</li></ul>
       <p style="margin-top:14px"><button type="button" class="bouton" id="pp-ouvrir">Ouvrir le widget</button></p>`; }
   return '';
 }
@@ -14876,6 +15647,13 @@ function brancherPremiersPas(cle, ok) {
     if (recus) recevoirDossiers(recus);
     const n = (S.source || []).length;
     etat(n ? `${pl(n, 'dossier')} reçu${n > 1 ? 's' : ''}` : 'Toujours aucun dossier reçu');
+    vuePremiersPas();
+  });
+  // P133 : la liste des tables est redemandée (elle est gardée 10 secondes, module 02), puis l'écran est redessiné et le résultat est dit
+  if ($('#pp-otp-verifier')) $('#pp-otp-verifier').addEventListener('click', async ev => {
+    ev.currentTarget.disabled = true; _tables = null;
+    const o = await etatOTP();
+    etat(o.n ? `${pl(o.n, 'dossier')} dans la table ${o.table}` : o.existe ? 'La table des dossiers est encore vide' : 'La table des dossiers n’existe pas encore');
     vuePremiersPas();
   });
   if ($('#pp-installer')) $('#pp-installer').addEventListener('click', async () => {

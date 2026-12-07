@@ -49,8 +49,6 @@ const pieceDsc = pid => refDossier().pieces.find(x => x.id === pid) || PIECES_EX
 // ----- Lecture et écriture -----
 let _dscEnLecture = 0;   // P86 : lectures de la table en cours
 let _dscLectures = 0;    // P86 : avance au début et à la fin de chaque lecture (ecrireDsc : une lecture a-t-elle touché la copie pendant l'écriture ?)
-let _dscMajLocale = false;   // P86 : la copie en mémoire a reçu une écriture sans être relue depuis (voir lireAvantDsc)
-let _dscDouteuse = false;    // P86 : la dernière lecture posée a échoué : la copie est vide, Grist peut-être pas (lireAvantDsc relit avant d'écrire)
 const _ordreDsc = ordreLectures();
 // La copie d'UNE lecture, construite à part (L : lignes de la table ; aucune : copie vide). Chaque service peut créer des lignes à son propre
 // service (règles Grist) : seules comptent la liste des pièces et les dates d'examen à Service vide (réservées au dossier scolaire et à
@@ -78,21 +76,21 @@ function copieDsc(L = []) {
 // P86 : chaque lecture est posée en une fois, à son arrivée (ordreLectures, module 02) : S.dsc, S.dscAnnexes, la liste des pièces et les dates
 // d'examen sont remplacés ensemble, jamais remplis par deux lectures à la fois (une pièce annexe y était alors rangée deux fois). Jusque-là, la
 // copie précédente reste en place (la toute première lecture pose une copie vide à son départ). Lecture échouée ou table absente : copie vide,
-// sans date (S.dscLuLe = 0 : aucune mise à jour locale par-dessus, majLocaleDsc) ; échouée, elle est en plus tenue pour douteuse (lireAvantDsc).
+// sans date (S.dscLuLe = 0 : aucune mise à jour locale par-dessus, majLocaleDsc). (P139 : lireAvantDsc relisant toujours la table, les marques
+// « copie douteuse » et « mise à jour locale depuis la dernière lecture » d'alpha 0.73.9 à 0.73.11 sont retirées.)
 async function chargerDossierScolaire() {
   const n = _ordreDsc.depart(), partie = Date.now();
-  let lue = null, C = null, echec = false;
+  let lue = null, C = null;
   if (!S.dsc) Object.assign(S, copieDsc());
   _dscEnLecture++; _dscLectures++;   // P86 : une copie qu'une lecture va remplacer ne reçoit pas de mise à jour locale (majLocaleDsc)
   try {
     const tables = await listerTables();
     if (tables.includes(T_DSC)) { lue = await grist.docApi.fetchTable(T_DSC); C = copieDsc(enLignes(lue)); }
-  } catch (e) { lue = null; C = null; echec = true; /* table non lisible avec ce profil : les raccourcis restent vides */ }
+  } catch (e) { lue = null; C = null; /* table non lisible avec ce profil : les raccourcis restent vides */ }
   finally { _dscEnLecture--; _dscLectures++; }
   if (!_ordreDsc.arrivee(n)) return chargerDossierScolaire();   // une lecture partie après celle-ci est déjà posée : celle-ci est refaite
   Object.assign(S, C || copieDsc());
   S.dscLuLe = lue ? partie : 0;      // P86 : heure de départ de la lecture posée (voir FRAICHEUR_DSC) ; 0 : copie vide, non datée
-  _dscDouteuse = echec; _dscMajLocale = false;
   return lue;
 }
 async function assurerTableDossier() {
@@ -117,7 +115,8 @@ async function assurerTableDossier() {
 // limites d'examen sont créées, modifiées ou retirées, et une ligne créée entre-temps par une autre personne ne doit pas être créée une seconde
 // fois. Quand cette relecture n'a plus lieu, la table est donc lue AVANT d'écrire (lireAvantDsc) : même nombre de lectures qu'avant pour une
 // création, une de moins pour une modification ou un retrait (la table lue sert aussi d'état d'avant pour « ↶ Annuler »), et les saisies d'une
-// autre personne sur les pièces sont vues à chaque enregistrement, comme avant.
+// autre personne sur les pièces sont vues à chaque enregistrement, comme avant. P139 (alpha 0.73.12) : la table est lue avant d'écrire même quand
+// elle est relue après (première écriture de la session, compte non reconnu) : une lecture de plus dans ces deux cas, aucune ligne en double.
 const FRAICHEUR_DSC = 30000;
 // La date de modification écrite en mémoire est l'heure de Grist : l'écart entre son horloge et celle du poste est relevé en même temps que l'auteur.
 let _auteurDsc = null;   // { moi, colonnes, par, decalage } : appris à la première écriture ; jamais repris pour un autre compte
@@ -168,19 +167,19 @@ function majLocaleDsc(action, retour) {
   return false;
 }
 // P86 : à appeler juste avant de choisir entre créer, modifier et retirer une ligne d'après la copie en mémoire (pièce, dates limites d'examen).
-// La table est relue quand la copie ne le sera pas après l'écriture (mise à jour locale possible : auteur appris pour ce compte), ne l'a pas
-// été depuis une écriture précédente, ou vient d'une lecture échouée (copie vide, douteuse). Sinon rien n'est lu ici : la table est relue après
-// chaque écriture, comme avant. Rend la table telle que Grist vient de la donner (état d'avant à transmettre, opts.avant du module 20), ou null
-// quand rien n'avait à être lu ou que la table est absente. Une lecture restée sans réponse alors que la table existe (demande perdue, table
-// illisible) arrête l'enregistrement : écrire d'après une copie vide créerait une seconde ligne pour la même pièce, ou une seconde ligne de dates
-// limites (lireDscPourEcrire ; arreterSansLecture, module 02).
-const majLocalePossibleDsc = () => !!_auteurDsc && _auteurDsc.moi === (S.moiExact || null);
+// P139 (alpha 0.73.12) : la table est relue dans tous les cas. Elle ne l'était, en alpha 0.73.9 à 0.73.11, que si la copie ne devait pas être
+// relue après l'écriture (auteur appris pour ce compte), ne l'avait pas été depuis une écriture précédente, ou venait d'une lecture échouée ;
+// au premier enregistrement de la session et pour un compte non reconnu, le choix se faisait d'après la copie lue plus tôt, et deux personnes
+// pouvaient créer chacune la ligne d'une même pièce, ou la ligne « _examens » des dates limites. Une lecture de plus dans ces deux cas.
+// Rend la table telle que Grist vient de la donner (état d'avant à transmettre, opts.avant du module 20), ou null quand la table est absente.
+// Une lecture restée sans réponse alors que la table existe (demande perdue, table illisible) arrête l'enregistrement : écrire d'après une
+// copie vide créerait une seconde ligne pour la même pièce, ou une seconde ligne de dates limites (lireDscPourEcrire ; arreterSansLecture, module 02).
 async function lireDscPourEcrire() {
   const lue = await chargerDossierScolaire();
   if (!lue) await arreterSansLecture(T_DSC, 'le dossier scolaire n’a pas pu être relu');
   return lue;
 }
-async function lireAvantDsc() { return majLocalePossibleDsc() || _dscMajLocale || _dscDouteuse ? lireDscPourEcrire() : null; }
+async function lireAvantDsc() { return lireDscPourEcrire(); }
 // Écrit UNE ligne du dossier scolaire puis met la copie en mémoire à jour (apresEcritureDsc). Écriture refusée : la table est relue, puis l'erreur
 // remonte à l'appelant comme avant.
 async function ecrireDsc(action, opts = {}) {
@@ -193,7 +192,7 @@ async function ecrireDsc(action, opts = {}) {
 async function apresEcritureDsc(action, reponse, seule = true) {
   if (!action) return;
   let fait = false; try { fait = seule && majLocaleDsc(action, ((reponse && reponse.retValues) || [])[0]); } catch (e) { fait = false; }
-  if (fait) { _dscMajLocale = true; return; }
+  if (fait) return;
   await chargerDossierScolaire();
   if (!_auteurDsc || _auteurDsc.moi !== (S.moiExact || null)) { _auteurDsc = null; const id = action[0] === 'AddRecord' ? ((reponse && reponse.retValues) || [])[0] : action[0] === 'UpdateRecord' ? action[2] : null; if (id) apprendreAuteurDsc(id); }
 }
@@ -260,7 +259,10 @@ function bilanEleve(e, pieces, etatDe = etatPiece) {
   const ok = L.filter(([, s]) => pieceRecue(s)).length;
   return { total: L.length, ok, complet: L.length > 0 && ok === L.length, manque: L.filter(([, s]) => pieceManquante(s)).map(([p]) => p), verif: L.filter(([, s]) => pieceAVerifier(s)).map(([p]) => p) };
 }
-async function enregistrerPiece(e, p, champs) {
+// P141 (alpha 0.73.12) : les enregistrements du dossier scolaire sont mis en file (enFile, module 02 ; même file que majDonneesExamen et
+// enregistrerDateLimite) : une pièce enregistrée deux fois de suite (double clic) est créée une fois, puis modifiée.
+const enregistrerPiece = (e, p, champs) => enFile(T_DSC, () => enregistrerPieceSeule(e, p, champs));
+async function enregistrerPieceSeule(e, p, champs) {
   await assurerTableDossier();
   const d = String(e[COL.dossier]), cle = `${d}|${p.id}`;
   const val = { Statut: champs.statut || '', Lien: String(champs.lien || '').trim(), Validite: champs.validite || '', Note: String(champs.note || '').trim() };
@@ -268,6 +270,7 @@ async function enregistrerPiece(e, p, champs) {
   // P86 : plus de relecture de toute la table après chaque pièce (apresEcritureDsc met la copie en mémoire à jour) ; la table est alors lue juste
   // avant (lireAvantDsc) : la ligne de la pièce est cherchée dans ce que Grist vient de donner, pas dans une copie qui a pu vieillir (une pièce
   // créée entre-temps par une autre personne est modifiée, pas créée une seconde fois). Saisie vide sur une pièce sans ligne : rien à lire ni à écrire.
+  // P139 (alpha 0.73.12) : lue dans tous les cas, premier enregistrement de la session et compte non reconnu compris.
   const lue = S.dsc.has(cle) || !vide ? await lireAvantDsc() : null;
   const R = refDossier(), ex = S.dsc.get(cle);
   const rien = vide && !(ex && ex.Donnees);   // une ligne d'examen garde ses données (dispense, aménagements)
@@ -275,7 +278,8 @@ async function enregistrerPiece(e, p, champs) {
     : rien ? null : ['AddRecord', T_DSC, null, { Dossier: d, Piece: p.id, Libelle: p.nom, Service: servicePiece(R, p), ...val, Donnees: '' }];
   if (!action) return;   // rien à écrire (pièce sans ligne, saisie vide) : la copie en mémoire n'a pas changé
   // P89 : la table lue à l'instant sert d'état d'avant pour « ↶ Annuler » et la corbeille (rien n'est attendu entre cette lecture et l'écriture)
-  await ecrireDsc(action, ex ? { libelle: `pièce « ${p.nom} »`, ...(lue ? { avant: { [T_DSC]: lue } } : {}) } : {});
+  // P139 (alpha 0.73.12) : transmise aussi pour une création (le libellé d'une création reste celui d'avant)
+  await ecrireDsc(action, { ...(ex ? { libelle: `pièce « ${p.nom} »` } : {}), ...(lue ? { avant: { [T_DSC]: lue } } : {}) });
 }
 async function enregistrerRefDossier(R) {
   await assurerTableDossier();

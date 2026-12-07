@@ -288,6 +288,9 @@ const lignes = (db, t) => (db[t] ? db[t].id.map((_, i) => Object.fromEntries(Obj
     const o = outils(Z);
     verifier(Z.S.page === 'premiers' && /Bienvenue/.test(Z.T('.pp-corps h2')), 'rien de fait (aucun dossier, aucune table) : l’écran s’ouvre sur « Bienvenue »', Z.T('.pp-corps h2'));
     await o.clic('#pp-suiv', 500);
+    // P133 (alpha 0.73.12) : « Commencer » ouvre d'abord « Installer OTP » (table des dossiers vide : étape à faire) ; l'étape des dossiers suit
+    verifier(Z.S.ppEtape === 'otp' && !!Z.d.querySelector('#pp-otp-verifier'), 'P133 : étape « Installer OTP », avec son propre « Vérifier de nouveau »');
+    await o.clic('[data-pp-etape="source"]', 500);
     verifier(Z.S.ppEtape === 'source' && !!Z.d.querySelector('#pp-verifier'), 'étape des dossiers, avec « Vérifier de nouveau »');
     let reponse = [], demandes = []; Z.w.grist.fetchSelectedTable = async opt => { demandes.push(opt); return reponse; };
     await o.clic('#pp-verifier', 500);
@@ -308,7 +311,8 @@ const lignes = (db, t) => (db[t] ? db[t].id.map((_, i) => Object.fromEntries(Obj
   await essai('P19', async () => {
     const B = creer({ js, html, db: dbFormulaireB(), source: SOURCE_B }); await B.demarrer(); await sleep(700);
     const o = outils(B);
-    verifier(B.S.page === 'premiers' && B.S.ppEtape === 'tables' && /Étape 3 sur 7/.test(B.T('.pp-compteur')) && !B.S.ppCommence, 'dossiers déjà reçus : « Bienvenue » est passée, l’écran s’ouvre sur la première étape non faite (les tables)', `${B.S.ppEtape} ${B.T('.pp-compteur')}`);
+    // P133 (alpha 0.73.12) : « Installer OTP » (faite, dossiers reçus) passe avant les tables : étape 4 sur 8 au lieu de 3 sur 7
+    verifier(B.S.page === 'premiers' && B.S.ppEtape === 'tables' && /Étape 4 sur 8/.test(B.T('.pp-compteur')) && !B.S.ppCommence, 'dossiers déjà reçus : « Bienvenue » est passée, l’écran s’ouvre sur la première étape non faite (les tables)', `${B.S.ppEtape} ${B.T('.pp-compteur')}`);
     verifier(B.d.querySelector('.pp-etapes li').classList.contains('fait'), '« Bienvenue » est cochée dans la liste des étapes ; un clic la rouvre');
     await o.clic('[data-pp-etape="bienvenue"]', 400);
     verifier(B.S.ppEtape === 'bienvenue' && !!B.d.querySelector('#pp-suiv'), '« Bienvenue » reste consultable');

@@ -62,8 +62,11 @@ function dbB() {
   const Z = creer({ js, html, db: V, source: SOURCE_B, sortie: OUT }); await Z.demarrer(); await sleep(700);
   verifier(Z.S.page === 'premiers' && Z.S.premiersPas && Z.d.body.classList.contains('premiers-pas-actifs') && !Z.erreurAffichee(), 'premiers pas à l’ouverture, sans message d’erreur');
   verifier(!visible(Z, '#barre-services') && !visible(Z, '#barre > [data-aller="menu"]') && !visible(Z, '#barre-notes') && visible(Z, '#barre-aide'), 'menu, accueil et notes cachés ; l’aide reste');
-  verifier(/Étape 1 sur 7/.test(Z.T('.pp-compteur')) && /Bienvenue/.test(Z.T('.pp-corps h2')) && Z.d.querySelectorAll('.pp-etapes li').length === 7, 'une étape à la fois : bienvenue, puis six étapes');
+  // P133 (alpha 0.73.12) : une étape « Installer OTP » s'ajoute entre la bienvenue et les dossiers (huit étapes au lieu de sept)
+  verifier(/Étape 1 sur 8/.test(Z.T('.pp-compteur')) && /Bienvenue/.test(Z.T('.pp-corps h2')) && Z.d.querySelectorAll('.pp-etapes li').length === 8, 'une étape à la fois : bienvenue, puis sept étapes');
   await clic(Z, '#pp-suiv', 500);
+  verifier(Z.S.ppEtape === 'otp' && /aucun dossier/i.test(Z.T('.pp-corps')) && Z.d.querySelector('#pp-suiv').disabled, 'P133 : « Commencer » ouvre « Installer OTP » ; table des dossiers vide : impossible de continuer');
+  await clic(Z, '[data-pp-etape="source"]', 500);
   verifier(Z.S.ppEtape === 'source' && /aucun dossier/i.test(Z.T('.pp-corps')) && /Accès complet au document/.test(Z.T('.pp-corps')) && Z.d.querySelector('#pp-suiv').disabled, 'dossiers : ce qu’il faut faire dans Grist ; impossible de continuer sans dossier');
   Z.aller('eleves'); await sleep(400);
   verifier(Z.S.page === 'premiers', 'une autre page demandée : on reste sur les premiers pas');

@@ -5,6 +5,8 @@
 // formulaire). Les élèves reconnus, « Ouvrir le widget » fait apparaître le menu ; la suite (classes, régimes, tarifs, utilisateurs,
 // règles Grist) reste proposée sur l'accueil et dans Administration › Liste de mise en place.
 // P21 : « Premiers pas » ne désigne plus que cet écran ; la visite guidée s'appelle « Découverte de l'interface ».
+// P133 (alpha 0.73.12) : une étape « Installer OTP » avant les dossiers : OTP, le widget qui copie les dossiers de la démarche dans le document,
+// et ses deux clés (jeton de Démarche Numérique, clé d'API de Grist), qui se saisissent dans OTP seulement : ce widget n'a aucun champ pour elles.
 // =====================================================================
 // Pages qui s'ouvrent pendant les premiers pas (registre des pages, module 04 : premiers pas, aide, administration, « Mon accès »)
 const PAGES_PREMIERS_PAS = new Set(PAGES_DU_WIDGET.filter(x => x.premiersPas).map(x => x.p));
@@ -18,6 +20,7 @@ function elevesReconnus() {
 }
 const ETAPES_PP = [
   { cle: 'bienvenue', titre: 'Bienvenue', court: 'Bienvenue' },
+  { cle: 'otp', titre: 'Installer OTP', court: 'Installer OTP' },
   { cle: 'source', titre: 'Les dossiers de la démarche', court: 'Les dossiers' },
   { cle: 'tables', titre: 'Les tables du widget', court: 'Les tables' },
   { cle: 'etablissement', titre: 'L’établissement', court: 'L’établissement' },
@@ -26,11 +29,25 @@ const ETAPES_PP = [
   { cle: 'fin', titre: 'C’est prêt', court: 'C’est prêt' }];
 // Ce que demande chaque étape avant de pouvoir se faire
 const PREALABLES_PP = { etablissement: ['tables'], annee: ['tables'], formulaire: ['source', 'tables'], fin: ['formulaire'] };
-async function etatPremiersPas() {
+// P133 : OTP est installé quand la table des dossiers (« Demarche_<numéro>_champs ») existe et contient des dossiers. Les dossiers déjà reçus par
+// le widget suffisent ; sinon, la table de la démarche suivie est lue (numéro encore inconnu : les tables « Demarche_<chiffres>_champs », trois au
+// plus). Rend { table, n, existe } : n, le nombre de dossiers (0 : table vide ou absente) ; existe : la table figure dans le document.
+async function etatOTP() {
+  const recus = (S.source || []).length;
+  if (recus && sourceDemarche()) return { table: S.tableSource || tableDS(), n: recus, existe: true };
   const tables = await listerTables().catch(() => []);
+  const cand = (/^\d+$/.test(NUM_DEMARCHE) ? [tableDS()] : tables.filter(t => /^Demarche_\d+_champs$/.test(t))).filter(t => tables.includes(t)).slice(0, 3);
+  for (const t of cand) {
+    try { const n = (((await grist.docApi.fetchTable(t)) || {}).id || []).length; if (n) return { table: t, n, existe: true }; } catch (e) { /* table illisible : la suivante */ }
+  }
+  return { table: cand[0] || tableDS(), n: 0, existe: !!cand.length };
+}
+async function etatPremiersPas() {
+  const tables = await listerTables().catch(() => []), otp = await etatOTP();
   const ok = {
-    source: sourceDemarche(), tables: [T_USR, T_DRT, T_CNX, T_PGEN].every(t => tables.includes(t)),
+    otp: otp.n > 0, source: sourceDemarche(), tables: [T_USR, T_DRT, T_CNX, T_PGEN].every(t => tables.includes(t)),
     etablissement: !!ETAB.nom, annee: !!S.anneeLigne, formulaire: elevesReconnus() };
+  Object.defineProperty(ok, 'otpEtat', { value: otp });   // détail de l'étape OTP (table, dossiers), hors des étapes cochées
   // P19 : « Bienvenue » est passée dès qu'une étape réelle est faite (dossiers reçus, tables créées ou établissement saisi) : après un rechargement
   // du widget, l'écran s'ouvre sur la première étape non faite, sans recliquer « Commencer »
   ok.bienvenue = !!S.ppCommence || ok.source || ok.tables || ok.etablissement;
@@ -71,12 +88,27 @@ async function vuePremiersPas() {
     <p class="note pp-pied">Une question ? « ? Aide » en haut à droite. Pour un réglage particulier (restaurer une sauvegarde…) : <button type="button" class="lien-bouton" id="pp-admin">Administration complète</button>.</p></div>`;
   brancherPremiersPas(cle, ok);
 }
+const numeroEtapePP = cle => ETAPES_PP.findIndex(e => e.cle === cle) + 1;
 async function corpsEtapePP(cle, ok) {
   const nbDos = (S.source || []).length;
   if (cle === 'bienvenue') return `<p>Ce widget rassemble les dossiers d’inscription de ta démarche (${SERVICE_INSCRIPTION}, synchronisée dans ce document Grist) pour tous les services : élèves, statistiques, tableaux de travail, intendance, vie scolaire, secrétariat, infirmerie.</p>
-    <p>En cinq étapes, le widget apprend à lire tes dossiers. Compte une dizaine de minutes. Il te faut :</p>
-    <ul class="pp-liste"><li>être <strong>propriétaire</strong> du document Grist (pour créer les tables du widget) ;</li><li>la table des dossiers remplie par la synchronisation (<code>${esc(tableDS())}</code>) ;</li><li>le nom et l’adresse de l’établissement.</li></ul>
+    <p>En six étapes, le widget apprend à lire tes dossiers. Compte une dizaine de minutes, sans l’installation d’OTP. Il te faut :</p>
+    <ul class="pp-liste"><li>être <strong>propriétaire</strong> du document Grist (pour créer les tables du widget) ;</li><li>la table des dossiers remplie par la synchronisation (<code>${esc(tableDS())}</code>) : l’étape suivante explique comment installer OTP, qui la remplit ;</li><li>le nom et l’adresse de l’établissement.</li></ul>
     <p class="note">Rien n’est écrit dans le code : tout ce que tu règles est enregistré dans les tables du document, et se modifie ensuite dans l’Administration.</p>`;
+  if (cle === 'otp') {
+    const o = ok.otpEtat || { table: tableDS(), n: 0, existe: false }, sy = typeof etatSynchro === 'function' ? etatSynchro() : null;
+    // la procédure (OTP_PROCEDURE, module 05 bis) est du texte simple, échappé ; les adresses y sont dites « à vérifier dans la documentation d'OTP »
+    const proc = OTP_PROCEDURE.map(([t, L], k) => `<h3>${k + 1}. ${esc(t)}</h3><ol class="etapes">${L.map(e => `<li>${esc(e)}</li>`).join('')}</ol>`).join('')
+      + `<p class="note"><strong>Les deux clés.</strong> ${esc(OTP_CLES)}</p>`;
+    if (ok.otp) return `<div class="pp-otp"><p class="pp-reussi">✓ OTP est installé : ${pl(o.n, 'dossier')} dans la table <code>${esc(o.table)}</code>.</p>
+      ${sy && sy.le ? `<p class="note">Dernière synchronisation : ${esc(sy.le.toLocaleString('fr-FR', { dateStyle: 'long', timeStyle: 'short' }))}.</p>` : ''}
+      <p class="note">Pense à la date d’expiration du jeton de ${SERVICE_INSCRIPTION} : après, la synchronisation s’arrête et il faut créer un nouveau jeton.</p>
+      <details><summary>Revoir la procédure d’installation</summary>${proc}</details></div>`;
+    return `<div class="pp-otp"><p>OTP est le widget qui copie les dossiers de ${SERVICE_INSCRIPTION} dans ce document Grist. Ce widget-ci ne lit que le résultat : la table <code>${esc(o.table)}</code>. Cette étape se fait dans Grist et dans ${SERVICE_INSCRIPTION} ; elle se coche d’elle-même quand la table contient des dossiers.</p>
+      <p class="motifs-cas">${o.existe ? `La table <code>${esc(o.table)}</code> existe, mais elle ne contient encore aucun dossier : lance la première synchronisation dans OTP.` : `La table <code>${esc(o.table)}</code> n’existe pas encore : OTP n’est pas installé, ou n’a pas encore synchronisé.`}</p>
+      ${proc}
+      <p><button type="button" class="bouton second" id="pp-otp-verifier">Vérifier de nouveau</button></p></div>`;
+  }
   if (cle === 'source') {
     if (ok.source) { const sy = typeof etatSynchro === 'function' ? etatSynchro() : null;
       return `<p class="pp-reussi">✓ ${pl(nbDos, 'dossier')} reçu${nbDos > 1 ? 's' : ''}${NUM_DEMARCHE ? ` de la table <code>${esc(tableDS())}</code> (démarche n°${esc(NUM_DEMARCHE)})` : ''}.</p>
@@ -113,7 +145,7 @@ async function corpsEtapePP(cle, ok) {
   if (cle === 'fin') { const classes = new Set((S.eleves || []).map(e => e[COL.classe]).filter(Boolean)).size;
     return `<p class="pp-reussi pp-grand">✓ ${pl((S.eleves || []).length, 'élève')} reconnu${(S.eleves || []).length > 1 ? 's' : ''}, dans ${pl(classes, 'classe')}.</p>
       <p>Le widget est prêt. Quelques réglages restent à faire quand tu veux : ils sont rappelés sur l’accueil et rangés dans Administration › Liste de mise en place.</p>
-      <ul class="pp-liste">${ok.etablissement ? '' : '<li>renseigner l’établissement (étape 4) ;</li>'}${ok.annee ? '' : '<li>régler l’année scolaire (étape 5) ;</li>'}<li>valider les classes et les régimes (libellés courts, internat, facturation) ;</li><li>saisir le calendrier et les tarifs ;</li><li>déclarer les utilisateurs et leurs profils ;</li><li>protéger les données dans les règles de Grist.</li></ul>
+      <ul class="pp-liste">${ok.etablissement ? '' : `<li>renseigner l’établissement (étape ${numeroEtapePP('etablissement')}) ;</li>`}${ok.annee ? '' : `<li>régler l’année scolaire (étape ${numeroEtapePP('annee')}) ;</li>`}<li>valider les classes et les régimes (libellés courts, internat, facturation) ;</li><li>saisir le calendrier et les tarifs ;</li><li>déclarer les utilisateurs et leurs profils ;</li><li>protéger les données dans les règles de Grist.</li></ul>
       <p style="margin-top:14px"><button type="button" class="bouton" id="pp-ouvrir">Ouvrir le widget</button></p>`; }
   return '';
 }
@@ -132,6 +164,13 @@ function brancherPremiersPas(cle, ok) {
     if (recus) recevoirDossiers(recus);
     const n = (S.source || []).length;
     etat(n ? `${pl(n, 'dossier')} reçu${n > 1 ? 's' : ''}` : 'Toujours aucun dossier reçu');
+    vuePremiersPas();
+  });
+  // P133 : la liste des tables est redemandée (elle est gardée 10 secondes, module 02), puis l'écran est redessiné et le résultat est dit
+  if ($('#pp-otp-verifier')) $('#pp-otp-verifier').addEventListener('click', async ev => {
+    ev.currentTarget.disabled = true; _tables = null;
+    const o = await etatOTP();
+    etat(o.n ? `${pl(o.n, 'dossier')} dans la table ${o.table}` : o.existe ? 'La table des dossiers est encore vide' : 'La table des dossiers n’existe pas encore');
     vuePremiersPas();
   });
   if ($('#pp-installer')) $('#pp-installer').addEventListener('click', async () => {
