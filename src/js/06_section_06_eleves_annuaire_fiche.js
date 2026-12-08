@@ -389,8 +389,10 @@ function legendeRegimes(presents = []) {
   return L;
 }
 // ----- P66 : langues proposées et nombre maximal d'options, réglés par l'administration (fiche de l'établissement : « langues », « optionsMax ») -----
-// Réglage absent, vide ou mal formé : les valeurs de départ (Anglais et Espagnol, deux options). optionsMax 0 : pas de limite.
-const LANGUES_DEFAUT = ['Anglais', 'Espagnol'], OPTIONS_MAX_DEFAUT = 2;
+// Réglage absent, vide ou mal formé : les valeurs de départ (Anglais et Espagnol, pas de limite d'options). optionsMax 0 : pas de limite.
+// P66 (alpha 0.73.13, décision du 8 décembre 2026) : valeur de départ 0, pas de limite, comme avant l'alpha 0.73.8 (elle était de 2). Un nombre
+// déjà enregistré par l'établissement (2 compris) reste respecté : pour lever la limite, l'administration y met 0.
+const LANGUES_DEFAUT = ['Anglais', 'Espagnol'], OPTIONS_MAX_DEFAUT = 0;
 function languesProposees() {
   const l = ETAB && Array.isArray(ETAB.langues) ? [...new Set(ETAB.langues.filter(x => typeof x === 'string').map(x => x.trim().slice(0, 60)).filter(Boolean))].slice(0, 30) : [];
   return l.length ? l : LANGUES_DEFAUT;

@@ -15,7 +15,8 @@
 //   L'essai dans un vrai navigateur, sous le chemin /IBR/, est fait par banc/navigateur_csp.js.
 // P123 · Veille sur la bibliothèque de Grist : banc/veille_grist.js et son registre banc/veille_grist.json (essais sur des fichiers inventés,
 //   sans réseau) ; index.html charge toujours le fichier de Grist à son adresse.
-// P126 · Liste fermée des webmails autorisés (clé « webmail_hotes » de Parametres_generaux, réservée à l'administration par la règle existante) :
+// P126 · Liste fermée des webmails autorisés (clé « webmail_hotes » de Parametres_generaux, réservée à l'administration par la règle existante,
+//   puis au seul propriétaire du document depuis l'alpha 0.73.13) :
 //   liste vide (départ) : tout comme avant (liens du signalement et du publipostage identiques à l'alpha 0.73.10, conseil à l'administration) ;
 //   liste remplie : hôte hors liste refusé (boutons désactivés, message clair, adresse non enregistrée), hôte de la liste accepté, comparaison
 //   exacte (« webmail.exemple.fr.pirate.com » refusé ; majuscules, point final, port 443 ramenés) ; qui peut écrire quoi (règles simulées).
@@ -453,25 +454,34 @@ const LIB_PDF = ['liste par classe', 'tableau (autoTable)', 'convocation', 'cour
     'pendant une relecture des réglages : la liste et le webmail précédents restent en vigueur (plus de moment où tout hôte passe)', JSON.stringify(pendant));
 
   // journal en modification sans l'administration : la liste se voit, ne se change pas
-  M.E.ouvrir('modifs'); await sleep(300); M.I("window.__droits = S.droits; S.droits = { ...(S.droits || {}), Administration: 'Lecture' }; vueModifs()"); await sleep(100);
-  verifier(M.E.d.querySelector('#mail-hotes').readOnly && !M.E.d.querySelector('#mail-hotes-enregistrer') && /Seule l’administration peut changer cette liste/.test(M.E.T('#mail-reglages')) && !!M.E.d.querySelector('#mail-reglages-enregistrer'),
-    'journal sans administration : liste affichée en lecture seule, sans bouton ; les autres réglages de la messagerie restent modifiables');
-  M.I('S.droits = window.__droits; vueModifs()');
+  // alpha 0.73.13 (décision P126 du 8 décembre 2026) : seul le propriétaire du document change la liste ; le compte qui n'a pas l'administration
+  // est donc ici un compte non propriétaire (S.proprioDocument = false), et la phrase dit « propriétaire » (même vérification, autre condition)
+  M.E.ouvrir('modifs'); await sleep(300); M.I("window.__droits = S.droits; window.__proprioDoc = S.proprioDocument; S.proprioDocument = false; S.droits = { ...(S.droits || {}), Administration: 'Lecture' }; vueModifs()"); await sleep(100);
+  verifier(M.E.d.querySelector('#mail-hotes').readOnly && !M.E.d.querySelector('#mail-hotes-enregistrer') && /Seul le propriétaire du document peut changer cette liste/.test(M.E.T('#mail-reglages')) && !!M.E.d.querySelector('#mail-reglages-enregistrer'),
+    'journal sans administration (non propriétaire) : liste affichée en lecture seule, sans bouton ; les autres réglages de la messagerie restent modifiables');
+  M.I('S.droits = window.__droits; S.proprioDocument = window.__proprioDoc; vueModifs()');
 
   // ===================================================================
   titre('P126 · Qui écrit la liste ? (règles Grist existantes, simulées)');
   const r126 = M.I('JSON.stringify(REGLES.filter(b => b.tables.includes(T_PGEN)))');
-  verifier(/rec\.Cle == \\"messagerie\\" and user\.Acces\.Journal != \\"Modification\\"/.test(r126) && /rec\.Cle not in \[\\"effectifs_historiques\\", \\"effectifs_octobre_classes\\", \\"messagerie\\"\] and user\.Acces\.Administration != \\"Modification\\"/.test(r126),
-    'règles de Parametres_generaux inchangées : « messagerie » avec le journal, toute autre clé (dont « webmail_hotes ») avec l’administration');
+  // alpha 0.73.13 (décision P126 du 8 décembre 2026) : une ligne de plus réserve « webmail_hotes » au propriétaire ; les lignes d'avant sont gardées
+  verifier(/rec\.Cle == \\"messagerie\\" and user\.Acces\.Journal != \\"Modification\\"/.test(r126) && /rec\.Cle not in \[\\"effectifs_historiques\\", \\"effectifs_octobre_classes\\", \\"messagerie\\"\] and user\.Acces\.Administration != \\"Modification\\"/.test(r126)
+    && /rec\.Cle == \\"webmail_hotes\\" and user\.Access != OWNER/.test(r126),
+    'règles de Parametres_generaux : « messagerie » avec le journal, toute autre clé avec l’administration (inchangées), et « webmail_hotes » au seul propriétaire (ligne ajoutée en alpha 0.73.13)');
   M.E.db.Utilisateurs = { id: [1, 2], Email: ['journal@educagri.fr', 'admin@educagri.fr'], Journal: ['Modification', 'Modification'], Administration: ['Lecture', 'Modification'] };
   const ecrire = async (cle, v) => M.I(`paramEcrire(${JSON.stringify(cle)}, ${JSON.stringify(v)}, null).then(() => 'écrit', e => 'refusé : ' + e.message)`);
   M.E.changerUtilisateur({ email: 'journal@educagri.fr', nom: 'journal', acces: 'editors' }); M.E.activerACL();
+  const hotesAvant = valeurParam(M, 'webmail_hotes');
   const jHotes = await ecrire('webmail_hotes', '["pirate.exemple.org"]'), jMsg = await ecrire('messagerie', valeurParam(M, 'messagerie'));
   M.E.changerUtilisateur({ email: 'admin@educagri.fr', nom: 'admin', acces: 'editors' });
-  const aHotes = await ecrire('webmail_hotes', '["webmail.exemple.fr"]');
-  M.E.desactiverACL(); M.E.changerUtilisateur({ email: 'proprietaire@educagri.fr', nom: 'proprietaire', acces: 'owners' }); delete M.E.db.Utilisateurs;
-  verifier(/^refusé/.test(jHotes) && jMsg === 'écrit' && valeurParam(M, 'webmail_hotes') === '["webmail.exemple.fr"]', 'journal seul en modification : peut écrire le réglage « messagerie », mais pas la liste des webmails autorisés (refus de Grist)', `${jHotes} · ${jMsg}`);
-  verifier(aHotes === 'écrit', 'journal et administration en modification (profil Administrateur, propriétaire) : écrit les deux (limite notée dans la documentation)', aHotes);
+  const aHotes = await ecrire('webmail_hotes', '["webmail.exemple.fr"]'), aMsg = await ecrire('messagerie', valeurParam(M, 'messagerie')), hotesApresAdmin = valeurParam(M, 'webmail_hotes');
+  M.E.changerUtilisateur({ email: 'proprietaire@educagri.fr', nom: 'proprietaire', acces: 'owners' });
+  const pHotes = await ecrire('webmail_hotes', '["webmail.exemple.fr"]');
+  M.E.desactiverACL(); delete M.E.db.Utilisateurs;
+  verifier(/^refusé/.test(jHotes) && jMsg === 'écrit' && hotesApresAdmin === hotesAvant, 'journal seul en modification : peut écrire le réglage « messagerie », mais pas la liste des webmails autorisés (refus de Grist)', `${jHotes} · ${jMsg}`);
+  // alpha 0.73.13 (décision P126 du 8 décembre 2026) : la limite notée en alpha 0.73.11 est levée : l'Administrateur non propriétaire est refusé
+  verifier(/^refusé/.test(aHotes) && aMsg === 'écrit' && pHotes === 'écrit' && valeurParam(M, 'webmail_hotes') === '["webmail.exemple.fr"]',
+    'journal et administration en modification, non propriétaire (profil Administrateur) : écrit « messagerie », la liste est refusée ; le propriétaire l’écrit', `${aHotes} · ${aMsg} · ${pHotes}`);
 
   // ===================================================================
   titre('P129 · CSV : téléphones français écrits sans « + »');

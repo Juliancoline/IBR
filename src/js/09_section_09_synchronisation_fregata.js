@@ -69,6 +69,9 @@ function lireCSV(texte) {
 
 // alpha 0.73 (lot 3) : un fichier beaucoup plus court que l'import en place (moins de la moitié des apprenants) n'est pas importé d'emblée :
 // la page le signale (S.fregAttente) et le remplacement demande une confirmation. Les sorties et arrivées ne sont plus appliquées d'office.
+// P82 (alpha 0.73.13) : dit avant l'import (à côté du bouton, et dans la confirmation d'un fichier trop court) que l'import en place sera remplacé
+// sans retour possible
+const MSG_IMPORT_DEFINITIF = 'L’ancien import sera remplacé et cet import ne pourra pas être annulé : en cas d’erreur, réimporte le bon fichier.';
 async function importerFregata(fichier, forcer = false) {
   erreur(''); etat('Lecture du fichier…'); S.fregAttente = null;
   try {
@@ -88,7 +91,7 @@ async function importerFregata(fichier, forcer = false) {
     colonnes.Fichier = donnees.map(() => fichier.name);
     etat('Enregistrement dans Grist…');
     const tables = await listerTables();
-    const structure = [], actions = []; let lue = null;
+    const structure = [], actions = [];
     if (!tables.includes(T_FREG)) {
       structure.push(['AddTable', T_FREG, [...ids.map((id, j) => ({ ...colSaisie(id), label: garder[j][0].trim() })), colSaisie('Importe_le'), colSaisie('Fichier')]]);
     } else {
@@ -96,16 +99,14 @@ async function importerFregata(fichier, forcer = false) {
       if (!forcer && nAvant >= 20 && donnees.length < nAvant / 2) { S.fregAttente = { fichier, n: donnees.length, avant: nAvant }; etat(''); return vueFregata(); }
       ids.forEach((id, j) => { if (!(id in existant)) structure.push(['AddColumn', T_FREG, id, { type: 'Text', isFormula: false, label: garder[j][0].trim() }]); });
       if (nAvant) actions.push(['BulkRemoveRecord', T_FREG, existant.id]);
-      lue = existant;
     }
     actions.push(['BulkAddRecord', T_FREG, donnees.map(() => null), colonnes]);
-    // colonnes nouvelles d'abord, à part : un lot qui contient une action de colonne part sans corbeille ni « ↶ Annuler » (module 02) ;
-    // ainsi l'ancien import est toujours copié dans la corbeille et le remplacement reste annulable
+    // colonnes nouvelles d'abord, à part (une action de colonne part toujours hors corbeille et hors « ↶ Annuler », module 02)
     if (structure.length) await appliquerActions(structure);
-    // P82, P89 : l'ancien import vient d'être lu ci-dessus (« existant ») : il sert d'état d'avant pour la corbeille et « ↶ Annuler » (opts.avant,
-    // module 20), au lieu d'être lu une seconde fois. Seulement quand rien n'a été écrit entre-temps : si des colonnes viennent d'être ajoutées,
-    // la table est relue comme avant.
-    await appliquerActions(actions, { libelle: `import FREGATA (${donnees.length} apprenants)`, ...(lue && !structure.length ? { avant: { [T_FREG]: lue } } : {}) });
+    // P82 (alpha 0.73.13, décision du 8 décembre 2026) : l'ancien import n'est plus copié dans la corbeille, et l'import ne s'inscrit plus dans
+    // « ↶ Annuler » ; la page le dit avant l'import (MSG_IMPORT_DEFINITIF). En cas d'erreur, on réimporte le bon fichier. La table n'est donc
+    // plus relue pour l'état d'avant (« existant », lu ci-dessus, ne sert qu'au contrôle d'un fichier trop court et aux colonnes nouvelles).
+    await appliquerActions(actions, { sansCorbeille: true, sansAnnulation: true });
     await chargerFregata(); S.fregManquants = { fichier: fichier.name, liste: manquants, importeLe };
     const mvt = S.eleves.length ? mouvementsEnAttente().length : 0;
     etat(`${donnees.length} apprenants importés${mvt ? ` · ${mvt} sortie(s) ou arrivée(s) à vérifier avant de les appliquer` : ''}`);
@@ -359,11 +360,11 @@ function vueFregata() {
     <p class="intro">Compare les dossiers ${SERVICE_INSCRIPTION} (${SERVICE_COURT}) avec l’export « Apprenants » de FREGATA. Les corrections ne modifient pas les tables synchronisées : elles sont appliquées par-dessus et tracées dans « Modifications ».</p>
     <div class="import-zone">
       <label class="bouton f-importer">Importer un export FREGATA (.csv)<input type="file" id="f-fichier" accept=".csv,.txt" hidden></label>
-      <span class="note" style="margin:0">${S.fregata.length ? `Dernier import : ${esc(Fv(S.fregata[0], 'Fichier'))}, ${S.fregata.length} apprenants${derniere ? `, le ${new Date(derniere).toLocaleString('fr-FR', { dateStyle: 'long', timeStyle: 'short' })}` : ''}. Les coordonnées bancaires ne sont pas importées.` : 'Aucun export importé pour l’instant.'}</span>
+      <span class="note" style="margin:0">${S.fregata.length ? `Dernier import : ${esc(Fv(S.fregata[0], 'Fichier'))}, ${S.fregata.length} apprenants${derniere ? `, le ${new Date(derniere).toLocaleString('fr-FR', { dateStyle: 'long', timeStyle: 'short' })}` : ''}. Les coordonnées bancaires ne sont pas importées. ${MSG_IMPORT_DEFINITIF}` : 'Aucun export importé pour l’instant.'}</span>
     </div>
     ${S.fregAttente ? `<div class="import-zone" style="border-style:solid;background:#fde8e6;display:block">
       <p style="margin:0 0 6px"><strong>« ${esc(S.fregAttente.fichier.name)} » ne contient que ${S.fregAttente.n} apprenant(s), contre ${S.fregAttente.avant} dans l’import en place.</strong>
-        Est-ce bien l’export complet de cette année ? L’importer remplacera l’import en place (qui ira dans la corbeille).</p>
+        Est-ce bien l’export complet de cette année ? ${MSG_IMPORT_DEFINITIF}</p>
       <div class="actions"><button class="bouton danger" id="f-remplacer">Remplacer quand même l’import en place</button><button class="bouton second" id="f-abandonner">Abandonner cet import</button></div></div>` : ''}
     ${S.fregata.length && S.fregManquants && S.fregManquants.liste.length && S.fregata[0].Importe_le === S.fregManquants.importeLe ? `<div class="import-zone" id="f-manquants" style="border-style:solid;background:#fff3dc;display:block">
       <p style="margin:0"><strong>${S.fregManquants.liste.length} colonne${S.fregManquants.liste.length > 1 ? 's' : ''} attendue${S.fregManquants.liste.length > 1 ? 's' : ''} absente${S.fregManquants.liste.length > 1 ? 's' : ''} de « ${esc(S.fregManquants.fichier)} » :</strong> ${esc(S.fregManquants.liste.join(', '))}.

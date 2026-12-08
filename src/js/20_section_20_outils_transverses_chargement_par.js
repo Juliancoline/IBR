@@ -281,7 +281,20 @@ function memoriserFiltres() {
 function restaurerFiltres() {
   try { const j = localStorage.getItem(cleFiltres()); if (!j) return; const o = JSON.parse(j); FILTRES_MEMO.forEach(k => { if (k in o && o[k] !== null && typeof o[k] === typeof (S[k] ?? o[k])) S[k] = o[k]; }); _filtresMemo = j; } catch (e) { /* stockage indisponible */ }
 }
-function oublierFiltres() { try { localStorage.removeItem(cleFiltres()); } catch (e) { /* */ } _filtresMemo = ''; }
+// P134 (alpha 0.73.13) : « Effacer mes filtres mémorisés ». Avant, seul le stockage était vidé : les filtres en mémoire (S) restaient, et l'affichage
+// suivant (memoriserFiltres) les réécrivait tous. Désormais, chaque filtre, onglet et tri reprend sa valeur de départ (celle de S au chargement
+// du widget, FILTRES_DEPART) tout de suite, sans recharger ; l'accueil organisé par la personne (accueilPerso) est gardé, seul dans le stockage.
+// _filtresMemo prend la forme que memoriserFiltres donnerait maintenant : l'affichage suivant ne réécrit rien tant qu'aucun filtre ne change.
+// Rend true si un accueil organisé a été gardé.
+const copieFiltre = v => (v === undefined ? undefined : JSON.parse(JSON.stringify(v)));
+const FILTRES_DEPART = Object.fromEntries(FILTRES_MEMO.map(k => [k, copieFiltre(S[k])]));
+function oublierFiltres() {
+  FILTRES_MEMO.forEach(k => { if (k !== 'accueilPerso') S[k] = copieFiltre(FILTRES_DEPART[k]); });
+  const perso = S.accueilPerso !== null && S.accueilPerso !== undefined;
+  try { localStorage.removeItem(cleFiltres()); if (perso) localStorage.setItem(cleFiltres(), JSON.stringify({ accueilPerso: S.accueilPerso })); } catch (e) { /* stockage indisponible */ }
+  _filtresMemo = JSON.stringify(Object.fromEntries(FILTRES_MEMO.filter(k => S[k] !== undefined).map(k => [k, S[k]])));
+  return perso;
+}
 
 // ----- 20.7 bis Registre des tables du widget (P113) -----
 // Chaque table du widget est décrite ici une seule fois ; l'installation (liste des tables attendues), « Mon accès », la sauvegarde et sa

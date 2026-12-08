@@ -53,6 +53,8 @@ const hoteBnum = u => `→ ${new URL(urlBnum(u)).host}${String(u ?? '').trim() &
 // réserve à l'administration (toute clé autre que « messagerie » et les effectifs), alors que « messagerie » s'écrit avec le seul droit Journal. Une
 // personne qui n'a que le journal en modification peut changer l'adresse du webmail, mais pas ajouter son hôte à la liste. Elle se règle dans le bloc
 // « Réglages de la messagerie » (page Modifications), par qui a aussi l'administration en modification.
+// Depuis l'alpha 0.73.13 (décision du 8 décembre 2026) : réservée au seul propriétaire du document, par une ligne de plus de la règle de la table
+// (REGLES, module 17) ; le bloc n'offre la modification de la liste qu'à lui (blocWebmailsHTML, plus bas).
 // Liste vide ou absente (départ) : tout webmail https valide s'ouvre, comme avant. Liste remplie : seul un hôte de la liste s'ouvre (signalement,
 // publipostage), comparé à l'identique après mise en forme (minuscules, point final retiré, port gardé s'il n'est pas 443, nom accentué en xn--) ;
 // jamais « contient » ni « finit par » : « webmail.exemple.fr.pirate.com » n'est pas « webmail.exemple.fr ».
@@ -141,6 +143,32 @@ function groupeChangement(r, toutes) {
   return toutes.filter(x => x.Dossier === r.Dossier && x.Dossier && x.Origine === r.Origine && Math.abs(t(x) - t(r)) < 120000).map(x => x.id).concat(r.Dossier ? [] : [r.id]);
 }
 
+// ----- P126 (alpha 0.73.13, décision du 8 décembre 2026) : la liste des webmails autorisés, au seul propriétaire du document -----
+// La règle Grist (REGLES, bloc Parametres_generaux, module 17) refuse l'écriture de « webmail_hotes » à tout autre compte, Administrateur compris ;
+// le bloc « Réglages de la messagerie » n'offre donc la modification de la liste qu'au propriétaire. Pour les autres, la liste est affichée en
+// lecture, avec une phrase qui le dit. Propriétaire : les règles d'accès sont lisibles (etatRegles, module 17 : Grist ne les montre qu'à lui),
+// lu une fois par session (S.proprioDocument), à la première ouverture de la page Modifications par un profil qui voit ce bloc.
+let _proprioDocLu = null;
+const lireProprioDocument = () => (S.proprioDocument !== undefined ? Promise.resolve(S.proprioDocument)
+  : (_proprioDocLu ||= etatRegles().then(e => !!e.complet, () => false).then(p => { _proprioDocLu = null; return (S.proprioDocument = p); })));
+const blocWebmailsHTML = (proprio, hotes) => `<div id="mail-hotes-bloc">
+      <label class="champ" style="display:block;margin-top:12px"><div class="lbl">Webmails autorisés (un nom d’hôte par ligne, par exemple webmail.exemple.fr) : réglés par le propriétaire du document</div>
+        <textarea id="mail-hotes" rows="2" maxlength="2000" ${proprio ? '' : 'readonly'} style="width:100%;font:inherit;padding:6px 10px;border:1px solid var(--trait);border-radius:6px">${esc(hotes.join('\n'))}</textarea></label>
+      <p class="note" style="margin:4px 0 0">${hotes.length ? 'Seuls ces webmails s’ouvrent, pour le signalement comme pour le publipostage, écrits exactement ainsi : tout autre hôte est refusé.' : 'Liste vide : toute adresse https est acceptée.'}${proprio ? '' : ' Seul le propriétaire du document peut changer cette liste.'}</p>
+      ${proprio ? '<div class="actions" style="margin-top:8px"><button type="button" class="bouton second" id="mail-hotes-enregistrer">Enregistrer la liste des webmails autorisés</button></div>' : ''}</div>`;
+// Enregistrement de la liste (clé « webmail_hotes » de Parametres_generaux) : une entrée invalide refuse tout, 20 hôtes au plus
+function brancherWebmails() {
+  if ($('#mail-hotes-enregistrer')) $('#mail-hotes-enregistrer').addEventListener('click', async () => {
+    const brut = $('#mail-hotes').value.split(/[\n,;]+/).map(h => h.trim()).filter(Boolean), ko = brut.filter(h => !hoteWebmailNormal(h)), L = [...new Set(brut.map(hoteWebmailNormal).filter(Boolean))];
+    if (ko.length) return erreur(`Webmails autorisés : ${ko.map(h => `« ${h} »`).join(', ')} ${ko.length > 1 ? 'ne sont pas des noms' : 'n’est pas un nom'} d’hôte (par exemple webmail.exemple.fr).`);
+    if (L.length > 20) return erreur('Webmails autorisés : 20 au plus.');
+    erreur('');
+    try { await paramEcrire('webmail_hotes', JSON.stringify(L), null); await chargerMessagerie(); } catch (err) { return erreur('Enregistrement impossible (droits insuffisants ?) : ' + err.message); }
+    S.mReglages = true; vueModifs();
+    etat(L.length ? `Liste des webmails autorisés enregistrée (${L.length})` : 'Liste des webmails autorisés vidée : toute adresse https est de nouveau acceptée');
+    if (L.length && !webmailAutorise(S.messagerie.url)) erreur(`Attention : le webmail réglé (${hoteWebmailDe(S.messagerie.url)}) n’est pas dans la liste : il ne s’ouvrira plus. Change son adresse ou ajoute-le à la liste.`);
+  });
+}
 function vueModifs() {
   const q = norm(S.qModif).trim();
   const quand = r => typeof r.Date_heure === 'number' ? r.Date_heure * 1000 : Date.parse(r.Saisi_le) || 0;
@@ -158,7 +186,8 @@ function vueModifs() {
   const brouillon = S.mMail ? (S.mBrouillon ||= { ...destinatairesDefaut(m), ...redigerMail(aSignaler) }) : null;
   // P127 : objet et message courts du lien du webmail (réglage « court », celui de départ) ; null en « complet » ou sans webmail
   const court = brouillon && webmail && !lienSignalementComplet(m) ? redigerMailCourt(aSignaler) : null;
-  // P126 : la liste des webmails autorisés se change avec l'administration en modification ; conseil tant qu'elle est vide
+  // P126 : conseil à l'administration tant que la liste des webmails autorisés est vide ; depuis l'alpha 0.73.13, seul le propriétaire du
+  // document la change (blocWebmailsHTML, plus bas)
   const hotesAdmin = peutModifier('Administration'), hotes = S.webmailHotes || [];
 
   $('#vue').innerHTML = `<div class="page" style="max-width:1300px">
@@ -169,7 +198,7 @@ function vueModifs() {
       <div class="chiffre"><b>${new Set((S.corrections || []).map(c => c.Dossier)).size}</b><span>élèves concernés</span></div>
       <div class="chiffre"><b>${courantes.filter(r => !r.Signale_le).length}</b><span>modifications en cours non signalées</span></div>
     </div>
-    ${peutModifier('Journal') && hotesAdmin && webmail && !hotes.length ? `<p class="motifs-cas" id="mail-hotes-conseil">Conseil pour l’administration : la liste des webmails autorisés est vide, donc les signalements et les courriels peuvent s’ouvrir sur n’importe quelle adresse https saisie. Remplis-la dans « Réglages de la messagerie » ci-dessous (webmail réglé aujourd’hui : ${esc(hoteWebmailDe(m.url))}).</p>` : ''}
+    ${peutModifier('Journal') && hotesAdmin && webmail && !hotes.length ? `<p class="motifs-cas" id="mail-hotes-conseil">Conseil pour l’administration : la liste des webmails autorisés est vide, donc les signalements et les courriels peuvent s’ouvrir sur n’importe quelle adresse https saisie. Le propriétaire du document la remplit dans « Réglages de la messagerie » ci-dessous (webmail réglé aujourd’hui : ${esc(hoteWebmailDe(m.url))}).</p>` : ''}
     ${peutModifier('Journal') ? `<details id="mail-reglages" ${S.mReglages ? 'open' : ''} style="margin:0 0 12px"><summary class="note" style="margin:0;cursor:pointer">Réglages de la messagerie (pour tous)</summary>
       <div class="grille" style="grid-template-columns:1fr 1fr;margin-top:8px">
         <label class="champ"><div class="lbl">Nom du webmail (affiché sur le bouton)</div><input type="text" id="mail-nom" value="${esc(W.nom)}" maxlength="40" style="width:100%"></label>
@@ -184,10 +213,7 @@ function vueModifs() {
       <p class="note" style="margin:4px 0 0">Le lien qui ouvre le webmail peut rester dans l’historique du navigateur et dans les journaux du serveur de messagerie. En « court », le message complet reste affiché dans la fenêtre « Signaler », avec un bouton pour le copier. Les courriels du publipostage ne sont pas concernés.</p>
       <div class="actions" style="margin-top:8px"><button type="button" class="bouton second" id="mail-reglages-enregistrer">Enregistrer ces réglages</button>
         <span class="note" style="margin:0">${webmail ? 'Servent au signalement d’un changement et aux courriels du publipostage.' : 'Décoche la case pour retrouver le bouton et l’adresse du webmail.'}</span></div>
-      <label class="champ" style="display:block;margin-top:12px"><div class="lbl">Webmails autorisés (un nom d’hôte par ligne, par exemple webmail.exemple.fr) : réglés par l’administration</div>
-        <textarea id="mail-hotes" rows="2" maxlength="2000" ${hotesAdmin ? '' : 'readonly'} style="width:100%;font:inherit;padding:6px 10px;border:1px solid var(--trait);border-radius:6px">${esc(hotes.join('\n'))}</textarea></label>
-      <p class="note" style="margin:4px 0 0">${hotes.length ? 'Seuls ces webmails s’ouvrent, pour le signalement comme pour le publipostage, écrits exactement ainsi : tout autre hôte est refusé.' : 'Liste vide : toute adresse https est acceptée.'}${hotesAdmin ? '' : ' Seule l’administration peut changer cette liste.'}</p>
-      ${hotesAdmin ? '<div class="actions" style="margin-top:8px"><button type="button" class="bouton second" id="mail-hotes-enregistrer">Enregistrer la liste des webmails autorisés</button></div>' : ''}</details>` : ''}
+      ${blocWebmailsHTML(S.proprioDocument === true, hotes)}</details>` : ''}
     <div class="statuts" role="tablist">
       <button role="tab" data-journal="courant" aria-selected="${S.ongletJournal !== 'archives'}">Modifications en cours<span class="nb">${courantes.length}</span></button>
       <button role="tab" data-journal="archives" aria-selected="${S.ongletJournal === 'archives'}">Archives<span class="nb">${archivees.length}</span></button></div>
@@ -323,17 +349,11 @@ function vueModifs() {
       if (brouillon && brouillon.corps === avant) brouillon.corps = redigerMail(aSignaler).corps;
       S.mReglages = true; vueModifs(); etat('Réglages de la messagerie enregistrés');
     });
-    // P126 : liste des webmails autorisés, enregistrée à part (clé « webmail_hotes », réservée à l'administration par la règle de la table)
-    if ($('#mail-hotes-enregistrer')) $('#mail-hotes-enregistrer').addEventListener('click', async () => {
-      const brut = $('#mail-hotes').value.split(/[\n,;]+/).map(h => h.trim()).filter(Boolean), ko = brut.filter(h => !hoteWebmailNormal(h)), L = [...new Set(brut.map(hoteWebmailNormal).filter(Boolean))];
-      if (ko.length) return erreur(`Webmails autorisés : ${ko.map(h => `« ${h} »`).join(', ')} ${ko.length > 1 ? 'ne sont pas des noms' : 'n’est pas un nom'} d’hôte (par exemple webmail.exemple.fr).`);
-      if (L.length > 20) return erreur('Webmails autorisés : 20 au plus.');
-      erreur('');
-      try { await paramEcrire('webmail_hotes', JSON.stringify(L), null); await chargerMessagerie(); } catch (err) { return erreur('Enregistrement impossible (droits insuffisants ?) : ' + err.message); }
-      S.mReglages = true; vueModifs();
-      etat(L.length ? `Liste des webmails autorisés enregistrée (${L.length})` : 'Liste des webmails autorisés vidée : toute adresse https est de nouveau acceptée');
-      if (L.length && !webmailAutorise(S.messagerie.url)) erreur(`Attention : le webmail réglé (${hoteWebmailDe(S.messagerie.url)}) n’est pas dans la liste : il ne s’ouvrira plus. Change son adresse ou ajoute-le à la liste.`);
-    });
+    // P126 (alpha 0.73.13) : la liste des webmails autorisés ne se change que par le propriétaire du document. Tant qu'on ne sait pas s'il l'est,
+    // elle s'affiche en lecture ; la réponse connue (règles lisibles, une lecture par session), la partie de la liste est refaite sur place.
+    brancherWebmails();
+    if (S.proprioDocument === undefined) lireProprioDocument().then(proprio => {
+      const bloc = $('#mail-hotes-bloc'); if (proprio && bloc && S.page === 'modifs') { bloc.outerHTML = blocWebmailsHTML(true, S.webmailHotes || []); brancherWebmails(); } });
   }
 
   if (brouillon) {

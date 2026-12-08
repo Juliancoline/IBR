@@ -50,6 +50,8 @@ function erreurSi(domaine, msg) { if (niveau(domaine) !== 'Aucun') erreur(msg); 
 // ----- Paramètres : chaque service a sa table (TABLE_PARAM) ; « Compléter l'installation » y range les réglages d'un document antérieur à l'alpha 0.73 -----
 // P126 (alpha 0.73.11) : « webmail_hotes » (hôtes de webmail autorisés, module 10) est une clé de plus de Parametres_generaux, à part de « messagerie » :
 // la règle existante de cette table la réserve à l'administration (toute clé autre que « messagerie » et les effectifs), sans règle nouvelle.
+// Depuis l'alpha 0.73.13 (décision du 8 décembre 2026), une ligne de plus de la règle (REGLES, bloc Parametres_generaux) la réserve au seul
+// propriétaire du document ; le bloc « Réglages de la messagerie » (module 10) n'offre la modification de la liste qu'à lui.
 // P134 (alpha 0.73.12) : « accueil_profils » (organisation de l'accueil de chaque profil, module 05), de même réservée à l'administration.
 // P132 (alpha 0.73.12) : « aide_questions » (questions de l'aide modifiées, masquées ou ajoutées par l'établissement, module 05 bis), de même.
 const TABLE_PARAM = { annee: T_PGEN, formulaire: T_PGEN, classes: T_PGEN, regimes: T_PGEN, etablissement: T_PGEN, options: T_PGEN, sauvegarde: T_PGEN, tarifs: 'Pension_parametres', effectifs_historiques: T_PGEN, messagerie: T_PGEN, webmail_hotes: T_PGEN, aide_questions: T_PGEN, plans_internat: T_PVS, plans_icones: T_PVS, effectifs_octobre_classes: T_PGEN, vie_scolaire: T_PVS, services_notes: T_PGEN, discipline: 'Parametres_secretariat', accueil_profils: T_PGEN };
@@ -292,8 +294,11 @@ const REGLES = [
     note: 'Dossier scolaire : le droit « Dossier scolaire » voit et modifie tout le dossier ; chaque service voit et modifie seulement ses pièces (colonne Service), sans pouvoir en faire entrer ni sortir une ligne ; la liste des pièces et les dates d’examen (Service vide) sont lisibles par tous, modifiables avec Dossier scolaire ou Administration en modification.' },
   { tables: [T_MOD], regles: [[`${M_('Secretariat')} and ${M_('Administration')} and ${M_('Discipline')}`, 'C U D']], note: 'Modèles des documents PDF : lisibles par tous (chaque PDF en a besoin), modifiables par le secrétariat, la discipline et l’administration.' },
   { tables: [T_PGEN], regles: [[`rec.Cle in ${CLES_EFFECTIFS} and ${M_('Statistiques')}`, 'C U D'], [`rec.Cle == "messagerie" and ${M_('Journal')}`, 'C U D'],
-    [`rec.Cle not in ["effectifs_historiques", "effectifs_octobre_classes", "messagerie"] and ${M_('Administration')}`, 'C U D'], ['newRec.Cle != rec.Cle', 'U']],
-    note: 'Réglages généraux, lisibles par tous : effectifs des années passées pour les statistiques, messagerie pour le journal, tout le reste (année, classes, formulaire…) pour l’administration ; une clé ne se renomme pas.' },
+    [`rec.Cle not in ["effectifs_historiques", "effectifs_octobre_classes", "messagerie"] and ${M_('Administration')}`, 'C U D'], ['newRec.Cle != rec.Cle', 'U'],
+    // P126 (alpha 0.73.13, décision du 8 décembre 2026) : la liste des webmails autorisés au seul propriétaire du document. Toutes les lignes de ce
+    // bloc ne font que refuser : leur ordre ne change rien ; celle-ci vient en dernier pour s'ajouter simplement au bas d'un bloc déjà saisi.
+    ['rec.Cle == "webmail_hotes" and user.Access != OWNER', 'C U D']],
+    note: 'Réglages généraux, lisibles par tous : effectifs des années passées pour les statistiques, messagerie pour le journal, la liste des webmails autorisés (webmail_hotes) pour le seul propriétaire du document, tout le reste (année, classes, formulaire…) pour l’administration ; une clé ne se renomme pas.' },
   { tables: [T_CORB], regles: [[`(${R_('Administration')} and rec.Email != user.Email) or (rec.Domaine == "Infirmerie" and ${R_('Infirmerie')}) or (rec.Domaine == "Donnees_bancaires" and ${R_('Donnees_bancaires')})`, 'R'],
     [`(rec.Email != user.Email or rec.Table in ["${T_USR}", "${T_DRT}"]) and ${M_('Administration')}`, 'C'], ['user.Access != OWNER', 'U'], [`${M_('Administration')} and rec.Email != user.Email`, 'D']],
     note: 'Chacun voit et restaure ses propres suppressions, déposées à son adresse ; l’administration voit tout, sauf les données de santé et bancaires si son profil ne les ouvre pas, et seule elle dépose des utilisateurs ou des profils.' },
@@ -465,6 +470,7 @@ async function vueAdmin() {
   if (onglet === 'formulaire') brancherFormulaire();
   if (onglet === 'classes') brancherClasses();
   if (onglet === 'regimes') brancherRegimes();
+  if (onglet === 'synchro') brancherSynchro();
   if (onglet === 'donnees') { brancherDonnees(); if (S._restauration) apercuRestauration(); }
   const recharger = async msg => { await chargerProfil(); etat(msg); vueAdmin(); };
   const agir = async (actions, msg) => { try { await appliquerActions(actions); await recharger(msg); } catch (err) { erreur('Action impossible (droits insuffisants ?) : ' + err.message); } };

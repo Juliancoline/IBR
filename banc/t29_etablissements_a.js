@@ -67,11 +67,14 @@ const reglage = (db, cle) => { const l = lignes(db, 'Parametres_generaux').find(
   // ===================================================================
   titre('P66 · Fiche, onglet Vie scolaire : langues, texte des options et limite réglables');
   await essai('P66', async () => {
-    verifier(J('languesProposees()').join() === 'Anglais,Espagnol' && J('optionsMax()') === 2 && J('noteOptionsMax()') === 'Deux options au maximum.', 'sans réglage : Anglais, Espagnol, deux options au maximum (comme avant)');
+    // alpha 0.73.13 (décision P66 du 8 décembre 2026) : valeur de départ 0, pas de limite (elle était de 2) ; la limite reste vérifiée ci-dessous
+    // avec un réglage de 2 enregistré par l'établissement, qui est respecté
+    verifier(J('languesProposees()').join() === 'Anglais,Espagnol' && J('optionsMax()') === 0 && J('noteOptionsMax()') === '', 'sans réglage : Anglais, Espagnol, pas de limite d’options (décision P66, alpha 0.73.13)');
     I('ETAB.langues = "Allemand"; ETAB.optionsMax = "3"');
-    verifier(J('languesProposees()').join() === 'Anglais,Espagnol' && J('optionsMax()') === 2, 'réglage mal formé : valeurs de départ');
+    verifier(J('languesProposees()').join() === 'Anglais,Espagnol' && J('optionsMax()') === 0, 'réglage mal formé : valeurs de départ');
     I('ETAB.langues = []; ETAB.optionsMax = -1');
-    verifier(J('languesProposees()').join() === 'Anglais,Espagnol' && J('optionsMax()') === 2, 'réglage vide ou hors bornes : valeurs de départ');
+    verifier(J('languesProposees()').join() === 'Anglais,Espagnol' && J('optionsMax()') === 0, 'réglage vide ou hors bornes : valeurs de départ');
+    I('ETAB.optionsMax = 2'); verifier(J('optionsMax()') === 2 && J('noteOptionsMax()') === 'Deux options au maximum.', '2 enregistré par l’établissement : respecté, « Deux options au maximum. »');
     I('ETAB.optionsMax = 0'); verifier(J('optionsMax()') === 0 && J('noteOptionsMax()') === '', '0 : pas de limite, pas de mention');
     I('ETAB.optionsMax = 1'); verifier(J('noteOptionsMax()') === 'Une option au maximum.', '1 : « Une option au maximum. »');
     I('delete ETAB.langues; delete ETAB.optionsMax');
@@ -85,6 +88,7 @@ const reglage = (db, cle) => { const l = lignes(db, 'Parametres_generaux').find(
     if (nbOpt < 3) { verifier(false, 'le jeu d’essai a au moins trois options', nbOpt); return; }
     // un élève sans option : trois cases cochées ne s'enregistrent pas
     const id = J('S.eleves.find(e => estInscrit(e) && !OPTIONS.some(([k]) => String(e[COL.options] || "").includes(k))).id');
+    I('ETAB.optionsMax = 2');   // alpha 0.73.13 : la limite de 2 est désormais un réglage de l'établissement (plus la valeur de départ)
     A.ouvrir('eleves'); await sleep(200); I(`ouvrirFiche(${id}); S.onglet = 'vie'; S.edition = false; afficherFiche()`); await sleep(300);
     verifier(A.T('#vie-options-note') === 'Deux options au maximum.' && !!A.d.querySelector('#reg-options'), 'fiche : mention de la limite, réglage replié pour l’administration');
     const cases = [...A.d.querySelectorAll('[data-opt-fiche]')];
@@ -121,8 +125,10 @@ const reglage = (db, cle) => { const l = lignes(db, 'Parametres_generaux').find(
     verifier(/Un élève peut en choisir trois\./.test(A.T('#vue')), 'statistiques : la note de « Options demandées » suit le réglage');
     I('ETAB.optionsMax = 0; vueStats()'); await sleep(300);
     verifier(!/Un élève peut en choisir/.test(A.T('#vue')), '… et disparaît sans limite');
+    I('ETAB.optionsMax = 2; vueStats()'); await sleep(300);
+    verifier(/Un élève peut en choisir deux\./.test(A.T('#vue')), '… réglage de 2 : « deux », comme avant');
     I('delete ETAB.optionsMax; delete ETAB.langues; vueStats()'); await sleep(300);
-    verifier(/Un élève peut en choisir deux\./.test(A.T('#vue')), '… valeur de départ : « deux », comme avant');
+    verifier(!/Un élève peut en choisir/.test(A.T('#vue')), '… valeur de départ (alpha 0.73.13, décision P66) : pas de limite, pas de note');
   });
 
   // ===================================================================

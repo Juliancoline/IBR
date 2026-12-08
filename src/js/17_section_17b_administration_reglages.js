@@ -4,6 +4,8 @@
 // au module 17 ; l'onglet Formulaire au module 28. Les référentiels lus par tout le widget (appliquerClasses, appliquerRegimes, chargerAnnee),
 // l'état de la synchronisation, les durées de conservation et la sauvegarde restent au module 20.
 // =====================================================================
+// P133 (alpha 0.73.13) : ouvre un chapitre de l'aide (marche à suivre pour OTP : chapitre « Mise en place », questions mep09 à mep13)
+function ouvrirAideChapitre(cle) { S.aideService = cle; S.aideRecherche = ''; S.aideBrouillon = null; S.aideQBrouillon = null; aller('aide'); }
 // ----- Liste de mise en place (onglet de l'administration, appelé « Premiers pas » avant P21) : paramétrer le widget pour un établissement -----
 // Liste des étapes, chacune avec son état constaté (fait / à faire) et le lien vers l'endroit où la régler.
 async function etapesDemarrage() {
@@ -12,7 +14,15 @@ async function etapesDemarrage() {
   const v = await verifierRegles().catch(() => ({ lisible: false }));
   const cols = S.colonnesSource || [], manquantes = cols.filter(c => ['manquante', 'ambiguë'].includes(c.etat));
   const recu = (S.source || []).length, bonnesCols = recu && sourceDemarche();
+  // P133 (alpha 0.73.13) : même contrôle que l'étape « Installer OTP » des premiers pas (etatOTP, module 29) : dossiers déjà reçus, sans autre
+  // lecture ; sinon la table des dossiers de la démarche (liste des tables déjà lue ci-dessus, gardée 10 secondes)
+  const otp = await etatOTP().catch(() => ({ table: tableDS(), n: 0, existe: false }));
   return [
+    { cle: 'otp', titre: 'Installer OTP', ok: otp.n > 0,
+      detail: otp.n > 0 ? `${pl(otp.n, 'dossier')} dans la table ${otp.table} : OTP copie les dossiers de la démarche dans le document.`
+        : otp.existe ? `La table ${otp.table} existe, mais elle ne contient encore aucun dossier : lance la première synchronisation dans OTP.`
+          : `La table ${otp.table} n’existe pas encore : OTP, qui copie les dossiers de la démarche dans le document, n’est pas installé ou n’a pas encore synchronisé.`,
+      aller: ['aide', 'miseenplace'], bouton: 'Voir la marche à suivre' },
     { cle: 'source', titre: 'Brancher le widget sur les dossiers', ok: !!bonnesCols,
       detail: bonnesCols ? `${recu} dossiers reçus de la table ${tableDS()}.` : recu ? `Le widget reçoit ${recu} lignes qui ne ressemblent pas aux réponses d’une démarche : sa table source n’est pas la bonne.`
         : 'Le widget ne reçoit aucun dossier.',
@@ -71,7 +81,7 @@ async function ongletDemarrage() {
     <p class="note" style="margin-top:4px"><strong>${faits} étape${faits > 1 ? 's' : ''} sur ${obligatoires.length}</strong>${faits === obligatoires.length ? ' : le widget est prêt.' : '.'}</p>
     <ol class="premiers-pas">${E.map((e, i) => `<li class="${e.ok ? 'fait' : ''}"><div class="pp-tete"><span class="pp-etat" aria-label="${e.ok ? 'fait' : 'à faire'}">${e.ok ? '✓' : i + 1}</span>
         <strong>${esc(e.titre)}</strong>${e.facultatif ? ' <span class="mini">facultatif</span>' : ''}<span style="flex:1"></span>
-        ${e.aller ? `<button class="bouton ${e.ok ? 'second' : ''} petit" data-pp-aller="${esc(e.aller.join('|'))}">${e.ok ? 'Revoir' : 'Régler'}</button>` : ''}</div>
+        ${e.aller ? `<button class="bouton ${e.ok ? 'second' : ''} petit" data-pp-aller="${esc(e.aller.join('|'))}">${esc(e.bouton || (e.ok ? 'Revoir' : 'Régler'))}</button>` : ''}</div>
       <p class="note" style="margin:4px 0 0 38px">${esc(e.detail)}</p>
       ${e.aide && !e.ok ? `<p class="motifs-cas" style="margin:6px 0 0 38px">${e.aide}</p>` : ''}
       ${e.liens ? `<p style="margin:6px 0 0 38px">${e.liens.filter(([p]) => peutVoir(p)).map(([p, l]) => `<a href="#" data-pp-page="${p}">${esc(l)}</a>`).join(' · ')}</p>` : ''}
@@ -89,7 +99,7 @@ async function enregistrerEtab(maj, msg) {
 }
 function brancherDemarrage() {
   $('#vue').querySelectorAll('[data-pp-aller]').forEach(b => b.addEventListener('click', () => {
-    const [page, onglet] = b.dataset.ppAller.split('|'); if (page === 'admin') { S.adminOnglet = onglet; S.classesBrouillon = null; vueAdmin(); } else aller(page); }));
+    const [page, onglet] = b.dataset.ppAller.split('|'); if (page === 'admin') { S.adminOnglet = onglet; S.classesBrouillon = null; vueAdmin(); } else if (page === 'aide') ouvrirAideChapitre(onglet); else aller(page); }));
   $('#vue').querySelectorAll('[data-pp-page]').forEach(a => a.addEventListener('click', ev => { ev.preventDefault(); if (a.dataset.ppPage === 'aide') { S.aideService = 'etablissement'; S.aideRecherche = ''; } aller(a.dataset.ppPage); }));
   if ($('#pp-etab')) $('#pp-etab').addEventListener('click', () => { const maj = lireFormulaireEtab(); if (maj) enregistrerEtab(maj, 'Établissement enregistré'); });
   if ($('#pp-terminer')) $('#pp-terminer').addEventListener('click', () => enregistrerEtab({ termine: true }, 'Rappel masqué : la liste de mise en place reste dans Administration'));
@@ -371,6 +381,8 @@ function brancherRegimes() {
 }
 
 // ----- Onglet « Synchronisation » (état : etatSynchro, module 20) -----
+// P133 (alpha 0.73.13) : le rappel d'OTP mène à la marche à suivre (aide, chapitre « Mise en place »)
+function brancherSynchro() { $('#vue').querySelectorAll('[data-aide-chapitre]').forEach(b => b.addEventListener('click', () => ouvrirAideChapitre(b.dataset.aideChapitre))); }
 async function ongletSynchro() {
   const sy = etatSynchro(), m = S.syncMeta || {};
   let dossiers = null; try { dossiers = enLignes(await grist.docApi.fetchTable(tableDS('dossiers'))); } catch (e) { /* table absente ou non lisible */ }
@@ -403,6 +415,9 @@ async function ongletSynchro() {
       ${modifies.length ? `<p class="note">Ces dossiers ont changé dans ${SERVICE_INSCRIPTION} : les changements arriveront à la prochaine synchronisation.</p>
         <table class="travail"><thead><tr><th>Dossier</th><th>Modifié le</th></tr></thead><tbody>${modifies.slice(0, 50).map(d => `<tr><td class="s">${lienDS(d.dossier_number)}</td><td class="s">${esc(dt(d.date_derniere_modification_champs || d.date_derniere_modification))}</td></tr>`).join('')}</tbody></table>` : '<p class="note">✓ Aucun.</p>'}
       ${autres.length ? `<h2 class="section">Dossiers non retenus</h2><p class="note">${autres.map(([s, n]) => `${n} « ${esc(s)} »`).join(', ')} : ils seront synchronisés une fois acceptés.</p>` : ''}`}
+    <h2 class="section">OTP, l’outil de synchronisation</h2>
+    <p class="note" id="synchro-otp">OTP copie les dossiers de ${esc(SERVICE_INSCRIPTION)} dans ce document. Pour l’installer, ou pour renouveler son jeton de ${esc(SERVICE_INSCRIPTION)} quand il expire, suis la marche à suivre de l’aide. L’adresse d’OTP et ses réseaux sont à vérifier dans la documentation d’OTP. ${esc(OTP_CLES)}</p>
+    <p><button type="button" class="bouton second petit" data-aide-chapitre="miseenplace">Voir la marche à suivre pour OTP</button></p>
     <h2 class="section">En cas d’échec</h2>
     <p class="note">Un message du type <code>AttributeError: 'NoneType' object has no attribute 'get'</code> signale presque toujours un dossier dont un champ structuré est vide (adresse ou commune saisie à la main, responsable incomplet, nouveau type de champ). Repère le dossier le plus récent ou listé ci-dessus, fais corriger la saisie, puis relance la synchronisation. Si l’erreur persiste, transmets le message aux personnes qui maintiennent l’outil de synchronisation.</p>`;
 }

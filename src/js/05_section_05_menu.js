@@ -108,7 +108,7 @@ function dessinerMenu() {
   const alerteClasses = nvCl.length && peutModifier('Administration') ? `<div class="import-zone" style="border-style:solid;background:#fff7e6;margin-bottom:16px"><span><strong>${nvCl.length === 1 ? 'Une classe nouvelle' : `${nvCl.length} classes nouvelles`} dans la démarche</strong> (${esc(nvCl.map(c => c.nom).join(', '))}) : tout fonctionne, mais vérifie ${nvCl.length === 1 ? 'son libellé, sa couleur et ses tarifs' : 'leurs libellés, couleurs et tarifs'}.</span> <a href="#" id="voir-classes">Voir les classes</a></div>` : '';
   // Mise en place (onglet « Liste de mise en place » de l'administration, P21) : rappel pour l'administration tant que le paramétrage n'est pas déclaré terminé
   const premiersPas = !ETAB.termine && (peutModifier('Administration') || !S.profilsActifs)
-    ? `<div class="import-zone premiers-pas-cta" style="border-style:solid;background:var(--fond-info, #e8edff);margin-bottom:16px"><span><strong>Mise en place :</strong> paramètre le widget pour ${ETAB.nom ? esc(ETAB.nom) : 'ton établissement'} (dossiers, classes, tarifs, utilisateurs, règles), étape par étape.</span>
+    ? `<div class="import-zone premiers-pas-cta" style="border-style:solid;background:var(--fond-info, #e8edff);margin-bottom:16px"><span><strong>Mise en place :</strong> paramètre le widget pour ${ETAB.nom ? esc(ETAB.nom) : 'ton établissement'} (OTP, dossiers, classes, tarifs, utilisateurs, règles), étape par étape.</span>
       <button class="bouton" id="ouvrir-premiers-pas">Paramétrer le widget</button></div>` : '';
   // Données pas encore protégées (alerte posée par la vérification des règles, ou par une table témoin lisible) : rouge, sans bouton pour la masquer
   const alerteProtection = (() => { const a = S.alerteProtection; if (!a) return '';
@@ -188,7 +188,10 @@ function dessinerMenu() {
   if ($('#lien-aide')) $('#lien-aide').addEventListener('click', ev => { ev.preventDefault(); S.aideRecherche = ''; S.aideService = rubriqueAide('menu', S.service); ouvrir('aide'); });
   $('#vue').querySelectorAll('[data-org-ouvrir]').forEach(b => b.addEventListener('click', ev => { ev.preventDefault(); ouvrirOrganiser(); }));
   if ($('#lien-corbeille')) $('#lien-corbeille').addEventListener('click', ev => { ev.preventDefault(); aller('corbeille'); });
-  if ($('#lien-filtres')) $('#lien-filtres').addEventListener('click', ev => { ev.preventDefault(); oublierFiltres(); etat('Filtres mémorisés effacés : ils reviendront à leur valeur par défaut à la prochaine ouverture.'); });
+  // P134 (alpha 0.73.13) : les filtres, onglets et tris reviennent à leur valeur de départ tout de suite (oublierFiltres, module 20) ; l'accueil
+  // organisé par la personne est gardé. La page est redessinée avec les valeurs de départ (mode de recherche de l'accueil compris).
+  if ($('#lien-filtres')) $('#lien-filtres').addEventListener('click', ev => { ev.preventDefault(); const perso = oublierFiltres(); rendre();
+    etat(`Filtres, onglets et tris effacés : chaque page reprend ceux de départ.${perso ? ' Ton accueil organisé est gardé.' : ''}`); });
   if ($('#menu-annuler')) $('#menu-annuler').addEventListener('click', annulerDerniere);
   $('#vue').querySelectorAll('[data-voir-synchro]').forEach(a => a.addEventListener('click', ev => { ev.preventDefault(); S.adminOnglet = 'synchro'; aller('admin'); }));
   brancherRecherche(); brancherCarteNotes();

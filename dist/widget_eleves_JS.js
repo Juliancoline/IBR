@@ -691,6 +691,9 @@ const S = {
   fClasseF: '', fChamp: '', saisie: null, qModif: '', suiviOk: false, fregAttente: undefined, fregManquants: undefined, integrer: undefined,
   ongletJournal: 'courant', confArchive: false, mSel: new Set(), mMail: null, mBrouillon: null, mReglages: undefined, messagerie: null,
   messagerieLigne: null, webmailHotes: [],   // P126 (alpha 0.73.11) : hôtes de webmail autorisés (clé « webmail_hotes », module 10) ; vide : tout hôte https
+  // P126 (alpha 0.73.13) : la personne est-elle propriétaire du document (règles lisibles, etatRegles) ? Lu une fois, à la première ouverture du bloc
+  // « Réglages de la messagerie » (module 10) ; undefined : pas encore lu. À part de « proprio » (module 17), qui garde son usage.
+  proprioDocument: undefined,
   // Tarifs (module 11) : tarifs et leur ligne, ajustements, brouillon, onglet, confirmations
   tarifs: null, tarifsLigne: null, ajust: new Map(), brouillonTarifs: null, tarifsModifies: false, ongletTarifs: 'remises', confModule: undefined,
   ajuFormule: undefined, _periodesLues: undefined,
@@ -1167,7 +1170,7 @@ function dessinerMenu() {
   const alerteClasses = nvCl.length && peutModifier('Administration') ? `<div class="import-zone" style="border-style:solid;background:#fff7e6;margin-bottom:16px"><span><strong>${nvCl.length === 1 ? 'Une classe nouvelle' : `${nvCl.length} classes nouvelles`} dans la démarche</strong> (${esc(nvCl.map(c => c.nom).join(', '))}) : tout fonctionne, mais vérifie ${nvCl.length === 1 ? 'son libellé, sa couleur et ses tarifs' : 'leurs libellés, couleurs et tarifs'}.</span> <a href="#" id="voir-classes">Voir les classes</a></div>` : '';
   // Mise en place (onglet « Liste de mise en place » de l'administration, P21) : rappel pour l'administration tant que le paramétrage n'est pas déclaré terminé
   const premiersPas = !ETAB.termine && (peutModifier('Administration') || !S.profilsActifs)
-    ? `<div class="import-zone premiers-pas-cta" style="border-style:solid;background:var(--fond-info, #e8edff);margin-bottom:16px"><span><strong>Mise en place :</strong> paramètre le widget pour ${ETAB.nom ? esc(ETAB.nom) : 'ton établissement'} (dossiers, classes, tarifs, utilisateurs, règles), étape par étape.</span>
+    ? `<div class="import-zone premiers-pas-cta" style="border-style:solid;background:var(--fond-info, #e8edff);margin-bottom:16px"><span><strong>Mise en place :</strong> paramètre le widget pour ${ETAB.nom ? esc(ETAB.nom) : 'ton établissement'} (OTP, dossiers, classes, tarifs, utilisateurs, règles), étape par étape.</span>
       <button class="bouton" id="ouvrir-premiers-pas">Paramétrer le widget</button></div>` : '';
   // Données pas encore protégées (alerte posée par la vérification des règles, ou par une table témoin lisible) : rouge, sans bouton pour la masquer
   const alerteProtection = (() => { const a = S.alerteProtection; if (!a) return '';
@@ -1247,7 +1250,10 @@ function dessinerMenu() {
   if ($('#lien-aide')) $('#lien-aide').addEventListener('click', ev => { ev.preventDefault(); S.aideRecherche = ''; S.aideService = rubriqueAide('menu', S.service); ouvrir('aide'); });
   $('#vue').querySelectorAll('[data-org-ouvrir]').forEach(b => b.addEventListener('click', ev => { ev.preventDefault(); ouvrirOrganiser(); }));
   if ($('#lien-corbeille')) $('#lien-corbeille').addEventListener('click', ev => { ev.preventDefault(); aller('corbeille'); });
-  if ($('#lien-filtres')) $('#lien-filtres').addEventListener('click', ev => { ev.preventDefault(); oublierFiltres(); etat('Filtres mémorisés effacés : ils reviendront à leur valeur par défaut à la prochaine ouverture.'); });
+  // P134 (alpha 0.73.13) : les filtres, onglets et tris reviennent à leur valeur de départ tout de suite (oublierFiltres, module 20) ; l'accueil
+  // organisé par la personne est gardé. La page est redessinée avec les valeurs de départ (mode de recherche de l'accueil compris).
+  if ($('#lien-filtres')) $('#lien-filtres').addEventListener('click', ev => { ev.preventDefault(); const perso = oublierFiltres(); rendre();
+    etat(`Filtres, onglets et tris effacés : chaque page reprend ceux de départ.${perso ? ' Ton accueil organisé est gardé.' : ''}`); });
   if ($('#menu-annuler')) $('#menu-annuler').addEventListener('click', annulerDerniere);
   $('#vue').querySelectorAll('[data-voir-synchro]').forEach(a => a.addEventListener('click', ev => { ev.preventDefault(); S.adminOnglet = 'synchro'; aller('admin'); }));
   brancherRecherche(); brancherCarteNotes();
@@ -1598,7 +1604,7 @@ const FAQ = {
     ['Comment suivre une visite guidée ?', 'Chaque espace a sa visite : elle ouvre les pages et éclaire, étape par étape, ce qu’il faut connaître. Elle est proposée la première fois que tu entres dans un espace ; ensuite, Aide › « Visites guidées », ou la carte « Visite guidée » en bas de l’accueil et de chaque service. Flèches du clavier pour avancer ou reculer, Échap pour quitter. « Ne plus me proposer de visites » arrête les propositions ; l’aide permet de les proposer à nouveau.', 'gen02'],
     ['Je ne vois pas un chapitre dont j’ai besoin.', 'Ton profil ne l’ouvre pas. « Mon accès », en bas de l’accueil, montre ce que ton profil permet ; l’administrateur règle les droits dans Administration › Profils et droits. S’il est seulement masqué sur ton accueil, la recherche de l’accueil le trouve, et « Organiser l’accueil » le réaffiche.', 'gen03'],
     ['J’ai fait une erreur : comment revenir en arrière ?', 'Le bouton « ↶ Annuler » de la barre annule la dernière action enregistrée (jusqu’à 20). Une suppression passe par la Corbeille (carte en bas de l’accueil), d’où l’on peut restaurer jusqu’à la purge par l’administration (proposée après 30 jours). Si tu annules un ajout qu’une autre personne a complété depuis, l’annulation est refusée : la ligne garde sa saisie, corrige-la à la main si besoin.', 'gen04'],
-    ['Mes filtres reviennent à chaque visite.', 'Les filtres, onglets et tris sont retenus sur ce navigateur. « Effacer mes filtres mémorisés », en bas de l’accueil, les remet à zéro.', 'gen05'],
+    ['Mes filtres reviennent à chaque visite.', 'Les filtres, onglets et tris sont retenus sur ce navigateur. « Effacer mes filtres mémorisés », en bas de l’accueil, les remet à zéro tout de suite. Ton accueil organisé est gardé : pour le défaire, « Organiser l’accueil », puis « Revenir au réglage du profil ».', 'gen05'],
     // P134 (alpha 0.73.12)
     ['Comment changer l’ordre des tuiles, ou en masquer ?', 'En bas de l’accueil ou d’un espace, « Organiser l’accueil » : glisse une tuile, ou utilise ses boutons ↑ ↓, à l’intérieur de son espace ; « Masquer » retire une tuile dont tu ne te sers pas, « Afficher » la remet. « Enregistrer » garde ton choix sur ce navigateur ; « Revenir à l’ordre d’origine » ou « Revenir au réglage du profil » défait. L’administration peut régler l’accueil de tout un profil ; ton choix passe par-dessus. Masquer ne retire aucun droit : la page reste ouverte, et la recherche de l’accueil la trouve toujours (tape le nom de la page).', 'gen12'],
     ['Comment retrouver vite un élève ?', 'Le champ de recherche de l’accueil, sous le logo, cherche par nom, prénom ou numéro de dossier ; Entrée ouvre la fiche du premier élève trouvé.', 'gen06'],
@@ -1645,7 +1651,7 @@ const FAQ = {
     ['Où voir l’assurance scolaire ou la carte grise d’un élève ?', 'Fiche de l’élève › onglet Vie scolaire › Pièces du dossier scolaire : un clic sur la gommette ouvre le document numérisé. Les pièces de la rubrique Vie scolaire du dossier scolaire s’y affichent.', 'vsc06'],
   ]],
   secretariat: ['Secrétariat', COULEURS_ESPACE.secretariat, [
-    ['Comment comparer avec FREGATA ?', 'Secrétariat › FREGATA : importe l’export FREGATA (seul fichier importé par le widget), puis traite chaque écart (corriger, laisser tel quel, ou signaler à corriger dans FREGATA).', 'sec01'],
+    ['Comment comparer avec FREGATA ?', 'Secrétariat › FREGATA : importe l’export FREGATA (seul fichier importé par le widget), puis traite chaque écart (corriger, laisser tel quel, ou signaler à corriger dans FREGATA). Chaque import remplace le précédent, sans copie dans la corbeille, et ne s’annule pas par « ↶ Annuler » : en cas d’erreur, réimporte le bon fichier.', 'sec01'],
     ['Un apprenant est dans FREGATA mais pas dans ' + SERVICE_INSCRIPTION + '.', 'Bouton « Intégrer l’élève » sur l’écart : choisis sa classe et son régime ; sa fiche est créée à partir de FREGATA, sans dossier d’inscription.', 'sec02'],
     ['Où retrouver qui a modifié quoi ?', 'Secrétariat › Modifications : le journal de tous les changements, avec l’auteur et la date.', 'sec03'],
     ['Comment produire des certificats de scolarité ?', 'Secrétariat › Publipostage : choisir le courrier, filtrer les élèves, puis PDF (une page par élève) ou courriels.', 'sec04'],
@@ -2517,8 +2523,10 @@ function legendeRegimes(presents = []) {
   return L;
 }
 // ----- P66 : langues proposées et nombre maximal d'options, réglés par l'administration (fiche de l'établissement : « langues », « optionsMax ») -----
-// Réglage absent, vide ou mal formé : les valeurs de départ (Anglais et Espagnol, deux options). optionsMax 0 : pas de limite.
-const LANGUES_DEFAUT = ['Anglais', 'Espagnol'], OPTIONS_MAX_DEFAUT = 2;
+// Réglage absent, vide ou mal formé : les valeurs de départ (Anglais et Espagnol, pas de limite d'options). optionsMax 0 : pas de limite.
+// P66 (alpha 0.73.13, décision du 8 décembre 2026) : valeur de départ 0, pas de limite, comme avant l'alpha 0.73.8 (elle était de 2). Un nombre
+// déjà enregistré par l'établissement (2 compris) reste respecté : pour lever la limite, l'administration y met 0.
+const LANGUES_DEFAUT = ['Anglais', 'Espagnol'], OPTIONS_MAX_DEFAUT = 0;
 function languesProposees() {
   const l = ETAB && Array.isArray(ETAB.langues) ? [...new Set(ETAB.langues.filter(x => typeof x === 'string').map(x => x.trim().slice(0, 60)).filter(Boolean))].slice(0, 30) : [];
   return l.length ? l : LANGUES_DEFAUT;
@@ -4269,6 +4277,9 @@ function lireCSV(texte) {
 
 // alpha 0.73 (lot 3) : un fichier beaucoup plus court que l'import en place (moins de la moitié des apprenants) n'est pas importé d'emblée :
 // la page le signale (S.fregAttente) et le remplacement demande une confirmation. Les sorties et arrivées ne sont plus appliquées d'office.
+// P82 (alpha 0.73.13) : dit avant l'import (à côté du bouton, et dans la confirmation d'un fichier trop court) que l'import en place sera remplacé
+// sans retour possible
+const MSG_IMPORT_DEFINITIF = 'L’ancien import sera remplacé et cet import ne pourra pas être annulé : en cas d’erreur, réimporte le bon fichier.';
 async function importerFregata(fichier, forcer = false) {
   erreur(''); etat('Lecture du fichier…'); S.fregAttente = null;
   try {
@@ -4288,7 +4299,7 @@ async function importerFregata(fichier, forcer = false) {
     colonnes.Fichier = donnees.map(() => fichier.name);
     etat('Enregistrement dans Grist…');
     const tables = await listerTables();
-    const structure = [], actions = []; let lue = null;
+    const structure = [], actions = [];
     if (!tables.includes(T_FREG)) {
       structure.push(['AddTable', T_FREG, [...ids.map((id, j) => ({ ...colSaisie(id), label: garder[j][0].trim() })), colSaisie('Importe_le'), colSaisie('Fichier')]]);
     } else {
@@ -4296,16 +4307,14 @@ async function importerFregata(fichier, forcer = false) {
       if (!forcer && nAvant >= 20 && donnees.length < nAvant / 2) { S.fregAttente = { fichier, n: donnees.length, avant: nAvant }; etat(''); return vueFregata(); }
       ids.forEach((id, j) => { if (!(id in existant)) structure.push(['AddColumn', T_FREG, id, { type: 'Text', isFormula: false, label: garder[j][0].trim() }]); });
       if (nAvant) actions.push(['BulkRemoveRecord', T_FREG, existant.id]);
-      lue = existant;
     }
     actions.push(['BulkAddRecord', T_FREG, donnees.map(() => null), colonnes]);
-    // colonnes nouvelles d'abord, à part : un lot qui contient une action de colonne part sans corbeille ni « ↶ Annuler » (module 02) ;
-    // ainsi l'ancien import est toujours copié dans la corbeille et le remplacement reste annulable
+    // colonnes nouvelles d'abord, à part (une action de colonne part toujours hors corbeille et hors « ↶ Annuler », module 02)
     if (structure.length) await appliquerActions(structure);
-    // P82, P89 : l'ancien import vient d'être lu ci-dessus (« existant ») : il sert d'état d'avant pour la corbeille et « ↶ Annuler » (opts.avant,
-    // module 20), au lieu d'être lu une seconde fois. Seulement quand rien n'a été écrit entre-temps : si des colonnes viennent d'être ajoutées,
-    // la table est relue comme avant.
-    await appliquerActions(actions, { libelle: `import FREGATA (${donnees.length} apprenants)`, ...(lue && !structure.length ? { avant: { [T_FREG]: lue } } : {}) });
+    // P82 (alpha 0.73.13, décision du 8 décembre 2026) : l'ancien import n'est plus copié dans la corbeille, et l'import ne s'inscrit plus dans
+    // « ↶ Annuler » ; la page le dit avant l'import (MSG_IMPORT_DEFINITIF). En cas d'erreur, on réimporte le bon fichier. La table n'est donc
+    // plus relue pour l'état d'avant (« existant », lu ci-dessus, ne sert qu'au contrôle d'un fichier trop court et aux colonnes nouvelles).
+    await appliquerActions(actions, { sansCorbeille: true, sansAnnulation: true });
     await chargerFregata(); S.fregManquants = { fichier: fichier.name, liste: manquants, importeLe };
     const mvt = S.eleves.length ? mouvementsEnAttente().length : 0;
     etat(`${donnees.length} apprenants importés${mvt ? ` · ${mvt} sortie(s) ou arrivée(s) à vérifier avant de les appliquer` : ''}`);
@@ -4559,11 +4568,11 @@ function vueFregata() {
     <p class="intro">Compare les dossiers ${SERVICE_INSCRIPTION} (${SERVICE_COURT}) avec l’export « Apprenants » de FREGATA. Les corrections ne modifient pas les tables synchronisées : elles sont appliquées par-dessus et tracées dans « Modifications ».</p>
     <div class="import-zone">
       <label class="bouton f-importer">Importer un export FREGATA (.csv)<input type="file" id="f-fichier" accept=".csv,.txt" hidden></label>
-      <span class="note" style="margin:0">${S.fregata.length ? `Dernier import : ${esc(Fv(S.fregata[0], 'Fichier'))}, ${S.fregata.length} apprenants${derniere ? `, le ${new Date(derniere).toLocaleString('fr-FR', { dateStyle: 'long', timeStyle: 'short' })}` : ''}. Les coordonnées bancaires ne sont pas importées.` : 'Aucun export importé pour l’instant.'}</span>
+      <span class="note" style="margin:0">${S.fregata.length ? `Dernier import : ${esc(Fv(S.fregata[0], 'Fichier'))}, ${S.fregata.length} apprenants${derniere ? `, le ${new Date(derniere).toLocaleString('fr-FR', { dateStyle: 'long', timeStyle: 'short' })}` : ''}. Les coordonnées bancaires ne sont pas importées. ${MSG_IMPORT_DEFINITIF}` : 'Aucun export importé pour l’instant.'}</span>
     </div>
     ${S.fregAttente ? `<div class="import-zone" style="border-style:solid;background:#fde8e6;display:block">
       <p style="margin:0 0 6px"><strong>« ${esc(S.fregAttente.fichier.name)} » ne contient que ${S.fregAttente.n} apprenant(s), contre ${S.fregAttente.avant} dans l’import en place.</strong>
-        Est-ce bien l’export complet de cette année ? L’importer remplacera l’import en place (qui ira dans la corbeille).</p>
+        Est-ce bien l’export complet de cette année ? ${MSG_IMPORT_DEFINITIF}</p>
       <div class="actions"><button class="bouton danger" id="f-remplacer">Remplacer quand même l’import en place</button><button class="bouton second" id="f-abandonner">Abandonner cet import</button></div></div>` : ''}
     ${S.fregata.length && S.fregManquants && S.fregManquants.liste.length && S.fregata[0].Importe_le === S.fregManquants.importeLe ? `<div class="import-zone" id="f-manquants" style="border-style:solid;background:#fff3dc;display:block">
       <p style="margin:0"><strong>${S.fregManquants.liste.length} colonne${S.fregManquants.liste.length > 1 ? 's' : ''} attendue${S.fregManquants.liste.length > 1 ? 's' : ''} absente${S.fregManquants.liste.length > 1 ? 's' : ''} de « ${esc(S.fregManquants.fichier)} » :</strong> ${esc(S.fregManquants.liste.join(', '))}.
@@ -4772,6 +4781,8 @@ const hoteBnum = u => `→ ${new URL(urlBnum(u)).host}${String(u ?? '').trim() &
 // réserve à l'administration (toute clé autre que « messagerie » et les effectifs), alors que « messagerie » s'écrit avec le seul droit Journal. Une
 // personne qui n'a que le journal en modification peut changer l'adresse du webmail, mais pas ajouter son hôte à la liste. Elle se règle dans le bloc
 // « Réglages de la messagerie » (page Modifications), par qui a aussi l'administration en modification.
+// Depuis l'alpha 0.73.13 (décision du 8 décembre 2026) : réservée au seul propriétaire du document, par une ligne de plus de la règle de la table
+// (REGLES, module 17) ; le bloc n'offre la modification de la liste qu'à lui (blocWebmailsHTML, plus bas).
 // Liste vide ou absente (départ) : tout webmail https valide s'ouvre, comme avant. Liste remplie : seul un hôte de la liste s'ouvre (signalement,
 // publipostage), comparé à l'identique après mise en forme (minuscules, point final retiré, port gardé s'il n'est pas 443, nom accentué en xn--) ;
 // jamais « contient » ni « finit par » : « webmail.exemple.fr.pirate.com » n'est pas « webmail.exemple.fr ».
@@ -4860,6 +4871,32 @@ function groupeChangement(r, toutes) {
   return toutes.filter(x => x.Dossier === r.Dossier && x.Dossier && x.Origine === r.Origine && Math.abs(t(x) - t(r)) < 120000).map(x => x.id).concat(r.Dossier ? [] : [r.id]);
 }
 
+// ----- P126 (alpha 0.73.13, décision du 8 décembre 2026) : la liste des webmails autorisés, au seul propriétaire du document -----
+// La règle Grist (REGLES, bloc Parametres_generaux, module 17) refuse l'écriture de « webmail_hotes » à tout autre compte, Administrateur compris ;
+// le bloc « Réglages de la messagerie » n'offre donc la modification de la liste qu'au propriétaire. Pour les autres, la liste est affichée en
+// lecture, avec une phrase qui le dit. Propriétaire : les règles d'accès sont lisibles (etatRegles, module 17 : Grist ne les montre qu'à lui),
+// lu une fois par session (S.proprioDocument), à la première ouverture de la page Modifications par un profil qui voit ce bloc.
+let _proprioDocLu = null;
+const lireProprioDocument = () => (S.proprioDocument !== undefined ? Promise.resolve(S.proprioDocument)
+  : (_proprioDocLu ||= etatRegles().then(e => !!e.complet, () => false).then(p => { _proprioDocLu = null; return (S.proprioDocument = p); })));
+const blocWebmailsHTML = (proprio, hotes) => `<div id="mail-hotes-bloc">
+      <label class="champ" style="display:block;margin-top:12px"><div class="lbl">Webmails autorisés (un nom d’hôte par ligne, par exemple webmail.exemple.fr) : réglés par le propriétaire du document</div>
+        <textarea id="mail-hotes" rows="2" maxlength="2000" ${proprio ? '' : 'readonly'} style="width:100%;font:inherit;padding:6px 10px;border:1px solid var(--trait);border-radius:6px">${esc(hotes.join('\n'))}</textarea></label>
+      <p class="note" style="margin:4px 0 0">${hotes.length ? 'Seuls ces webmails s’ouvrent, pour le signalement comme pour le publipostage, écrits exactement ainsi : tout autre hôte est refusé.' : 'Liste vide : toute adresse https est acceptée.'}${proprio ? '' : ' Seul le propriétaire du document peut changer cette liste.'}</p>
+      ${proprio ? '<div class="actions" style="margin-top:8px"><button type="button" class="bouton second" id="mail-hotes-enregistrer">Enregistrer la liste des webmails autorisés</button></div>' : ''}</div>`;
+// Enregistrement de la liste (clé « webmail_hotes » de Parametres_generaux) : une entrée invalide refuse tout, 20 hôtes au plus
+function brancherWebmails() {
+  if ($('#mail-hotes-enregistrer')) $('#mail-hotes-enregistrer').addEventListener('click', async () => {
+    const brut = $('#mail-hotes').value.split(/[\n,;]+/).map(h => h.trim()).filter(Boolean), ko = brut.filter(h => !hoteWebmailNormal(h)), L = [...new Set(brut.map(hoteWebmailNormal).filter(Boolean))];
+    if (ko.length) return erreur(`Webmails autorisés : ${ko.map(h => `« ${h} »`).join(', ')} ${ko.length > 1 ? 'ne sont pas des noms' : 'n’est pas un nom'} d’hôte (par exemple webmail.exemple.fr).`);
+    if (L.length > 20) return erreur('Webmails autorisés : 20 au plus.');
+    erreur('');
+    try { await paramEcrire('webmail_hotes', JSON.stringify(L), null); await chargerMessagerie(); } catch (err) { return erreur('Enregistrement impossible (droits insuffisants ?) : ' + err.message); }
+    S.mReglages = true; vueModifs();
+    etat(L.length ? `Liste des webmails autorisés enregistrée (${L.length})` : 'Liste des webmails autorisés vidée : toute adresse https est de nouveau acceptée');
+    if (L.length && !webmailAutorise(S.messagerie.url)) erreur(`Attention : le webmail réglé (${hoteWebmailDe(S.messagerie.url)}) n’est pas dans la liste : il ne s’ouvrira plus. Change son adresse ou ajoute-le à la liste.`);
+  });
+}
 function vueModifs() {
   const q = norm(S.qModif).trim();
   const quand = r => typeof r.Date_heure === 'number' ? r.Date_heure * 1000 : Date.parse(r.Saisi_le) || 0;
@@ -4877,7 +4914,8 @@ function vueModifs() {
   const brouillon = S.mMail ? (S.mBrouillon ||= { ...destinatairesDefaut(m), ...redigerMail(aSignaler) }) : null;
   // P127 : objet et message courts du lien du webmail (réglage « court », celui de départ) ; null en « complet » ou sans webmail
   const court = brouillon && webmail && !lienSignalementComplet(m) ? redigerMailCourt(aSignaler) : null;
-  // P126 : la liste des webmails autorisés se change avec l'administration en modification ; conseil tant qu'elle est vide
+  // P126 : conseil à l'administration tant que la liste des webmails autorisés est vide ; depuis l'alpha 0.73.13, seul le propriétaire du
+  // document la change (blocWebmailsHTML, plus bas)
   const hotesAdmin = peutModifier('Administration'), hotes = S.webmailHotes || [];
 
   $('#vue').innerHTML = `<div class="page" style="max-width:1300px">
@@ -4888,7 +4926,7 @@ function vueModifs() {
       <div class="chiffre"><b>${new Set((S.corrections || []).map(c => c.Dossier)).size}</b><span>élèves concernés</span></div>
       <div class="chiffre"><b>${courantes.filter(r => !r.Signale_le).length}</b><span>modifications en cours non signalées</span></div>
     </div>
-    ${peutModifier('Journal') && hotesAdmin && webmail && !hotes.length ? `<p class="motifs-cas" id="mail-hotes-conseil">Conseil pour l’administration : la liste des webmails autorisés est vide, donc les signalements et les courriels peuvent s’ouvrir sur n’importe quelle adresse https saisie. Remplis-la dans « Réglages de la messagerie » ci-dessous (webmail réglé aujourd’hui : ${esc(hoteWebmailDe(m.url))}).</p>` : ''}
+    ${peutModifier('Journal') && hotesAdmin && webmail && !hotes.length ? `<p class="motifs-cas" id="mail-hotes-conseil">Conseil pour l’administration : la liste des webmails autorisés est vide, donc les signalements et les courriels peuvent s’ouvrir sur n’importe quelle adresse https saisie. Le propriétaire du document la remplit dans « Réglages de la messagerie » ci-dessous (webmail réglé aujourd’hui : ${esc(hoteWebmailDe(m.url))}).</p>` : ''}
     ${peutModifier('Journal') ? `<details id="mail-reglages" ${S.mReglages ? 'open' : ''} style="margin:0 0 12px"><summary class="note" style="margin:0;cursor:pointer">Réglages de la messagerie (pour tous)</summary>
       <div class="grille" style="grid-template-columns:1fr 1fr;margin-top:8px">
         <label class="champ"><div class="lbl">Nom du webmail (affiché sur le bouton)</div><input type="text" id="mail-nom" value="${esc(W.nom)}" maxlength="40" style="width:100%"></label>
@@ -4903,10 +4941,7 @@ function vueModifs() {
       <p class="note" style="margin:4px 0 0">Le lien qui ouvre le webmail peut rester dans l’historique du navigateur et dans les journaux du serveur de messagerie. En « court », le message complet reste affiché dans la fenêtre « Signaler », avec un bouton pour le copier. Les courriels du publipostage ne sont pas concernés.</p>
       <div class="actions" style="margin-top:8px"><button type="button" class="bouton second" id="mail-reglages-enregistrer">Enregistrer ces réglages</button>
         <span class="note" style="margin:0">${webmail ? 'Servent au signalement d’un changement et aux courriels du publipostage.' : 'Décoche la case pour retrouver le bouton et l’adresse du webmail.'}</span></div>
-      <label class="champ" style="display:block;margin-top:12px"><div class="lbl">Webmails autorisés (un nom d’hôte par ligne, par exemple webmail.exemple.fr) : réglés par l’administration</div>
-        <textarea id="mail-hotes" rows="2" maxlength="2000" ${hotesAdmin ? '' : 'readonly'} style="width:100%;font:inherit;padding:6px 10px;border:1px solid var(--trait);border-radius:6px">${esc(hotes.join('\n'))}</textarea></label>
-      <p class="note" style="margin:4px 0 0">${hotes.length ? 'Seuls ces webmails s’ouvrent, pour le signalement comme pour le publipostage, écrits exactement ainsi : tout autre hôte est refusé.' : 'Liste vide : toute adresse https est acceptée.'}${hotesAdmin ? '' : ' Seule l’administration peut changer cette liste.'}</p>
-      ${hotesAdmin ? '<div class="actions" style="margin-top:8px"><button type="button" class="bouton second" id="mail-hotes-enregistrer">Enregistrer la liste des webmails autorisés</button></div>' : ''}</details>` : ''}
+      ${blocWebmailsHTML(S.proprioDocument === true, hotes)}</details>` : ''}
     <div class="statuts" role="tablist">
       <button role="tab" data-journal="courant" aria-selected="${S.ongletJournal !== 'archives'}">Modifications en cours<span class="nb">${courantes.length}</span></button>
       <button role="tab" data-journal="archives" aria-selected="${S.ongletJournal === 'archives'}">Archives<span class="nb">${archivees.length}</span></button></div>
@@ -5042,17 +5077,11 @@ function vueModifs() {
       if (brouillon && brouillon.corps === avant) brouillon.corps = redigerMail(aSignaler).corps;
       S.mReglages = true; vueModifs(); etat('Réglages de la messagerie enregistrés');
     });
-    // P126 : liste des webmails autorisés, enregistrée à part (clé « webmail_hotes », réservée à l'administration par la règle de la table)
-    if ($('#mail-hotes-enregistrer')) $('#mail-hotes-enregistrer').addEventListener('click', async () => {
-      const brut = $('#mail-hotes').value.split(/[\n,;]+/).map(h => h.trim()).filter(Boolean), ko = brut.filter(h => !hoteWebmailNormal(h)), L = [...new Set(brut.map(hoteWebmailNormal).filter(Boolean))];
-      if (ko.length) return erreur(`Webmails autorisés : ${ko.map(h => `« ${h} »`).join(', ')} ${ko.length > 1 ? 'ne sont pas des noms' : 'n’est pas un nom'} d’hôte (par exemple webmail.exemple.fr).`);
-      if (L.length > 20) return erreur('Webmails autorisés : 20 au plus.');
-      erreur('');
-      try { await paramEcrire('webmail_hotes', JSON.stringify(L), null); await chargerMessagerie(); } catch (err) { return erreur('Enregistrement impossible (droits insuffisants ?) : ' + err.message); }
-      S.mReglages = true; vueModifs();
-      etat(L.length ? `Liste des webmails autorisés enregistrée (${L.length})` : 'Liste des webmails autorisés vidée : toute adresse https est de nouveau acceptée');
-      if (L.length && !webmailAutorise(S.messagerie.url)) erreur(`Attention : le webmail réglé (${hoteWebmailDe(S.messagerie.url)}) n’est pas dans la liste : il ne s’ouvrira plus. Change son adresse ou ajoute-le à la liste.`);
-    });
+    // P126 (alpha 0.73.13) : la liste des webmails autorisés ne se change que par le propriétaire du document. Tant qu'on ne sait pas s'il l'est,
+    // elle s'affiche en lecture ; la réponse connue (règles lisibles, une lecture par session), la partie de la liste est refaite sur place.
+    brancherWebmails();
+    if (S.proprioDocument === undefined) lireProprioDocument().then(proprio => {
+      const bloc = $('#mail-hotes-bloc'); if (proprio && bloc && S.page === 'modifs') { bloc.outerHTML = blocWebmailsHTML(true, S.webmailHotes || []); brancherWebmails(); } });
   }
 
   if (brouillon) {
@@ -8755,6 +8784,8 @@ function erreurSi(domaine, msg) { if (niveau(domaine) !== 'Aucun') erreur(msg); 
 // ----- Paramètres : chaque service a sa table (TABLE_PARAM) ; « Compléter l'installation » y range les réglages d'un document antérieur à l'alpha 0.73 -----
 // P126 (alpha 0.73.11) : « webmail_hotes » (hôtes de webmail autorisés, module 10) est une clé de plus de Parametres_generaux, à part de « messagerie » :
 // la règle existante de cette table la réserve à l'administration (toute clé autre que « messagerie » et les effectifs), sans règle nouvelle.
+// Depuis l'alpha 0.73.13 (décision du 8 décembre 2026), une ligne de plus de la règle (REGLES, bloc Parametres_generaux) la réserve au seul
+// propriétaire du document ; le bloc « Réglages de la messagerie » (module 10) n'offre la modification de la liste qu'à lui.
 // P134 (alpha 0.73.12) : « accueil_profils » (organisation de l'accueil de chaque profil, module 05), de même réservée à l'administration.
 // P132 (alpha 0.73.12) : « aide_questions » (questions de l'aide modifiées, masquées ou ajoutées par l'établissement, module 05 bis), de même.
 const TABLE_PARAM = { annee: T_PGEN, formulaire: T_PGEN, classes: T_PGEN, regimes: T_PGEN, etablissement: T_PGEN, options: T_PGEN, sauvegarde: T_PGEN, tarifs: 'Pension_parametres', effectifs_historiques: T_PGEN, messagerie: T_PGEN, webmail_hotes: T_PGEN, aide_questions: T_PGEN, plans_internat: T_PVS, plans_icones: T_PVS, effectifs_octobre_classes: T_PGEN, vie_scolaire: T_PVS, services_notes: T_PGEN, discipline: 'Parametres_secretariat', accueil_profils: T_PGEN };
@@ -8997,8 +9028,11 @@ const REGLES = [
     note: 'Dossier scolaire : le droit « Dossier scolaire » voit et modifie tout le dossier ; chaque service voit et modifie seulement ses pièces (colonne Service), sans pouvoir en faire entrer ni sortir une ligne ; la liste des pièces et les dates d’examen (Service vide) sont lisibles par tous, modifiables avec Dossier scolaire ou Administration en modification.' },
   { tables: [T_MOD], regles: [[`${M_('Secretariat')} and ${M_('Administration')} and ${M_('Discipline')}`, 'C U D']], note: 'Modèles des documents PDF : lisibles par tous (chaque PDF en a besoin), modifiables par le secrétariat, la discipline et l’administration.' },
   { tables: [T_PGEN], regles: [[`rec.Cle in ${CLES_EFFECTIFS} and ${M_('Statistiques')}`, 'C U D'], [`rec.Cle == "messagerie" and ${M_('Journal')}`, 'C U D'],
-    [`rec.Cle not in ["effectifs_historiques", "effectifs_octobre_classes", "messagerie"] and ${M_('Administration')}`, 'C U D'], ['newRec.Cle != rec.Cle', 'U']],
-    note: 'Réglages généraux, lisibles par tous : effectifs des années passées pour les statistiques, messagerie pour le journal, tout le reste (année, classes, formulaire…) pour l’administration ; une clé ne se renomme pas.' },
+    [`rec.Cle not in ["effectifs_historiques", "effectifs_octobre_classes", "messagerie"] and ${M_('Administration')}`, 'C U D'], ['newRec.Cle != rec.Cle', 'U'],
+    // P126 (alpha 0.73.13, décision du 8 décembre 2026) : la liste des webmails autorisés au seul propriétaire du document. Toutes les lignes de ce
+    // bloc ne font que refuser : leur ordre ne change rien ; celle-ci vient en dernier pour s'ajouter simplement au bas d'un bloc déjà saisi.
+    ['rec.Cle == "webmail_hotes" and user.Access != OWNER', 'C U D']],
+    note: 'Réglages généraux, lisibles par tous : effectifs des années passées pour les statistiques, messagerie pour le journal, la liste des webmails autorisés (webmail_hotes) pour le seul propriétaire du document, tout le reste (année, classes, formulaire…) pour l’administration ; une clé ne se renomme pas.' },
   { tables: [T_CORB], regles: [[`(${R_('Administration')} and rec.Email != user.Email) or (rec.Domaine == "Infirmerie" and ${R_('Infirmerie')}) or (rec.Domaine == "Donnees_bancaires" and ${R_('Donnees_bancaires')})`, 'R'],
     [`(rec.Email != user.Email or rec.Table in ["${T_USR}", "${T_DRT}"]) and ${M_('Administration')}`, 'C'], ['user.Access != OWNER', 'U'], [`${M_('Administration')} and rec.Email != user.Email`, 'D']],
     note: 'Chacun voit et restaure ses propres suppressions, déposées à son adresse ; l’administration voit tout, sauf les données de santé et bancaires si son profil ne les ouvre pas, et seule elle dépose des utilisateurs ou des profils.' },
@@ -9170,6 +9204,7 @@ async function vueAdmin() {
   if (onglet === 'formulaire') brancherFormulaire();
   if (onglet === 'classes') brancherClasses();
   if (onglet === 'regimes') brancherRegimes();
+  if (onglet === 'synchro') brancherSynchro();
   if (onglet === 'donnees') { brancherDonnees(); if (S._restauration) apercuRestauration(); }
   const recharger = async msg => { await chargerProfil(); etat(msg); vueAdmin(); };
   const agir = async (actions, msg) => { try { await appliquerActions(actions); await recharger(msg); } catch (err) { erreur('Action impossible (droits insuffisants ?) : ' + err.message); } };
@@ -9301,6 +9336,8 @@ function confirmerAuto(b) { if (b.dataset.conf) return true; b.dataset.conf = '1
 // au module 17 ; l'onglet Formulaire au module 28. Les référentiels lus par tout le widget (appliquerClasses, appliquerRegimes, chargerAnnee),
 // l'état de la synchronisation, les durées de conservation et la sauvegarde restent au module 20.
 // =====================================================================
+// P133 (alpha 0.73.13) : ouvre un chapitre de l'aide (marche à suivre pour OTP : chapitre « Mise en place », questions mep09 à mep13)
+function ouvrirAideChapitre(cle) { S.aideService = cle; S.aideRecherche = ''; S.aideBrouillon = null; S.aideQBrouillon = null; aller('aide'); }
 // ----- Liste de mise en place (onglet de l'administration, appelé « Premiers pas » avant P21) : paramétrer le widget pour un établissement -----
 // Liste des étapes, chacune avec son état constaté (fait / à faire) et le lien vers l'endroit où la régler.
 async function etapesDemarrage() {
@@ -9309,7 +9346,15 @@ async function etapesDemarrage() {
   const v = await verifierRegles().catch(() => ({ lisible: false }));
   const cols = S.colonnesSource || [], manquantes = cols.filter(c => ['manquante', 'ambiguë'].includes(c.etat));
   const recu = (S.source || []).length, bonnesCols = recu && sourceDemarche();
+  // P133 (alpha 0.73.13) : même contrôle que l'étape « Installer OTP » des premiers pas (etatOTP, module 29) : dossiers déjà reçus, sans autre
+  // lecture ; sinon la table des dossiers de la démarche (liste des tables déjà lue ci-dessus, gardée 10 secondes)
+  const otp = await etatOTP().catch(() => ({ table: tableDS(), n: 0, existe: false }));
   return [
+    { cle: 'otp', titre: 'Installer OTP', ok: otp.n > 0,
+      detail: otp.n > 0 ? `${pl(otp.n, 'dossier')} dans la table ${otp.table} : OTP copie les dossiers de la démarche dans le document.`
+        : otp.existe ? `La table ${otp.table} existe, mais elle ne contient encore aucun dossier : lance la première synchronisation dans OTP.`
+          : `La table ${otp.table} n’existe pas encore : OTP, qui copie les dossiers de la démarche dans le document, n’est pas installé ou n’a pas encore synchronisé.`,
+      aller: ['aide', 'miseenplace'], bouton: 'Voir la marche à suivre' },
     { cle: 'source', titre: 'Brancher le widget sur les dossiers', ok: !!bonnesCols,
       detail: bonnesCols ? `${recu} dossiers reçus de la table ${tableDS()}.` : recu ? `Le widget reçoit ${recu} lignes qui ne ressemblent pas aux réponses d’une démarche : sa table source n’est pas la bonne.`
         : 'Le widget ne reçoit aucun dossier.',
@@ -9368,7 +9413,7 @@ async function ongletDemarrage() {
     <p class="note" style="margin-top:4px"><strong>${faits} étape${faits > 1 ? 's' : ''} sur ${obligatoires.length}</strong>${faits === obligatoires.length ? ' : le widget est prêt.' : '.'}</p>
     <ol class="premiers-pas">${E.map((e, i) => `<li class="${e.ok ? 'fait' : ''}"><div class="pp-tete"><span class="pp-etat" aria-label="${e.ok ? 'fait' : 'à faire'}">${e.ok ? '✓' : i + 1}</span>
         <strong>${esc(e.titre)}</strong>${e.facultatif ? ' <span class="mini">facultatif</span>' : ''}<span style="flex:1"></span>
-        ${e.aller ? `<button class="bouton ${e.ok ? 'second' : ''} petit" data-pp-aller="${esc(e.aller.join('|'))}">${e.ok ? 'Revoir' : 'Régler'}</button>` : ''}</div>
+        ${e.aller ? `<button class="bouton ${e.ok ? 'second' : ''} petit" data-pp-aller="${esc(e.aller.join('|'))}">${esc(e.bouton || (e.ok ? 'Revoir' : 'Régler'))}</button>` : ''}</div>
       <p class="note" style="margin:4px 0 0 38px">${esc(e.detail)}</p>
       ${e.aide && !e.ok ? `<p class="motifs-cas" style="margin:6px 0 0 38px">${e.aide}</p>` : ''}
       ${e.liens ? `<p style="margin:6px 0 0 38px">${e.liens.filter(([p]) => peutVoir(p)).map(([p, l]) => `<a href="#" data-pp-page="${p}">${esc(l)}</a>`).join(' · ')}</p>` : ''}
@@ -9386,7 +9431,7 @@ async function enregistrerEtab(maj, msg) {
 }
 function brancherDemarrage() {
   $('#vue').querySelectorAll('[data-pp-aller]').forEach(b => b.addEventListener('click', () => {
-    const [page, onglet] = b.dataset.ppAller.split('|'); if (page === 'admin') { S.adminOnglet = onglet; S.classesBrouillon = null; vueAdmin(); } else aller(page); }));
+    const [page, onglet] = b.dataset.ppAller.split('|'); if (page === 'admin') { S.adminOnglet = onglet; S.classesBrouillon = null; vueAdmin(); } else if (page === 'aide') ouvrirAideChapitre(onglet); else aller(page); }));
   $('#vue').querySelectorAll('[data-pp-page]').forEach(a => a.addEventListener('click', ev => { ev.preventDefault(); if (a.dataset.ppPage === 'aide') { S.aideService = 'etablissement'; S.aideRecherche = ''; } aller(a.dataset.ppPage); }));
   if ($('#pp-etab')) $('#pp-etab').addEventListener('click', () => { const maj = lireFormulaireEtab(); if (maj) enregistrerEtab(maj, 'Établissement enregistré'); });
   if ($('#pp-terminer')) $('#pp-terminer').addEventListener('click', () => enregistrerEtab({ termine: true }, 'Rappel masqué : la liste de mise en place reste dans Administration'));
@@ -9668,6 +9713,8 @@ function brancherRegimes() {
 }
 
 // ----- Onglet « Synchronisation » (état : etatSynchro, module 20) -----
+// P133 (alpha 0.73.13) : le rappel d'OTP mène à la marche à suivre (aide, chapitre « Mise en place »)
+function brancherSynchro() { $('#vue').querySelectorAll('[data-aide-chapitre]').forEach(b => b.addEventListener('click', () => ouvrirAideChapitre(b.dataset.aideChapitre))); }
 async function ongletSynchro() {
   const sy = etatSynchro(), m = S.syncMeta || {};
   let dossiers = null; try { dossiers = enLignes(await grist.docApi.fetchTable(tableDS('dossiers'))); } catch (e) { /* table absente ou non lisible */ }
@@ -9700,6 +9747,9 @@ async function ongletSynchro() {
       ${modifies.length ? `<p class="note">Ces dossiers ont changé dans ${SERVICE_INSCRIPTION} : les changements arriveront à la prochaine synchronisation.</p>
         <table class="travail"><thead><tr><th>Dossier</th><th>Modifié le</th></tr></thead><tbody>${modifies.slice(0, 50).map(d => `<tr><td class="s">${lienDS(d.dossier_number)}</td><td class="s">${esc(dt(d.date_derniere_modification_champs || d.date_derniere_modification))}</td></tr>`).join('')}</tbody></table>` : '<p class="note">✓ Aucun.</p>'}
       ${autres.length ? `<h2 class="section">Dossiers non retenus</h2><p class="note">${autres.map(([s, n]) => `${n} « ${esc(s)} »`).join(', ')} : ils seront synchronisés une fois acceptés.</p>` : ''}`}
+    <h2 class="section">OTP, l’outil de synchronisation</h2>
+    <p class="note" id="synchro-otp">OTP copie les dossiers de ${esc(SERVICE_INSCRIPTION)} dans ce document. Pour l’installer, ou pour renouveler son jeton de ${esc(SERVICE_INSCRIPTION)} quand il expire, suis la marche à suivre de l’aide. L’adresse d’OTP et ses réseaux sont à vérifier dans la documentation d’OTP. ${esc(OTP_CLES)}</p>
+    <p><button type="button" class="bouton second petit" data-aide-chapitre="miseenplace">Voir la marche à suivre pour OTP</button></p>
     <h2 class="section">En cas d’échec</h2>
     <p class="note">Un message du type <code>AttributeError: 'NoneType' object has no attribute 'get'</code> signale presque toujours un dossier dont un champ structuré est vide (adresse ou commune saisie à la main, responsable incomplet, nouveau type de champ). Repère le dossier le plus récent ou listé ci-dessus, fais corriger la saisie, puis relance la synchronisation. Si l’erreur persiste, transmets le message aux personnes qui maintiennent l’outil de synchronisation.</p>`;
 }
@@ -11159,7 +11209,20 @@ function memoriserFiltres() {
 function restaurerFiltres() {
   try { const j = localStorage.getItem(cleFiltres()); if (!j) return; const o = JSON.parse(j); FILTRES_MEMO.forEach(k => { if (k in o && o[k] !== null && typeof o[k] === typeof (S[k] ?? o[k])) S[k] = o[k]; }); _filtresMemo = j; } catch (e) { /* stockage indisponible */ }
 }
-function oublierFiltres() { try { localStorage.removeItem(cleFiltres()); } catch (e) { /* */ } _filtresMemo = ''; }
+// P134 (alpha 0.73.13) : « Effacer mes filtres mémorisés ». Avant, seul le stockage était vidé : les filtres en mémoire (S) restaient, et l'affichage
+// suivant (memoriserFiltres) les réécrivait tous. Désormais, chaque filtre, onglet et tri reprend sa valeur de départ (celle de S au chargement
+// du widget, FILTRES_DEPART) tout de suite, sans recharger ; l'accueil organisé par la personne (accueilPerso) est gardé, seul dans le stockage.
+// _filtresMemo prend la forme que memoriserFiltres donnerait maintenant : l'affichage suivant ne réécrit rien tant qu'aucun filtre ne change.
+// Rend true si un accueil organisé a été gardé.
+const copieFiltre = v => (v === undefined ? undefined : JSON.parse(JSON.stringify(v)));
+const FILTRES_DEPART = Object.fromEntries(FILTRES_MEMO.map(k => [k, copieFiltre(S[k])]));
+function oublierFiltres() {
+  FILTRES_MEMO.forEach(k => { if (k !== 'accueilPerso') S[k] = copieFiltre(FILTRES_DEPART[k]); });
+  const perso = S.accueilPerso !== null && S.accueilPerso !== undefined;
+  try { localStorage.removeItem(cleFiltres()); if (perso) localStorage.setItem(cleFiltres(), JSON.stringify({ accueilPerso: S.accueilPerso })); } catch (e) { /* stockage indisponible */ }
+  _filtresMemo = JSON.stringify(Object.fromEntries(FILTRES_MEMO.filter(k => S[k] !== undefined).map(k => [k, S[k]])));
+  return perso;
+}
 
 // ----- 20.7 bis Registre des tables du widget (P113) -----
 // Chaque table du widget est décrite ici une seule fois ; l'installation (liste des tables attendues), « Mon accès », la sauvegarde et sa
