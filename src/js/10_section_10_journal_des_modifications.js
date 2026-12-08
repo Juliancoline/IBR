@@ -73,7 +73,7 @@ const listeHotesWebmail = v => { let L = null; try { L = JSON.parse(String(v ?? 
 // Hôte qui s'ouvrirait pour cette adresse (celle d'origine si l'adresse est refusée, comme urlBnum) ; true si la liste est vide ou le contient
 const hoteWebmailDe = u => hoteWebmailNormal(new URL(urlBnum(u)).host);
 const webmailAutorise = (u, L = S.webmailHotes) => !(Array.isArray(L) && L.length) || L.includes(hoteWebmailDe(u));
-const refusWebmail = u => `Le webmail ${hoteWebmailDe(u)} n’est pas dans la liste des webmails autorisés par l’administration (${S.webmailHotes.join(', ')}) : mets l’adresse d’un webmail de la liste, ou ouvre le message avec ta messagerie.`;
+const refusWebmail = u => `Le webmail ${hoteWebmailDe(u)} n’est pas dans la liste des webmails autorisés par le propriétaire du document (${S.webmailHotes.join(', ')}) : mets l’adresse d’un webmail de la liste, ou ouvre le message avec ta messagerie.`;
 // Bouton-lien vers le webmail : adresse posée, ou retirée (bouton grisé par aria-disabled, message au clic) quand la liste refuse l'hôte
 const poserLienWebmail = (a, href, ok) => { if (ok) { a.href = href; a.removeAttribute('aria-disabled'); } else { a.removeAttribute('href'); a.setAttribute('aria-disabled', 'true'); } };
 // ----- P127 (alpha 0.73.11) : contenu mis dans le lien du webmail d'un signalement -----
@@ -146,11 +146,14 @@ function groupeChangement(r, toutes) {
 // ----- P126 (alpha 0.73.13, décision du 8 décembre 2026) : la liste des webmails autorisés, au seul propriétaire du document -----
 // La règle Grist (REGLES, bloc Parametres_generaux, module 17) refuse l'écriture de « webmail_hotes » à tout autre compte, Administrateur compris ;
 // le bloc « Réglages de la messagerie » n'offre donc la modification de la liste qu'au propriétaire. Pour les autres, la liste est affichée en
-// lecture, avec une phrase qui le dit. Propriétaire : les règles d'accès sont lisibles (etatRegles, module 17 : Grist ne les montre qu'à lui),
-// lu une fois par session (S.proprioDocument), à la première ouverture de la page Modifications par un profil qui voit ce bloc.
+// lecture, avec une phrase qui le dit. Propriétaire : les règles d'accès sont lisibles, reconnu comme au module 30 (lireRegles, module 20 :
+// Grist ne les montre qu'à lui ; un document encore sans règle a toujours sa ligne historique, le propriétaire y est donc reconnu aussi).
+// Lu une fois par session (S.proprioDocument, remis à null après l'installation), à la première ouverture de la page Modifications par un profil
+// qui voit ce bloc, ou avant une restauration de Parametres_generaux (module 20). Une lecture qui échoue n'est pas gardée : elle sera refaite.
 let _proprioDocLu = null;
-const lireProprioDocument = () => (S.proprioDocument !== undefined ? Promise.resolve(S.proprioDocument)
-  : (_proprioDocLu ||= etatRegles().then(e => !!e.complet, () => false).then(p => { _proprioDocLu = null; return (S.proprioDocument = p); })));
+const lireProprioDocument = () => (S.proprioDocument !== null ? Promise.resolve(S.proprioDocument)
+  : (_proprioDocLu ||= lireTablesRegles().then(lu => lireRegles(Promise.resolve(lu)).then(r => (S.proprioDocument = !!r.lisible)), () => false)
+    .finally(() => { _proprioDocLu = null; })));
 const blocWebmailsHTML = (proprio, hotes) => `<div id="mail-hotes-bloc">
       <label class="champ" style="display:block;margin-top:12px"><div class="lbl">Webmails autorisés (un nom d’hôte par ligne, par exemple webmail.exemple.fr) : réglés par le propriétaire du document</div>
         <textarea id="mail-hotes" rows="2" maxlength="2000" ${proprio ? '' : 'readonly'} style="width:100%;font:inherit;padding:6px 10px;border:1px solid var(--trait);border-radius:6px">${esc(hotes.join('\n'))}</textarea></label>
@@ -352,7 +355,7 @@ function vueModifs() {
     // P126 (alpha 0.73.13) : la liste des webmails autorisés ne se change que par le propriétaire du document. Tant qu'on ne sait pas s'il l'est,
     // elle s'affiche en lecture ; la réponse connue (règles lisibles, une lecture par session), la partie de la liste est refaite sur place.
     brancherWebmails();
-    if (S.proprioDocument === undefined) lireProprioDocument().then(proprio => {
+    if (S.proprioDocument === null) lireProprioDocument().then(proprio => {
       const bloc = $('#mail-hotes-bloc'); if (proprio && bloc && S.page === 'modifs') { bloc.outerHTML = blocWebmailsHTML(true, S.webmailHotes || []); brancherWebmails(); } });
   }
 

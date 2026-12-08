@@ -176,7 +176,7 @@ function brancherPremiersPas(cle, ok) {
   if ($('#pp-installer')) $('#pp-installer').addEventListener('click', async () => {
     const email = $('#pp-email').value.trim();
     if (!ADRESSE_UTILISATEUR.test(email)) return erreur('Indique l’adresse de ton compte Grist.');
-    try { etat('Création des tables…'); S.installation = true; await preparerDocument(email); S.installation = false; S.proprio = undefined;
+    try { etat('Création des tables…'); S.installation = true; await preparerDocument(email); S.installation = false; S.proprio = undefined; S.proprioDocument = null;
       await chargerProfil(); await chargerAnnee(); appliquerAnnee(); recalculer(); erreur(''); etat('Tables du widget créées'); }
     catch (err) { S.installation = false; etat(''); return erreur('Création impossible : il faut être propriétaire du document Grist. ' + err.message); }
     aller_('etablissement');

@@ -771,11 +771,13 @@ function majTotauxTableau(t) {
   if ($('#tab-pied')) $('#tab-pied').innerHTML = ligneTotalHTML(Z.total);
 }
 
-// Même fichier que les autres CSV (telechargerCSV, module 02 : cellules neutralisées, alpha 0.73.5) ; nom de fichier : sa propre règle, gardée (P98) ; mêmes lignes et mêmes valeurs que le PDF et Excel (P26)
+// Même fichier que les autres CSV (telechargerCSV, module 02 : cellules neutralisées, alpha 0.73.5) ; mêmes lignes et mêmes valeurs que le PDF et Excel (P26).
+// P98 (alpha 0.73.13, décision du 8 décembre 2026) : même nom que l'export Excel du tableau (nomDeFichier) ; « Essai: tableau » donnait
+// « Essai_ tableau.csv » (seuls \ / : * ? " < > | remplacés), il donne « Essai_tableau.csv », comme « Essai_tableau.xlsx ».
 function exporterCSV(t) {
   const { entetes, corps, feuilles, nom } = preparerExportTableau(t);
   // P137 : une cellule de total passe par celluleCSV comme les autres (telechargerCSV)
-  telechargerCSV(nom.replace(/[\\/:*?"<>|]/g, '_'), entetes, corps(feuilles));
+  telechargerCSV(nomDeFichier(nom), entetes, corps(feuilles));
 }
 
 // ----- Réponses du formulaire proposées comme colonnes (alpha 0.72 ; P117 : venu du module 28, appelé par appliquerFormulaire) -----

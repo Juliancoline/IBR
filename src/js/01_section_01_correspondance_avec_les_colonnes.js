@@ -42,8 +42,11 @@ const NON_VENU = 'Non venu', DEMISSION = 'Démissionnaire';
 const rentreeParDefaut = (auj = new Date()) => `01/09/${auj.getMonth() >= 7 ? auj.getFullYear() : auj.getFullYear() - 1}`;
 let DATE_RENTREE = rentreeParDefaut();   // réglable dans Administration › Année scolaire
 // Année scolaire « 2026-2027 », tirée de la date de rentrée (P101 : l'outil « année scolaire » est rangé à côté de sa source ; il était dans le
-// module 20). Sert au titre du PDF des tarifs, au champ {annee_scolaire} des modèles, à l'onglet Année scolaire, au dossier scolaire et à la sauvegarde.
-const anneeScolaire = () => { const a = dmy(DATE_RENTREE).getUTCFullYear(); return `${a}-${a + 1}`; };
+// module 20). Sert au titre du PDF des tarifs, au champ {annee_scolaire} des modèles, à l'onglet Année scolaire, au dossier scolaire et à la sauvegarde,
+// et depuis l'alpha 0.73.13 (P101, la date de rentrée fait foi partout) aux titres de l'intendance : pensions, bilan, lots, avoirs, tableau des tarifs.
+// anneeRentree : la première des deux années (2026), pour les noms des fichiers des avoirs.
+const anneeRentree = () => dmy(DATE_RENTREE).getUTCFullYear();
+const anneeScolaire = () => { const a = anneeRentree(); return `${a}-${a + 1}`; };
 let NUM_DEMARCHE = '';              // vide tant qu'il n'est ni réglé (Administration › Année scolaire, ou premiers pas), ni lu dans Sync_metadata, ni lu dans le nom de la table source
 // Nom d'une table de la démarche ; numéro inconnu : « Demarche_<numéro>_champs », un nom à lire qui n'existe dans aucun document
 const NUMERO_INCONNU = '<numéro>';
@@ -63,7 +66,7 @@ const titreEtab = () => (ETAB.titre || ETAB.nom || 'Gestion des élèves').toUpp
 // Nom de la mise à jour, affiché dans la barre et sur l'accueil (historique : document « Versions et tests »). Seule source du numéro (P95) :
 // construire.js le recopie dans l'en-tête de dist/widget_eleves_JS.js et dans le commentaire de tête de index.html (marque {VERSION_WIDGET}
 // de 00_en_tete.js et de src/widget.html), et s'arrête si README.md ou LISEZ-MOI.txt annoncent une autre série (alpha 0.73).
-const VERSION_WIDGET = 'alpha 0.73.12';
+const VERSION_WIDGET = 'alpha 0.73.13';
 // Identité « Interface Beau Regard » (alpha 0.65, espaces complétés en alpha 0.66) : une couleur de pastille par espace, le monogramme reste en bleu France
 const COULEURS_ESPACE = { accueil: '#6A6AF4', eleves: '#CF96A5', stats: '#868696', tableaux: '#A3876A', intendance: '#B5830A', viesco: '#00877A', secretariat: '#6B3D96', infirmerie: '#A3305A', admin: '#6A6AF4' };
 const SANS_OBJET = 'sans objet';

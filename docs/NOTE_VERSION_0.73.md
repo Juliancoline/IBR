@@ -15,6 +15,128 @@ Dans cette note, les menus de Grist sont nommés comme dans Grist en français. 
 ---
 
 
+## Publication alpha 0.73.13 (décisions du 8 décembre 2026)
+
+Cette publication applique les décisions prises par le propriétaire le 8 décembre 2026 (`docs/DECISIONS.md` ; l’état de chaque proposition est noté dans `docs/PROPOSITIONS.md`). **Elle change le comportement du widget à des endroits précis**, et seulement là où une décision le demande : la liste de mise en place et l’onglet Synchronisation (OTP), « Effacer mes filtres mémorisés », la liste des webmails autorisés (au seul propriétaire du document), le nombre maximal d’options (plus de limite au départ), l’import FREGATA (plus de copie dans la corbeille, plus d’annulation), la reconnaissance de la personne connectée, l’année écrite dans les titres de l’intendance, l’effectif pluriannuel autour de minuit, le nom du CSV d’un tableau de travail, quatre petits restes de l’administration et de la vie scolaire, et le dessin du logo d’un espace. Tout le reste est identique à l’alpha 0.73.12.
+
+Plusieurs décisions du même jour **ne changent rien au code** : l’étude sur l’INE et l’INA puis la saisine du DPO (P136), le dossier pour le DPO (préparé à part : `docs/DOSSIER_DPO.md` et `docs/ETUDE_INE_INA.md`), les visites guidées (P135, liste à établir par le propriétaire), les listes d’envoi (P131, plus tard), le message court des signalements (P127), la confirmation renforcée de la purge (P3), Mél proposé d’office (P63), le texte des options (P66), l’ancienne adresse des dossiers d’inscription (P1), la lecture des données médicales par l’Administrateur, les bourses visibles par l’Enseignant, le réglage « Qui est concerné » laissé à la vie scolaire (P64), les délégués cochés d’office au conseil de discipline, la numérotation des avoirs (P40) et les listes « déjà proposées ailleurs » du formulaire (P117).
+
+**Une règle Grist à ajouter, par le propriétaire du document** (P126, voir « Ce qu’il faut régler »). Le widget ne pose pas ses règles lui-même : l’onglet Administration › Règles Grist donne la ligne à saisir, et la vérification automatique dit si elle manque. **Rien à installer** : pas de « Compléter l’installation », aucune table ni colonne nouvelle. Le widget ne contacte aucun site nouveau. Rechargez le document (Ctrl + F5 si besoin) et vérifiez que la barre affiche « alpha 0.73.13 ».
+
+### Ce qui change à l’écran
+
+- **Liste de mise en place : « Installer OTP » (P133).** Administration › Liste de mise en place commence par l’étape « Installer OTP ». Elle se coche d’elle-même quand la table « Demarche_<numéro>_champs » existe et contient des dossiers, avec le même contrôle que l’étape des premiers pas (aucune lecture de plus quand les dossiers sont déjà reçus). Sinon, elle dit « La table … n’existe pas encore » ou « … ne contient encore aucun dossier : lance la première synchronisation dans OTP ». Son bouton « Voir la marche à suivre » ouvre l’aide au chapitre « Mise en place ». Le décompte passe de « n étapes sur 9 » à « n étapes sur 10 » (onze étapes en tout, avec l’étape facultative des documents). Le rappel « Mise en place » de l’accueil cite OTP en tête : « (OTP, dossiers, classes, tarifs, utilisateurs, règles) ». La question adm01 de l’aide et la visite guidée de l’administration suivent.
+- **Onglet Synchronisation : rappel d’OTP (P133).** Une partie « OTP, l’outil de synchronisation » dit ce que fait OTP, renvoie à la marche à suivre pour l’installer ou pour renouveler son jeton de Démarche Numérique, et rappelle que le jeton et la clé se saisissent seulement dans OTP. L’adresse d’OTP et ses réseaux y sont « à vérifier dans la documentation d’OTP ». Un bouton « Voir la marche à suivre pour OTP » ouvre l’aide. **Aucun champ pour une clé ou un jeton, aucun lien vers OTP.**
+- **« Effacer mes filtres mémorisés » (P134).** Les filtres, onglets et tris reviennent tout de suite à leur valeur de départ, sans recharger le widget, et ils restent effacés après F5. **L’accueil organisé par la personne est gardé.** Message : « Filtres, onglets et tris effacés : chaque page reprend ceux de départ. Ton accueil organisé est gardé. » Pour défaire l’accueil organisé : « Organiser l’accueil », puis « Revenir au réglage du profil » (question gen05 de l’aide). Le défaut ancien est corrigé : avant, le bouton vidait la mémoire du navigateur, mais les filtres en cours restaient et l’écran suivant les réécrivait.
+- **Webmails autorisés : au seul propriétaire du document (P126).** Dans Modifications › « Réglages de la messagerie », la liste « Webmails autorisés » ne se modifie plus que par le **propriétaire du document**. Les autres, Administrateur compris, la voient en lecture, sans bouton, avec la phrase « Seul le propriétaire du document peut changer cette liste. » Le libellé dit « réglés par le propriétaire du document », le conseil « liste vide » dit « Le propriétaire du document la remplit… », et le message de refus d’un webmail hors liste dit « … autorisés par le propriétaire du document ». Les autres réglages de la messagerie (nom et adresse du webmail, signature, taille des courriels groupés) ne changent pas : l’Administrateur les règle toujours, mais, une fois la liste remplie, l’adresse du webmail doit en faire partie. À la première ouverture de la page, la liste s’affiche un instant en lecture, puis devient modifiable pour le propriétaire, une fois ses droits lus.
+- **Restauration d’une sauvegarde par un Administrateur qui n’est pas propriétaire (P126).** Quand il restaure la table `Parametres_generaux`, la liste des webmails autorisés en place est gardée telle quelle (celle de la sauvegarde n’est pas reprise), et le message de fin le dit : « la liste des webmails autorisés est gardée telle quelle : seul le propriétaire du document la restaure ». Sans cela, Grist aurait refusé toute la table. Le propriétaire, lui, restaure toute la table, liste comprise, comme avant.
+- **Nombre maximal d’options (P66).** **Au départ, il n’y a plus de limite** (valeur 0), comme avant l’alpha 0.73.8. Sur la fiche (onglet Vie scolaire), la mention « Deux options au maximum. » disparaît, et une troisième option s’enregistre. Dans les statistiques, la note de « Options demandées » ne dit plus « Un élève peut en choisir deux. » Le réglage reste : **un nombre déjà enregistré par l’établissement est respecté** (voir « Ce qu’il faut régler »).
+- **Import FREGATA (P82).** L’ancien import **n’est plus copié dans la corbeille**, et **un import ne s’annule plus** par « ↶ Annuler ». La page le dit avant l’import, sur une ligne à part sous le bouton : « Avant d’importer : L’ancien import sera remplacé et cet import ne pourra pas être annulé : en cas d’erreur, réimporte le bon fichier. » (avant le tout premier import : « Cet import ne pourra pas être annulé… »). La confirmation d’un fichier trop court porte la même phrase, au lieu de « (qui ira dans la corbeille) ». Le message de fin se termine par « · « ↶ Annuler » ne défait pas un import ». La question sec01 de l’aide le dit aussi. Rien d’autre ne change : même contenu importé, mêmes contrôles du fichier (en-têtes requis, fichier trop court à confirmer, colonnes absentes signalées), colonnes nouvelles toujours ajoutées d’abord, par le propriétaire. Aucune confirmation de plus n’a été ajoutée à chaque import.
+- **Reconnaissance de la personne connectée (P110).** Une seule règle, partout : celle qui décide déjà des droits à l’ouverture. Les espaces et les majuscules de l’adresse sont ignorés ; une adresse vide ne correspond à personne ; si l’adresse n’a pas pu être lue (rôle Lecteur de Grist) et qu’une seule ligne est visible, c’est la sienne. Une adresse connue ne prend jamais la ligne d’une autre personne. **Aucun droit ne change.** Ce qui peut se voir : dans la page Administration, l’encadré « Attention : ton adresse est enregistrée… » avec « Corriger » apparaît aussi quand votre propre adresse est enregistrée avec des espaces autour (avant, la ligne n’était pas retrouvée) ; il n’apparaît jamais pour l’adresse d’une autre personne. La mention « toi » et la page « Mon accès » suivent la même ligne. Dans les modèles de documents et le publipostage, le champ {utilisateur} (« Ton nom ») d’un compte Lecteur donne maintenant le nom de sa ligne au lieu d’un champ vide.
+- **Année des titres de l’intendance (P101).** La date de rentrée (Administration › Année scolaire) fait foi partout : titres des pensions, du bilan, des PDF de lots, des avoirs, en-tête du tableau des tarifs, comme déjà le PDF des tarifs, les modèles de documents et l’accueil. Les noms des fichiers CSV et PDF de la liste des avoirs prennent aussi l’année de rentrée. **Quand le calendrier des tarifs commence l’année de la rentrée (votre cas), rien ne change.** Les numéros d’avoir ne changent pas : voir « À savoir ».
+- **Effectif pluriannuel (P100).** L’onglet prend « aujourd’hui » comme le tableau des effectifs. Autour de minuit, surtout outre-mer, un nouveau mois apparaît maintenant au même instant sur les deux pages.
+- **Nom du CSV d’un tableau de travail (P98).** Il suit la règle de l’export Excel : « Essai: tableau » donne « Essai_tableau.csv » (avant : « Essai_ tableau.csv »), comme « Essai_tableau.xlsx ». Le contenu du fichier ne change pas.
+- **Quatre petits restes (P97).** Depuis la page d’un plan temporaire, quand aucun plan n’est ouvert, le retour mène à la liste des plans d’internat (avant : aux cahiers). La page des week-ends s’ouvre même si les trimestres des tarifs manquent : elle prend alors les trimestres de départ (T1 de la rentrée au 18 décembre, T2 du 4 janvier au 31 mars, T3 du 1er avril au 30 juin) ; avant, elle ne s’ouvrait pas. Les deux autres ne se voient pas : l’ancien réglage « colonnes » de l’année n’est plus écrit dans un document neuf, et la table `Candidatures` d’un document neuf n’a plus les colonnes `Resp` et `Commentaire`, jamais remplies (vos documents existants les gardent, intactes).
+- **Logo d’un espace (P103).** Le mot « interface » n’a plus qu’un dessin, celui du logo de l’accueil. Le logo de la barre de chaque espace change d’un rien (quelques centièmes de pixel à sa taille), invisible à l’œil.
+
+### Ce qu’il faut régler, et par qui
+
+**1. La règle de la liste des webmails : le propriétaire du document, dans Grist, juste après la mise à jour (P126).** Le widget ne pose pas ses règles lui-même ; il faut ajouter une ligne au bloc de règles de la table `Parametres_generaux` que vous avez déjà saisi :
+
+1. Dans Grist, ouvrez les permissions avancées, table `Parametres_generaux`.
+2. Après la dernière ligne du bloc (« `newRec.Cle != rec.Cle` », U en rouge), ajoutez une ligne avec la condition :
+
+   ```
+   rec.Cle == "webmail_hotes" and user.Access != OWNER
+   ```
+
+   L’onglet Administration › Règles Grist donne cette ligne, avec son bouton « Copier ».
+3. Passez **C, U et D en rouge** (R reste neutre : la liste reste lisible par tous). Enregistrez.
+4. Revenez dans Administration › Règles Grist : la vérification doit être de nouveau au vert.
+
+Tant que la ligne manque, la vérification signale pour `Parametres_generaux` « ligne 5 manquante : rec.Cle == "webmail_hotes" and user.Access != OWNER », l’étape « Protéger les données dans les règles Grist » de la liste de mise en place est décochée et le bandeau rouge « Les données des élèves ne sont pas encore protégées » s’affiche sur votre accueil. C’est voulu : posez la ligne tout de suite, le bandeau disparaît à la vérification suivante. Toutes les lignes de ce bloc ne font que refuser : un refus de l’une d’elles suffit, et la place de la ligne ne change rien à son effet ; la vérification, elle, compare les lignes dans l’ordre et attend celle-ci en dernier.
+
+**2. La liste des webmails : le propriétaire du document, dans le widget (P126).** Ouvrez Modifications › « Réglages de la messagerie », zone « Webmails autorisés » : écrivez le nom du site du webmail du lycée, un par ligne (par exemple webmail.exemple.fr ; une adresse complète en https:// est acceptée, seul le nom du site est gardé), puis « Enregistrer la liste des webmails autorisés ». Vérifiez qu’aucun message « Attention : le webmail réglé … n’est pas dans la liste » ne s’affiche. Tant que la liste est vide, toute adresse https est acceptée, comme avant.
+
+**3. Le nombre maximal d’options : l’administration, seulement si un 2 a été enregistré (P66).** Le widget ne change pas un réglage déjà enregistré. Si l’établissement a enregistré « Nombre maximal d’options » = 2 (même sans le modifier, en enregistrant ce bloc), **la limite de 2 reste**. Pour appliquer la décision : ouvrez la fiche d’un élève, onglet Vie scolaire, bloc replié « Réglages (administration) : langues proposées, nombre d’options », mettez **0**, et enregistrez. Si la mention « Deux options au maximum. » a disparu de la fiche après la mise à jour, il n’y a rien à faire.
+
+**Prévenez les services**, en quelques phrases : un import FREGATA ne s’annule plus (en cas d’erreur, on réimporte le bon fichier) ; « Effacer mes filtres mémorisés » garde l’accueil organisé ; seul le propriétaire du document change la liste des webmails ; il n’y a plus de limite au nombre d’options.
+
+**Pour la personne qui publie :** le numéro se change à un seul endroit (`VERSION_WIDGET`, module 01), puis `node construire.js`. Un nouveau test, `banc/t40_decisions.js`, est inscrit dans `npm test` et dans le relevé ; il compare chaque décision à l’alpha 0.73.12 publiée et a besoin de l’historique git (`git show 62bb5ea`) ou de `REF_07312=<copie de dist/widget_eleves_JS.js de l’alpha 0.73.12>`. Dix tests ont été adaptés, seulement là où une décision change ce qu’ils vérifient, sans retirer ni affaiblir de vérification : `t12` et `t28` (une étape de plus dans la liste de mise en place), `t24` et `t26` (nom du CSV), `t29` (valeur de départ des options ; les contrôles de la limite se font avec un réglage de 2), `t33` (« aujourd’hui » de l’effectif pluriannuel), `t35` (candidature sans `Resp`), `t36` (import sans corbeille ni annulation), `t37` (`anneeTarifs` retirée, deux accès de plus aux filtres, onglets de la fiche comparés à réglage égal), `t38` (règle et texte de la liste des webmails).
+
+### Ce qu’il faut contrôler dans Grist
+
+| Où | À faire | Résultat attendu |
+|---|---|---|
+| Barre du haut | Recharger le document (Ctrl + F5) | « alpha 0.73.13 ». Le widget s’ouvre sur l’accueil. |
+| Administration › Règles Grist, compte propriétaire | Avant d’ajouter la ligne de P126 | `Parametres_generaux` : « ligne 5 manquante » ; bandeau rouge sur l’accueil. |
+| Permissions avancées de Grist | Ajouter la ligne (voir plus haut), enregistrer, revenir dans l’onglet | Vérification au vert ; plus de bandeau rouge ; étape « Protéger les données » cochée. |
+| « Voir en tant que » un Administrateur qui n’est pas propriétaire | Modifier dans Grist la valeur de la clé `webmail_hotes`, puis celle de la clé `messagerie` | `webmail_hotes` : refus de Grist. `messagerie` : accepté, comme avant. |
+| Modifications › Réglages de la messagerie, compte propriétaire | Ouvrir la page, déplier le bloc | La liste devient modifiable après un court instant, sans clignotement gênant. La remplir et l’enregistrer. |
+| Même page, compte Administrateur non propriétaire | Déplier le bloc | Liste en lecture, sans bouton, avec « Seul le propriétaire du document peut changer cette liste. » ; les autres réglages restent modifiables. |
+| Modifications › « Signaler », puis Publipostage › Courriels | Ouvrir le webmail | Il s’ouvre (son site est dans la liste). |
+| Administration › Données et RGPD, compte Administrateur non propriétaire | Restaurer `Parametres_generaux` depuis une sauvegarde | Aucune erreur ; message « … la liste des webmails autorisés est gardée telle quelle … » ; liste inchangée. Puis, en propriétaire : la liste de la sauvegarde revient. |
+| Administration › Liste de mise en place | Lire la première étape et le décompte | « Installer OTP » cochée, avec le nombre de dossiers de « Demarche_<numéro>_champs » ; « n étapes sur 10 ». « Voir la marche à suivre » ouvre l’aide, chapitre « Mise en place ». |
+| Administration › Synchronisation | Lire le bas de l’onglet, cliquer sur « Voir la marche à suivre pour OTP » | Partie « OTP, l’outil de synchronisation », sans champ ni lien ; l’aide s’ouvre au bon chapitre. |
+| Accueil, n’importe quel compte | Organiser son accueil, régler quelques filtres (classe, onglet, tri), puis « Effacer mes filtres mémorisés » | Les filtres reviennent tout de suite ; l’accueil organisé reste ; après F5, les filtres restent effacés. |
+| Élèves › une fiche, onglet Vie scolaire | Lire sous les options ; cocher trois options et enregistrer | Pas de « Deux options au maximum. » (sauf si un 2 est enregistré : voir plus haut) ; les trois options s’enregistrent. |
+| Secrétariat › Synchronisation FREGATA | Lire la ligne sous le bouton ; faire un import réel ; regarder la corbeille et « ↶ Annuler » | « Avant d’importer : … ne pourra pas être annulé … » ; la corbeille ne grossit pas ; « ↶ Annuler » ne propose pas l’import. Un import qui apporte une colonne nouvelle se fait depuis le compte propriétaire, comme avant. |
+| Même page, fenêtre étroite (400 pixels) | Lire la ligne « Avant d’importer » | Elle passe sous le bouton, sans débordement. |
+| Administration › Utilisateurs, compte Administrateur | Si votre propre adresse y est enregistrée avec un espace autour ou une majuscule, rouvrir le widget | Vos droits ne changent pas. L’encadré « Attention : ton adresse est enregistrée… » propose « Corriger » ; « toi » est sur votre ligne ; « Mon accès » indique la même ligne. |
+| Permissions avancées de Grist, Règles spéciales | Lire la case « Permission de voir les règles d’accès » | Décochée (la vérification le signale sinon). Cochée, tout compte passerait pour le propriétaire dans le bloc des webmails ; Grist refuserait quand même l’écriture. |
+| Secrétariat › Modèles de documents, compte qui n’a déclaré qu’une autre personne (cas rare) | Aperçu d’un modèle avec {utilisateur} ; page Administration | {utilisateur} donne votre propre adresse ; pas de « toi » sur la ligne de l’autre personne. |
+| Intendance › Pensions, Avoirs, Tarifs | Lire les titres ; créer un avoir d’essai si besoin | « Pensions 2026-2027 » (votre année) ; le prochain avoir garde la série en cours (« AV-2026-… »). |
+| Vie scolaire › Plans d’internat | Ouvrir un plan temporaire, puis revenir | Retour sur la liste des plans. |
+| Barre d’un espace | Regarder le logo « interface beau regard » | Aspect inchangé à l’œil. |
+
+Si la barre affiche encore « alpha 0.73.12 » après Ctrl + F5, attendez quelques minutes : GitHub Pages met un peu de temps à servir la nouvelle page.
+
+### Ce qui a été vérifié
+
+- **Photographie complète du comportement** (outil `banc/instantanes.js`, document d’essai inventé, aucune donnée réelle), prise sur l’alpha 0.73.12 publiée puis sur cette version, avec la même couverture : 13 profils, 2 204 étapes, 1 992 vues, 210 exports, 188 écritures dans Grist, 513 messages, 10 exceptions attendues (comme dans la référence). **2 316 écarts, tous expliqués par une décision** :
+  - logo d’un espace (P103) : 2 012 (le seul tracé du mot « interface », dans 1 946 barres d’espace et 66 vues), plus un écart partagé avec P82 ;
+  - nombre d’options (P66) : 140 (fiche, statistiques, réglage affiché à 0, et 16 PDF de fiches et de statistiques) ;
+  - import FREGATA (P82) : 59 (ligne « Avant d’importer », aide sec01, message de fin, titre de « ↶ Annuler ») ;
+  - webmails (P126) : 30 (textes, liste en lecture pour l’Administrateur non propriétaire, ligne de règle, et 8 lectures des règles d’accès : 1 060 lectures au lieu de 1 052) ;
+  - filtres (P134) : 26 (aide gen05) ; OTP (P133) : 25 (liste de mise en place, onglet Synchronisation, aide adm01) ;
+  - nom du CSV (P98) : 12 ; colonnes de `Candidatures` (P97) : 11, **seuls écarts d’écriture** (table créée sans `Resp` ni `Commentaire`, candidature enregistrée sans `Resp`, sauvegarde qui suit) ; champ {utilisateur} d’un lecteur Grist (P110) : 1.
+  - Aucun écart pour P100 et P101 : l’année des tarifs et celle de la rentrée sont les mêmes dans le document d’essai, comme au lycée.
+- **Nouveau test `t40`** : 84 vérifications, aucune en échec. Chaque décision est jouée sur l’alpha 0.73.12 publiée (le cas d’avant) et sur cette version (le cas d’après), avec les mêmes gestes. Parmi elles :
+  - P126, avec les règles Grist simulées : propriétaire accepté ; Administrateur non propriétaire refusé (il était accepté en 0.73.12) ; Secrétariat refusé, avant comme après ; clé `messagerie` écrite comme avant ; propriétaire reconnu même dans un document encore sans règle ; restauration par un Administrateur non propriétaire, sans erreur ;
+  - P82 : second import, 205 lignes copiées dans la corbeille avant, aucune après ; même contenu importé ; aucune annulation proposée ; mêmes refus ;
+  - P134 : filtres effacés tout de suite et encore après trois affichages, accueil organisé gardé ;
+  - P110 : les trois endroits reconnaissent la même ligne dans les huit cas essayés (avant, ils ne s’accordaient pas dans cinq) ; mêmes droits qu’avant pour dix comptes (propriétaire, huit profils, compte non déclaré) ;
+  - P101 : avec un calendrier des tarifs de 2025 et une rentrée 2026, titres « 2026-2027 » et avoirs « AV-2025-001 », « AV-2025-002 » comme avant ; la rentrée changée en cours d’année, numéro suivant « AV-2025-003 », sans toucher aux numéros donnés ;
+  - P100 : 204 instants autour de minuit, dans quatre fuseaux (Paris, Guadeloupe, La Réunion, Nouméa) : aucun écart entre les deux pages (avant : 12 à 27 instants en écart sur 51, selon le fuseau) ;
+  - P97 : page des week-ends sans trimestres, qui ne s’ouvrait pas en 0.73.12 ; document installé par l’alpha 0.73.12 puis « Compléter l’installation » : colonnes de `Candidatures` intactes, recrutement d’un maître au pair qui fonctionne ;
+  - P103, dans Chromium : logos de l’accueil identiques au pixel près ; logo d’espace : 17 pixels nettement différents sur 4 567.
+- **Relevé complet du banc d’essai** : 39 tests (`t1` à `t40`) et l’essai dans un vrai navigateur, 2 316 vérifications comptées (2 229 en alpha 0.73.12), aucun échec, aucun test hors délai ; le contrôle des bibliothèques (`npm run verifier`) est au vert. Par rapport à l’alpha 0.73.12, neuf tests diffèrent, sans aucune régression : la page FREGATA et la page Modifications sont un peu plus longues, celle des statistiques un peu plus courte (`t1`) ; deux tests à clics au hasard (`t2`, `t3`) suivent un autre chemin, comme d’une fois à l’autre ; le message d’import a son rappel (`t4`) ; `t12`, `t29`, `t36`, `t37` et `t38` ont des libellés adaptés aux décisions ; `t40` est nouveau.
+- **Essai dans un vrai navigateur (Chromium)** : 41 vérifications réussies, aucune violation de la barrière de sécurité.
+- Ces essais ont tourné sur le banc, pas dans le vrai Grist : d’où les contrôles ci-dessus.
+
+### À savoir
+
+- **Numéros d’avoir (P101, P40).** Les titres prennent l’année de la date de rentrée, mais **les numéros d’avoir gardent l’année du début du calendrier des tarifs**, comme avant. C’est voulu : une série « AV-2026-… » commencée continue jusqu’au bout de l’année, même si la date de rentrée est corrigée en cours d’année. Les numéros déjà donnés ne sont jamais réécrits, et le suivant reste unique (jamais redonné, des trous possibles : règle P40 gardée). Au lycée, le calendrier des tarifs commence l’année de la rentrée : titres et numéros sont ceux d’avant. Si un jour les deux diffèrent, seuls les titres changent.
+- **Import FREGATA.** Pour revenir sur un import erroné, réimportez le bon fichier. Les anciens imports déjà dans la corbeille y restent et se restaurent comme avant.
+- **L’ancien réglage « colonnes » de l’année** n’est plus écrit dans un document neuf, mais il est encore lu, en secours, pour relier une information du formulaire qui n’a pas de lien enregistré. Ne le videz pas dans un document qui l’a : il sert peut-être encore.
+- **« Effacer mes filtres mémorisés » sans accueil organisé** vide tout, comme avant.
+- **Propriétaire reconnu par ses droits sur les règles.** Le widget reconnaît le propriétaire parce que Grist ne montre les règles d’accès qu’à lui. Si la lecture échoue (réseau), la liste reste en lecture et la lecture est refaite à l’ouverture suivante de la page.
+
+### Ce qui reste
+
+1. **P131 (listes d’envoi), plus tard.** On commencera par les listes d’envoi : une liste nommée d’élèves (tableau de travail, classe, régime ou choix à la main), réutilisable dans le publipostage, avec un bouton « Écrire à ces élèves ». L’ergonomie du publipostage viendra ensuite.
+2. **P135 (visites guidées).** Le propriétaire établit la liste des points à revoir, visite par visite. Le travail reprend quand la liste est prête.
+3. **P136 (INE et INA) et dossier du DPO.** L’étude est lancée (`docs/ETUDE_INE_INA.md`) : recenser, service par service, ce qui doit suivre l’élève d’une année à l’autre, et combien de temps. Elle devient la pièce principale du dossier du DPO (`docs/DOSSIER_DPO.md`, préparé à partir de la documentation existante), que le propriétaire relit puis envoie. Rien n’est programmé avant l’avis du DPO.
+4. **À décider, si vous le souhaitez :**
+   - une vraie confirmation (un clic de plus) avant chaque import FREGATA qui remplace un import en place : non ajoutée, l’avertissement est affiché avant chaque import ;
+   - un bandeau moins alarmant quand la seule ligne manquante est celle de la liste des webmails : non changé, c’est un message de sécurité ;
+   - une seule source pour l’année des numéros d’avoir (prendre l’année de rentrée pour une série nouvelle seulement, quand aucun avoir de l’année n’existe encore) ;
+   - retirer la lecture de secours du réglage « colonnes » à une version suivante, si la clé « annee » de `Parametres_generaux` du lycée ne le contient pas (ou le contient vide).
+5. **Restent ouverts depuis les versions précédentes** : ce qu’OTP écrit dans `Sync_metadata`, l’adresse d’OTP et ses réseaux, à vérifier dans la documentation d’OTP ; la première empreinte de la bibliothèque de Grist (P123) ; SheetJS 0.20.3 (P121) ; le réglage « recours » du conseil de discipline sans valeur par défaut (P97).
+
+---
+
+
 ## Publication alpha 0.73.12 (remarques du propriétaire P130, P132 à P134, P137 ; défauts P138 à P141)
 
 Cette publication réalise cinq des huit remarques faites par le propriétaire le 4 décembre 2026 (P130, P132, P133, P134 et P137 de `docs/PROPOSITIONS.md`) et corrige quatre défauts anciens d’enregistrement (P138 à P141). Contrairement aux deux publications précédentes, **elle change ce que l’on voit** : le bas de l’accueil, l’organisation des tuiles, l’aide, les premiers pas, les tableaux de travail et « ↶ Annuler ». Tout le reste est identique à l’alpha 0.73.11 : mêmes pages, mêmes droits, mêmes écritures dans Grist. **Les fichiers exportés (CSV, PDF, Excel) ne changent pas** tant que personne ne règle de total dans un tableau de travail : par défaut, aucun tableau n’a de total.
@@ -96,6 +218,8 @@ Ce choix n’apparaît que pour un profil qui a l’administration en modificati
 - **Taille des réglages** : 60 000 caractères au plus pour l’accueil des profils, 100 000 pour les questions de l’aide. Au-delà, l’enregistrement est refusé avec un message.
 
 ### Points laissés ouverts
+
+Le propriétaire a tranché ces points le 8 décembre 2026 : voir la section alpha 0.73.13 (P133 et P134 y sont réalisés ; P131, P135 et P136 suivent leur décision).
 
 1. **P131 (listes d’envoi et publipostage), reporté.** À découper : listes d’envoi d’abord, ergonomie du publipostage ensuite, sur des cas réels.
 2. **P135 (visites guidées), reporté.** La liste des points à détailler est à établir avec le propriétaire, visite par visite (étapes à ajouter, écrans changés depuis leur écriture, visite des nouveautés). Une étape qui vise une tuile masquée est déjà sautée.
@@ -194,6 +318,8 @@ Cette publication referme les points laissés ouverts après le lot de sécurit�
 2. **Bibliothèque de Grist (P123).** Elle est toujours chargée depuis `docs.getgrist.com`, sans empreinte (choix du propriétaire : une copie figée risquerait de casser à une mise à jour de Grist). Un outil de veille, `node banc/veille_grist.js`, dit quand Grist a changé ce fichier ; il faut alors refaire les contrôles de la procédure décrite dans `docs/DOCUMENTATION_CODE.md` (« Bibliothèque de Grist : veille et contrôle »), puis noter la nouvelle empreinte. **La première empreinte reste à noter** depuis un poste qui joint `docs.getgrist.com` (il était injoignable d’ici) : lancer l’outil, faire la procédure, puis `node banc/veille_grist.js --noter "contrôlé dans Grist <version>"`, et enregistrer `banc/veille_grist.json` dans le dépôt.
 3. **Si le widget quitte GitHub Pages (P124).** Rien à faire tant qu’il y reste. La marche à suivre (barrière par en-tête HTTP, affichage limité au serveur Grist) est décrite dans `docs/DOCUMENTATION_CODE.md`.
 4. **Ménage dans `lib/` (P128).** Rien n’est retiré : un ancien dossier de version ne se retire qu’au moins un mois après qu’aucun code publié ne le demande plus, dans une version à part ; la procédure, et l’adaptation du contrôle `npm run verifier` qu’elle demandera, sont dans `lib/LISEZ-MOI.txt`.
+Les points 5 et 6 ont été tranchés le 8 décembre 2026 (section alpha 0.73.13) : la liste est réservée au propriétaire, le message court est gardé.
+
 5. **À décider : réserver la liste des webmails au propriétaire du document (P126)**, par une règle Grist de plus (décrite dans `docs/DOCUMENTATION_CODE.md`), pour que l’Administrateur ne puisse plus régler à la fois le webmail et la liste.
 6. **À décider : le contenu des signalements (P127)** reste « court » si les destinataires ont accès au widget ; sinon, garder « court » en faisant coller le message complet, ou repasser en « Complet ».
 7. **Plus tard, si besoin** : une police à empattements (Noto Serif) pour les noms étrangers dans les lettres ; un rappel de la liste vide dans la page Administration.
@@ -264,6 +390,8 @@ Le widget est écrit en un seul programme, découpé en fichiers. Avec le temps,
 - **Si un écran vous semble différent** de l’alpha 0.73.9, c’est un défaut : signalez-le (page, profil, ce qui a changé). La photographie n’en a trouvé aucun, mais elle tourne sur un document inventé.
 
 ### Points laissés à décider
+
+Le propriétaire a tranché ces points le 8 décembre 2026 ; ceux qui changent le comportement sont réalisés en alpha 0.73.13 (voir cette section). Les délégués restent cochés d’office ; le réglage des voies de recours n’a pas été tranché.
 
 Chacun de ces points changerait quelque chose à l’écran, dans un fichier exporté ou dans Grist : il n’est donc pas fait. Le détail est dans `docs/PROPOSITIONS.md`, sous chaque proposition.
 
@@ -563,7 +691,7 @@ La colonne « Droit » donne le domaine qu’il faut avoir en « Modification »
 **Au lycée pilote, deux vérifications :**
 
 1. **Voies de recours.** Ouvrez Conseil de discipline › « Paramètres des courriers » et lisez « Voies de recours ». Vous devez y lire le texte habituel (DRAAF d’Occitanie). Si vous y lisez « [autorité de recours et adresse à compléter] », c’est que ces paramètres n’avaient jamais été enregistrés : remplacez ce repère par l’autorité et son adresse, puis enregistrez. Aucune notification ne s’édite avant.
-2. **Limite d’options.** La limite de deux options bloque maintenant une troisième option nouvelle. Si des élèves du lycée peuvent en suivre trois, portez la limite à 3 (ou à 0, sans limite) dans le bloc « Réglages (administration) » d’une fiche, onglet Vie scolaire.
+2. **Limite d’options.** La limite de deux options bloque maintenant une troisième option nouvelle. Si des élèves du lycée peuvent en suivre trois, portez la limite à 3 (ou à 0, sans limite) dans le bloc « Réglages (administration) » d’une fiche, onglet Vie scolaire. Depuis l’alpha 0.73.13 (décision du 8 décembre 2026), la valeur de départ est 0 (pas de limite) ; un nombre déjà enregistré reste respecté.
 
 **Prévenez les services :**
 

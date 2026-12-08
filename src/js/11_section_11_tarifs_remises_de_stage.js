@@ -5,13 +5,13 @@ const T_PAR = 'Pension_parametres', T_AJU = 'Pension_ajustements';
 // Régimes facturés : ceux du référentiel des régimes, hors externes et maîtres au pair (alpha 0.60)
 const segK = s => String(s).replace(/\./g, '\u2024'), deSegK = s => String(s).replace(/\u2024/g, '.');   // un point dans un nom ne casse pas le chemin de saisie
 const regT = (T, r) => (T.regimes && T.regimes[r]) || { libelle: r, annuel: 0, remise: 0 };
-// Année scolaire des titres de l'intendance (P101) : « 2026 » et « 2026-2027 », tirés de l'année du début de la première période des tarifs
-// (tri : périodes des tarifs enregistrés, ou celles du brouillon de la page Tarifs). Servent aux titres des pensions, du bilan, des PDF de lots,
-// des avoirs et du tableau des tarifs, et à la numérotation des avoirs (module 21 : le numéro « AV-2026-001 » garde l'année de début). Le titre
-// du PDF des tarifs et le champ {annee_scolaire} des modèles se fondent, eux, sur la date de rentrée (anneeScolaire, module 01) : les deux ne
-// diffèrent que si le calendrier des tarifs commence une autre année que la rentrée (une seule source reste à choisir, voir P101).
+// P101 (alpha 0.73.13, décision du 8 décembre 2026) : la date de rentrée fait foi pour l'année écrite dans les titres de l'intendance (pensions,
+// bilan, PDF des lots, avoirs, tableau des tarifs), comme pour le PDF des tarifs, le champ {annee_scolaire} des modèles et l'accueil : tous passent
+// par anneeScolaire (module 01). anneeTarifs, qui la tirait du début de la première période des tarifs, est retirée. Seule la numérotation des
+// avoirs garde cette année-là (anneeDebutTarifs, « 2026 » ; tri : périodes des tarifs enregistrés), pour qu'une série de numéros « AV-2026-… »
+// en cours ne change jamais en cours d'année (module 21). Quand le calendrier des tarifs commence l'année de la rentrée (le cas courant), rien
+// ne change ; sinon, seuls les titres changent.
 const anneeDebutTarifs = (tri = S.tarifs.trimestres) => String(tri[0].debut).slice(-4);
-const anneeTarifs = (tri = S.tarifs.trimestres) => `${anneeDebutTarifs(tri)}-${Number(anneeDebutTarifs(tri)) + 1}`;
 // Modules de facturation (alpha 0.62) : un montant par trimestre coché, pour les classes et régimes choisis (aucun coché = tous).
 // alpha 0.67 : « une seule fois » (premier) facture le module au premier trimestre de présence parmi ceux cochés ; la popinette est devenue un module comme les autres.
 // alpha 0.69 : un module peut être une aide (montant négatif, déduit de la pension) et viser des élèves choisis un par un (cible « eleves », numéros de dossier)
@@ -278,7 +278,7 @@ function vueTarifs() {
         <div class="actions" style="margin-top:8px"><button class="bouton second" id="vac-ajouter">Ajouter des vacances</button></div>
         <p class="note">Saisis les jours sans cours, par exemple du lundi 19/10/2026 au vendredi 30/10/2026 pour la Toussaint. Les jours fériés isolés n’ont pas à être saisis.</p></fieldset>
       <p class="aide">Modifie le montant annuel : les montants trimestriels, hebdomadaires et la prolongation se recalculent (montant annuel ÷ ${calc('total')} × semaines du trimestre).</p>
-      <div class="conteneur-table"><table class="eff"><thead><tr><th class="cl">Tarif ${esc(anneeTarifs(tri))}</th><th>Année scolaire</th>
+      <div class="conteneur-table"><table class="eff"><thead><tr><th class="cl">Tarif ${esc(anneeScolaire())}</th><th>Année scolaire</th>
         ${tri.map((t, k) => `<th>${esc(t.nom)} (${calc(`sem-${k}`)})</th>`).join('')}<th>Semaine</th><th>Remise de stage / semaine</th><th class="arr">Prolongation jusqu’au ${esc(T.dateProlongation)} (+${esc(T.semainesProlongation)} sem.)</th></tr></thead>
       <tbody>${RG.map(r => `<tr><td class="cl">${libR(r)}</td><td>${champNum(`regimes.${segK(r)}.annuel`, regT(T, r).annuel)} €</td>
         ${tri.map((t, k) => `<td>${calc(`tar-${r}-${k}`)}</td>`).join('')}<td>${calc(`tar-${r}-sem`)}</td><td>${eur(regT(T, r).remise)}</td><td class="arr">${calc(`tar-${r}-prol`)}</td></tr>`).join('')}

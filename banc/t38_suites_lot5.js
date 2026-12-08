@@ -405,7 +405,7 @@ const LIB_PDF = ['liste par classe', 'tableau (autoTable)', 'convocation', 'cour
     'Signaler, webmail hors liste : boutons du webmail désactivés (sans adresse), refus affiché, messagerie de l’ordinateur toujours possible', s7.hote);
   const clicSouris = (W, el) => el.dispatchEvent(new W.E.w.MouseEvent('click', { bubbles: true, cancelable: true }));   // le banc simule a.click() des liens target=_blank
   M.I("erreur('')"); clicSouris(M, M.E.d.querySelector('#mail-bnum')); await sleep(50);
-  verifier(/n’est pas dans la liste des webmails autorisés par l’administration \(webmail\.exemple\.fr, autre\.exemple\.fr\)/.test(M.E.erreurAffichee()), 'clic sur le bouton désactivé : message clair (hôte refusé, liste autorisée)', M.E.erreurAffichee());
+  verifier(/n’est pas dans la liste des webmails autorisés par le propriétaire du document \(webmail\.exemple\.fr, autre\.exemple\.fr\)/.test(M.E.erreurAffichee()), 'clic sur le bouton désactivé : message clair (hôte refusé, liste autorisée)', M.E.erreurAffichee());
   saisirChamp(M, '#mail-url', 'https://WebMail.exemple.fr/bureau/'); await sleep(50);
   const b8 = M.E.d.querySelector('#mail-bnum');
   verifier(b8.getAttribute('aria-disabled') === null && (b8.getAttribute('href') || '').startsWith('https://webmail.exemple.fr/bureau/?_task=mail') && !/refusée/.test(M.E.T('#mail-hote')), 'Signaler, adresse d’un hôte de la liste : le bouton s’ouvre de nouveau', b8.getAttribute('href'));

@@ -50,8 +50,8 @@ const S = {
   ongletJournal: 'courant', confArchive: false, mSel: new Set(), mMail: null, mBrouillon: null, mReglages: undefined, messagerie: null,
   messagerieLigne: null, webmailHotes: [],   // P126 (alpha 0.73.11) : hôtes de webmail autorisés (clé « webmail_hotes », module 10) ; vide : tout hôte https
   // P126 (alpha 0.73.13) : la personne est-elle propriétaire du document (règles lisibles, etatRegles) ? Lu une fois, à la première ouverture du bloc
-  // « Réglages de la messagerie » (module 10) ; undefined : pas encore lu. À part de « proprio » (module 17), qui garde son usage.
-  proprioDocument: undefined,
+  // « Réglages de la messagerie » (module 10) ; null : pas encore lu. À part de « proprio » (module 17), qui garde son usage.
+  proprioDocument: null,
   // Tarifs (module 11) : tarifs et leur ligne, ajustements, brouillon, onglet, confirmations
   tarifs: null, tarifsLigne: null, ajust: new Map(), brouillonTarifs: null, tarifsModifies: false, ongletTarifs: 'remises', confModule: undefined,
   ajuFormule: undefined, _periodesLues: undefined,

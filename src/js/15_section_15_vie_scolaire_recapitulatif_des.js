@@ -819,14 +819,17 @@ function vendredisAnnee() {
 // Nuits facturées du week-end qui commence le vendredi v (P75) : vendredi et samedi, ou celles réglées dans Tarifs (vendredi, samedi, dimanche)
 const nuitsDuWE = v => reglagesWE().nuits.map(j => { const d = new Date(v + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + (j + 2) % 7); return isoJ(d); });
 // Nuits « à l'année » : toutes les nuits facturées (vendredis et samedis, sauf autre réglage), pendant les trimestres (pas pendant les vacances)
-function enTrimestre(iso) { const d = new Date(iso + 'T00:00:00Z'); return (S.tarifs || tarifsNeutres()).trimestres.some(t => d >= dmy(t.debut) && d < dmy(t.fin)); }
+// P97 (alpha 0.73.13) : trimestres lus par la page des week-ends, avec une valeur de secours. Si les tarifs ne sont pas lus, ou si leur liste de
+// trimestres manque ou est vide (réglage incomplet ou abîmé), ce sont les trimestres de départ de tarifsNeutres (module 11) : T1 de la rentrée au
+// 18 décembre, T2 du 4 janvier au 31 mars, T3 du 1er avril au 30 juin. trimestreDe et enTrimestre les prenaient déjà quand les tarifs manquaient.
+function trimestresWE() { const T = S.tarifs && S.tarifs.trimestres; return Array.isArray(T) && T.length ? T : tarifsNeutres().trimestres; }
+function enTrimestre(iso) { const d = new Date(iso + 'T00:00:00Z'); return trimestresWE().some(t => d >= dmy(t.debut) && d < dmy(t.fin)); }
 // P83 : les nuits « à l'année » (toutes les nuits facturées de l'année scolaire, hors vacances) ne dépendent que des réglages : elles sont gardées
 // tant que la rentrée, la fin d'année, les nuits facturées et les dates des trimestres sont les mêmes (clé comparée à chaque appel), au lieu de
 // reconstruire la liste des vendredis pour chaque élève
 let _nuitsAnnee = { cle: null, nuits: [] };
 function nuitsAnneeWE() {
-  const T = S.tarifs || tarifsNeutres();
-  const cle = JSON.stringify([DATE_RENTREE, (S.tarifs || {}).dateProlongation ?? null, nuitsWESures((S.tarifs || {}).weekendNuits), T.trimestres.map(t => [t.debut, t.fin])]);
+  const cle = JSON.stringify([DATE_RENTREE, (S.tarifs || {}).dateProlongation ?? null, nuitsWESures((S.tarifs || {}).weekendNuits), trimestresWE().map(t => [t.debut, t.fin])]);
   if (_nuitsAnnee.cle !== cle) _nuitsAnnee = { cle, nuits: vendredisAnnee().flatMap(v => nuitsDuWE(v)).filter(enTrimestre) };
   return _nuitsAnnee.nuits;
 }
@@ -843,7 +846,7 @@ const nuitsNonIntegrees = (e, avecFutur = false) => { const w = weDe(e), auj = i
 // (les nuits à venir non intégrées : champ f de bilanNuits, P83)
 const prixNuit = () => Number((S.tarifs || tarifsNeutres()).nuiteeWE) || 0;
 const etudiantsWE = () => trierEleves(S.eleves.filter(e => regimeWE(e) && concerneWE(e)));
-function trimestreDe(iso) { const d = new Date(iso + 'T00:00:00Z'), T = (S.tarifs || tarifsNeutres()).trimestres; const i = T.findIndex(t => d >= dmy(t.debut) && d <= dmy(t.fin)); return i >= 0 ? T[i].nom : (T.find(t => d < dmy(t.debut)) || T[T.length - 1]).nom; }
+function trimestreDe(iso) { const d = new Date(iso + 'T00:00:00Z'), T = trimestresWE(); const i = T.findIndex(t => d >= dmy(t.debut) && d <= dmy(t.fin)); return i >= 0 ? T[i].nom : (T.find(t => d < dmy(t.debut)) || T[T.length - 1]).nom; }
 
 // Intégration à la pension d'un trimestre (montant + dates), sans toucher aux trimestres verrouillés
 async function integrerWeekends(eleves, trim, avecFutur = false) {
@@ -894,7 +897,7 @@ function vueWeekends() {
   const aIntegrer = E.map(e => ({ e, n: NE.get(e).n, f: NE.get(e).f })).filter(x => x.n.length || x.f.length);
   const estimAnnee = E.reduce((s, e) => s + NE.get(e).tot, 0) * prixNuit();
   const classes = [...new Set(E.map(e => e[COL.classe]))].sort(triClasses);
-  const tri = S.tarifs.trimestres, trimDefaut = S.weTrim || trimestreDe(auj);
+  const tri = trimestresWE(), trimDefaut = S.weTrim || trimestreDe(auj);
   const coche = (e, n) => { const w = weDe(e); return w.nuits.has(n) || (w.annee && enTrimestre(n)); };
   const vac = !enTrimestre(NU[0]);
   $('#vue').innerHTML = `<div class="page" style="max-width:1200px">
@@ -996,7 +999,7 @@ function nouveauPlanTemp(base, avecEleves) {
   return { titre: `${plan.titre} (copie)`, dateIso: isoJ(new Date()), base, organisme: '', invites: 0, plan, placements };
 }
 function vuePlanTemp() {
-  const p = S.planTemp; if (!p) { S.cahier = null; return vueCahiers(); }
+  const p = S.planTemp; if (!p) return vuePlans();   // P97 (alpha 0.73.13) : sans plan temporaire ouvert, la liste des plans (et non plus les cahiers)
   normaliserPlan(p.plan, p.base);
   const chambres = chambresPlan(p.plan);
   const cleEl = it => it.t === 'e' ? `e:${it.d}` : `i:${it.n}`;

@@ -237,12 +237,14 @@ const lireBlob = (E, b) => new Promise((res, rej) => { const r = new E.w.FileRea
   titre('P26 · PDF, Excel et CSV : même contenu, même règle');
   const csv = async () => { const n = A.fichiers.length; await clic('#tab-csv', 200); const f = A.fichiers.slice(n).find(x => x.type === 'csv'); return f ? { nom: f.nom, lignes: (await lireBlob(A, f.blob)).split('\r\n') } : { nom: '', lignes: [] }; };
   const tout = await csv();
-  verifier(tout.lignes.length === 4 && tout.nom === 'Essai couloir A.csv' && tout.lignes.filter(l => /"X"/.test(l)).length === 2 && !tout.lignes.some(l => /"Oui"/.test(l)), 'CSV, onglet « Toutes » : tous les élèves ; une case cochée vaut « X » comme en PDF et Excel', tout.lignes.length);
+  // alpha 0.73.13 (décision P98 du 8 décembre 2026) : le CSV porte le nom de l'export Excel (nomDeFichier) : « Essai_couloir_A.csv » (avant : « Essai couloir A.csv »)
+  verifier(tout.lignes.length === 4 && tout.nom === 'Essai_couloir_A.csv' && tout.lignes.filter(l => /"X"/.test(l)).length === 2 && !tout.lignes.some(l => /"Oui"/.test(l)), 'CSV, onglet « Toutes » : tous les élèves ; une case cochée vaut « X » comme en PDF et Excel', tout.lignes.length);
   verifier(/les 2 classes du tableau/.test(A.d.querySelector('#tab-csv').title) && /filtre des lignes n’est pas suivi/.test(A.d.querySelector('#tab-xlsx').title) && /« X »/.test(A.d.querySelector('#tab-pdf').title), 'infobulles : ce qui sera exporté', A.d.querySelector('#tab-csv').title);
   const onglet = [...A.d.querySelectorAll('[data-feuille]')].find(b => b.dataset.feuille && A.d.querySelectorAll('#tab-corps tr').length); const feuilleA = J(`S.eleves.find(e => String(e[COL.dossier]) === ${JSON.stringify(dossiers[0])})[COL.classe]`);
   await clic([...A.d.querySelectorAll('[data-feuille]')].find(b => b.dataset.feuille === feuilleA) || onglet, 300);
   const une = await csv();
-  verifier(une.lignes.length === 3 && une.nom !== tout.nom && /^Essai couloir A /.test(une.nom), 'CSV, onglet d’une classe : seulement cette classe (comme le PDF), nom du fichier complété', `${une.lignes.length} lignes, ${une.nom}`);
+  // P98 (alpha 0.73.13) : nom « Essai_couloir_A_… », comme l'export Excel (avant : « Essai couloir A … »)
+  verifier(une.lignes.length === 3 && une.nom !== tout.nom && /^Essai_couloir_A_/.test(une.nom), 'CSV, onglet d’une classe : seulement cette classe (comme le PDF), nom du fichier complété', `${une.lignes.length} lignes, ${une.nom}`);
   verifier(/la classe affichée/.test(A.d.querySelector('#tab-xlsx').title) && /onglet « Toutes »/.test(A.d.querySelector('#tab-csv').title), 'infobulles : la classe affichée, et comment tout exporter');
   A.d.querySelector('#tab-recherche').value = 'zzzz'; A.ev(A.d.querySelector('#tab-recherche'), 'input'); await sleep(200);
   verifier((await csv()).lignes.length === 3, 'le filtre des lignes n’est suivi par aucun export (annoncé dans l’infobulle)');

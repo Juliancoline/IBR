@@ -95,7 +95,9 @@ function destinataires(c) {
   [...S.disc.membres].sort((a, b) => ordreQualite(a) - ordreQualite(b)).forEach(m => L.push({ cle: `m${m.id}`, type: 'membre', titre: m.Qualite || 'Membre', nom: `${m.Civilite || ''} ${maj(m.Nom)} ${m.Prenom || ''}`.trim(), civ: m.Civilite, email: m.Email, fonction: m.Fonction }));
   if (c.pp && (c.pp.nom || c.pp.prenom)) L.push({ cle: 'pp', type: 'pp', titre: 'Professeur(e) principal(e)', nom: `${c.pp.civ || ''} ${maj(c.pp.nom)} ${c.pp.prenom || ''}`.trim(), civ: c.pp.civ, email: c.pp.email });
   (c.delegues || []).forEach(d => { const de = eleveDossier(d); if (de) L.push({ cle: cleDelegue(d), type: 'delegue', titre: 'Délégué(e) de classe', nom: `${civEleve(de)} ${maj(de[COL.nom])} ${de[COL.prenom] || ''}`.trim(), civ: civEleve(de) }); });
-  return L.map(d => ({ ...d, coche: (c.convoques || {})[d.cle] ?? (d.type !== 'delegue' || true) }));
+  // Tous cochés d'office, délégués compris (décision du 8 décembre 2026 : on décoche à la main au besoin). P97 (alpha 0.73.13) : la condition
+  // toujours vraie sur le type « delegue », qui laissait croire le contraire, est retirée ; le résultat est le même.
+  return L.map(d => ({ ...d, coche: (c.convoques || {})[d.cle] ?? true }));
 }
 
 // ----- Publipostage PDF : reprend la mise en page des modèles -----

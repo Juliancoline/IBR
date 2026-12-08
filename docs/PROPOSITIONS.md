@@ -1,12 +1,12 @@
 # Interface Beau Regard : améliorations proposées
 
-Version examinée : alpha 0.73 · 2 décembre 2026 · état mis à jour pour l'alpha 0.73.12 (7 décembre 2026)
+Version examinée : alpha 0.73 · 2 décembre 2026 · état mis à jour pour l'alpha 0.73.13 (8 décembre 2026)
 
 ## Comment lire ce document
 
 Ce document rassemble des **propositions** issues d'une relecture du code du widget « Gestion des élèves ». C'est un menu dans lequel l'auteur choisit. Pour retenir une proposition, il suffit de cocher sa case « À faire » (remplacer `[ ]` par `[x]`).
 
-**État au 7 décembre 2026 (alpha 0.73.12).** Les propositions P1 à P51 (première partie) sont réalisées : 45 en alpha 0.73.6, et 6 l'étaient déjà depuis l'alpha 0.73.2 (lot 3 : P3, P7, P10, P16, P42, et l'essentiel de P43). Leur case est cochée, et une ligne sous chaque titre dit ce qui a été fait et l'écart éventuel avec la proposition. Quelques points restent à décider ou à vérifier hors du code : le seuil de la purge (P3), l'adresse du site des inscriptions (P1), l'affichage sur téléphone (P14), la règle des numéros d'avoir (P40), l'information de l'intendance (P41). La police complète des PDF, second temps de P46, est réalisée en alpha 0.73.11 (P120). Les propositions P52 à P75 (deuxième partie : souplesse pour d'autres établissements) sont réalisées en alpha 0.73.8, P57 en partie seulement (le reste de son constat était dépassé). Chaque réglage ajouté part de la valeur qui était écrite dans le code : l'établissement pilote garde les mêmes calculs et les mêmes textes, et aucune table, colonne ni règle d'accès Grist n'est ajoutée. Plusieurs propositions sont réalisées avec un écart ou une limite, noté sous leur titre : P54, P58, P63, P64, P66, P68, P72. Quatre points « à compléter » restent ouverts, faute d'information dans le dépôt : la façon dont la synchronisation donne le numéro de démarche (P55), le webmail des autres établissements (P63), les variantes de l'export FREGATA (P70), l'emplacement du cahier des charges et du document « Versions et tests » (P74). Trois points sont à décider ou à vérifier par l'établissement : les voies de recours du pilote (P58), la limite d'options qui bloque désormais (P66), le rangement des règles « qui est concerné » (P64). La liste des nouveaux réglages, avec l'endroit où ils se règlent et leur valeur de départ, est dans `docs/NOTE_VERSION_0.73.md` (section 0.73.8). Les propositions P76 à P94 (troisième partie : rapidité) sont traitées en alpha 0.73.9, sans changement de comportement : même affichage, mêmes textes, mêmes écritures dans Grist, mêmes droits, et aucune table, colonne ni règle d'accès Grist ajoutée. Quatorze sont réalisées (P76, P77, P78, P80, P81, P83 à P88, P90, P91, P93). Quatre le sont avec une réserve, notée sous leur titre : P79 (la lecture du profil au démarrage n'est pas modifiée), P89 (l'état d'avant d'une écriture n'est jamais pris dans la mémoire du widget : « ↶ Annuler » repose toujours sur ce que Grist vient de donner ; des quatre tables de suivi, seul le journal n'est plus relu après chaque enregistrement), P92 (pas d'indicateur « modifié »), P94 (pas de regroupement par image affichée, qui aurait laissé un instant des boutons actifs en consultation seule). P82 n'est pas réalisée : son constat était dépassé depuis l'alpha 0.73.2, et supprimer la copie de l'ancien import FREGATA dans la corbeille est une décision du propriétaire. Les quelques écarts visibles (recherches qui filtrent une fois la frappe posée, un seul « ↶ Annuler » pour les effectifs d'octobre, saisies d'une autre personne vues un peu plus tard dans trois listes) sont décrits dans `docs/NOTE_VERSION_0.73.md` (section 0.73.9). Un point est à relire par le propriétaire : la relecture des notes entre services ne fait plus recalculer les chiffres gardés (P87). Quatre constats faits pendant ce travail sont notés en septième partie (P138 à P141) ; ils sont corrigés en alpha 0.73.12. Les propositions P95 à P119 (quatrième partie : réorganisation du code) sont traitées pour l'alpha 0.73.10, elles aussi sans changement de comportement : mêmes écrans à la lettre, mêmes textes, mêmes écritures dans Grist dans le même ordre, mêmes fichiers exportés (noms et contenus), mêmes droits, même nombre de lectures ; une photographie complète du comportement, prise avant et après, ne montre aucun écart. Le code passe de 31 à 40 fichiers (modules « bis » et « ter » : graphiques, logos, aide, corrections et suivi, lettres, moteur de documents, réglages de l'administration, infirmerie, application du profil), avec un registre des pages, un registre des tables et un objet d'état déclaré en entier. Dix-sept sont réalisées entièrement ; P99 l'est au minimum qu'elle prévoyait ; P97, P101, P110 et P117 le sont en partie, et P98, P100 et P103 avec une réserve, chaque fois parce que la suite changerait le comportement. Les décisions qui restent au propriétaire sont rassemblées dans `docs/NOTE_VERSION_0.73.md` (section 0.73.10) : repère « aujourd'hui » des effectifs (P100), source unique de l'année des titres (P101), nom du CSV des tableaux de travail (P98), règle de « ma ligne d'utilisateur » (P110), listes `COUVERT_TAB` et `COUVERT_COURRIER` (P117), un seul tracé du mot « interface » (P103), et six points de P97 (ancien réglage `colonnes` de l'année, deux colonnes de `Candidatures`, renvoi du plan temporaire, secours des trimestres des week-ends, délégués cochés d'office, réglage « recours » par défaut). La cinquième partie (P120 à P129 : suites du lot 5) est traitée en alpha 0.73.11, selon les choix du propriétaire, sans aucune table, colonne ni règle d'accès Grist nouvelle, et sans aucun site nouveau contacté par le widget. P122 était déjà décidée (la police Marianne est gardée). Cinq propositions sont réalisées : P120 (police complète des PDF, chargée seulement quand un PDF en a besoin), P125 (politique de sécurité de la page limitée aux dossiers du widget), P126 (liste des webmails autorisés, vide au départ), P127 (lien du webmail court par défaut pour les signalements ; le publipostage ne change pas), P129 (téléphones français sans apostrophe dans les CSV). P123 l'est par sa piste (2) : une veille de la bibliothèque de Grist, dont la première empreinte reste à noter depuis un poste qui joint docs.getgrist.com. P124 et P128, déjà en partie sans objet depuis le retrait de l'installation de secours (alpha 0.73.6), sont seulement documentées. P121 n'est pas réalisée : cdn.sheetjs.com était injoignable depuis le poste de travail. Hors de ce que voit la photographie du comportement, les seuls écarts avec l'alpha 0.73.10 sont ceux de P126 et P127 sur la page Modifications ; un PDF sans lettre étrangère est identique à l'octet près. Ce qui reste à régler et à contrôler par l'établissement est dans `docs/NOTE_VERSION_0.73.md` (section 0.73.11). Les sixième et septième parties (remarques du propriétaire, défauts relevés pendant la rapidité) sont traitées en alpha 0.73.12, selon les choix du propriétaire, sans aucune table, colonne ni règle d'accès Grist nouvelle, et sans aucun site nouveau contacté par le widget : les deux nouveaux réglages (`accueil_profils` et `aide_questions`) sont des clés de `Parametres_generaux`, déjà réservées à l'administration par la règle existante de cette table. Cinq remarques sont réalisées : P130 et P134 ensemble (bas de l'accueil présenté comme le menu ; mode « Organiser l'accueil », avec un réglage par profil posé par l'administration et une préférence par personne par-dessus ; masquer n'est pas interdire), P132 (questions de l'aide modifiées, masquées ou ajoutées par l'administration ; une question modifiée ne suit plus les mises à jour, et l'aide le signale quand son texte d'origine change), P133 (étape « Installer OTP » des premiers pas et de l'aide ; la liste de mise en place de l'administration n'est pas modifiée, à décider) et P137 (totaux, sous-totaux et colonnes calculées dans les tableaux de travail, sans formule libre ; par défaut aucun total, et aucun export existant ne change). Trois sont reportées : P131, P135 (liste des points à établir avec le propriétaire) et P136 (étude et saisine du DPO d'abord). Les quatre défauts P138 à P141 sont corrigés ; P140 refuse l'annulation d'une création quand une autre personne a complété la ligne, et P141 borne l'attente d'un enregistrement à 20 secondes. Hors de ces propositions, la photographie du comportement ne montre aucun écart : mêmes exports, mêmes écritures dans Grist dans le même ordre ; cinq lectures de plus (P139, P140). Ce qui reste à régler, à décider et à contrôler est dans `docs/NOTE_VERSION_0.73.md` (section 0.73.12). La colonne « État » du tableau récapitulatif résume tout cela.
+**État au 8 décembre 2026 (alpha 0.73.13).** Les propositions P1 à P51 (première partie) sont réalisées : 45 en alpha 0.73.6, et 6 l'étaient déjà depuis l'alpha 0.73.2 (lot 3 : P3, P7, P10, P16, P42, et l'essentiel de P43). Leur case est cochée, et une ligne sous chaque titre dit ce qui a été fait et l'écart éventuel avec la proposition. Le 8 décembre 2026, le propriétaire a gardé la confirmation renforcée de la purge (P3), l'ancienne adresse du site des inscriptions (P1) et la règle des numéros d'avoir (P40) ; restent à vérifier hors du code l'affichage sur téléphone (P14) et l'information de l'intendance (P41). La police complète des PDF, second temps de P46, est réalisée en alpha 0.73.11 (P120). Les propositions P52 à P75 (deuxième partie : souplesse pour d'autres établissements) sont réalisées en alpha 0.73.8, P57 en partie seulement (le reste de son constat était dépassé). Chaque réglage ajouté part de la valeur qui était écrite dans le code : l'établissement pilote garde les mêmes calculs et les mêmes textes, et aucune table, colonne ni règle d'accès Grist n'est ajoutée. Plusieurs propositions sont réalisées avec un écart ou une limite, noté sous leur titre : P54, P58, P63, P64, P66, P68, P72. Trois points « à compléter » restent ouverts, faute d'information dans le dépôt : la façon dont la synchronisation donne le numéro de démarche (P55), les variantes de l'export FREGATA (P70), l'emplacement du cahier des charges et du document « Versions et tests » (P74) ; le webmail des autres établissements (P63) est réglé par la décision du 8 décembre 2026 (Mél reste proposé d'office, chacun saisit le sien). Les voies de recours du pilote restent à vérifier (P58) ; la limite d'options (P66 : plus de limite au départ depuis l'alpha 0.73.13) et le rangement des règles « qui est concerné » (P64 : gardé avec la vie scolaire) sont décidés. La liste des nouveaux réglages, avec l'endroit où ils se règlent et leur valeur de départ, est dans `docs/NOTE_VERSION_0.73.md` (section 0.73.8). Les propositions P76 à P94 (troisième partie : rapidité) sont traitées en alpha 0.73.9, sans changement de comportement : même affichage, mêmes textes, mêmes écritures dans Grist, mêmes droits, et aucune table, colonne ni règle d'accès Grist ajoutée. Quatorze sont réalisées (P76, P77, P78, P80, P81, P83 à P88, P90, P91, P93). Quatre le sont avec une réserve, notée sous leur titre : P79 (la lecture du profil au démarrage n'est pas modifiée), P89 (l'état d'avant d'une écriture n'est jamais pris dans la mémoire du widget : « ↶ Annuler » repose toujours sur ce que Grist vient de donner ; des quatre tables de suivi, seul le journal n'est plus relu après chaque enregistrement), P92 (pas d'indicateur « modifié »), P94 (pas de regroupement par image affichée, qui aurait laissé un instant des boutons actifs en consultation seule). P82 n'était pas réalisée (son constat était dépassé depuis l'alpha 0.73.2) ; sur décision du propriétaire, elle l'est en alpha 0.73.13 : l'ancien import FREGATA n'est plus copié dans la corbeille, et un import ne s'annule plus. Les quelques écarts visibles (recherches qui filtrent une fois la frappe posée, un seul « ↶ Annuler » pour les effectifs d'octobre, saisies d'une autre personne vues un peu plus tard dans trois listes) sont décrits dans `docs/NOTE_VERSION_0.73.md` (section 0.73.9). Un point est à relire par le propriétaire : la relecture des notes entre services ne fait plus recalculer les chiffres gardés (P87). Quatre constats faits pendant ce travail sont notés en septième partie (P138 à P141) ; ils sont corrigés en alpha 0.73.12. Les propositions P95 à P119 (quatrième partie : réorganisation du code) sont traitées pour l'alpha 0.73.10, elles aussi sans changement de comportement : mêmes écrans à la lettre, mêmes textes, mêmes écritures dans Grist dans le même ordre, mêmes fichiers exportés (noms et contenus), mêmes droits, même nombre de lectures ; une photographie complète du comportement, prise avant et après, ne montre aucun écart. Le code passe de 31 à 40 fichiers (modules « bis » et « ter » : graphiques, logos, aide, corrections et suivi, lettres, moteur de documents, réglages de l'administration, infirmerie, application du profil), avec un registre des pages, un registre des tables et un objet d'état déclaré en entier. Dix-sept sont réalisées entièrement ; P99 l'est au minimum qu'elle prévoyait ; P97, P101, P110 et P117 le sont en partie, et P98, P100 et P103 avec une réserve, chaque fois parce que la suite changerait le comportement. Les décisions laissées au propriétaire (`docs/NOTE_VERSION_0.73.md`, section 0.73.10) ont été prises le 8 décembre 2026 : sont réalisés en alpha 0.73.13 le repère « aujourd'hui » des effectifs (P100), la date de rentrée comme source de l'année des titres (P101, numéros d'avoir inchangés), le nom du CSV des tableaux de travail (P98), une seule règle de « ma ligne d'utilisateur » (P110), un seul tracé du mot « interface » (P103) et quatre points de P97 (ancien réglage `colonnes` de l'année, deux colonnes de `Candidatures`, renvoi du plan temporaire, secours des trimestres des week-ends) ; restent tels quels, par décision, les listes `COUVERT_TAB` et `COUVERT_COURRIER` (P117) et les délégués cochés d'office ; le réglage « recours » par défaut (P97) n'a pas été tranché. La cinquième partie (P120 à P129 : suites du lot 5) est traitée en alpha 0.73.11, selon les choix du propriétaire, sans aucune table, colonne ni règle d'accès Grist nouvelle, et sans aucun site nouveau contacté par le widget. P122 était déjà décidée (la police Marianne est gardée). Cinq propositions sont réalisées : P120 (police complète des PDF, chargée seulement quand un PDF en a besoin), P125 (politique de sécurité de la page limitée aux dossiers du widget), P126 (liste des webmails autorisés, vide au départ), P127 (lien du webmail court par défaut pour les signalements ; le publipostage ne change pas), P129 (téléphones français sans apostrophe dans les CSV). P123 l'est par sa piste (2) : une veille de la bibliothèque de Grist, dont la première empreinte reste à noter depuis un poste qui joint docs.getgrist.com. P124 et P128, déjà en partie sans objet depuis le retrait de l'installation de secours (alpha 0.73.6), sont seulement documentées. P121 n'est pas réalisée : cdn.sheetjs.com était injoignable depuis le poste de travail. Hors de ce que voit la photographie du comportement, les seuls écarts avec l'alpha 0.73.10 sont ceux de P126 et P127 sur la page Modifications ; un PDF sans lettre étrangère est identique à l'octet près. Ce qui reste à régler et à contrôler par l'établissement est dans `docs/NOTE_VERSION_0.73.md` (section 0.73.11). Les sixième et septième parties (remarques du propriétaire, défauts relevés pendant la rapidité) sont traitées en alpha 0.73.12, selon les choix du propriétaire, sans aucune table, colonne ni règle d'accès Grist nouvelle, et sans aucun site nouveau contacté par le widget : les deux nouveaux réglages (`accueil_profils` et `aide_questions`) sont des clés de `Parametres_generaux`, déjà réservées à l'administration par la règle existante de cette table. Cinq remarques sont réalisées : P130 et P134 ensemble (bas de l'accueil présenté comme le menu ; mode « Organiser l'accueil », avec un réglage par profil posé par l'administration et une préférence par personne par-dessus ; masquer n'est pas interdire), P132 (questions de l'aide modifiées, masquées ou ajoutées par l'administration ; une question modifiée ne suit plus les mises à jour, et l'aide le signale quand son texte d'origine change), P133 (étape « Installer OTP » des premiers pas et de l'aide ; la liste de mise en place de l'administration et l'onglet Synchronisation suivent en alpha 0.73.13) et P137 (totaux, sous-totaux et colonnes calculées dans les tableaux de travail, sans formule libre ; par défaut aucun total, et aucun export existant ne change). Trois sont reportées : P131, P135 (liste des points à établir avec le propriétaire) et P136 (étude et saisine du DPO d'abord). Les quatre défauts P138 à P141 sont corrigés ; P140 refuse l'annulation d'une création quand une autre personne a complété la ligne, et P141 borne l'attente d'un enregistrement à 20 secondes. Hors de ces propositions, la photographie du comportement ne montre aucun écart : mêmes exports, mêmes écritures dans Grist dans le même ordre ; cinq lectures de plus (P139, P140). Ce qui reste à régler, à décider et à contrôler est dans `docs/NOTE_VERSION_0.73.md` (section 0.73.12). Le 8 décembre 2026, le propriétaire a répondu aux questions restées ouvertes (26 réponses, `docs/DECISIONS.md`) ; celles qui changent le comportement sont réalisées en alpha 0.73.13, sans table ni colonne nouvelle, sans site nouveau, avec une seule règle d'accès de plus, à poser à la main par le propriétaire : la clé `webmail_hotes` de `Parametres_generaux` réservée au propriétaire du document (P126). Changent aussi : l'étape « Installer OTP » de la liste de mise en place et le rappel de l'onglet Synchronisation (P133), « Effacer mes filtres mémorisés » qui garde l'accueil organisé et efface vraiment les filtres (P134), plus de limite d'options au départ (P66), l'import FREGATA sans corbeille ni annulation (P82), et P97, P98, P100, P101, P103, P110 (voir plus haut). Ne changent rien au code : P1, P3, P40, P63, P64, P117, P127, P135 (liste à établir par le propriétaire). Restent à faire : P131 (listes d'envoi d'abord) et P136 (étude, puis saisine du DPO ; projets dans `docs/ETUDE_INE_INA.md` et `docs/DOSSIER_DPO.md`). Ce qu'il faut régler et contrôler est dans `docs/NOTE_VERSION_0.73.md` (section 0.73.13). La colonne « État » du tableau récapitulatif résume tout cela.
 
 Les propositions sont rangées en quatre parties : ce qui change la vie des utilisateurs, ce qui rend le widget utilisable par d'autres établissements que Beauregard, ce qui le rend plus rapide, et ce qui rend le code plus facile à faire évoluer. Dans chaque partie, les plus rentables (beaucoup de bénéfice pour peu de travail) viennent en premier. Chaque proposition est numérotée (P1, P2…) pour qu'on puisse en parler, et donne :
 
@@ -24,9 +24,9 @@ Le document compte 141 propositions : 51 pour les utilisateurs, 24 pour la soupl
 
 | N° | Titre | Type | Effort | État |
 |---|---|---|---|---|
-| P1 | Un seul nom pour le service des inscriptions | Utilisateurs | petit | Réalisée (0.73.6) |
+| P1 | Un seul nom pour le service des inscriptions | Utilisateurs | petit | Réalisée (0.73.6), ancienne adresse gardée (décidé) |
 | P2 | Boutons d'enregistrement laissés actifs en consultation seule | Utilisateurs | petit | Réalisée (0.73.6) |
-| P3 | Garde-fou avant la purge des « élèves partis » | Utilisateurs | petit | Réalisée (0.73.2), seuil à choisir |
+| P3 | Garde-fou avant la purge des « élèves partis » | Utilisateurs | petit | Réalisée (0.73.2), confirmation renforcée gardée (décidé) |
 | P4 | Numéro d'un élève sans dossier réutilisé après un retrait | Utilisateurs | petit | Réalisée (0.73.6), une limite |
 | P5 | La sauvegarde oublie les élèves ajoutés sans dossier | Utilisateurs | petit | Réalisée (0.73.6) |
 | P6 | Pensions : un montant mal tapé est enregistré comme 0 € | Utilisateurs | petit | Réalisée (0.73.6) |
@@ -63,7 +63,7 @@ Le document compte 141 propositions : 51 pour les utilisateurs, 24 pour la soupl
 | P37 | Aménagements d'examen : dates de demande et de décision à taper à la main | Utilisateurs | petit | Réalisée (0.73.6) |
 | P38 | Fiche santé : pas de suggestions pour les repères | Utilisateurs | petit | Réalisée (0.73.6) |
 | P39 | Pensions : deux tuiles de filtre rangées sous « Période » | Utilisateurs | petit | Réalisée (0.73.6) |
-| P40 | Deux avoirs peuvent recevoir le même numéro | Utilisateurs | moyen | Réalisée (0.73.6), règle à valider |
+| P40 | Deux avoirs peuvent recevoir le même numéro | Utilisateurs | moyen | Réalisée (0.73.6), règle gardée (décidé) |
 | P41 | Pensions : le CSV, le PDF et l'écran ne donnent pas les mêmes montants | Utilisateurs | moyen | Réalisée (0.73.6), intendance à prévenir |
 | P42 | Transfert des aménagements d'épreuve : un échec peut créer des doublons | Utilisateurs | moyen | Réalisée (0.73.2) |
 | P43 | Récapitulatif des sorties et arrivées appliquées à l'import FREGATA | Utilisateurs | moyen | Réalisée (0.73.2 et 0.73.6) |
@@ -86,10 +86,10 @@ Le document compte 141 propositions : 51 pour les utilisateurs, 24 pour la soupl
 | P60 | Pensions : seuil d'avoir et mentions « BTS » fixes | Établissements | petit | Réalisée (0.73.8) |
 | P61 | Prélèvement : seulement « le 5 » ou « le 10 » | Établissements | petit | Réalisée (0.73.8) |
 | P62 | Notification à la famille : mention d'effacement réécrite par remplacements de texte | Établissements | petit | Réalisée (0.73.8) |
-| P63 | Messagerie et exemples d'adresses propres à l'établissement pilote | Établissements | moyen | Réalisée (0.73.8), adresse de départ gardée |
-| P64 | Autorisations, cahiers et champs : horaires et règles de Beauregard | Établissements | moyen | Réalisée (0.73.8), limites |
+| P63 | Messagerie et exemples d'adresses propres à l'établissement pilote | Établissements | moyen | Réalisée (0.73.8), Mél gardé d'office (décidé) |
+| P64 | Autorisations, cahiers et champs : horaires et règles de Beauregard | Établissements | moyen | Réalisée (0.73.8), limites ; réglage laissé à la vie scolaire (décidé) |
 | P65 | Codes de régime INT, DP, E, MAP figés dans la légende et les couleurs | Établissements | moyen | Réalisée (0.73.8) |
-| P66 | Fiche, onglet Vie scolaire : langues, options et limite écrites en dur | Établissements | moyen | Réalisée (0.73.8), texte des options à faire |
+| P66 | Fiche, onglet Vie scolaire : langues, options et limite écrites en dur | Établissements | moyen | Réalisée (0.73.8 et 0.73.13), pas de limite au départ ; texte des options laissé tel quel (décidé) |
 | P67 | Notes entre services : service déduit du nom du profil | Établissements | moyen | Réalisée (0.73.8) |
 | P68 | Élections : sièges et descriptions des instances écrits dans le code | Établissements | moyen | Réalisée (0.73.8), rangement différent |
 | P69 | Renommer une classe coupe la série des effectifs d'octobre | Établissements | moyen | Réalisée (0.73.8) |
@@ -105,7 +105,7 @@ Le document compte 141 propositions : 51 pour les utilisateurs, 24 pour la soupl
 | P79 | Administration et « Mon accès » : tables lues une à une et relues | Rapidité | petit | Réalisée (0.73.9), lecture du profil inchangée |
 | P80 | La liste des tableaux relit Grist à chaque frappe, tri ou dossier | Rapidité | petit | Réalisée (0.73.9) |
 | P81 | Enregistrer les effectifs d'octobre réécrit aussi l'historique mensuel | Rapidité | petit | Réalisée (0.73.9), un seul « Annuler » |
-| P82 | Ancien import FREGATA copié dans la corbeille, mais pas toujours | Rapidité | petit | Non réalisée : constat dépassé (0.73.2), décision à prendre |
+| P82 | Ancien import FREGATA copié dans la corbeille, mais pas toujours | Rapidité | petit | Réalisée (0.73.13) : plus de corbeille ni d'annulation (décidé) |
 | P83 | Cahiers, week-ends, infirmerie : mêmes calculs refaits pour chaque élève | Rapidité | petit | Réalisée (0.73.9) |
 | P84 | Publipostage : mêmes calculs refaits à chaque champ et à chaque lien | Rapidité | petit | Réalisée (0.73.9) |
 | P85 | Pensions : tous les calculs refaits à chaque frappe ou clic | Rapidité | moyen | Réalisée (0.73.9), page Avoirs inchangée |
@@ -120,27 +120,27 @@ Le document compte 141 propositions : 51 pour les utilisateurs, 24 pour la soupl
 | P94 | Surveillance de la page relancée à chaque petite modification | Rapidité | moyen | Réalisée (0.73.9), sans regroupement par image |
 | P95 | Numéro de version écrit à cinq endroits | Code | petit | Réalisée (0.73.10) |
 | P96 | Petits restes à nettoyer dans le module 01 | Code | petit | Réalisée (0.73.10) |
-| P97 | Code mort et petites incohérences dans l'administration, la vie scolaire et le secrétariat | Code | petit | Réalisée en partie (0.73.10), décisions à prendre |
-| P98 | Fabrication des fichiers CSV écrite deux fois | Code | petit | Réalisée (0.73.10), nom du CSV des tableaux à décider |
+| P97 | Code mort et petites incohérences dans l'administration, la vie scolaire et le secrétariat | Code | petit | Réalisée (0.73.10 et 0.73.13), réglage « recours » non tranché |
+| P98 | Fabrication des fichiers CSV écrite deux fois | Code | petit | Réalisée (0.73.10 et 0.73.13) |
 | P99 | Le PDF des statistiques repose sur un collecteur global | Code | petit | Réalisée au minimum (0.73.10) |
-| P100 | L'effectif de fin de mois est calculé à deux endroits | Code | petit | Réalisée (0.73.10), repère « aujourd’hui » à décider |
-| P101 | Année scolaire des titres recalculée à la main, à partir de deux sources | Code | petit | Réalisée en partie (0.73.10), source unique à décider |
+| P100 | L'effectif de fin de mois est calculé à deux endroits | Code | petit | Réalisée (0.73.10 et 0.73.13) |
+| P101 | Année scolaire des titres recalculée à la main, à partir de deux sources | Code | petit | Réalisée (0.73.10 et 0.73.13), numéros d'avoir inchangés |
 | P102 | Noms qui se recouvrent : P et col | Code | petit | Réalisée (0.73.10) |
-| P103 | Sortir les dessins des logos du module d'état | Code | petit | Réalisée (0.73.10), deux tracés gardés |
+| P103 | Sortir les dessins des logos du module d'état | Code | petit | Réalisée (0.73.10 et 0.73.13), un seul tracé |
 | P104 | Lettres PDF : en-tête, pied et ajustement de taille recopiés | Code | petit | Réalisée (0.73.10) |
 | P105 | Création des tables de suivi recopiée cinq fois | Code | petit | Réalisée (0.73.10) |
 | P106 | Pensions : ordre des lots et petits doublons de noms | Code | petit | Réalisée (0.73.10) |
 | P107 | Module 13 : nom trompeur et ancienne migration à isoler | Code | petit | Réalisée (0.73.10) |
 | P108 | Déclarer toutes les informations d'état au même endroit | Code | moyen | Réalisée (0.73.10) |
 | P109 | Séparer l'accueil et l'aide | Code | petit | Réalisée (0.73.10) |
-| P110 | Réunir les petites copies d'une même opération | Code | moyen | Réalisée en partie (0.73.10), une décision à prendre |
+| P110 | Réunir les petites copies d'une même opération | Code | moyen | Réalisée en partie (0.73.10), « ma ligne » réunie (0.73.13) |
 | P111 | Lignes du journal écrites à la main une dizaine de fois | Code | moyen | Réalisée (0.73.10) |
 | P112 | Ranger les outils communs dans le module des utilitaires | Code | moyen | Réalisée (0.73.10) |
 | P113 | Un registre unique des tables du widget | Code | moyen | Réalisée (0.73.10) |
 | P114 | Module 09 fourre-tout : FREGATA, moteur de correction et formulaire de fiche | Code | moyen | Réalisée (0.73.10) |
 | P115 | Scinder le module 19 (maîtres au pair, candidatures, infirmerie) | Code | moyen | Réalisée (0.73.10) |
 | P116 | Scinder le module 22 (modèles de documents) | Code | moyen | Réalisée (0.73.10) |
-| P117 | Fin du module 28 : usages dispersés | Code | moyen | Réalisée en partie (0.73.10), deux listes gardées |
+| P117 | Fin du module 28 : usages dispersés | Code | moyen | Réalisée en partie (0.73.10), deux listes gardées (décidé) |
 | P118 | Module 20 fourre-tout ; page Administration répartie sur trois modules | Code | grand | Réalisée (0.73.10) |
 | P119 | Déclarer une page à un seul endroit | Code | grand | Réalisée (0.73.10) |
 | P120 | PDF : une police complète, hébergée dans lib/, pour les noms étrangers | Suites du lot 5 | moyen | Réalisée (0.73.11) |
@@ -149,22 +149,30 @@ Le document compte 141 propositions : 51 pour les utilisateurs, 24 pour la soupl
 | P123 | Bibliothèque de Grist chargée sans empreinte | Suites du lot 5 | moyen | Réalisée (0.73.11), piste 2 (veille) ; première empreinte à noter |
 | P124 | Protéger aussi l'installation de secours, et interdire d'afficher le widget ailleurs | Suites du lot 5 | grand | Sans objet en partie (0.73.6) ; le reste documenté (0.73.11) |
 | P125 | Content-Security-Policy : limiter « 'self' » aux dossiers du widget | Suites du lot 5 | petit | Réalisée (0.73.11) |
-| P126 | Webmail : liste fermée des adresses autorisées | Suites du lot 5 | petit | Réalisée (0.73.11), liste vide au départ |
-| P127 | Courriels : moins de données d'élèves dans l'adresse du webmail | Suites du lot 5 | moyen | Réalisée (0.73.11), signalements seulement |
+| P126 | Webmail : liste fermée des adresses autorisées | Suites du lot 5 | petit | Réalisée (0.73.11 et 0.73.13), règle et liste à poser par le propriétaire |
+| P127 | Courriels : moins de données d'élèves dans l'adresse du webmail | Suites du lot 5 | moyen | Réalisée (0.73.11), signalements seulement ; message court gardé (décidé) |
 | P128 | Inventaire des installations de secours et ménage dans lib/ | Suites du lot 5 | petit | Sans objet en partie (0.73.6) ; ménage documenté (0.73.11) |
 | P129 | CSV : écrire les téléphones sans « + » pour éviter l'apostrophe | Suites du lot 5 | petit | Réalisée (0.73.11) |
 | P130 | Accueil : accorder la partie du bas au reste du menu | Remarques du propriétaire | petit | Réalisée (0.73.12) |
-| P131 | Publipostage et tableaux de travail : listes d'envoi préparées, ergonomie du publipostage | Remarques du propriétaire | grand | Reportée (0.73.12) |
+| P131 | Publipostage et tableaux de travail : listes d'envoi préparées, ergonomie du publipostage | Remarques du propriétaire | grand | Décidé : listes d'envoi d'abord (à faire) |
 | P132 | Aide : questions écrites ou modifiées par l'administrateur | Remarques du propriétaire | moyen | Réalisée (0.73.12) |
-| P133 | Mise en place : une étape sur OTP, et OTP dans la documentation | Remarques du propriétaire | moyen | Réalisée (0.73.12), liste de mise en place à décider |
-| P134 | Accueil : déplacer ou masquer des modules, par service | Remarques du propriétaire | grand | Réalisée (0.73.12), deux niveaux |
-| P135 | Visites guidées : les retravailler et détailler certains points | Remarques du propriétaire | moyen | Reportée (0.73.12) : liste à établir |
-| P136 | FREGATA : se servir de l'INE et de l'INA pour rattacher les élèves, d'une année à l'autre | Remarques du propriétaire | grand | Reportée (0.73.12) : étude et DPO |
+| P133 | Mise en place : une étape sur OTP, et OTP dans la documentation | Remarques du propriétaire | moyen | Réalisée (0.73.12 et 0.73.13) |
+| P134 | Accueil : déplacer ou masquer des modules, par service | Remarques du propriétaire | grand | Réalisée (0.73.12 et 0.73.13), deux niveaux ; l'effacement des filtres garde l'accueil |
+| P135 | Visites guidées : les retravailler et détailler certains points | Remarques du propriétaire | moyen | Reportée : liste à établir par le propriétaire (décidé) |
+| P136 | FREGATA : se servir de l'INE et de l'INA pour rattacher les élèves, d'une année à l'autre | Remarques du propriétaire | grand | Décidé : étude, puis saisine du DPO ; rien de programmé |
 | P137 | Tableaux de travail : un peu plus de tableur (totaux…) | Remarques du propriétaire | moyen | Réalisée (0.73.12) |
 | P138 | Six recherches redessinent leur page sans vérifier qu'elle est encore affichée | Suites de la rapidité | petit | Réalisée (0.73.12) |
 | P139 | Dossier scolaire : deux personnes peuvent encore créer la même ligne | Suites de la rapidité | petit | Réalisée (0.73.12) |
 | P140 | « ↶ Annuler » une création supprime la ligne avec ce qu'une autre personne y a saisi | Suites de la rapidité | moyen | Réalisée (0.73.12), annulation refusée |
 | P141 | Deux saisies coup sur coup pour le même élève s'écrasent ou se doublent | Suites de la rapidité | petit | Réalisée (0.73.12), attente bornée |
+| P142 | Le CPE lit et modifie les fiches santé et le carnet de l'infirmerie | Constats du dossier DPO | moyen | À faire, après l'avis du DPO (question B5) |
+| P143 | L'INE et l'INA n'ont pas de protection qui leur soit propre | Constats du dossier DPO | moyen | À faire, après l'avis du DPO (question B7) |
+| P144 | Import FREGATA : écarter aussi les colonnes « RIB » et « Titulaire » | Constats du dossier DPO | petit | À faire |
+| P145 | Tables d'une nouvelle démarche sans protection avant la saisie de leurs règles | Constats du dossier DPO | moyen | À faire |
+| P146 | Note adressée à l'infirmerie, supprimée, lisible dans la corbeille | Constats du dossier DPO | petit | À vérifier par un essai |
+| P147 | Confirmation avant de remplacer un import FREGATA | Suites des décisions du 8 décembre | petit | À décider |
+| P148 | Bandeau d'alerte plus mesuré quand seule une règle de refus manque | Suites des décisions du 8 décembre | petit | À décider |
+| P149 | Année des numéros d'avoir : une seule source | Suites des décisions du 8 décembre | petit | À décider |
 
 ---
 
@@ -175,6 +183,8 @@ Le document compte 141 propositions : 51 pour les utilisateurs, 24 pour la soupl
 - [x] À faire
 
 **Réalisé en alpha 0.73.6.** Le nom affiché tient dans deux constantes du module 01 (`SERVICE_INSCRIPTION` : « Démarche Numérique » ; `SERVICE_COURT` : « DN ») et l'adresse du site dans `ADRESSE_SERVICE`. Tous les libellés les emploient ; les noms internes (`Corrections_DM`…) et les anciennes lignes du journal ne changent pas. Écart : l'adresse reste demarches-simplifiees.fr, la nouvelle n'ayant pas pu être vérifiée (une ligne à changer) ; pas de réglage dans Administration.
+
+**Décidé le 8 décembre 2026 :** le lien d'un dossier garde l'ancienne adresse demarches-simplifiees.fr, tant qu'elle renvoie vers le nouveau site. Rien ne change dans le code ; le jour où elle ne renverra plus, seule `ADRESSE_SERVICE` (module 01) est à changer.
 
 **Constat.** Le service en ligne des inscriptions a changé de nom : il s'appelle aujourd'hui Démarche Numérique. Le widget emploie tour à tour « Démarches Simplifiées » (pied de l'accueil, alerte de synchronisation, une dizaine de réponses de l'aide, badge « Sans dossier Démarches Simplifiées », mention « Donnée Démarches Simplifiées, non modifiable » dans les tableaux), « DS » (« seulement dans DS », « demande de bourse sur DS ») et « DM » (« Corriger DM avec FREGATA », « Enregistrer dans DM », « Corrigée dans DM »). Seul l'écran des premiers pas dit « Démarche Numérique ». Un nouvel utilisateur lit trois noms pour la même chose ; « DM » n'est expliqué nulle part. Enfin, l'onglet Synchronisation fabrique le lien vers un dossier avec l'adresse du site demarches-simplifiees.fr écrite dans le code.
 
@@ -214,6 +224,8 @@ Par ailleurs, dans un tableau de travail, le message « Ce tableau t'est partag�
 - [x] À faire
 
 **Déjà réalisé en alpha 0.73.2 (lot 3).** Purge refusée si aucun dossier n'est reçu, élèves sans dossier exclus, sauvegarde téléchargée avant la purge. Écart : au-delà du seuil (10 lignes ou 30 % d'une table), la purge reste possible avec une confirmation renforcée (taper le nombre de lignes) au lieu de ne plus être proposée. Le seuil reste à choisir avec l'auteur.
+
+**Décidé le 8 décembre 2026 :** pas de blocage au-delà d'un seuil : la confirmation renforcée est gardée (taper le nombre de lignes, au-delà de 30 % d'une table et de 10 lignes : `SEUIL_PURGE_PARTIS`, `PLANCHER_PURGE_PARTIS`). Rien ne change dans le code ; le seuil n'est plus à choisir.
 
 **Constat.** Dans Administration › Données et RGPD, le widget propose de purger les données des élèves « qui ne sont plus dans la démarche ». Il les repère en comparant chaque table aux seuls dossiers que Grist lui a transmis. Si le widget ne reçoit aucun dossier (mauvaise table source, synchronisation interrompue), **tous** les élèves paraissent partis. Les élèves ajoutés sans dossier (depuis FREGATA) sont aussi comptés comme partis. Cette purge ne passe pas par la corbeille : elle ne se rattrape pas.
 
@@ -811,6 +823,8 @@ Par ailleurs, les pages des week-ends, d'un plan de classe et d'un plan temporai
 
 **Réalisé en alpha 0.73.6.** `creerAvoirNumerote` relit les avoirs avant l'ajout, écrit le numéro puis vérifie qu'il est unique ; un compteur (réglage `compteur_avoirs` de `Pension_parametres`) empêche de redonner un numéro supprimé. Si la relecture de contrôle échoue, le message le dit. Reste hors du code : valider la règle avec l'agence comptable.
 
+**Décidé le 8 décembre 2026 :** règle gardée : un numéro n'est jamais redonné, des trous sont possibles. Rien ne change dans le code. Depuis l'alpha 0.73.13 (P101), les titres des avoirs prennent l'année de la date de rentrée, mais les numéros gardent l'année du début du calendrier des tarifs, pour qu'une série ne change pas en cours d'année.
+
 **Constat.** Le numéro d'un nouvel avoir est calculé sur le poste de l'agent, d'après les avoirs que son widget a chargés. Deux agents qui créent un avoir en même temps obtiennent le même numéro. Et supprimer le dernier avoir libère son numéro, qui sera redonné au suivant. Or un numéro d'avoir est une pièce comptable : il devrait être unique et ne jamais resservir.
 
 **Proposition.** Relire la liste des avoirs juste avant l'ajout, calculer le numéro, l'écrire, puis vérifier qu'il n'existe qu'une fois. Garder le plus grand numéro attribué dans un compteur (un réglage), pour ne jamais redonner un numéro supprimé.
@@ -1183,6 +1197,8 @@ Par ailleurs, les pages des week-ends, d'un plan de classe et d'un plan temporai
 
 **Réalisé en alpha 0.73.8.** Réglage « Messagerie » (clé `messagerie` de Parametres_generaux, complétée de `nom`, `lot`, `webmail`) : nom du webmail, adresse, signature, adresses par courriel groupé (40 par défaut), « Pas de webmail ». Il se règle dans un bloc replié en haut de la page Modifications (droit Journal en modification), même avec un journal vide, et sert aussi au publipostage, dont l'adresse saisie ne se perd plus. Les exemples d'adresses reprennent le domaine de la personne connectée (`exempleAdresse`). Écarts : l'adresse de départ reste celle de Mél dans tous les établissements (un réglage absent doit reproduire l'existant, et le widget ne sait pas reconnaître le pilote) ; le lien prérempli garde le format de Mél. Reste ouvert (« À compléter ») : le webmail des autres établissements.
 
+**Décidé le 8 décembre 2026 :** Mél reste proposé d'office partout ; un autre établissement saisit son webmail ou coche « Pas de webmail ». Rien ne change dans le code, et le point « à compléter » (webmail des autres établissements) est clos par ce choix.
+
 **Constat.** Le bouton de la fenêtre « Signaler le changement » ouvre par défaut le webmail ministériel (adresse mel.din.developpement-durable.gouv.fr) et s'appelle « Ouvrir dans Mél (Bnum) ». Le champ « À » propose en exemple une adresse de fonction d'un service précis. La signature n'a aucun champ de saisie : elle ne se règle qu'en modifiant directement une cellule de la table des réglages. Dans l'administration, les champs d'adresse proposent en exemple « prenom.nom@educagri.fr ». Dans le publipostage, la fenêtre des courriels a son propre champ « Adresse du Bnum » : ce qu'on y saisit n'est pas enregistré et se perd à la fenêtre suivante. La taille des courriels groupés (40 adresses par envoi) est fixe, alors que la limite dépend de la messagerie.
 
 **Proposition.** Un réglage « Messagerie » (adresse du webmail, nom affiché du bouton, signature, nombre d'adresses par courriel groupé, 40 par défaut), utilisé aussi par le publipostage ; adresse vide par défaut hors de l'établissement pilote ; exemples d'adresses neutres, ou tirés du domaine de l'adresse de l'installateur. À compléter : quel webmail utilisent les autres établissements visés.
@@ -1198,6 +1214,8 @@ Par ailleurs, les pages des week-ends, d'un plan de classe et d'un plan temporai
 - [x] À faire
 
 **Réalisé en alpha 0.73.8.** Les libellés de départ sont sans horaire ; les heures viennent du renommage (Administration › Formulaire), sinon du nom de la question reliée (`horairesQuestion`, `majLibellesAutorisations`) : textes identiques à Beauregard, sans rien saisir. Les règles « qui est concerné » sont un réglage de la vie scolaire (champ `concerne` de la clé `vie_scolaire`, `regleConcerne`), avec un petit écran sur la page des autorisations. Les en-têtes du cahier d'étude suivent (`entetePresence`). « Adhésion ALESA » et « Demande de bourse papier » ne sont proposés que si l'information est reliée. Écarts et limites : ces deux libellés et les créneaux de départ sont gardés (les créneaux se règlent déjà dans le cahier d'étude) ; le réglage s'ouvre avec le droit Vie scolaire en modification ; un profil qui ne lit pas la vie scolaire applique les règles de départ (ranger le réglage dans Parametres_generaux le rendrait lisible par tous, mais modifiable par la seule Administration : à décider) ; un nom de question qui contient plusieurs heures donne un libellé sans horaire.
+
+**Décidé le 8 décembre 2026 :** le réglage « Qui est concerné » reste avec la vie scolaire, qui le règle elle-même (pas de rangement dans Parametres_generaux). Rien ne change dans le code.
 
 **Constat.** Les libellés de départ des autorisations portent les horaires de l'établissement pilote (« Présent dès 8h (10h le lundi) », « jusqu'à 17h (16h le vendredi) », « 13h–18h30 »). Les champs proposés aux tableaux de travail comprennent « Adhésion ALESA » et « Demande de bourse papier », propres à Beauregard. Les cahiers de la vie scolaire suivent aussi des règles de Beauregard écrites dans le code : les classes post-bac ne sont pas concernées par la « sortie sans cours », les externes par le repas du mercredi, et les présences de 8h et de 17h sont réservées aux classes encadrées ; les en-têtes de colonnes (« Présent dès 8h (10h lundi) »), les créneaux et les abréviations des autorisations sont fixes eux aussi.
 
@@ -1230,6 +1248,10 @@ Par ailleurs, les pages des week-ends, d'un plan de classe et d'un plan temporai
 - [x] À faire
 
 **Réalisé en alpha 0.73.8.** Les langues proposées et le nombre maximal d'options sont des réglages de la fiche établissement (champs `langues` et `optionsMax` de la clé `etablissement` ; 0 = pas de limite), saisis par l'administration sous les options d'une fiche. La limite bloque l'enregistrement d'une option de trop, sauf pour un élève qui en avait déjà plus. Écarts : à Beauregard aussi, une troisième option nouvelle est désormais refusée (valeur de départ : 2) ; le texte de chaque option n'est pas saisi dans le référentiel, faute d'écran pour le modifier (`texteOption` lit un troisième élément du référentiel s'il existe, sinon le texte d'origine, sinon la réponse la plus fréquente des dossiers).
+
+**Décidé le 8 décembre 2026 :** pas de limite (valeur 0) : aucune option n'est refusée, comme avant l'alpha 0.73.8 ; pour le texte des options, aucun écran pour l'instant (le lycée garde ses textes ; ailleurs, le widget reprend la réponse la plus fréquente des dossiers).
+
+**Réalisé en alpha 0.73.13.** `OPTIONS_MAX_DEFAUT` passe de 2 à 0 (module 06). Sur un document sans réglage, `optionsMax()` vaut 0 : la mention « Deux options au maximum. » de la fiche et la phrase « Un élève peut en choisir deux. » de la note « Options demandées » disparaissent d'elles-mêmes, et une troisième option s'enregistre. Un nombre déjà enregistré par l'établissement (champ `optionsMax` de la clé `etablissement`, 2 compris) reste respecté : s'il vaut 2, l'administration met 0 elle-même (fiche, onglet Vie scolaire, « Réglages (administration) »). Vérifié par `t40` ; `t29` et `t37` adaptés (les contrôles de la limite se font avec un réglage de 2).
 
 **Constat.** La liste des langues commence par « Anglais », « Espagnol ». Le texte des options est reconstruit avec une table écrite dans le code (« Tir à l'arc », « Langue des Signes », « Section Européenne »). La limite « Deux options au maximum » est un simple texte, qui n'empêche pas d'en enregistrer trois ; la même limite figure dans la note du graphique « Options demandées ».
 
@@ -1487,9 +1509,13 @@ Par ailleurs, les pages des week-ends, d'un plan de classe et d'un plan temporai
 
 ### P82. Ancien import FREGATA copié dans la corbeille, mais pas toujours
 
-- [ ] À faire
+- [x] À faire
 
-**Non réalisé : constat dépassé, décision à prendre.** Depuis l'alpha 0.73.2 (lot 3), les colonnes nouvelles sont ajoutées d'abord, à part : l'ancien import va toujours à la corbeille et l'import s'annule toujours. Le comportement ne dépend donc plus du fichier. Seul gain réalisé en alpha 0.73.9 : `importerFregata` transmet l'ancien import, qu'il vient de lire, comme état d'avant (`opts.avant`) : la table est lue 2 fois au lieu de 3, corbeille et « ↶ Annuler » inchangés. Remplacer les lignes sans copie dans la corbeille n'est pas fait : l'import ne serait plus annulable ni restaurable, et le texte « qui ira dans la corbeille » deviendrait faux. C'est un changement visible, donc une décision du propriétaire ; il suffirait de passer `{ sansCorbeille: true, sansAnnulation: true }` dans `importerFregata`.
+**Jusqu'à l'alpha 0.73.12 : non réalisé, constat dépassé, décision à prendre.** Depuis l'alpha 0.73.2 (lot 3), les colonnes nouvelles sont ajoutées d'abord, à part : l'ancien import va toujours à la corbeille et l'import s'annule toujours. Le comportement ne dépend donc plus du fichier. Seul gain réalisé en alpha 0.73.9 : `importerFregata` transmet l'ancien import, qu'il vient de lire, comme état d'avant (`opts.avant`) : la table est lue 2 fois au lieu de 3, corbeille et « ↶ Annuler » inchangés. Remplacer les lignes sans copie dans la corbeille n'est pas fait : l'import ne serait plus annulable ni restaurable, et le texte « qui ira dans la corbeille » deviendrait faux. C'est un changement visible, donc une décision du propriétaire ; il suffirait de passer `{ sansCorbeille: true, sansAnnulation: true }` dans `importerFregata`.
+
+**Décidé le 8 décembre 2026 :** l'ancien import n'est plus copié dans la corbeille ; en contrepartie, un import FREGATA ne s'annule plus par « ↶ Annuler » : en cas d'erreur, on réimporte le bon fichier.
+
+**Réalisé en alpha 0.73.13.** `importerFregata` (module 09) remplace les lignes par `appliquerActions(actions, { sansCorbeille: true, sansAnnulation: true })` ; l'état d'avant (`lue`, passé à `opts.avant` depuis P89) n'est plus transmis. Les colonnes nouvelles sont toujours ajoutées d'abord, à part, et les contrôles du fichier ne changent pas (en-têtes requis, fichier trop court à confirmer, colonnes absentes signalées). La page le dit avant l'import, sur sa propre ligne sous le bouton (`#f-definitif`, « Avant d'importer : » suivi de `MSG_IMPORT_DEFINITIF`, ou de `MSG_PREMIER_IMPORT_DEFINITIF` avant le premier import) ; la confirmation d'un fichier trop court porte `MSG_IMPORT_DEFINITIF` au lieu de « (qui ira dans la corbeille) » ; le message de fin ajoute « · « ↶ Annuler » ne défait pas un import » ; la question sec01 de l'aide le dit. Aucune confirmation par clic n'est ajoutée à chaque import (à décider si on la veut : le mécanisme `S.fregAttente` pourrait la porter quand un import est en place). Vérifié par `t40` (second import : corbeille +0 au lieu de +205, aucune annulation proposée, même contenu et mêmes refus) ; `t36` adapté.
 
 **Constat.** À chaque nouvel import FREGATA, l'ancien est remplacé. Quand l'export n'apporte pas de colonne nouvelle, toutes les lignes de l'ancien import sont copiées une à une dans la corbeille et l'import peut être annulé par « ↶ Annuler ». Quand une colonne nouvelle apparaît, rien n'est copié et l'import ne s'annule pas. Le comportement dépend donc du fichier, et la corbeille grossit d'un export entier à chaque import.
 
@@ -1741,6 +1767,10 @@ Par ailleurs, les pages des week-ends, d'un plan de classe et d'un plan temporai
 
 **Réalisé en partie en alpha 0.73.10.** Le code mort est retiré : les informations `S.identifieSansEcriture`, `S.etapesDemarrage` et `S.plansAvant`, la liste vide `ANCIENNES_CLES_PARAM` (et le titre de section devenu faux), le filtre toujours vrai de `normaliserPlan`, le paramètre inutilisé de `nomInvite` et celui de `brancherReperes`, l'entrée « courrier » de `iconeDoc` ; la ligne du README sur `demarrerNotes` est corrigée (module 26). Le type de règle « autoriser » est gardé : le constat était inexact, il sert à la règle des colonnes d'archivage et de signalement du journal. Le reste changerait le comportement et attend une décision du propriétaire : l'ancien réglage `colonnes` de l'année, encore enregistré ; les deux colonnes de `Candidatures` jamais écrites ; le renvoi de la page d'un plan temporaire vers les cahiers ; la valeur de secours des trimestres dans la page des week-ends ; la condition toujours vraie qui coche les délégués d'office (`destinataires`) ; la valeur par défaut du réglage « recours ».
 
+**Décidé le 8 décembre 2026 :** les quatre restes sont corrigés dans une petite version (ancien réglage de l'année, deux colonnes de `Candidatures` jamais remplies, retour depuis un plan temporaire, valeur de secours des week-ends) ; les délégués restent cochés d'office parmi les convoqués d'un conseil de discipline, comme aujourd'hui. Le réglage « recours » sans valeur par défaut n'a pas été tranché.
+
+**Réalisé en alpha 0.73.13.** (1) `ANNEE` n'a plus `colonnes` par défaut et `anneeSure` ne le garde que s'il est déjà enregistré (module 20) : un document neuf ne l'écrit plus, un document qui l'a le garde tel quel. Réserve : il est encore lu, en secours, par `calculerCorrespondance` (module 28) pour une information du formulaire sans lien enregistré ; cette lecture est gardée, pour ne pas casser la correspondance d'un document venu d'avant l'alpha 0.71 (à retirer plus tard si la clé `annee` du lycée n'a pas de `colonnes` rempli). (2) `assurerTablesCandInf` (module 19) ne crée plus `Resp` ni `Commentaire` dans un document neuf ; `majCandidature` n'écrit `Resp` que s'il est rempli ; aucun code ne lit `Commentaire`, `Resp` n'est lu qu'avec une valeur vide par défaut (clé de `S.cand`) ; les documents existants gardent leurs colonnes, et « Compléter l'installation » ne crée cette table que si elle manque. (3) `vuePlanTemp` sans plan temporaire ouvert renvoie vers `vuePlans` (la liste des plans). (4) `trimestresWE()` (module 15), utilisé par `vueWeekends`, `trimestreDe`, `enTrimestre` et `nuitsAnneeWE` : les trimestres des tarifs, ou à défaut (tarifs non lus, liste absente ou vide) ceux de départ de `tarifsNeutres` (T1 de la rentrée au 18 décembre, T2 du 4 janvier au 31 mars, T3 du 1er avril au 30 juin), le secours que `trimestreDe` et `enTrimestre` prenaient déjà sans tarifs. Délégués : la condition toujours vraie de `destinataires` (module 18) devient `?? true`, même résultat. Vérifié par `t40` ; `t35` adapté (candidature sans `Resp`).
+
 **Constat.** Plusieurs restes ne servent plus ou se trompent discrètement :
 - administration : deux informations d'état écrites mais jamais lues ; un troisième type de règle (« autoriser ») traité mais jamais employé ; une lecture de secours d'anciens réglages devenue inutile depuis l'alpha 0.73, sous un titre de section désormais faux ; un ancien réglage de l'année encore enregistré ;
 - vie scolaire : un filtre qui garde toujours tout ; deux paramètres inutilisés ; une information d'état jamais lue ni écrite ; deux colonnes de la table des candidatures jamais écrites ; la page d'un plan temporaire renvoie aux cahiers au lieu de la liste des plans quand aucun plan n'est ouvert ; la page des week-ends lit les trimestres sans valeur de secours ;
@@ -1760,6 +1790,10 @@ Par ailleurs, les pages des week-ends, d'un plan de classe et d'un plan temporai
 - [x] À faire
 
 **Réalisé en alpha 0.73.10, avec une réserve.** `telechargerCSV` est appuyée sur `telechargerTexte` (les deux au module 02 : même nom, même type, même message si le navigateur bloque), et `telechargerTexte` accepte une fonction qui fabrique le texte, appelée dans son `try`. Tous les CSV passent par `celluleCSV` et `texteCSV`. Un seul outil nettoie les noms de fichiers, `nomDeFichier` (quinze copies réunies), pour tous les exports sauf le CSV des tableaux de travail : sa règle (seuls `\ / : * ? " < > |` remplacés) est gardée, car l'aligner changerait le nom du fichier (« Essai: tableau » donne « Essai_ tableau.csv », il donnerait « Essai_tableau.csv » comme l'export Excel). Décision à prendre : aligner ce CSV sur l'Excel (il faudrait adapter la référence de `t24`). (Premier temps en alpha 0.73.5 : le CSV des tableaux de travail passait déjà par `telechargerCSV`, pour que ses cellules soient neutralisées.)
+
+**Décidé le 8 décembre 2026 :** le CSV d'un tableau de travail est aligné sur le nom de l'export Excel.
+
+**Réalisé en alpha 0.73.13.** `exporterCSV` (module 08) nomme le fichier par `nomDeFichier` (module 02), comme `excelTableau` : « Essai: tableau » donne « Essai_tableau.csv » (avant : « Essai_ tableau.csv »). Le contenu ne change pas. Vérifié par `t40` (quatre titres) ; `t24` et `t26` adaptés.
 
 **Constat.** Le module des tableaux de travail fabrique ses fichiers CSV lui-même (même séparateur, même marque d'encodage, même téléchargement) au lieu d'utiliser l'outil commun du module 10, avec une autre règle pour nettoyer le nom du fichier. L'outil commun répète lui-même la mécanique de téléchargement d'un autre outil du module 20.
 
@@ -1793,6 +1827,10 @@ Par ailleurs, les pages des week-ends, d'un plan de classe et d'un plan temporai
 
 **Réalisé en alpha 0.73.10, avec une réserve.** Une seule fonction parcourt les douze mois, `effectifsDesMois(auj, repere)` (module 06) ; le tableau des effectifs et l'effectif pluriannuel l'utilisent (`effectifsMensuelsEnCours`, module 07), avec le même nombre de calculs dans le même ordre ; l'ancien et le nouveau calcul ont été comparés à 33 120 instants dans cinq fuseaux horaires. Chaque page garde son repère « aujourd'hui » : le tableau compare les mois à minuit en temps universel du jour local, l'effectif pluriannuel à l'instant présent. Les réunir changerait l'affichage autour de minuit (68 instants sur l'année à Paris, 368 en Guadeloupe, 484 à Nouméa) : décision à prendre (se caler sur le tableau des effectifs ; il faudrait alors adapter la référence de `t33`).
 
+**Décidé le 8 décembre 2026 :** l'onglet « Effectif pluriannuel » se cale sur le tableau des effectifs.
+
+**Réalisé en alpha 0.73.13.** `effectifsDesMois(auj = aujourdhuiUTC())` (module 06) n'a plus de paramètre `repere` : les mois sont comparés au jour local, à minuit en temps universel, et `effectifsMensuelsEnCours` (module 07) l'appelle comme le tableau des effectifs. Vérifié par `t40` avec une horloge simulée (204 instants autour de minuit, quatre fuseaux : aucun écart entre les deux pages ; avant, 12 à 27 instants en écart sur 51 selon le fuseau) ; `t33` adapté.
+
 **Constat.** Le tableau des effectifs et l'onglet d'octobre parcourent chacun les douze mois scolaires, avec deux façons de prendre « aujourd'hui » (minuit en temps universel d'un côté, heure locale de l'autre). Un écart reste possible autour de minuit et en fin de mois.
 
 **Proposition.** Une seule fonction qui donne, pour chaque mois, la date retenue et l'effectif ; les deux pages l'utilisent.
@@ -1808,6 +1846,10 @@ Par ailleurs, les pages des week-ends, d'un plan de classe et d'un plan temporai
 - [x] À faire
 
 **Réalisé en partie en alpha 0.73.10.** Les six recalculs à la main de l'année des titres de l'intendance passent par deux outils, `anneeDebutTarifs()` (« 2026 ») et `anneeTarifs()` (« 2026-2027 ») (module 11), y compris la numérotation des avoirs (`anneeAvoir` supprimée ; les numéros « AV-2026-… » ne changent pas). Les titres fondés sur la date de rentrée (PDF des tarifs, champ `{annee_scolaire}`, accueil, effectif et son PDF, onglets d'octobre et pluriannuel) passent par `anneeScolaire()`, rangée au module 01 à côté de `DATE_RENTREE`. Les deux sources (début de la première période des tarifs, date de rentrée) sont gardées : n'en garder qu'une changerait un titre quand le calendrier des tarifs ne commence pas l'année de la rentrée. Décision à prendre : laquelle fait foi.
+
+**Décidé le 8 décembre 2026 :** la date de rentrée fait foi partout ; le changement ne doit pas toucher la numérotation des avoirs en cours d'année.
+
+**Réalisé en alpha 0.73.13.** Les titres des pensions, du bilan, des PDF de lots, des avoirs et l'en-tête du tableau des tarifs passent par `anneeScolaire()` (module 01), comme le PDF des tarifs, `{annee_scolaire}` et l'accueil ; les noms des fichiers CSV et PDF de la liste des avoirs par `anneeRentree()` (module 01, nouvelle). `anneeTarifs` est retirée. **Numéros d'avoir** : ils gardent l'année du début de la première période des tarifs (`anneeDebutTarifs`, module 11, sans changement de code), si bien qu'une série « AV-2026-… » commencée continue jusqu'au bout, même si la date de rentrée est modifiée en cours d'année ; les numéros donnés ne sont jamais réécrits et le suivant reste unique (maximum de la liste et du compteur, plus un : P40). Quand le calendrier des tarifs et la rentrée tombent la même année (cas du lycée et du banc), titres et numéros sont identiques à l'alpha 0.73.12 ; sinon, seuls les titres changent. Choix à faire valider par le propriétaire ; autre piste : prendre l'année de rentrée pour une série nouvelle seulement, quand aucun avoir de l'année n'existe encore. Vérifié par `t40` (calendrier 2025, rentrée 2026 : titres « 2026-2027 », avoirs AV-2025-001 et 002 ; rentrée passée à 2027 en cours d'année : numéro suivant AV-2025-003) ; `t37` adapté.
 
 **Constat.** Le texte « 2026-2027 » des titres de l'intendance est recomposé à la main à partir de la date de début du premier trimestre, dans six endroits (pensions, bilan, PDF des lots, avoirs, tarifs, numérotation des avoirs), alors que le PDF des tarifs se fonde sur la date de rentrée. Les deux sources peuvent donner deux années différentes.
 
@@ -1840,6 +1882,10 @@ Par ailleurs, les pages des week-ends, d'un plan de classe et d'un plan temporai
 - [x] À faire
 
 **Réalisé en alpha 0.73.10.** Les tracés et les fonctions des logos sont dans un module à part, placé juste avant le module d'état (module 03 bis, `03_section_03b_logos_interface_beau_regard.js`) ; le module 04 passe d'environ 71 à 42 Ko. Le mot « interface » reste dessiné deux fois (logo de l'accueil, logo d'un espace) : les réunir changerait le dessin. Décision à prendre, si l'on veut un seul tracé.
+
+**Décidé le 8 décembre 2026 :** un seul dessin du mot « interface » pour les deux logos (accueil et espace).
+
+**Réalisé en alpha 0.73.13.** `TRACE_INTERFACE` (au centième, le plus net) sert aux deux logos ; le logo d'un espace (`TRACES_ESPACE.interfaceBR`) le reprend, suivi de `TRACE_BEAU_REGARD_LIGNE` (« beau regard » sur une ligne, mêmes positions) ; l'ancienne copie arrondie au dixième est retirée (écart d'au plus 0,05 unité, 0,02 pixel à la taille de la barre). Logos de l'accueil identiques ; dans Chromium (`t40`), logo d'espace : 17 pixels nettement différents sur 4 567 pixels d'encre.
 
 **Constat.** Le module qui porte l'état et toute la navigation pèse 71 Ko, dont une soixantaine pour les tracés des logos (onze lignes de 2 600 à 7 300 caractères). Elles gênent la lecture, les recherches et les comparaisons de versions. Le mot « interface » y est dessiné deux fois.
 
@@ -1953,6 +1999,10 @@ Par ailleurs, les pages des week-ends, d'un plan de classe et d'un plan temporai
 
 **Réalisé en partie en alpha 0.73.10.** Chaque copie a été comparée à la nouvelle fonction avant d'être remplacée (`t37` garde les anciennes comme référence). Sont réunis : retrait des accents (`sansAccents` s'appuie sur `norm` ; le caractère invisible de `lettreSimple` est réécrit), pluriel (`pl`), objet simple (`estDicoJSON`), textes relus (`texteRelu`, `textesRelus`, `textesDeListe`), couleur en trois nombres (`rgbDe`), échelle des axes (`pasAxe`, `echelleAxe`), test « valeur vide » (`vide()`, 21 endroits), classes et régimes présents, élève d'après son numéro (`eleveParId`, `eleveDossier`), palette des années (`PALETTE_ANNEES`), expression de contrôle d'adresse (`ADRESSE_UTILISATEUR`). Ne sont pas réunis : `categorieAuto`, qui ne donne pas le même résultat (« ẞ » donne « SS » d'un côté, rien de l'autre) ; les trois recherches de « ma ligne d'utilisateur », qui suivent trois règles différentes (adresse coupée ou non, garde sur la personne connectée, cas de l'utilisateur unique) : décision à prendre sur la règle qui fait foi ; la confirmation en deux clics et la liste ordonnée en brouillon, motifs d'écran plus longs dont l'égalité à la lettre n'a pas pu être prouvée sans un travail dédié.
 
+**Décidé le 8 décembre 2026 :** partout, la règle qui décide déjà des droits à l'ouverture : espaces et majuscules ignorés, une adresse vide ne correspond à personne, et si une seule ligne est visible, c'est celle de la personne.
+
+**Réalisé en alpha 0.73.13.** Un seul outil, `maLigneUtilisateur(utilisateurs, moi)` avec `adresseComparable` (module 17), utilisé par `chargerProfil` (droits à l'ouverture), `vueAdmin` (avertissement « ton adresse est enregistrée… » et « Corriger », mention « toi », confirmation avant de retirer sa propre ligne), `vueAcces` et, pour que la règle vaille partout, `varsModele` (champ `{utilisateur}`, module 14 bis). Précision faite à la relecture, conforme au contrôle du module 30 (`chargerProfilControle`, inchangé) : la seule ligne visible n'est la sienne que si l'adresse n'a pas pu être lue (rôle Lecteur) ; une adresse connue ne prend jamais la ligne d'une autre adresse ni une ligne sans adresse. « Corriger » n'est proposé que pour la même adresse écrite autrement. Droits identiques à l'alpha 0.73.12 pour les dix comptes du banc (`t40`). Restent à part, comme en alpha 0.73.10 : `categorieAuto`, la confirmation en deux clics et la liste ordonnée en brouillon.
+
 **Constat.** Plusieurs petites opérations sont écrites plusieurs fois : retrait des accents (quatre versions, dont une contient des caractères invisibles fragiles au copier-coller), test « objet simple » (trois fois), conversion d'une couleur en trois nombres (quatre fois), calcul de l'échelle d'un axe de graphique (trois fois), test « valeur vide » (une quinzaine de fois), liste des classes présentes (quatre modules), deux palettes de couleurs presque identiques. Dans l'administration s'ajoutent des motifs plus longs : la confirmation en deux clics (quatre fois), la gestion d'une liste ordonnée en brouillon (classes et régimes : monter, descendre, retirer, annuler, enregistrer), la recherche de la ligne de la personne connectée dans la liste des utilisateurs (quatre fois), l'expression qui contrôle une adresse électronique (deux fois).
 
 **Proposition.** Une fonction par besoin dans le module des utilitaires et une palette nommée pour les statistiques ; pour l'administration, un outil de confirmation en deux clics, un outil de liste ordonnée en brouillon, un outil « ma ligne d'utilisateur » et une seule expression de contrôle d'adresse.
@@ -2064,6 +2114,8 @@ Par ailleurs, les pages des week-ends, d'un plan de classe et d'un plan temporai
 - [x] À faire
 
 **Réalisé en partie en alpha 0.73.10.** Chaque complément est rangé dans le module de son chapitre et appelé directement : fiche élève (06), statistiques (07), tableaux de travail (08), intendance (13), infirmerie (19 bis), publipostage (23). Les onglets de la fiche appellent eux-mêmes les réponses du formulaire : plus aucun onglet n'est remplacé au chargement, et leur HTML est le même qu'avant, avec et sans formulaire relié. L'information « pour compatibilité » (`S.alias`) est supprimée. Les deux listes `COUVERT_TAB` et `COUVERT_COURRIER` restent écrites à la main : les clés du formulaire ne correspondent pas une à une aux catalogues, et les calculer risquerait d'ajouter ou de retirer des colonnes ou des champs proposés. Décision à prendre : les garder ainsi, ou écrire une table de correspondance explicite.
+
+**Décidé le 8 décembre 2026 :** les deux listes `COUVERT_TAB` et `COUVERT_COURRIER` restent écrites à la main ; à tenir à jour quand un champ s'ajoute. Rien ne change dans le code.
 
 **Constat.** La dernière partie du module formulaire mêle statistiques, intendance, courriers, infirmerie et fiche élève. Elle remplace au chargement cinq onglets de la fiche définis dans le module des élèves, ce qui dépend de l'ordre des fichiers. Deux listes y recopient à la main les champs déjà proposés ailleurs. Une information est écrite « pour compatibilité » mais n'est lue nulle part.
 
@@ -2215,6 +2267,10 @@ Ces points sont restés ouverts après le lot 5 de sécurité. Ils ne sont pas d
 
 **Réalisé en alpha 0.73.11.** Une liste des hôtes de webmail autorisés (clé `webmail_hotes` de `Parametres_generaux`) se règle dans le bloc « Réglages de la messagerie » de la page Modifications, au même endroit que le webmail, par un profil qui a le journal et l'administration en modification. Écart avec la proposition (choix du propriétaire) : **la liste est vide au départ**, pour ne rien casser : tout webmail https s'ouvre comme avant, et un conseil invite l'administration à la remplir. Remplie, seul un hôte de la liste, comparé à l'identique (`webmail.exemple.fr.pirate.com` n'est pas `webmail.exemple.fr`), s'ouvre : pour tout autre, les boutons du webmail sont désactivés avec un message clair, dans la fenêtre « Signaler » comme dans les courriels du publipostage, et l'adresse n'est pas enregistrée ; « Ma messagerie » reste possible. Une liste qui n'a pas pu être lue n'ouvre rien. Aucune règle Grist n'est ajoutée : la règle existante de `Parametres_generaux` laisse écrire `messagerie` avec le journal, mais la nouvelle clé seulement avec l'administration. **Limite** : un profil qui a les deux en modification (l'Administrateur de départ) peut changer l'adresse du webmail et la liste ; pour l'empêcher, il faudrait réserver `webmail_hotes` au seul propriétaire du document par une règle Grist (décrite dans `docs/DOCUMENTATION_CODE.md`, non ajoutée sans décision).
 
+**Décidé le 8 décembre 2026 :** le propriétaire remplit la liste (webmail du lycée) et ajoute dans Grist la règle qui réserve la clé `webmail_hotes` au seul propriétaire du document ; l'Administrateur règle encore l'adresse du webmail, mais seulement parmi ceux de la liste.
+
+**Réalisé en alpha 0.73.13.** Le widget ne pose pas ses règles lui-même : `REGLES` (module 17) reçoit une ligne de plus, en **dernière** position du bloc `Parametres_generaux` (après `newRec.Cle != rec.Cle`) : `rec.Cle == "webmail_hotes" and user.Access != OWNER`, C U D refusés. Toutes les lignes du bloc ne font que refuser (le refus d'une seule suffit) : la place ne change pas l'effet ; la dernière est la plus simple à ajouter à un bloc déjà saisi. Tant qu'elle manque, la vérification signale « ligne 5 manquante » (installation à compléter : étape « Protéger les données » décochée, bandeau de l'accueil du propriétaire). Côté widget (module 10) : `blocWebmailsHTML` n'offre la modification de la liste qu'au propriétaire, reconnu par `lireProprioDocument` (règles d'accès lisibles, `lireRegles().lisible`, comme au module 30 ; gardé dans `S.proprioDocument`, une lecture par session, remis à `null` après l'installation ; une lecture en échec n'est pas gardée) ; les autres voient la liste en lecture, avec « Seul le propriétaire du document peut changer cette liste. » ; libellé, conseil et `refusWebmail` disent « propriétaire du document ». La restauration de `Parametres_generaux` par un autre compte (`apercuRestauration`, module 20) garde les lignes `webmail_hotes` en place, sans reprendre celles de la sauvegarde, et le dit ; sinon Grist refusait toute la table. Vérifié par `t40` avec les règles simulées (propriétaire accepté, Administrateur non propriétaire refusé, Secrétariat refusé ; `messagerie` inchangée) ; `t38` adapté. À faire par le propriétaire : poser la ligne dans Grist et remplir la liste (`docs/NOTE_VERSION_0.73.md`, section 0.73.13).
+
 **Constat.** Depuis l'alpha 0.73.5, l'adresse du webmail doit être en https, avoir un nom d'hôte valide, et l'hôte qui s'ouvrira s'affiche à côté du bouton. Mais n'importe quel site en https reste accepté : une personne qui a le droit d'écrire le réglage « messagerie » peut y mettre un faux webmail, qui recevrait l'objet et le texte des signalements (noms d'élèves, changements). L'audit proposait une liste fermée ; elle n'a pas été faite, pour que d'autres établissements puissent utiliser leur propre webmail.
 
 **Proposition.** Une liste des hôtes autorisés, réglée par l'administration (par défaut : celui de l'établissement pilote), avec un avertissement bloquant pour tout autre hôte. Décider d'abord quels hôtes y mettre.
@@ -2230,6 +2286,8 @@ Ces points sont restés ouverts après le lot 5 de sécurité. Ils ne sont pas d
 - [x] À faire
 
 **Réalisé en alpha 0.73.11, par la seconde piste (message court).** Pour les signalements (fenêtre « Signaler » de la page Modifications), un réglage « Contenu mis dans le lien du webmail », dans le bloc « Réglages de la messagerie ». « Court », **par défaut** : l'adresse qui ouvre le webmail ne contient qu'un objet et un message sans nom d'élève ni détail du changement (« Changement dans le dossier d'un élève de 2nde B : voir le journal des modifications du widget ») ; le message complet reste affiché dans la fenêtre, avec un bouton « Copier le message complet ». « Complet » : le comportement de l'alpha 0.73.10, à la lettre. « Ouvrir avec ma messagerie » prend toujours le message complet : il ne passe ni par l'historique du navigateur ni par un serveur web. Écart avec la proposition : le publipostage (courriels aux familles, module 23) ne change pas, car son message **est** le courrier destiné à la famille ; le raccourcir le viderait de son sens.
+
+**Décidé le 8 décembre 2026 :** les destinataires des signalements ont accès au journal des modifications du widget : le message court reste le réglage du lycée. Rien ne change dans le code.
 
 **Constat.** Pour préremplir un message, le widget met l'objet et le texte dans l'adresse qui ouvre le webmail. Cette adresse peut rester dans l'historique du navigateur et dans les journaux du serveur de messagerie. C'est un choix assumé au lot 5 (seul moyen de préremplir, liaison chiffrée, même serveur que celui qui garde le message), mais le texte d'un signalement contient le nom de l'élève et le détail du changement.
 
@@ -2279,7 +2337,7 @@ Ces points sont restés ouverts après le lot 5 de sécurité. Ils ne sont pas d
 
 ## 6. Remarques du propriétaire (4 décembre 2026)
 
-Huit remarques faites par le propriétaire après avoir utilisé l'alpha 0.73.8. Cinq sont réalisées en alpha 0.73.12, selon les choix du propriétaire : P130 et P134 ensemble (bas de l'accueil, organisation de l'accueil), P132 (aide réglable), P133 (étape « Installer OTP ») et P137 (totaux des tableaux de travail). Trois sont reportées : P131, P135 (liste des points à établir avec le propriétaire) et P136 (étude et DPO d'abord). Les pièces jointes à ces remarques (installation d'OTP, clé d'API de Grist, jeton d'API de Démarche Numérique) sont résumées dans `docs/INSTALLATION_OTP.md`.
+Huit remarques faites par le propriétaire après avoir utilisé l'alpha 0.73.8. Cinq sont réalisées en alpha 0.73.12, selon les choix du propriétaire : P130 et P134 ensemble (bas de l'accueil, organisation de l'accueil), P132 (aide réglable), P133 (étape « Installer OTP ») et P137 (totaux des tableaux de travail). Trois sont reportées : P131, P135 (liste des points à établir avec le propriétaire) et P136 (étude et DPO d'abord). Le 8 décembre 2026, le propriétaire a décidé de la suite : P133 et P134 sont complétées en alpha 0.73.13 (étape OTP de la liste de mise en place et rappel de l'onglet Synchronisation ; effacement des filtres qui garde l'accueil organisé) ; P131 commencera par les listes d'envoi ; P135 attend la liste des points établie par le propriétaire ; P136 commence par une étude, puis la saisine du DPO. Les pièces jointes à ces remarques (installation d'OTP, clé d'API de Grist, jeton d'API de Démarche Numérique) sont résumées dans `docs/INSTALLATION_OTP.md`.
 
 ### P130. Accueil : accorder la partie du bas au reste du menu
 
@@ -2302,6 +2360,8 @@ Huit remarques faites par le propriétaire après avoir utilisé l'alpha 0.73.8.
 - [ ] À faire
 
 **Reporté (alpha 0.73.12).** Choix du propriétaire : pas dans ce groupe. À découper (listes d'envoi d'abord, ergonomie du publipostage ensuite), à faire avec le propriétaire sur des cas réels.
+
+**Décidé le 8 décembre 2026 :** on commence par les listes d'envoi : une liste nommée d'élèves, faite à partir d'un tableau de travail, d'une classe, d'un régime ou à la main, réutilisable dans le publipostage, avec un bouton « Écrire à ces élèves ». L'ergonomie du publipostage vient ensuite. Pas encore commencé.
 
 **Lien avec la rapidité (alpha 0.73.9).** P84 et P93 sont réalisées : les textes des courriels sont préparés une fois par affichage de la fenêtre (`mailsPrepares`), l'index des champs est tenu le temps d'un traitement (`avecIndexTenu`) et les valeurs sont calculées une fois par destinataire. Une liste d'envoi devra passer par ces mêmes fonctions, et tout ce qu'elle garderait en mémoire devra être oublié au changement de profil (`oublierMemoires`, module 30).
 
@@ -2341,6 +2401,10 @@ Huit remarques faites par le propriétaire après avoir utilisé l'alpha 0.73.8.
 
 **Réalisé en alpha 0.73.12**, points 1 et 2 ; point 3 en partie. Une étape « Installer OTP » vient après « Bienvenue », avant « Les dossiers » (huit étapes au lieu de sept). Elle reprend `docs/INSTALLATION_OTP.md` en quatre parties (installer OTP ; jeton de Démarche Numérique : une démarche, lecture seule, réseaux d'OTP, durée de moins d'un an ; clé d'API de Grist ; saisie dans OTP, « Tester la connexion », première synchronisation), en texte simple échappé, rédigé une seule fois (`OTP_PROCEDURE`, module 05 bis). Le widget n'a aucun champ pour les clés (vérifié par `t39`). L'adresse d'OTP et les réseaux sont écrits en texte, sans lien, « à vérifier dans la documentation d'OTP ». L'étape se valide d'elle-même quand la table `Demarche_<numéro>_champs` existe et contient des dossiers (`etatOTP`), avec un « Vérifier de nouveau ». L'aide (chapitre « Mise en place ») reprend la même procédure en cinq questions (mep09 à mep13) ; mep01, adm01 et adm12 citent OTP. `docs/GUIDE_FONCTIONNEL.md` a la procédure (chapitre 3). Écarts : la liste de mise en place de l'administration (`etapesDemarrage`) et l'onglet Synchronisation ne sont pas modifiés (décision à prendre : cela changerait le compte des étapes de cette liste et le rappel de l'accueil) ; de `Sync_metadata`, seules les colonnes que le widget lit sont décrites, le reste est « à compléter ».
 
+**Décidé le 8 décembre 2026 :** les deux : une étape dans la liste de mise en place de l'administration, et un rappel dans l'onglet Synchronisation.
+
+**Réalisé en alpha 0.73.13.** `etapesDemarrage` (module 17 bis) commence par l'étape `otp`, « Installer OTP », cochée quand `etatOTP` (module 29, même contrôle que les premiers pas) trouve des dossiers ; aucune lecture de plus quand les dossiers sont déjà reçus. Le détail dit « table absente » ou « table vide ». Son bouton « Voir la marche à suivre » ouvre l'aide, chapitre « Mise en place » (mep09 à mep13), par `ouvrirAideChapitre`. Le décompte passe à dix étapes obligatoires (onze avec l'étape facultative) ; le rappel de l'accueil et la question adm01 citent OTP, et la visite de l'administration dit que le bouton de chaque étape ouvre « le bon écran ou la marche à suivre ». L'onglet Synchronisation (`ongletSynchro`) a une partie « OTP, l'outil de synchronisation » (texte échappé, adresses « à vérifier dans la documentation d'OTP », `OTP_CLES`), sans champ ni lien, avec un bouton branché par `brancherSynchro`. Vérifié par `t40` ; `t12` et `t28` adaptés. Reste « à compléter » : ce qu'OTP écrit dans `Sync_metadata`.
+
 **Constat.** La mise en place guidée (premiers pas) suppose que la table des dossiers existe déjà. Elle n'explique pas comment installer OTP, le widget qui synchronise Démarche Numérique vers Grist, ni comment obtenir les deux clés qu'il demande. La documentation ne décrit pas non plus cette étape, alors que tout le fonctionnement en dépend.
 
 **Proposition.**
@@ -2360,6 +2424,10 @@ Huit remarques faites par le propriétaire après avoir utilisé l'alpha 0.73.8.
 - [x] À faire
 
 **Réalisé en alpha 0.73.12**, avec P130. Mode « Organiser l'accueil » (`S.accOrganiser`, dans la page d'accueil, sans page nouvelle) : poignée de glisser-déposer limitée à l'espace, boutons ↑ ↓ (clavier, tactile ; focus gardé, position annoncée), « Masquer » / « Afficher », « Enregistrer », « Revenir à l'ordre d'origine », « Revenir au réglage du profil », « Fermer ». Deux niveaux : le réglage d'un profil (clé `accueil_profils` de `Parametres_generaux`, `{ profil: { espace: { ordre, masquees } } }`, réservée à l'administration par la règle existante ; proposé seulement avec l'administration en modification et les profils activés ; relu juste avant l'écriture et fusionné ; 60 000 caractères au plus) ; la préférence de la personne par-dessus, espace par espace (`accueilPerso`, ajouté aux filtres mémorisés `FILTRES_MEMO`). Masquer n'est pas interdire : seules les tuiles que le profil voit déjà sont rangées ou masquées ; une tuile inconnue, d'un autre espace ou non ouverte est ignorée ; une tuile nouvelle vient à la fin de son espace ; une tuile masquée n'est pas dessinée, donc aucun chiffre n'est calculé pour elle ; la recherche de l'accueil trouve les tuiles masquées et les ouvre ; un espace dont toutes les tuiles sont masquées affiche un message, et la visite saute l'étape de la grille (P51). En consultation seule, seule la préférence personnelle se règle. Écarts : pas de garde « non enregistré » en quittant le mode (le brouillon est laissé de côté ; seul le changement de niveau avertit) ; « Effacer mes filtres mémorisés » efface aussi la préférence personnelle (décision à prendre).
+
+**Décidé le 8 décembre 2026 :** « Effacer mes filtres mémorisés » n'efface que les filtres, onglets et tris : l'accueil organisé par la personne est protégé (pour le défaire : « Organiser l'accueil », puis « Revenir au réglage du profil ») ; le défaut ancien est corrigé.
+
+**Réalisé en alpha 0.73.13.** `oublierFiltres` (module 20) remet tout de suite chaque champ de `FILTRES_MEMO` sauf `accueilPerso` à sa valeur de départ (`FILTRES_DEPART`, copiée de `S` au chargement), ne laisse dans le navigateur que `{ accueilPerso }` s'il existe, et aligne `_filtresMemo` sur `filtresEnJSON()` (forme commune avec `memoriserFiltres`) : l'affichage suivant ne réécrit plus les anciens filtres. Elle rend `true` si un accueil organisé est gardé ; le clic (module 05) redessine la page et l'annonce. Question gen05 de l'aide mise à jour. Vérifié par `t40` (filtres effacés tout de suite et après trois affichages, accueil gardé, relecture du navigateur) ; `t37` adapté (deux accès `S[k]` de plus, sur les noms de `FILTRES_MEMO`).
 
 **Lien avec la rapidité (alpha 0.73.9).** Depuis P87, la liste des tuiles est une constante hors de `vueMenu` (`TUILES`, module 05) : c'est elle qu'un réglage d'ordre ou de masquage lira. Trois chiffres sont gardés d'un affichage à l'autre (`CHIFFRES_GARDES`) ; ils ne dépendent ni de l'ordre ni des tuiles masquées. Une tuile masquée ne doit pas pour autant faire calculer son chiffre.
 
@@ -2381,6 +2449,8 @@ Huit remarques faites par le propriétaire après avoir utilisé l'alpha 0.73.8.
 
 **Reporté (alpha 0.73.12).** La liste des points à détailler reste à établir avec le propriétaire, visite par visite. Depuis P134, une étape qui vise une grille de tuiles toutes masquées est sautée (P51) ; la carte « Visite guidée » remplace le lien du bas de l'accueil (P130).
 
+**Décidé le 8 décembre 2026 :** le propriétaire établit lui-même la liste des points à revoir, visite par visite ; le travail reprend quand la liste est prête. Rien ne change dans le code.
+
 **Constat.** Les visites guidées passent trop vite sur certains points qui demandent un peu plus d'explication, et plusieurs écrans ont changé depuis leur écriture (propositions P1 à P75).
 
 **Proposition.** Relire chaque visite avec le propriétaire : lister les points à détailler, ajouter les étapes manquantes, mettre à jour celles qui décrivent un écran modifié, et vérifier que chaque étape pointe encore un élément qui existe. Ajouter une visite pour les nouveautés importantes (réglages d'établissement, listes d'envoi si P131 est faite).
@@ -2396,6 +2466,8 @@ Huit remarques faites par le propriétaire après avoir utilisé l'alpha 0.73.8.
 - [ ] À faire
 
 **Reporté (alpha 0.73.12).** Une étude d'abord (quelles informations suivent l'élève d'une année à l'autre, service par service), puis la saisine du DPO, avant tout code.
+
+**Décidé le 8 décembre 2026 :** une étude d'abord : recenser, service par service, ce qui doit suivre l'élève d'une année à l'autre et pendant combien de temps ; elle devient la pièce principale d'un dossier unique pour le DPO, préparé à partir de la documentation existante, que le propriétaire relit puis envoie. Rien n'est programmé avant l'avis du DPO. Les deux projets sont dans `docs/ETUDE_INE_INA.md` et `docs/DOSSIER_DPO.md`, à relire et à compléter par l'établissement.
 
 **Constat.** L'import FREGATA contient l'INE et l'INA de chaque élève, mais le rapprochement avec les dossiers se fait sur le nom et la date de naissance. D'une année scolaire à l'autre, le numéro de dossier de Démarche Numérique change : rien ne relie aujourd'hui l'élève de l'an dernier à son nouveau dossier, et tout ce qui est rangé par numéro de dossier (suivi, corrections, notes, santé, dossier scolaire…) repart de zéro.
 
@@ -2496,3 +2568,104 @@ Quatre constats faits en réalisant les propositions P76 à P94. Ils n'étaient 
 **Risque.** Faible. Une saisie en attente ne doit pas bloquer les suivantes quand la précédente échoue. Repasser `banc/t34` et `banc/t36` (saisies rapprochées avec des réponses de Grist retardées).
 
 <sub>Emplacement : 15 majVieScolaire, majWeekend, cahier d'internat, page des week-ends ; 24 enregistrerPiece ; 25 majDonneesExamen.</sub>
+
+## 8. Constats du dossier DPO et suites des décisions du 8 décembre 2026
+
+Ces propositions viennent de l'inventaire fait pour le dossier du DPO (`docs/DOSSIER_DPO.md`, 8 décembre 2026, code lu à l'alpha 0.73.12) et des relectures de l'alpha 0.73.13. Ce ne sont pas des défauts nouveaux : ce sont des écarts entre ce que le widget permet et ce qu'un établissement attend sans doute. P142 et P143 attendent l'avis du DPO ; P147 à P149 attendent une décision du propriétaire.
+
+### P142. Le CPE lit et modifie les fiches santé et le carnet de l'infirmerie
+
+- [ ] À faire
+
+**Constat.** Avec les profils de départ, le CPE a les données médicales en modification : il lit les colonnes médicales du formulaire, mais aussi les fiches santé et le carnet de bord tenus par l'infirmier, et peut les modifier. La décision du 2 décembre 2026 ne portait que sur la lecture des données médicales par le CPE.
+
+**Proposition.** Distinguer trois niveaux : colonnes médicales du formulaire (lecture), fiche santé (lecture seule ou fermée), carnet de bord de l'infirmerie (fermé), selon l'avis du DPO sur le secret professionnel de l'infirmier (question B5 du dossier).
+
+**Effort.** Moyen (droits, règles Grist, écrans de l'infirmerie).
+
+**Risque.** Moyen : ne rien retirer au profil Infirmier ; prévenir le CPE avant la mise à jour.
+
+### P143. L'INE et l'INA n'ont pas de protection qui leur soit propre
+
+- [ ] À faire
+
+**Constat.** L'INE peut apparaître à plusieurs endroits : colonne du formulaire si elle est reliée, fiche de l'élève, champs proposés dans les tableaux de travail et les courriers, export FREGATA (fermé par le droit FREGATA). Il est donc lisible par tout profil qui lit les élèves, Enseignant compris.
+
+**Proposition.** Selon l'avis du DPO (question B7) : ranger l'INE et l'INA dans une famille protégée, les retirer des tableaux de travail et des courriers, et les garder seulement pour le secrétariat.
+
+**Effort.** Moyen.
+
+**Risque.** Faible, si l'étude INE/INA (P136) est menée en même temps.
+
+### P144. Import FREGATA : écarter aussi les colonnes « RIB » et « Titulaire »
+
+- [ ] À faire
+
+**Constat.** L'import FREGATA écarte les colonnes dont l'en-tête contient IBAN, BIC, Banque ou Bureau. Une colonne « RIB » ou « Titulaire du compte » serait importée et lisible par les profils qui ont le droit FREGATA.
+
+**Proposition.** Ajouter « RIB » et « Titulaire » (et toute variante relevée dans les exports réels) à la liste des colonnes écartées, et le vérifier dans le banc.
+
+**Effort.** Petit.
+
+**Risque.** Faible : vérifier qu'aucune colonne utile ne contient ces mots.
+
+### P145. Tables d'une nouvelle démarche sans protection avant la saisie de leurs règles
+
+- [ ] À faire
+
+**Constat.** Au changement d'année ou de démarche, OTP crée de nouvelles tables. Elles ne sont protégées qu'une fois leurs règles saisies à la main dans Grist ; entre la première synchronisation et cette saisie, tout compte invité peut les lire. L'écran Année scolaire le dit, mais l'étape n'est pas dans la liste « Passer à l'année suivante ».
+
+**Proposition.** Ajouter l'étape « Saisir les règles de la nouvelle démarche, avant la première synchronisation » à la liste « Passer à l'année suivante », et l'alerte de l'accueil tant que la vérification des règles signale ces tables.
+
+**Effort.** Moyen.
+
+**Risque.** Faible.
+
+### P146. Note adressée à l'infirmerie, supprimée, lisible dans la corbeille
+
+- [ ] À vérifier
+
+**Constat.** D'après le code, une note adressée à l'infirmerie, supprimée par son auteur, va dans la corbeille, que l'administration lit. Elle sortirait ainsi du cercle des lecteurs de l'infirmerie. À confirmer par un essai sur un document sans donnée réelle.
+
+**Proposition.** Si l'essai le confirme : ne pas copier dans la corbeille le contenu d'une note réservée à un service, ou réserver ces lignes de la corbeille aux lecteurs de ce service.
+
+**Effort.** Petit.
+
+**Risque.** Faible.
+
+### P147. Confirmation avant de remplacer un import FREGATA
+
+- [ ] À décider
+
+**Constat.** Depuis l'alpha 0.73.13 (décision P82), un import FREGATA ne s'annule plus. Une ligne « Avant d'importer » le dit à côté du bouton, mais choisir un fichier remplace aussitôt l'import en place.
+
+**Proposition.** Quand un import est en place, demander une confirmation (« Remplacer l'import en place ? Cet import ne pourra pas être annulé. »). Un clic de plus à chaque import.
+
+**Effort.** Petit.
+
+**Risque.** Faible.
+
+### P148. Bandeau d'alerte plus mesuré quand seule une règle de refus manque
+
+- [ ] À décider
+
+**Constat.** Tant que la nouvelle ligne de règle de P126 (réserver `webmail_hotes` au propriétaire) n'est pas saisie, l'accueil du propriétaire affiche le bandeau rouge « Les données des élèves ne sont pas encore protégées… (santé, IBAN compris) ». Ce message est exact en général, mais alarmant quand il ne manque qu'une ligne qui refuse l'écriture d'un réglage.
+
+**Proposition.** Quand les seuls écarts portent sur des lignes qui ne font que refuser l'écriture d'une table lisible par tous, afficher une alerte plus douce, qui nomme la ligne à ajouter.
+
+**Effort.** Petit.
+
+**Risque.** Moyen : c'est un message de sécurité ; ne jamais l'adoucir quand une protection de lecture manque.
+
+### P149. Année des numéros d'avoir : une seule source
+
+- [ ] À décider
+
+**Constat.** Depuis l'alpha 0.73.13 (décision P101), la date de rentrée fait foi pour l'année des titres de l'intendance. Les numéros d'avoir (« AV-2026-… ») gardent l'année du calendrier des tarifs, pour ne jamais changer une série en cours. Au lycée, les deux années sont les mêmes : rien ne se voit.
+
+**Proposition.** Prendre l'année de rentrée pour une nouvelle série seulement quand aucun avoir de l'année scolaire n'existe encore. Règle P40 gardée (aucun numéro redonné).
+
+**Effort.** Petit.
+
+**Risque.** Faible, à vérifier avec l'agence comptable.
+

@@ -90,7 +90,7 @@ const VISITES = [
   ] },
   { id: 'admin', titre: 'Administration', dans: 'dans l’administration', page: 'admin', etapes: [
     { p: 'admin', prep: () => { S.adminOnglet = 'demarrage'; }, sel: '#vue [role=tablist]', t: 'L’administration', x: 'Tous les réglages de l’établissement, onglet par onglet.' },
-    { p: 'admin', sel: '#vue .premiers-pas', t: 'Liste de mise en place', x: 'Les étapes de la mise en place se cochent d’elles-mêmes ; « Régler » ouvre le bon écran.' },
+    { p: 'admin', sel: '#vue .premiers-pas', t: 'Liste de mise en place', x: 'Les étapes de la mise en place se cochent d’elles-mêmes ; le bouton de chaque étape ouvre le bon écran ou la marche à suivre.' },
     { p: 'admin', prep: () => { S.adminOnglet = 'utilisateurs'; }, sel: '#nv-lot', t: 'Les utilisateurs', x: 'Ajoute les personnes une par ligne : nom ; adresse ; profil. Leur adresse doit être celle de leur compte Grist.' },
     { p: 'admin', prep: () => { S.adminOnglet = 'profils'; }, sel: '#nv-prof', t: 'Profils et droits', x: 'Pour chaque profil, domaine par domaine : aucun accès, lecture ou modification.' },
     { p: 'admin', prep: () => { S.adminOnglet = 'regles'; }, sel: '#vue h2', t: 'Les règles Grist', x: 'Les conditions à recopier dans les permissions avancées de Grist, et leur vérification automatique.' },

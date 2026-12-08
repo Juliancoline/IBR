@@ -45,13 +45,13 @@ const OUTILS = {
   '10_': ['ligneJournal', 'ligneJournalEleve'],
   '13_section_13_': ['creerTableSuivie', 'colonneEleveCalculee'],
   '01_': ['anneeScolaire'],
-  '11_': ['anneeTarifs', 'anneeDebutTarifs'],
+  '11_': ['anneeDebutTarifs'],   // P101 (alpha 0.73.13) : anneeTarifs retirée, les titres de l'intendance passent par anneeScolaire (module 01)
   '12_': ['libelleLot', 'rangLot', 'comparerLots'],
 };
 const malRanges = [];
 Object.entries(OUTILS).forEach(([m, L]) => L.forEach(n => { const d = declarePar(n); if (d.length !== 1 || !d[0].startsWith(m)) malRanges.push(`${n} : ${d.join(', ') || 'introuvable'}`); }));
 verifier(!malRanges.length, `${Object.values(OUTILS).flat().length} outils communs déclarés une seule fois, chacun dans son module (02, 02 bis, 13 bis, 10, 13, 01, 11, 12)`, malRanges.join(' ; '));
-const anciens = ['objetEffectifs', 'objetConf', 'objetPension', 'objetRef', 'plF', 'pluriel', 'texteConf', 'texteDsc', 'chainesConf', 'listeRef', 'cle', 'libLotAvoir', 'anneeAvoir', 'tarifsDefaut', 'libLot', 'libLotP'];
+const anciens = ['objetEffectifs', 'objetConf', 'objetPension', 'objetRef', 'plF', 'pluriel', 'texteConf', 'texteDsc', 'chainesConf', 'listeRef', 'cle', 'libLotAvoir', 'anneeAvoir', 'tarifsDefaut', 'libLot', 'libLotP', 'anneeTarifs'];
 const restes = anciens.filter(n => noms.includes(n));   // au premier niveau du widget assemblé (des variables locales peuvent s'appeler « cle »)
 verifier(!restes.length, 'anciennes copies retirées (objetEffectifs, objetConf, objetPension, objetRef, plF, pluriel, texteConf, texteDsc, chainesConf, listeRef, cle, libLotAvoir, anneeAvoir, tarifsDefaut…)', restes.join(', '));
 const compte = re => (js.match(re) || []).length;
@@ -140,7 +140,9 @@ const copieDsc = (/function copieDsc[\s\S]*?const C = \{([\s\S]*?)\};/.exec(js) 
 const nomsCopie = (copieDsc.match(/\b(\w+):/g) || []).map(x => x.slice(0, -1));
 const autres = [...js.matchAll(/\[\['#[\w-]+', '(\w+)'\], \['#[\w-]+', '(\w+)'\], \['#[\w-]+', '(\w+)'\]\]\.forEach\(\(\[id, k\]\)/g)].flatMap(m => m.slice(1));
 const horsS = [...nomsListes, ...nomsCopie, ...autres].filter(k => !declS.has(k));
-verifier(listesS.length === 3 && nomsCopie.length === 7 && autres.length === 6 && dynS.length === 10 && !horsS.length,
+// alpha 0.73.13 (décision P134 du 8 décembre 2026) : deux accès de plus, tous deux sur les noms de FILTRES_MEMO (vérifiés ici) : valeurs de départ
+// des filtres (FILTRES_DEPART) et leur remise à zéro (oublierFiltres)
+verifier(listesS.length === 3 && nomsCopie.length === 7 && autres.length === 6 && dynS.length === 12 && !horsS.length,
   `P108 : les noms lus par S[k] (FILTRES_MEMO, CONTEXTE_PAGE, REPERE_PAGE, copieDsc, filtres des pensions et du publipostage) sont tous déclarés ; ${dynS.length} accès calculés connus`, `${listesS.length} ${nomsCopie.length} ${autres.length} ${dynS.length} ${horsS.join(', ')}`);
 const nouvelles = clesS.filter(k => litteralS.properties.find(p => (p.key.name || p.key.value) === k).value.type === 'Identifier' && litteralS.properties.find(p => (p.key.name || p.key.value) === k).value.name === 'undefined');
 verifier(nouvelles.length === 192, `P108 : les ${nouvelles.length} informations ajoutées à la déclaration valent undefined au départ (« pas encore définie », comme avant)`, nouvelles.length);
@@ -338,7 +340,8 @@ const pagesCitees = [...new Set([...js.matchAll(/\b(?:aller|ouvrir)\('([a-z]+)'\
     JSON.stringify(J(`__codes.map(c => [libelleLot(c), __refLibelleLot(c), __refLibLotAvoir(c), libelleLot(c, ''), __refInfobulle(c)])`)));
   verifier(J(`[[...__codes].sort(comparerLots), [...__codes].reverse().sort(comparerLots)]`).every((x, i) => egal(x, J(`${i ? '[...__codes].reverse()' : '[...__codes]'}.sort(__refOrdre)`))), 'comparerLots : même ordre que les trois tris recopiés');
   const debuts = ['01/09/2026', '31/08/2025', '2026-09-01', '1/9/26', '', 'abc', '01/09/2026 '];
-  verifier(J(`${JSON.stringify(debuts)}.every(d => { const tri = [{ debut: d }]; const a = String(tri[0].debut).slice(-4); return anneeDebutTarifs(tri) === a && anneeTarifs(tri) === \`\${a}-\${Number(a) + 1}\`; })`), 'anneeTarifs et anneeDebutTarifs : même calcul que les six titres et la numérotation des avoirs (débuts mal formés compris)');
+  // P101 (alpha 0.73.13) : anneeTarifs est retirée (titres pris de la date de rentrée, vérifié par t40) ; anneeDebutTarifs reste pour la numérotation des avoirs
+  verifier(J(`${JSON.stringify(debuts)}.every(d => { const tri = [{ debut: d }]; const a = String(tri[0].debut).slice(-4); return anneeDebutTarifs(tri) === a; })`) && J('typeof anneeTarifs') === 'undefined', 'anneeDebutTarifs : même calcul que la numérotation des avoirs (débuts mal formés compris) ; anneeTarifs retirée (P101)');
   verifier(J('anneeScolaire()') === J('`${dmy(DATE_RENTREE).getUTCFullYear()}-${dmy(DATE_RENTREE).getUTCFullYear() + 1}`'), 'anneeScolaire (module 01) : même année que le calcul fait à la main dans les titres (06, 07)');
 
   // ===================================================================
@@ -533,6 +536,9 @@ const pagesCitees = [...new Set([...js.matchAll(/\b(?:aller|ouvrir)\('([a-z]+)'\
       S.eleves.forEach((e, i) => ['eleve', 'familles', 'scolarite', 'vie', 'sante'].forEach((g, j) => { if ((i + j) % 3) e[internInfo('essai_' + g)] = 'Réponse ' + g + ' ' + i; }));`;
     // sans formulaire relié (aucune correspondance enregistrée, aucun dossier lu par elle) : les informations habituelles restent montrées (infoPresente)
     const ETATS = [['formulaire du jeu fictif', ''], ['réponses ajoutées dans chaque onglet', AJOUTS], ['sans formulaire relié', 'S.formulaire = null; S._presentes = null;']];
+    // alpha 0.73.13 (décision P66 du 8 décembre 2026) : la valeur de départ du nombre maximal d'options passe de 2 à 0 ; le réglage de 2, que
+    // l'alpha 0.73.9 lit aussi (ETAB.optionsMax), est posé dans les deux widgets pour comparer les onglets à réglage égal
+    IC('ETAB.optionsMax = 2'); IB('ETAB.optionsMax = 2');
     for (const [nom, prep] of ETATS) {
       if (prep) { IC(prep); IB(prep); }
       const a = panneaux(IC), b = panneaux(IB), n = a.flat().length;

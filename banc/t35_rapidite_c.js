@@ -40,7 +40,7 @@ const outils = E => {
     const ds = J('S.eleves.filter(estInscrit).slice(0, 6).map(e => String(e[COL.dossier]))');
     const err = await attendre(`(async () => { await assurerTableVieScolaire(); await assurerTablesCandInf(); await assurerTablesV48();
       await appliquerActions([['AddRecord', T_VSC, null, { Dossier: ${JSON.stringify(ds[0])}, Chambre: 'CH 901', Remarque: 'remarque inventée' }],
-        ['AddRecord', T_CAND, null, { Type: 'MAP', Dossier: ${JSON.stringify(ds[1])}, Resp: '', Statut: 'Recruté' }],
+        ['AddRecord', T_CAND, null, { Type: 'MAP', Dossier: ${JSON.stringify(ds[1])}, Statut: 'Recruté' }],   // P97 (alpha 0.73.13) : plus de colonne « Resp » dans un document neuf (elle restait vide)
         ['AddRecord', T_INF, null, { Dossier: ${JSON.stringify(ds[2])}, Texte: 'note inventée', Particulier: 'Oui' }],
         ['AddRecord', T_SANTE, null, { Dossier: ${JSON.stringify(ds[3])}, Donnees: JSON.stringify({ allergies: 'allergie inventée' }) }]], { sansAnnulation: true, sansCorbeille: true });
       // journal des consultations : 205 lignes inventées, une par seconde ; les plus récentes sont 4 « bancaires » puis 3 « familiales »

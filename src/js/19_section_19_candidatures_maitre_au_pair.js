@@ -43,8 +43,11 @@ async function chargerCandidatures() { S.carnet = []; await chargerCandidaturesS
 async function assurerTablesCandInf() {
   if (!(await structureModifiable())) return;
   const tables = await listerTables();
+  // P97 (alpha 0.73.13) : « Resp » (toujours vide : seules les candidatures maître au pair sont enregistrées, sans responsable) et « Commentaire »
+  // (jamais écrit) ne sont plus créées dans un document neuf. Un document existant les garde, intactes ; aucun code ne les lit ni ne les attend
+  // (S.cand lit « Resp » avec une valeur vide par défaut), et « Compléter l'installation » ne crée cette table que si elle manque.
   if (!tables.includes(T_CAND)) {
-    await creerTableSuivie(T_CAND, [colSaisie('Type'), colSaisie('Dossier'), colSaisie('Resp'), colSaisie('Statut'), colSaisie('Commentaire'), colSaisie('Modifie_le', 'DateTime:Europe/Paris'), colSaisie('Modifie_par'), colSaisie('Eleve')], { declencheurs: DECL_MODIFIE, eleve: true });
+    await creerTableSuivie(T_CAND, [colSaisie('Type'), colSaisie('Dossier'), colSaisie('Statut'), colSaisie('Modifie_le', 'DateTime:Europe/Paris'), colSaisie('Modifie_par'), colSaisie('Eleve')], { declencheurs: DECL_MODIFIE, eleve: true });
   }
   if (!tables.includes(T_SANTE)) {
     await creerTableSuivie(T_SANTE, [colSaisie('Dossier'), colSaisie('Donnees'), colSaisie('Modifie_le', 'DateTime:Europe/Paris'), colSaisie('Modifie_par'), colSaisie('Eleve')], { declencheurs: DECL_MODIFIE, eleve: true });
@@ -56,7 +59,8 @@ async function assurerTablesCandInf() {
 async function majCandidature(type, e, resp, champs) {
   await assurerTablesCandInf();
   const k = `${type}|${e[COL.dossier]}|${resp || ''}`, ex = S.cand.get(k);
-  return [ex ? ['UpdateRecord', T_CAND, ex.id, champs] : ['AddRecord', T_CAND, null, { Type: type, Dossier: String(e[COL.dossier]), Resp: String(resp || ''), ...champs }]];
+  // « Resp » n'est écrit que s'il est rempli (P97 : colonne absente d'un document neuf ; dans un document existant, elle reste vide comme avant)
+  return [ex ? ['UpdateRecord', T_CAND, ex.id, champs] : ['AddRecord', T_CAND, null, { Type: type, Dossier: String(e[COL.dossier]), ...(resp ? { Resp: String(resp) } : {}), ...champs }]];
 }
 
 // ----- Candidatures maître au pair (vie scolaire) -----

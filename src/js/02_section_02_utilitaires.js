@@ -103,7 +103,7 @@ function telechargerTexte(nom, texte, type = 'application/json') {
 // fichier, même message si le navigateur bloque) ; ne rend rien, comme avant. Le nom est donné sans « .csv ».
 function telechargerCSV(nom, entetes, lignes) { telechargerTexte(`${nom}.csv`, () => texteCSV(entetes, lignes), 'text/csv;charset=utf-8'); }
 // Nom de fichier : lettres et chiffres gardés, tout le reste devient « _ » (P112 : la règle était recopiée à chaque export PDF, CSV ou Excel).
-// Le CSV des tableaux de travail garde sa propre règle (exporterCSV, module 08 : seuls \ / : * ? " < > | sont remplacés).
+// Depuis l'alpha 0.73.13 (P98), le CSV des tableaux de travail suit aussi cette règle, comme leur export Excel.
 const nomDeFichier = s => s.replace(/[^\p{L}\d]+/gu, '_');
 // ----- Accès à Grist -----
 // La liste des tables est demandée une seule fois pour une rafale d'appels (démarrage, enregistrement) : elle est gardée 10 secondes

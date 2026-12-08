@@ -188,7 +188,8 @@ const lignes = (db, t) => (db[t] ? db[t].id.map((_, i) => Object.fromEntries(Obj
     A.S.adminOnglet = 'demarrage'; A.ouvrir('admin'); await sleep(900);
     verifier(A.T('[data-adm="demarrage"]') === 'Liste de mise en place' && ![...A.d.querySelectorAll('[data-adm]')].some(b => /Premiers pas/.test(b.textContent)), 'onglet de l’administration : « Liste de mise en place »', A.T('[data-adm="demarrage"]'));
     const etapes = [...A.d.querySelectorAll('ol.premiers-pas > li')].map(li => li.querySelector('strong').textContent);
-    verifier(etapes.length === 10 && !etapes.some(x => /services utilisés/.test(x)) && A.d.querySelectorAll('#vue [data-pp-page]').length === 4 && !!A.d.querySelector('#vue [data-pp-page="aide"]') && !A.d.querySelector('ol.premiers-pas [data-pp-page]'),
+    // alpha 0.73.13 (décision P133 du 8 décembre 2026) : onze étapes, « Installer OTP » ajoutée en tête (les dix d'avant sont gardées)
+    verifier(etapes.length === 11 && etapes[0] === 'Installer OTP' && !etapes.some(x => /services utilisés/.test(x)) && A.d.querySelectorAll('#vue [data-pp-page]').length === 4 && !!A.d.querySelector('#vue [data-pp-page="aide"]') && !A.d.querySelector('ol.premiers-pas [data-pp-page]'),
       '« Régler les services utilisés » n’est plus une étape à cocher : quatre liens sous la liste (le quatrième, P74 : l’aide « Notre établissement »)', etapes.join(' | '));
     await clic('#vue [data-pp-page="plans"]', 700);
     verifier(A.S.page === 'plans', 'un lien de réglage ouvre toujours sa page'); A.S.adminOnglet = 'demarrage'; A.ouvrir('admin'); await sleep(900);

@@ -183,7 +183,7 @@ const peutModifierModeles = () => peutModifier('Secretariat') || peutModifier('A
 // ----- Champs à remplacer, gras et puces -----
 function varsModele(extra = {}) {
   const auj = new Date(), C = communModeles();
-  const moi = (S.utilisateurs || []).find(u => String(u.Email || '').toLowerCase() === S.moi);
+  const moi = maLigneUtilisateur();   // P110 (alpha 0.73.13) : même ligne que celle qui donne les droits (module 17)
   return { date: auj.toLocaleDateString('fr-FR'), date_longue: auj.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }),
     date_heure: auj.toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }), annee_scolaire: anneeScolaire(), etablissement: C.etablissement, ville: C.ville,
     utilisateur: (moi && moi.Nom) || S.moiExact || '', ...extra };

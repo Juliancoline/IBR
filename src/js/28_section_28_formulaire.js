@@ -376,6 +376,7 @@ function resoudreFormulaire(corresp = S.formulaire, dispo = Object.keys((S.sourc
   return R;
 }
 function calculerCorrespondance(corresp, dispo) {
+  // C : ancien réglage « colonnes » de l'année, lu seulement en secours (absent d'un document neuf depuis l'alpha 0.73.13, P97)
   const D = new Set(dispo), A = ANNEE.attendus || {}, C = ANNEE.colonnes || {}, p = corresp || {};
   // P92 : le motif d'une colonne est préparé une fois par recherche (il l'était pour chaque colonne comparée), et la recherche n'est faite qu'une fois
   const semblables = c => { const m = motifColonne(c); return dispo.filter(x => m.test(x)); };

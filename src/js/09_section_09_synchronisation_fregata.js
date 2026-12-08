@@ -69,9 +69,10 @@ function lireCSV(texte) {
 
 // alpha 0.73 (lot 3) : un fichier beaucoup plus court que l'import en place (moins de la moitié des apprenants) n'est pas importé d'emblée :
 // la page le signale (S.fregAttente) et le remplacement demande une confirmation. Les sorties et arrivées ne sont plus appliquées d'office.
-// P82 (alpha 0.73.13) : dit avant l'import (à côté du bouton, et dans la confirmation d'un fichier trop court) que l'import en place sera remplacé
-// sans retour possible
+// P82 (alpha 0.73.13) : dit avant l'import (sur sa propre ligne sous le bouton, dès le premier import, et dans la confirmation d'un fichier trop
+// court) que l'import en place sera remplacé sans retour possible ; le message de fin d'import rappelle que « ↶ Annuler » ne le défait pas
 const MSG_IMPORT_DEFINITIF = 'L’ancien import sera remplacé et cet import ne pourra pas être annulé : en cas d’erreur, réimporte le bon fichier.';
+const MSG_PREMIER_IMPORT_DEFINITIF = 'Cet import ne pourra pas être annulé : en cas d’erreur, réimporte le bon fichier.';
 async function importerFregata(fichier, forcer = false) {
   erreur(''); etat('Lecture du fichier…'); S.fregAttente = null;
   try {
@@ -109,7 +110,7 @@ async function importerFregata(fichier, forcer = false) {
     await appliquerActions(actions, { sansCorbeille: true, sansAnnulation: true });
     await chargerFregata(); S.fregManquants = { fichier: fichier.name, liste: manquants, importeLe };
     const mvt = S.eleves.length ? mouvementsEnAttente().length : 0;
-    etat(`${donnees.length} apprenants importés${mvt ? ` · ${mvt} sortie(s) ou arrivée(s) à vérifier avant de les appliquer` : ''}`);
+    etat(`${donnees.length} apprenants importés${mvt ? ` · ${mvt} sortie(s) ou arrivée(s) à vérifier avant de les appliquer` : ''} · « ↶ Annuler » ne défait pas un import`);
     vueFregata();
   } catch (e) { etat(''); erreur('Import impossible : ' + e.message); }
 }
@@ -360,7 +361,8 @@ function vueFregata() {
     <p class="intro">Compare les dossiers ${SERVICE_INSCRIPTION} (${SERVICE_COURT}) avec l’export « Apprenants » de FREGATA. Les corrections ne modifient pas les tables synchronisées : elles sont appliquées par-dessus et tracées dans « Modifications ».</p>
     <div class="import-zone">
       <label class="bouton f-importer">Importer un export FREGATA (.csv)<input type="file" id="f-fichier" accept=".csv,.txt" hidden></label>
-      <span class="note" style="margin:0">${S.fregata.length ? `Dernier import : ${esc(Fv(S.fregata[0], 'Fichier'))}, ${S.fregata.length} apprenants${derniere ? `, le ${new Date(derniere).toLocaleString('fr-FR', { dateStyle: 'long', timeStyle: 'short' })}` : ''}. Les coordonnées bancaires ne sont pas importées. ${MSG_IMPORT_DEFINITIF}` : 'Aucun export importé pour l’instant.'}</span>
+      <span class="note" style="margin:0">${S.fregata.length ? `Dernier import : ${esc(Fv(S.fregata[0], 'Fichier'))}, ${S.fregata.length} apprenants${derniere ? `, le ${new Date(derniere).toLocaleString('fr-FR', { dateStyle: 'long', timeStyle: 'short' })}` : ''}. Les coordonnées bancaires ne sont pas importées.` : 'Aucun export importé pour l’instant.'}</span>
+      <p class="note" id="f-definitif" style="margin:0;flex-basis:100%"><strong>Avant d’importer :</strong> ${S.fregata.length ? MSG_IMPORT_DEFINITIF : MSG_PREMIER_IMPORT_DEFINITIF}</p>
     </div>
     ${S.fregAttente ? `<div class="import-zone" style="border-style:solid;background:#fde8e6;display:block">
       <p style="margin:0 0 6px"><strong>« ${esc(S.fregAttente.fichier.name)} » ne contient que ${S.fregAttente.n} apprenant(s), contre ${S.fregAttente.avant} dans l’import en place.</strong>

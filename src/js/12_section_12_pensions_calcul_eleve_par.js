@@ -304,7 +304,7 @@ function statsPension(base) {
     </div>`;
   const pdf = () => {
     const ent = ['', ...tri.map(t => t.nom), 'Année'], colsD = ent.map((x, i) => i).slice(1), E = (v, sg) => v ? `${sg && sg !== '±' ? `${sg} ` : ''}${eur(v)}` : '-';
-    exporterPDF({ modele: 'bilan-pensions', nom: 'Bilan des pensions', titre: `Bilan des pensions ${anneeTarifs(tri)}`, compact: true, paysage: paysagePDF(), pageParSection: true,
+    exporterPDF({ modele: 'bilan-pensions', nom: 'Bilan des pensions', titre: `Bilan des pensions ${anneeScolaire()}`, compact: true, paysage: paysagePDF(), pageParSection: true,
       sousTitre: `Tous lots confondus · ${base.length} élèves facturés · ${boursiers.length} boursiers · arrêté au ${new Date().toLocaleDateString('fr-FR')}`,
       sections: [
         { titre: 'Bilan financier', entetes: ent, lignes: L1.map(l => [l.lib, ...l.a.map(v => E(v, l.signe))]), droite: colsD, largeurs: { 0: 95 } },
@@ -462,7 +462,7 @@ function vuePension(reprise) {
   if (S.pVue === 'stats') {
     const sous = S.psOnglet || 'bilan', st = sous === 'bilan' ? statsPension(base) : null, ex = sous === 'explorer' ? explorateurPension(base) : null;
     $('#vue').innerHTML = `<div class="page" style="max-width:1300px">
-      <div class="actions" style="margin-bottom:12px"><h1 style="margin:0">Pensions ${esc(anneeTarifs(tri))}</h1><span style="flex:1"></span>${choixOrientation()}${st ? '<button class="bouton second" id="ps-pdf">PDF du bilan</button>' : ''}</div>
+      <div class="actions" style="margin-bottom:12px"><h1 style="margin:0">Pensions ${esc(anneeScolaire())}</h1><span style="flex:1"></span>${choixOrientation()}${st ? '<button class="bouton second" id="ps-pdf">PDF du bilan</button>' : ''}</div>
       ${ongletsP}
       <div class="bascule" style="margin-bottom:14px">${[['bilan', 'Bilan général'], ['explorer', 'Explorateur (tableau à la carte)']].map(([c, l]) => `<button data-ps="${c}" aria-pressed="${sous === c}">${l}</button>`).join('')}</div>
       ${st ? st.html : ex.html}</div>`;
@@ -621,7 +621,7 @@ function vuePension(reprise) {
   const pos = ouvert ? S.pListe.indexOf(ouvert.e.id) : -1;
 
   $('#vue').innerHTML = `<div class="page" style="max-width:1400px">
-    <div class="actions" style="margin-bottom:12px"><h1 style="margin:0">Pensions ${esc(anneeTarifs(tri))}</h1>
+    <div class="actions" style="margin-bottom:12px"><h1 style="margin:0">Pensions ${esc(anneeScolaire())}</h1>
 </div>
     ${ongletsP}
     ${avAttente ? `<div class="import-zone" style="border-style:solid;background:var(--avertissement-fond, #fff4e5);margin-bottom:12px"><span><strong>${avAttente} démission${avAttente > 1 ? 's' : ''} dans un lot verrouillé :</strong> un avoir est proposé pour rendre ce qui a été facturé en trop.</span>
@@ -802,7 +802,7 @@ function vuePension(reprise) {
         return [nomT(x), x.e[COL.regime] || '', tiersT(x.pay), libMode(codeMode(x.pay)), eur(l.montant), e2(l.supplement), e2(l.photocopie), e2(l.modulesTotal), e2(l.weekend), m2(l.remise), m2(l.bourse), m2(l.maladie), e2(l.ajustement), eur(x.totalT(k))]; });
       pied = [`Total ${periode} (${L.length} élèves)`, '', '', '', '', '', '', '', '', '', '', '', eur(somme(L, x => x.totalT(k)))]; droite = [4, 5, 6, 7, 8, 9, 10, 11, 12, 13];
     }
-    exporterPDF({ modele: 'lot-pensions', nom: `Pensions_${lib}`, titre: `Pensions ${anneeTarifs(tri)} · ${lib}`,
+    exporterPDF({ modele: 'lot-pensions', nom: `Pensions_${lib}`, titre: `Pensions ${anneeScolaire()} · ${lib}`,
       sousTitre: [verrou ? `Lot validé et verrouillé${verrou.Verrouille_le ? ` le ${dateHeure(verrou.Verrouille_le)}` : ''}${verrou.Verrouille_par ? ` par ${verrou.Verrouille_par}` : ''}` : 'Lot en préparation (non verrouillé)', filtres].filter(Boolean).join(' · '),
       entetes, lignes, pied, droite, largeurs: { 0: 38, 2: 44 } });
   });

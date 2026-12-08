@@ -23,10 +23,10 @@ function listeStat(x) {
 
 // ----- Effectif pluriannuel : saisie des années passées, année en cours calculée -----
 // Les douze effectifs de fin de mois de l'année en cours (null pour un mois pas encore commencé) : effectifsDesMois
-// est au module 06 (P100 ; MOIS_SCOLAIRES au module 02, P112), commun avec le tableau des effectifs ; ici les mois sont comparés à l'instant présent, comme avant.
+// est au module 06 (P100 ; MOIS_SCOLAIRES au module 02, P112), commun avec le tableau des effectifs. P100 (alpha 0.73.13) : « aujourd'hui » est pris
+// comme dans le tableau des effectifs (le jour local, aujourdhuiUTC) ; les mois étaient comparés à l'instant présent jusqu'à l'alpha 0.73.12.
 function effectifsMensuelsEnCours() {
-  const maintenant = new Date();
-  return effectifsDesMois(aujourdhuiUTC(maintenant), maintenant).map(x => (x.date ? x.effectif : null));
+  return effectifsDesMois(aujourdhuiUTC()).map(x => (x.date ? x.effectif : null));
 }
 // Les effectifs enregistrés sont du JSON relu de Parametres_generaux, modifiable hors du widget : seule la forme que le widget écrit
 // lui-même est gardée (années « 2023-2024 », effectifs en nombres, listes de textes). Tout le reste est écarté à la lecture.

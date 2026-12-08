@@ -125,6 +125,19 @@ async function identifier() {
     if (vieilles.length) await appliquerActions([['BulkRemoveRecord', T_CNX, vieilles]]);
   } catch (e) { /* lecteur seul, ou table absente */ }
 }
+// P110 (alpha 0.73.13) : une seule règle pour retrouver la ligne de la personne connectée dans « Utilisateurs », celle qui décide de ses droits à
+// l'ouverture (chargerProfil) et que reprennent la page Administration (avertissement d'adresse, mention « toi », confirmation avant de retirer sa
+// propre ligne), la page « Mon accès » et le champ {utilisateur} des modèles (module 14 bis) : adresses comparées sans les espaces autour ni les
+// majuscules ; une adresse vide ne correspond à personne ; si l'adresse de la personne n'a pas pu être lue (rôle Lecteur) et qu'une seule ligne est
+// visible, c'est la sienne (les règles Grist ne montrent à un compte sans droit d'administration que sa ligne). Une adresse connue ne prend jamais
+// la seule ligne visible d'une autre adresse (ou d'une ligne sans adresse) : c'est ce que fait déjà, pour les droits, le contrôle du module 30
+// (chargerProfilControle, inchangé : propriétaire, accès complet ; sinon aucun droit). Relecture de l'alpha 0.73.13 : sans cette condition, le
+// propriétaire qui n'avait déclaré qu'une autre personne voyait le nom de celle-ci dans {utilisateur} et la mention « toi » sur sa ligne.
+const adresseComparable = v => String(v ?? '').trim().toLowerCase();
+function maLigneUtilisateur(utilisateurs = S.utilisateurs, moi = S.moi) {
+  const lignes = utilisateurs || [], cle = adresseComparable(moi);
+  return cle ? (lignes.find(u => adresseComparable(u.Email) === cle) || null) : (lignes.length === 1 ? lignes[0] : null);
+}
 async function chargerProfil() {
   S.droits = null; S.profil = null; S.profilsActifs = false; S.utilisateurs = []; S.droitsProfils = []; S.domainesAbsents = [];
   let tables = [];
@@ -144,7 +157,7 @@ async function chargerProfil() {
     S.profilsActifs = true; S.droits = tous('Aucun'); S.profil = 'compte non déclaré'; return;
   }
   S.profilsActifs = true;
-  const moi = (S.moi && S.utilisateurs.find(u => String(u.Email || '').trim().toLowerCase() === S.moi)) || (S.utilisateurs.length === 1 ? S.utilisateurs[0] : null);
+  const moi = maLigneUtilisateur();
   if (!moi) {
     // Le propriétaire du document n'est jamais bloqué, même s'il a oublié de se déclarer (Grist lui laisse de toute façon tout lire)
     if ((await etatRegles()).complet) { S.proprio = true; S.droits = { ...PROFILS_DEFAUT['Administrateur'] }; S.profil = 'propriétaire (à déclarer dans Utilisateurs)'; return; }
@@ -394,7 +407,7 @@ async function vueAdmin() {
         <td class="t"><input type="text" data-usr="${u.id}" data-champ="Nom" value="${esc(u.Nom || '')}" style="width:100%"></td>
         <td class="t"><input type="text" data-usr="${u.id}" data-champ="Email" value="${esc(u.Email || '')}" style="width:100%;min-width:220px"></td>
         <td class="t">${sel(u.Profil, [...new Set([...profils, u.Profil].filter(Boolean))], `data-usr="${u.id}" data-champ="Profil"`)}</td>
-        <td class="s" style="white-space:normal;font-size:12px">${DOMAINES.filter(([d]) => u[d] && u[d] !== 'Aucun').map(([d, l]) => `${esc(l)} : ${u[d] === 'Modification' ? 'modif.' : 'lecture'}`).join(' · ') || '<span class="note">aucun droit</span>'}${String(u.Email || '').toLowerCase() === S.moi ? ' <span class="mini">toi</span>' : ''}</td>
+        <td class="s" style="white-space:normal;font-size:12px">${DOMAINES.filter(([d]) => u[d] && u[d] !== 'Aucun').map(([d, l]) => `${esc(l)} : ${u[d] === 'Modification' ? 'modif.' : 'lecture'}`).join(' · ') || '<span class="note">aucun droit</span>'}${u === maLigneUtilisateur() ? ' <span class="mini">toi</span>' : ''}</td>
         <td><button class="retirer" data-usr-suppr="${u.id}" title="Retirer cet utilisateur">✕</button></td></tr>`).join('') || '<tr><td colspan="5" class="vide">Aucun utilisateur.</td></tr>'}</tbody></table></div>
       ${connexions.length ? `<section class="graphe" style="margin-top:14px"><h2>Dernières connexions (adresses exactes connues de Grist)</h2>
         <p class="note" style="margin-top:0">Grist retrouve le profil sans tenir compte des majuscules, mais la règle « chacun voit sa propre ligne » compare l’adresse <strong>exactement</strong> : déclare les personnes avec l’adresse telle qu’elle figure ici.</p>
@@ -457,8 +470,8 @@ async function vueAdmin() {
   }
   $('#vue').innerHTML = `<div class="page" style="max-width:1300px">
     <h1>Administration</h1>
-    ${(() => { const moi = S.moiExact && S.utilisateurs.find(u => String(u.Email || '').toLowerCase() === S.moi);
-      return moi && moi.Email !== S.moiExact ? `<div class="import-zone" style="border-style:solid;background:#fdecea"><span><strong>Attention :</strong> ton adresse est enregistrée « ${esc(moi.Email)} » mais Grist te connaît sous « ${esc(S.moiExact)} ». Grist applique bien les droits de ton profil (il ignore les majuscules), mais la règle « chacun voit sa propre ligne » compare l’adresse exactement : corrige-la.</span>
+    ${(() => { const moi = S.moiExact && maLigneUtilisateur();   // P110 : correction proposée seulement pour la même adresse écrite autrement
+      return moi && moi.Email !== S.moiExact && adresseComparable(moi.Email) === adresseComparable(S.moiExact) ? `<div class="import-zone" style="border-style:solid;background:#fdecea"><span><strong>Attention :</strong> ton adresse est enregistrée « ${esc(moi.Email)} » mais Grist te connaît sous « ${esc(S.moiExact)} ». Grist applique bien les droits de ton profil (il ignore les majuscules), mais la règle « chacun voit sa propre ligne » compare l’adresse exactement : corrige-la.</span>
         <button class="bouton" data-cnx-corriger="${moi.id}" data-email="${esc(S.moiExact)}">Corriger</button></div>` : ''; })()}
     <p class="note" style="margin:0 0 8px">Connecté : <strong>${esc(S.moiExact || S.moi || 'adresse non détectée')}</strong> · profil : <strong>${esc(S.profil || '–')}</strong>${!S.profilsActifs ? ' · <span style="color:var(--ocre)">profils pas encore actifs : tout le monde voit tout</span>' : ''}</p>
     <div class="statuts" role="tablist">${[['demarrage', 'Liste de mise en place'], ['installation', 'Installation'], ['utilisateurs', `Utilisateurs (${S.utilisateurs.length})`], ['profils', `Profils et droits (${S.droitsProfils.length})`], ['regles', 'Règles Grist'], ['annee', 'Année scolaire'], ['formulaire', `Formulaire${(S.colonnesSource || []).some(c => ['manquante', 'ambiguë'].includes(c.etat)) ? ' <span class="compteur-alerte">!</span>' : ''}`], ['classes', `Classes${(S.classes || []).some(c => c.nouvelle) ? ` <span class="compteur-alerte">${S.classes.filter(c => c.nouvelle).length}</span>` : ''}`], ['regimes', `Régimes${nouveauxRegimes().length ? ` <span class="compteur-alerte">${nouveauxRegimes().length}</span>` : ''}`], ['synchro', 'Synchronisation'], ['donnees', 'Données et RGPD']].map(([k, l]) =>
@@ -475,7 +488,7 @@ async function vueAdmin() {
   const recharger = async msg => { await chargerProfil(); etat(msg); vueAdmin(); };
   const agir = async (actions, msg) => { try { await appliquerActions(actions); await recharger(msg); } catch (err) { erreur('Action impossible (droits insuffisants ?) : ' + err.message); } };
   if ($('#adm-installer')) $('#adm-installer').addEventListener('click', async () => {
-    try { etat('Installation…'); S.installation = true; await preparerDocument($('#adm-email').value); S.installation = false; S.proprio = undefined; S.adminOnglet = 'utilisateurs'; await Promise.all([chargerPlans(), chargerHistorique(), chargerMessagerie()]); await recharger('Installation terminée'); }
+    try { etat('Installation…'); S.installation = true; await preparerDocument($('#adm-email').value); S.installation = false; S.proprio = undefined; S.proprioDocument = null; S.adminOnglet = 'utilisateurs'; await Promise.all([chargerPlans(), chargerHistorique(), chargerMessagerie()]); await recharger('Installation terminée'); }
     catch (err) { S.installation = false; etat(''); erreur('Installation impossible (il faut être propriétaire du document) : ' + err.message); }
   });
   $('#vue').querySelectorAll('[data-usr]').forEach(el => el.addEventListener('change', () => {
@@ -488,7 +501,7 @@ async function vueAdmin() {
   }));
   $('#vue').querySelectorAll('[data-usr-suppr]').forEach(b => b.addEventListener('click', () => {
     const u = S.utilisateurs.find(x => x.id === Number(b.dataset.usrSuppr));
-    if (u && String(u.Email || '').toLowerCase() === S.moi && !confirmerAuto(b)) return;
+    if (u && u === maLigneUtilisateur() && !confirmerAuto(b)) return;
     agir([['RemoveRecord', T_USR, Number(b.dataset.usrSuppr)]], 'Utilisateur retiré');
   }));
   if ($('#nv-ajouter')) $('#nv-ajouter').addEventListener('click', () => {
@@ -552,7 +565,7 @@ async function vueAcces() {
   const [res, etatR] = await Promise.all([Promise.all(aTester.map(tester)), etatRegles()]);
   const attendu = d => !d || d === 'soi' ? 'lisible' : d.split('|').some(x => niveau(x) !== 'Aucun') ? 'lisible' : 'refusée';
   const libDom = d => !d ? 'tous les profils' : d === 'soi' ? 'sa propre ligne' : d.split('|').map(x => DOMAINES.find(z => z[0] === x)[1]).join(' ou ');
-  const moiLigne = S.utilisateurs.find(u => String(u.Email || '').toLowerCase() === (S.moi || '')) || (S.utilisateurs.length === 1 ? S.utilisateurs[0] : null);
+  const moiLigne = maLigneUtilisateur();   // P110 : même règle qu'à l'ouverture (une adresse vide ne correspond plus à une ligne sans adresse)
   // Écart : lecture différente de l'attendu, ou (pour « sa propre ligne ») plusieurs lignes visibles sans droit d'administration
   // Le propriétaire du document lit tout, quel que soit son profil : ce n'est pas un écart
   const proprio = etatR.complet;

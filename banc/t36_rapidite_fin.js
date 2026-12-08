@@ -374,10 +374,12 @@ const fichier = (buf, nom) => ({ name: nom, size: buf.length, type: '', arrayBuf
     A.aller('fregata'); await sleep(300); n = lus(T.freg); na = annulations();
     deposer('#f-fichier', fichier(fs.readFileSync(FREGATA), 'Apprenants_2.csv')); await sleep(2500 + D);
     const lectFreg = lus(T.freg) - n, corb1 = (A.db.Corbeille || { id: [] }).id.length;
-    verifier(lectFreg === 2 && A.db[T.freg].id.length === nF && origine() === 'Apprenants_2.csv' && corb1 - corb0 === nF && annulations() === na + 1,
-      `nouvel import FREGATA sans colonne nouvelle : la table est lue ${lectFreg} fois (contrôle puis relecture ; avant : 3), l’ancien import (${nF} lignes) est dans la corbeille`, `${lectFreg} · corbeille +${corb1 - corb0}`);
-    await attendre('annulerDerniere()'); await sleep(200);
-    verifier(A.db[T.freg].id.length === nF && origine() === 'Apprenants.csv' && (A.db.Corbeille || { id: [] }).id.length === corb0 && J('S.fregata.length') === nF, '« ↶ Annuler » : l’ancien import revient (fichier d’origine), la corbeille est vidée de sa copie');
+    // alpha 0.73.13 (décision P82 du 8 décembre 2026) : l'ancien import n'est plus copié dans la corbeille et l'import ne s'inscrit plus dans
+    // « ↶ Annuler » ; la table reste lue deux fois (contrôle, puis relecture après l'import)
+    verifier(lectFreg === 2 && A.db[T.freg].id.length === nF && origine() === 'Apprenants_2.csv' && corb1 - corb0 === 0 && annulations() === na,
+      `nouvel import FREGATA sans colonne nouvelle : la table est lue ${lectFreg} fois (contrôle puis relecture ; avant : 3) ; décision P82 : aucune copie dans la corbeille, aucune annulation ajoutée`, `${lectFreg} · corbeille +${corb1 - corb0} · annulations +${annulations() - na}`);
+    verifier(!/FREGATA/.test(J('(S.annulations[S.annulations.length - 1] || {}).libelle || ""')) && J('S.fregata.length') === nF && J('S.fregata[0].Fichier') === 'Apprenants_2.csv',
+      '« ↶ Annuler » ne propose pas l’import (décision P82) : le nouvel import est en place, en mémoire comme dans Grist');
     I('delete S.annulations.push');
     const e9 = ecarts(); verifier(e9.length === 0, 'après ces enregistrements et annulations : aucune mémoire périmée', e9.join(' | '));
   });

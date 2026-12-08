@@ -65,8 +65,8 @@ const fichier = (buf, nom) => ({ name: nom, size: buf.length, type: '', arrayBuf
     [...A.d.querySelectorAll('#vue [data-mois]')].find(x => x.dataset.mois === iso).click(); await sleep(60); if (total() !== v) incoherents++; }
   if (A.d.querySelector('#eff-aujourdhui')) await clic('#eff-aujourdhui', 100);
   verifier(incoherents === 0, 'chaque tuile de mois donne le total du tableau ouvert à cette date');
-  cPhoto.zero(); const pluri = J('effectifsMensuelsEnCours()'), refPluri = J(`(() => { const an = dmy(DATE_RENTREE).getUTCFullYear(), auj = new Date(); return MOIS_SCOLAIRES.map((m, i) => { const annee = i < 5 ? an : an + 1, mo = (7 + i) % 12, debut = new Date(Date.UTC(annee, mo, 1)), fin = new Date(Date.UTC(annee, mo + 1, 0));
-    return debut > auj ? null : window.__photoRef(fin > auj ? new Date(Date.UTC(auj.getFullYear(), auj.getMonth(), auj.getDate())) : fin).filter(x => x[2]).length; }); })()`);
+  cPhoto.zero(); const pluri = J('effectifsMensuelsEnCours()'), refPluri = J(`(() => { const an = dmy(DATE_RENTREE).getUTCFullYear(), m0 = new Date(), auj = new Date(Date.UTC(m0.getFullYear(), m0.getMonth(), m0.getDate())); return MOIS_SCOLAIRES.map((m, i) => { const annee = i < 5 ? an : an + 1, mo = (7 + i) % 12, debut = new Date(Date.UTC(annee, mo, 1)), fin = new Date(Date.UTC(annee, mo + 1, 0));
+    return debut > auj ? null : window.__photoRef(fin > auj ? auj : fin).filter(x => x[2]).length; }); })()`);   // P100 (alpha 0.73.13) : « aujourd'hui » pris comme le tableau des effectifs (jour local à minuit UTC), et non plus l'instant présent
   verifier(JSON.stringify(pluri) === JSON.stringify(refPluri) && cPhoto.lu() === 0, 'onglet « Effectif pluriannuel » : les douze mois de l’année en cours viennent de la mémoire, égaux au calcul d’origine', `${cPhoto.lu()} photos · ${JSON.stringify(pluri)} / ${JSON.stringify(refPluri)}`);
   // Invalidation : correction enregistrée par le widget, « ↶ Annuler », liste de corrections remplacée, rentrée changée
   const auj0 = J('effectifAu(aujourdhuiUTC())'), e9 = J(`S.eleves.find(e => estInscrit(e) && String(e[COL.dossier]) === ${JSON.stringify(dos(9))}).id`);

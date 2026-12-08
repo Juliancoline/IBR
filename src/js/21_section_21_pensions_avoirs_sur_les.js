@@ -49,7 +49,9 @@ const ignoreAvoir = (dossier, periode) => (S.avoirs || []).find(a => a.Statut ==
 // AV- pour un avoir, RG- pour une régularisation sans avoir (reliquat, reversement ou complément seuls)
 // Un numéro est une pièce comptable (P40) : unique, et jamais redonné. Le plus grand numéro attribué est gardé dans un compteur (réglage
 // « compteur_avoirs » de Pension_parametres, par préfixe et par année : { "AV-2026": 12 }) : supprimer le dernier avoir ne libère pas son numéro.
-// L'année des numéros est celle du début de la première période des tarifs (anneeDebutTarifs, module 11 ; P101), comme les titres de l'intendance.
+// L'année des numéros est celle du début de la première période des tarifs (anneeDebutTarifs, module 11). P101 (alpha 0.73.13) : les titres et les
+// noms de fichiers des avoirs prennent l'année de la date de rentrée, mais pas les numéros : une série « AV-2026-… » commencée continue jusqu'au
+// bout, sans changer d'année en cours d'année. Les numéros déjà donnés ne sont jamais réécrits, et le suivant reste unique (P40 : jamais redonné).
 const CLE_COMPTEUR_AVOIRS = 'compteur_avoirs';
 const numeroAvoirMax = (liste, prefixe, an) => Math.max(0, ...liste.map(a => (new RegExp(`^${prefixe}-${an}-(\\d+)$`).exec(a.Numero || '') || [])[1]).filter(Boolean).map(Number));
 const compteurAvoirsSur = v => { let c = v; if (typeof v === 'string') { try { c = JSON.parse(v || '{}'); } catch (e) { c = {}; } }
@@ -125,7 +127,7 @@ function vueAvoirs(base, ongletsP) {
   // Élèves figés dans un lot verrouillé, pour un avoir saisi à la main
   const figes = base.flatMap(x => tri.map((t, k) => x.figes[k] ? { x, k, t } : null).filter(Boolean));
   $('#vue').innerHTML = `<div class="page" style="max-width:1300px">
-    <div class="actions" style="margin-bottom:12px"><h1 style="margin:0">Pensions ${esc(anneeTarifs(tri))}</h1></div>
+    <div class="actions" style="margin-bottom:12px"><h1 style="margin:0">Pensions ${esc(anneeScolaire())}</h1></div>
     ${ongletsP}
     <p class="intro">Un lot verrouillé ne se modifie plus : ce qui a été facturé en trop se rend par un <strong>avoir</strong>. Le widget compare, pour chaque trimestre verrouillé,
       le montant facturé et le montant dû aujourd’hui (après une démission, par exemple). Crée l’avoir, ou ignore la proposition si rien n’est à rendre.</p>
@@ -238,9 +240,9 @@ function vueAvoirs(base, ongletsP) {
   }));
   $('#vue').querySelectorAll('[data-av-pdf]').forEach(b => b.addEventListener('click', () => pdfAvoirs([emis.find(a => a.id === Number(b.dataset.avPdf))])));
   if ($('#av-pdf-trans')) $('#av-pdf-trans').addEventListener('click', () => pdfAvoirs(aTrans));
-  $('#av-csv').addEventListener('click', () => telechargerCSV(`Avoirs_pensions_${anneeDebutTarifs()}`, ['Numéro', 'Créé le', 'Créé par', 'Élève', 'Classe', 'Trimestre', 'Lot', 'Tiers payeur', 'Mode', 'Facturé', 'Dû', 'Bourse facturée', 'Bourse recalculée', 'Avoir', 'Reliquat de bourse à verser', 'Reversement de bourse dû', 'Complément à facturer', 'Motif', 'Statut', 'Transmis le'],
+  $('#av-csv').addEventListener('click', () => telechargerCSV(`Avoirs_pensions_${anneeRentree()}`, ['Numéro', 'Créé le', 'Créé par', 'Élève', 'Classe', 'Trimestre', 'Lot', 'Tiers payeur', 'Mode', 'Facturé', 'Dû', 'Bourse facturée', 'Bourse recalculée', 'Avoir', 'Reliquat de bourse à verser', 'Reversement de bourse dû', 'Complément à facturer', 'Motif', 'Statut', 'Transmis le'],
     emis.map(a => [a.Numero, dateHeure(a.Cree_le), a.Cree_par, a.Eleve, a.Classe, a.Periode, libelleLot(a.Lot || ''), a.Tiers, libMode(a.Mode || ''), a.Montant_facture, a.Montant_du, a.Bourse_facturee || '', a.Bourse_recalculee || '', a.Montant, a.Reliquat_bourse || '', a.Reversement_bourse || '', a.Complement_pension || '', a.Motif, a.Statut, a.Transmis_le || ''])));
-  $('#av-pdf-liste').addEventListener('click', () => exporterPDF({ modele: 'avoirs-liste', nom: `Avoirs pensions ${anneeDebutTarifs()}`, titre: `Avoirs sur pensions ${anneeTarifs()}`,
+  $('#av-pdf-liste').addEventListener('click', () => exporterPDF({ modele: 'avoirs-liste', nom: `Avoirs pensions ${anneeRentree()}`, titre: `Avoirs sur pensions ${anneeScolaire()}`,
     sousTitre: `${emis.length} avoirs · ${eur(total)} · au ${new Date().toLocaleDateString('fr-FR')}`, paysage: true,
     sections: [{ entetes: ['N°', 'Élève', 'Classe', 'Trimestre', 'Lot', 'Tiers payeur', 'Montant', 'Motif', 'Statut'], droite: [6],
       lignes: emis.map(a => [a.Numero, a.Eleve, courtClasse(a.Classe || ''), a.Periode, libelleLot(a.Lot || ''), a.Tiers, eur(nombre(a.Montant)), a.Motif, a.Statut]),

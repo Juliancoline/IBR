@@ -177,6 +177,7 @@ Version décrite : alpha 0.73 (publications d’essai 0.73.1 à 0.73.12) · mise
   - [Ce qui a changé récemment (propositions P76 à P94)](#ce-qui-a-changé-récemment-propositions-p76-à-p94)
   - [Ce qui a changé récemment (propositions P120 à P129)](#ce-qui-a-changé-récemment-propositions-p120-à-p129)
   - [Ce qui a changé récemment (propositions P130 à P141)](#ce-qui-a-changé-récemment-propositions-p130-à-p141)
+  - [Ce qui a changé récemment (décisions du 8 décembre 2026)](#ce-qui-a-changé-récemment-décisions-du-8-décembre-2026)
 - [21. Glossaire](#21-glossaire)
 - [22. Points à compléter par l’établissement ou l’auteur](#22-points-à-compléter-par-létablissement-ou-lauteur)
 
@@ -449,7 +450,7 @@ Le détail de ces écrans est au chapitre 12.
 1. **Ajouter le widget.** Dans une page du document Grist, ajoutez un widget personnalisé. Dans son panneau de droite, choisissez l’URL personnalisée et saisissez l’adresse https://juliancoline.github.io/IBR/. Le widget se charge : la barre du haut affiche le numéro de la publication (par exemple « alpha 0.73.3 »).
 2. **Brancher le widget sur les dossiers.** Dans le panneau de droite du widget, choisissez comme données source la table « Demarche_<numéro>_champs ». Réglez le niveau d’accès sur « Accès complet au document ».
 3. **Suivre les premiers pas.** Le widget s’ouvre sur un écran de mise en place, une étape à la fois : OTP installé, dossiers reçus, création des tables, établissement, année scolaire, formulaire. Comptez une dizaine de minutes. Le détail est plus bas.
-4. **Terminer les réglages.** Le menu apparaît. Un rappel « Mise en place » reste sur l’accueil. Administration › Liste de mise en place liste les étapes restantes : classes, régimes, calendrier et tarifs, utilisateurs, règles Grist, et une étape facultative (documents). Les réglages propres aux services (conseil de discipline, plans d’internat, messagerie) sont proposés en liens sous la liste. Voir le chapitre 17.
+4. **Terminer les réglages.** Le menu apparaît. Un rappel « Mise en place » reste sur l’accueil. Administration › Liste de mise en place reprend toutes les étapes, à commencer par « Installer OTP » (déjà cochée si les dossiers sont arrivés), et liste celles qui restent : classes, régimes, calendrier et tarifs, utilisateurs, règles Grist, et une étape facultative (documents). Les réglages propres aux services (conseil de discipline, plans d’internat, messagerie) sont proposés en liens sous la liste. Voir le chapitre 17.
 5. **Déclarer les utilisateurs.** Invitez chaque personne sur le document Grist avec le rôle Éditeur. Puis déclarez-la dans Administration › Utilisateurs, avec l’adresse exacte de son compte Grist et son profil.
 6. **Saisir les règles d’accès.** Administration › Règles Grist donne, bloc par bloc, les règles à recopier dans les permissions avancées de Grist. Le propriétaire les saisit une seule fois. Tant qu’elles ne sont pas en place, seul le widget masque les pages : les données ne sont pas protégées dans Grist, et un bandeau rouge le rappelle sur l’accueil. Le cadre « Vérification automatique des règles installées » de cet onglet doit finir au vert.
 7. **Vérifier.** Dans Grist, « Voir en tant que » (permissions avancées) montre le document avec les droits d’une personne. Chaque personne peut aussi ouvrir « Mon accès », en bas de l’accueil, pour contrôler ce que son profil lui permet de voir.
@@ -809,7 +810,7 @@ Tout le monde. Seules les cartes utiles à votre profil s’affichent, sans lais
 3. « Mon accès » : ouvre la page qui montre ce que votre profil peut lire.
 4. « Organiser l’accueil » (ou, dans un service, « Organiser cet espace ») : voir la partie suivante.
 5. « Corbeille » : ouvre la liste de ce qui a été supprimé dans le widget.
-6. « Effacer mes filtres mémorisés » : remet à leur valeur par défaut les filtres, onglets et tris que le widget avait retenus pour vous.
+6. « Effacer mes filtres mémorisés » : remet tout de suite à leur valeur par défaut les filtres, onglets et tris que le widget avait retenus pour vous. L’accueil que vous avez organisé est gardé.
 7. Après une modification, le bouton « ↶ Annuler la dernière action (…) » s’affiche sous les cartes.
 
 Les cartes s’ouvrent d’un clic ou, au clavier, avec Tab puis Entrée.
@@ -822,9 +823,9 @@ Les cartes s’ouvrent d’un clic ou, au clavier, avec Tab puis Entrée.
 **Bon à savoir**
 
 - Les filtres sont retenus par navigateur et par adresse de connexion : sur un autre poste, vous ne les retrouvez pas.
-- « Effacer mes filtres mémorisés » agit tout de suite, sans confirmation. L’effet se voit à la prochaine ouverture du widget.
+- « Effacer mes filtres mémorisés » agit tout de suite, sans confirmation : la page se redessine avec les filtres de départ, et ils restent effacés à la prochaine ouverture du widget. Le message dit : « Filtres, onglets et tris effacés : chaque page reprend ceux de départ. Ton accueil organisé est gardé. »
 - Sur un poste partagé, ces préférences restent dans le navigateur après votre départ. Elles ne contiennent aucune donnée d’élève.
-- « Effacer mes filtres mémorisés » efface aussi l’accueil que vous avez organisé vous-même : vous retrouvez celui de votre profil.
+- « Effacer mes filtres mémorisés » garde l’accueil que vous avez organisé vous-même (depuis l’alpha 0.73.13). Pour le défaire : « Organiser l’accueil », puis « Revenir au réglage du profil ».
 
 ## Organiser l’accueil
 
@@ -1018,7 +1019,7 @@ Rien n’est enregistré.
 - Les nombres, les montants et les dates (jj/mm/aaaa) sont triés comme tels, pas comme du texte.
 - Certains tableaux ne se trient pas : ceux où l’ordre a un sens (classes, régimes, profils et droits, corbeille) et ceux qui n’ont qu’une ligne.
 - Les réglages sont retenus par navigateur : sur un autre poste, vous repartez des réglages par défaut.
-- Après « Effacer mes filtres mémorisés », les filtres reviennent à leur valeur par défaut à la prochaine ouverture.
+- Après « Effacer mes filtres mémorisés », les filtres, onglets et tris reviennent tout de suite à leur valeur par défaut, sans recharger le widget. L’accueil que vous avez organisé est gardé.
 - Sont retenus les filtres, onglets et tris. Le texte tapé dans la recherche de l’accueil n’est pas retenu.
 
 ## Les documents PDF
@@ -1258,7 +1259,7 @@ Chaque changement est rangé dans la table « Corrections_DM » et tracé dans l
 **Bon à savoir**
 
 - Une autorisation marquée « n/c » ne concerne pas cet élève (par exemple « non concerné : externe »).
-- La note « Deux options au maximum. » suit la limite réglée par l’administration (deux au départ). Au-delà, elle passe en rouge et l’enregistrement est refusé : décochez une option. Un élève qui avait déjà plus d’options que la limite les garde. L’administration règle la limite (0 = pas de limite) et la liste des langues proposées dans le bloc replié « Réglages (administration) : langues proposées, nombre d’options », sous les options ; enregistrez d’abord la vie scolaire de l’élève si une saisie est en attente.
+- Au départ, il n’y a pas de limite au nombre d’options (depuis l’alpha 0.73.13 ; « 0 = pas de limite »), et aucune note ne s’affiche. Si l’administration règle une limite (par exemple 2), la note « Deux options au maximum. » apparaît ; au-delà, elle passe en rouge et l’enregistrement est refusé : décochez une option. Un élève qui avait déjà plus d’options que la limite les garde. L’administration règle la limite (0 = pas de limite) et la liste des langues proposées dans le bloc replié « Réglages (administration) : langues proposées, nombre d’options », sous les options ; enregistrez d’abord la vie scolaire de l’élève si une saisie est en attente.
 - Si votre profil voit les pièces de la vie scolaire, elles sont listées en bas de l’onglet, sous « Pièces du dossier scolaire ».
 - Tant que vous n’avez pas cliqué sur « Enregistrer la vie scolaire », rien n’est gardé : changer d’élève ou d’onglet fait perdre les choix en cours.
 
@@ -1742,6 +1743,7 @@ Les fichiers sont téléchargés sur votre poste, sous le nom du tableau. Ils co
 - Dans le CSV, une valeur qui commence par =, +, - ou @ reçoit une apostrophe devant (sauf un nombre, comme « -12,50 », et un numéro français « +33 … », écrit « 0… ») : c’est une protection contre les formules piégées (voir « Les documents PDF »). Le fichier Excel n’en met pas : il écrit toutes les valeurs comme du texte, jamais comme des formules.
 - Le PDF, le fichier Excel et le CSV sortent le même contenu : la classe de l’onglet affiché, sinon toutes les classes. Aucun export ne tient compte du filtre des lignes.
 - Des lignes et des colonnes vides, à remplir à la main, peuvent être ajoutées au PDF dans « Modèles de documents », modèle « Tableaux de travail ».
+- Le CSV et le fichier Excel portent le même nom (depuis l’alpha 0.73.13) : les signes et les espaces du titre deviennent « _ ». « Essai: tableau » donne « Essai_tableau.csv » et « Essai_tableau.xlsx ».
 - Si le fichier Excel ne peut pas être créé, un message propose d’utiliser le CSV.
 - Avec des totaux (depuis l’alpha 0.73.12), les trois fichiers ont les mêmes totaux, écrits comme des valeurs, en dernière ligne, et les mêmes sous-totaux par classe. Ils portent sur toutes les lignes exportées, pas sur le filtre. Dans le PDF, les sous-totaux sont en gras et le total est en bas du dernier tableau. Dans Excel, la ligne de total reste hors du filtre automatique ; la feuille « Toutes les classes » d’un tableau à sous-totaux n’a pas de filtre automatique. Sans total, les fichiers sont les mêmes qu’avant.
 - Un fichier téléchargé sort du widget : il n’est plus protégé par les droits de Grist. À compléter : la consigne de l’établissement pour le rangement et la suppression de ces fichiers.
@@ -1781,7 +1783,7 @@ Le contenu du fichier est rangé dans la table Grist « Fregata_import », avec 
 
 **Bon à savoir**
 
-- Chaque import remplace entièrement le précédent. Seul un fichier beaucoup plus court que le précédent demande une confirmation. L’ancien contenu est copié dans la « Corbeille » et le bouton « ↶ Annuler » de la barre permet de revenir en arrière. Les colonnes nouvelles qu’apporte un export sont ajoutées à part, par le propriétaire du document (chapitre 17).
+- Chaque import remplace entièrement le précédent. Seul un fichier beaucoup plus court que le précédent demande une confirmation. **Un import ne s’annule pas** (depuis l’alpha 0.73.13) : l’ancien contenu n’est pas copié dans la « Corbeille », et « ↶ Annuler » ne défait pas un import. En cas d’erreur, réimportez le bon fichier. La page le rappelle sous le bouton : « Avant d’importer : L’ancien import sera remplacé et cet import ne pourra pas être annulé : en cas d’erreur, réimporte le bon fichier. » Les colonnes nouvelles qu’apporte un export sont ajoutées à part, par le propriétaire du document (chapitre 17).
 - Les colonnes dont le titre contient « IBAN », « BIC », « Banque » ou « Bureau » ne sont pas importées. La page le rappelle : « Les coordonnées bancaires ne sont pas importées. »
 - Le fichier doit contenir les colonnes « Nom » et « Date naiss. ». Sinon le widget répond : « Import impossible : ce fichier ne ressemble pas à un export « Apprenants » de FREGATA ». Les autres colonnes attendues et absentes du fichier sont nommées dans un bandeau jaune après l’import : l’import se fait quand même, et les informations correspondantes restent vides.
 - Depuis l’alpha 0.73.2, les sorties et les arrivées saisies dans FREGATA ne sont plus reportées d’office : elles attendent dans une liste, à appliquer en deux clics (voir plus bas).
@@ -2019,7 +2021,7 @@ Si le message s’ouvre mal :
 - L’adresse du Bnum doit commencer par « https:// ». Une autre adresse est ignorée : le widget garde l’adresse d’origine et écrit « adresse saisie refusée » à côté du bouton.
 - **Réglages de la messagerie.** En haut de la page, le bloc replié « Réglages de la messagerie (pour tous) » est montré aux profils qui modifient le journal, même si le journal est vide. Il règle le nom du webmail affiché sur le bouton, son adresse, le nombre d’adresses par courriel groupé du publipostage, la signature ajoutée à la fin des messages, et la case « Pas de webmail : ne proposer que la messagerie de l’ordinateur ». « Enregistrer ces réglages » vaut pour tout le monde. Dans ce guide, « Mél (Bnum) » et « Bnum » sont les noms de départ : votre écran porte le nom réglé. Le choix « Affichage » de la fenêtre n’est pas enregistré par ce bloc : il l’est par « Marquer comme signalé ».
 - **Contenu mis dans le lien du webmail.** Réglage du même bloc. « Court » (au départ) : le message ouvert dans le webmail dit seulement « Changement dans le dossier d’un élève de 2nde B : voir le journal des modifications du widget », sans nom ni détail ; le message complet reste affiché dans la fenêtre « Signaler le changement », avec le bouton « Copier le message complet » si vous voulez le coller dans le courriel. « Complet » : l’objet et le message entiers, comme avant. « Ouvrir avec ma messagerie » prend toujours le message complet. Les courriels du publipostage ne sont pas concernés.
-- **Webmails autorisés.** Liste réglée par l’administration, en bas du même bloc (un nom de site par ligne, par exemple webmail.exemple.fr ; vingt au plus). Elle ne s’enregistre qu’avec le domaine « Administration » en « Modification » (bouton « Enregistrer la liste des webmails autorisés ») ; les autres profils qui voient le bloc la lisent sans pouvoir la changer. Vide au départ : toute adresse https est acceptée, et un conseil invite l’administration à la remplir. Remplie : seuls ces webmails s’ouvrent ; pour tout autre site, les boutons du webmail sont grisés et un message explique pourquoi, dans « Signaler le changement » comme dans les courriels du publipostage. « Ma messagerie » reste possible. Le nom doit être exactement celui de la liste : « webmail.exemple.fr.autre-site.com » n’est pas « webmail.exemple.fr ».
+- **Webmails autorisés.** Liste réglée par le **propriétaire du document** Grist (depuis l’alpha 0.73.13), en bas du même bloc (un nom de site par ligne, par exemple webmail.exemple.fr ; vingt au plus). Lui seul voit le bouton « Enregistrer la liste des webmails autorisés » ; les autres profils qui voient le bloc, Administrateur compris, la lisent sans pouvoir la changer (« Seul le propriétaire du document peut changer cette liste. »), et une règle Grist refuse leur écriture. À la première ouverture de la page, la liste peut s’afficher un instant en lecture avant de devenir modifiable pour le propriétaire. Vide au départ : toute adresse https est acceptée, et un conseil le rappelle à l’administration. L’administration règle toujours l’adresse du webmail, mais seulement parmi ceux de la liste. Remplie : seuls ces webmails s’ouvrent ; pour tout autre site, les boutons du webmail sont grisés et un message explique pourquoi, dans « Signaler le changement » comme dans les courriels du publipostage. « Ma messagerie » reste possible. Le nom doit être exactement celui de la liste : « webmail.exemple.fr.autre-site.com » n’est pas « webmail.exemple.fr ».
 - Une adresse de destinataire mal formée est laissée hors du message ; la fenêtre la liste en rouge (« Adresse non reconnue, laissée hors du message »). La forme « Nom <adresse> », copiée d’une messagerie, est acceptée.
 - L’objet et le message passent dans l’adresse qui ouvre le webmail : c’est le seul moyen de préremplir le message. Cette adresse est chiffrée (https) et va directement au serveur de votre messagerie, mais elle peut rester dans l’historique du navigateur et dans les journaux de ce serveur : c’est pourquoi, au départ, elle ne contient qu’un message court (réglage « Contenu mis dans le lien du webmail »).
 - Il faut au moins un destinataire. Sinon le widget répond : « Indique au moins un destinataire. »
@@ -2828,7 +2830,7 @@ Pour intégrer aux pensions (intendance) :
 
 **Bon à savoir**
 
-- Le prix de la nuit vient des tarifs réglés par l’intendance ; les périodes de cours viennent des trimestres de ces mêmes tarifs.
+- Le prix de la nuit vient des tarifs réglés par l’intendance ; les périodes de cours viennent des trimestres de ces mêmes tarifs. Si ces trimestres manquent (tarifs pas encore saisis ou abîmés), la page prend ceux de départ : T1 de la rentrée au 18 décembre, T2 du 4 janvier au 31 mars, T3 du 1er avril au 30 juin (depuis l’alpha 0.73.13 ; avant, la page ne s’ouvrait pas).
 - Cocher une nuit ne change pas la pension. Il faut l’intégrer.
 - Une nuit intégrée ne peut plus être décochée ici (mention « intégré »). L’intégration se défait depuis la page « Pensions » de l’intendance, dans le détail de l’élève, avec « Annuler l’intégration » (ce lien n’apparaît pas pour un trimestre verrouillé) ; l’annulation est inscrite au journal des modifications.
 - Chaque case cochée est enregistrée puis la page entière est redessinée : sur une longue liste, attendez la mise à jour avant de cocher la case suivante.
@@ -2964,6 +2966,7 @@ Chaque plan temporaire est une ligne de la table Grist « Plans_temporaires ». 
 - Si vous baissez le nombre d’invités, les invités en trop sont retirés de leur chambre.
 - Un plan temporaire supprimé est copié dans la « Corbeille » du widget.
 - Les plans temporaires sont rangés du plus récent au plus ancien, selon leur date.
+- Quand aucun plan temporaire n’est ouvert, la page d’un plan temporaire ramène à la liste des plans d’internat (depuis l’alpha 0.73.13 ; avant, aux cahiers).
 - Un plan temporaire garde la liste des élèves qui y sont placés. Il n’est pas proposé à l’effacement des élèves partis (Administration, onglet « Données et RGPD ») : supprimez les plans temporaires dont vous n’avez plus besoin.
 
 ## Options
@@ -3417,13 +3420,13 @@ Domaine « Intendance ». En Lecture, vous voyez les propositions et les avoirs 
 
 **Bon à savoir**
 
-- Numérotation : « AV-année-numéro » pour un avoir, « RG-année-numéro » pour une régularisation sans avoir.
+- Numérotation : « AV-année-numéro » pour un avoir, « RG-année-numéro » pour une régularisation sans avoir. L’année du numéro est celle du début du calendrier des tarifs ; les titres de la page et de la liste PDF prennent l’année de la date de rentrée (depuis l’alpha 0.73.13). Les deux sont les mêmes quand le calendrier commence l’année de la rentrée. Une série commencée ne change pas d’année en cours d’année.
 - Un avoir ne peut pas dépasser le montant facturé, moins les avoirs déjà émis. Le surplus de bourse devient un « Reliquat de bourse à verser à la famille ».
 - Quand la famille doit de l’argent, le widget propose d’abord un « Reversement de bourse dû par la famille », puis un « Complément de pension à facturer ».
 - Si vous réduisez à la main le montant proposé, la différence n’est reportée nulle part.
 - Une proposition n’apparaît que si l’écart atteint le seuil réglé dans Tarifs, rubrique « Paiement et avoirs » (0,50 € au départ).
 - Un avoir « Transmis » ne peut plus être supprimé depuis le widget.
-- Deux personnes qui créent un avoir au même moment peuvent obtenir le même numéro : vérifiez la liste après création.
+- Un numéro n’est jamais redonné, même après une suppression : la suite peut avoir des trous (règle gardée le 8 décembre 2026). Le widget relit la liste avant d’attribuer un numéro, puis vérifie qu’il est unique ; si cette vérification échoue, un message le dit.
 
 ## Pensions › onglet « Statistiques »
 
@@ -3760,7 +3763,7 @@ La page « Administration » sert à installer et régler le widget. Elle dépen
 
 - Tant que l’installation n’est pas faite, seuls « Liste de mise en place » et « Installation » sont cliquables.
 - Une pastille rouge sur un onglet signale quelque chose à vérifier : « ! » sur « Formulaire », un nombre sur « Classes » ou « Régimes » (classes ou régimes nouveaux).
-- Si un bandeau « Attention : ton adresse est enregistrée « … » mais Grist te connaît sous « … » » apparaît, cliquez sur « Corriger ». Sans cela, les règles ne vous reconnaîtraient pas.
+- Si un bandeau « Attention : ton adresse est enregistrée « … » mais Grist te connaît sous « … » » apparaît, cliquez sur « Corriger ». Sans cela, les règles ne vous reconnaîtraient pas. Depuis l’alpha 0.73.13, le widget retrouve votre ligne en ignorant les espaces autour de l’adresse et les majuscules, partout de la même façon (droits, mention « toi », « Mon accès », champ {utilisateur} des modèles) : le bandeau apparaît donc aussi pour une adresse enregistrée avec un espace en trop, jamais pour l’adresse d’une autre personne.
 
 ## Onglet « Liste de mise en place »
 
@@ -3771,9 +3774,9 @@ La page « Administration » sert à installer et régler le widget. Elle dépen
 **Pas à pas.**
 
 1. Ouvrez « Administration », onglet « Liste de mise en place ».
-2. Regardez la barre d’avancement et la phrase « n étapes sur 9 ».
-3. Pour chaque étape non cochée, cliquez sur « Régler ». Pour revoir une étape faite, cliquez sur « Revoir ».
-4. Les étapes sont, dans l’ordre : « Brancher le widget sur les dossiers », « Créer les tables du widget », « Renseigner l’établissement », « Régler l’année scolaire et relier le formulaire de la démarche », « Valider les classes », « Valider les régimes », « Saisir le calendrier et les tarifs », « Déclarer les utilisateurs et leurs profils », « Protéger les données dans les règles Grist ». Une étape est marquée « facultatif » : « Personnaliser les documents (logos, pied de page) ». Sous la liste, une phrase donne quatre liens vers les réglages des services (conseil de discipline, plans d’internat, messagerie de la page Modifications, aide « Notre établissement ») : ce n’est pas une étape à cocher.
+2. Regardez la barre d’avancement et la phrase « n étapes sur 10 ».
+3. Pour chaque étape non cochée, cliquez sur « Régler ». Pour revoir une étape faite, cliquez sur « Revoir ». L’étape « Installer OTP » a toujours le bouton « Voir la marche à suivre », qui ouvre l’aide au chapitre « Mise en place ».
+4. Les étapes sont, dans l’ordre : « Installer OTP » (depuis l’alpha 0.73.13 ; elle se coche d’elle-même quand la table « Demarche_<numéro>_champs » existe et contient des dossiers), « Brancher le widget sur les dossiers », « Créer les tables du widget », « Renseigner l’établissement », « Régler l’année scolaire et relier le formulaire de la démarche », « Valider les classes », « Valider les régimes », « Saisir le calendrier et les tarifs », « Déclarer les utilisateurs et leurs profils », « Protéger les données dans les règles Grist ». Une étape est marquée « facultatif » : « Personnaliser les documents (logos, pied de page) ». Sous la liste, une phrase donne quatre liens vers les réglages des services (conseil de discipline, plans d’internat, messagerie de la page Modifications, aide « Notre établissement ») : ce n’est pas une étape à cocher.
 5. À l’étape « Renseigner l’établissement », remplissez « Nom de l’établissement », « Ville », « Adresse (une ligne par ligne) » et, si vous le souhaitez, « Titre de l’accueil (facultatif, sinon le nom) ». Cliquez sur « Enregistrer l’établissement ».
 6. Quand tout est prêt, cliquez sur « J’ai terminé : masquer le rappel sur l’accueil ».
 
@@ -3912,6 +3915,7 @@ La page « Administration » sert à installer et régler le widget. Elle dépen
 - Les colonnes à protéger (santé, banque, besoins particuliers, situation familiale et pièces) dépendent du formulaire de l’établissement : elles se règlent dans l’onglet « Formulaire ». Après un changement, enregistrez la correspondance, puis recopiez la liste à jour dans la règle de colonnes du groupe.
 - Un bloc qui lit un droit pas encore installé est marqué « à saisir plus tard » : faites d’abord « Compléter l’installation ». La vérification automatique signale aussi ce cas comme bloquant.
 - Tant qu’une règle manque ou diffère, un bandeau rouge reste sur l’accueil. Une fois tout au vert, il disparaît.
+- Depuis l’alpha 0.73.13, le bloc « Parametres_generaux » a une ligne de plus, la dernière : « rec.Cle == "webmail_hotes" and user.Access != OWNER », C, U et D en rouge. Elle réserve la liste des webmails autorisés au propriétaire du document. Tant qu’elle n’est pas saisie, la vérification signale « ligne 5 manquante » pour cette table.
 - Si vous n’êtes pas propriétaire, l’onglet ne peut pas lire les règles. Ne vous fiez alors ni aux marques devant les tables ni à la ligne sur la propriété « Acces » : demandez au propriétaire d’ouvrir l’onglet.
 - À compléter : le chemin exact du menu des permissions avancées dans la version de Grist utilisée.
 
@@ -4030,8 +4034,9 @@ La page « Administration » sert à installer et régler le widget. Elle dépen
 
 - Le widget ne lance pas la synchronisation. À compléter : qui la lance, et comment.
 - Si aucun dossier retenu n’arrive dans le widget, le message explique que le widget n’est sans doute pas branché sur la bonne table.
+- La partie « OTP, l’outil de synchronisation » (depuis l’alpha 0.73.13) rappelle ce que fait OTP et renvoie, par « Voir la marche à suivre pour OTP », à l’aide (chapitre « Mise en place ») pour l’installer ou renouveler son jeton. L’adresse d’OTP est à vérifier dans sa documentation. Le jeton et la clé se saisissent seulement dans OTP : le widget n’a aucun champ pour eux.
 - Le paragraphe « En cas d’échec » décrit le cas le plus courant : un dossier dont un champ est vide ou saisi à la main.
-- Le lien d’un dossier pointe vers l’adresse « demarches-simplifiees.fr ». À compléter : l’adresse en vigueur depuis le changement de nom du service.
+- Le lien d’un dossier pointe vers l’adresse « demarches-simplifiees.fr ». Elle est gardée tant qu’elle renvoie vers le nouveau site du service (décision du 8 décembre 2026).
 - Le délai du bandeau d’alerte se règle dans l’onglet « Année scolaire ».
 
 # 18. Administration › Formulaire
@@ -4371,6 +4376,7 @@ Les données de santé se trouvent dans les colonnes médicales du formulaire, d
 - Un fichier qui n’est pas une sauvegarde du widget, ou dont une table est abîmée, est refusé avec le message « Fichier illisible : … ». Rien n’est modifié.
 - Les tables d’un fichier qui n’appartiennent pas au widget sont laissées de côté ; l’aperçu le signale.
 - Si la restauration s’interrompt, un message le dit : certaines tables peuvent être restaurées et d’autres non.
+- Depuis l’alpha 0.73.13, seul le propriétaire du document restaure la liste des webmails autorisés. Pour un autre compte, la restauration de « Parametres_generaux » garde la liste en place, et le message de fin le dit : « la liste des webmails autorisés est gardée telle quelle : seul le propriétaire du document la restaure ».
 - À compléter : le lieu de conservation des sauvegardes et leur durée de garde, à fixer par l’établissement.
 
 ## Conservation et purge
@@ -4581,7 +4587,7 @@ Les propositions P76 à P94, publiées avec l’alpha 0.73.9, rendent le widget 
 - **Infirmerie.** La fiche santé de chaque élève est calculée une fois par affichage.
 - **Administration.** « Mon accès » et « Données et RGPD » demandent leurs tables en même temps.
 
-**Ce qui ne change pas.** « ↶ Annuler » et la corbeille reposent toujours sur l’état lu dans Grist juste avant l’écriture. L’ancien import FREGATA va toujours dans la corbeille. Ce que le widget garde pour aller plus vite est refait dès qu’une donnée change, et oublié au changement de profil ; rien de nouveau n’est gardé dans le navigateur.
+**Ce qui ne change pas.** « ↶ Annuler » et la corbeille reposent toujours sur l’état lu dans Grist juste avant l’écriture. L’ancien import FREGATA va toujours dans la corbeille (jusqu’à l’alpha 0.73.12 : voir « Ce qui a changé récemment (décisions du 8 décembre 2026) »). Ce que le widget garde pour aller plus vite est refait dès qu’une donnée change, et oublié au changement de profil ; rien de nouveau n’est gardé dans le navigateur.
 
 ## Ce qui a changé récemment (propositions P120 à P129)
 
@@ -4610,6 +4616,26 @@ Publiées avec l’alpha 0.73.12 : cinq remarques du propriétaire (P130, P132, 
 **« ↶ Annuler ».** Annuler un ajout qu’une autre personne a complété depuis est refusé, avec un message (chapitre 7).
 
 **Enregistrements.** Deux saisies coup sur coup pour un même élève (chambre puis remarque, deux nuits de week-end, double clic sur une pièce ou une dispense d’EPS) ne s’écrasent plus et ne créent plus de ligne en double. Si Grist ne répond pas pendant 20 secondes, la saisie suivante part quand même, avec le message « Un enregistrement précédent ne répond pas (connexion à Grist ?). Le suivant part quand même : vérifie ensuite ce qui a été enregistré. » Dans le dossier scolaire, deux personnes ne peuvent plus créer la même pièce. Dans six pages (autorisations, cahiers, options, publipostage, dossier scolaire, examens), taper dans la recherche puis changer vite de page ne redessine plus l’ancienne page.
+
+## Ce qui a changé récemment (décisions du 8 décembre 2026)
+
+Publiées avec l’alpha 0.73.13 : les décisions prises par le propriétaire le 8 décembre 2026 (`docs/DECISIONS.md`). Aucune table n’est ajoutée. **Une règle Grist est à ajouter par le propriétaire du document** : la ligne qui lui réserve la liste des webmails autorisés (chapitre 17, « Onglet « Règles Grist » »). Ce qu’il faut régler et contrôler est dans `docs/NOTE_VERSION_0.73.md` ; l’état de chaque proposition est dans `docs/PROPOSITIONS.md`.
+
+**Mise en place.** La liste de mise en place de l’administration commence par « Installer OTP », qui se coche d’elle-même quand les dossiers sont arrivés ; son bouton ouvre la marche à suivre de l’aide. L’onglet Synchronisation rappelle ce que fait OTP et renvoie à la même marche à suivre (chapitre 17).
+
+**Filtres mémorisés.** « Effacer mes filtres mémorisés » remet les filtres, onglets et tris à zéro tout de suite, et garde l’accueil que vous avez organisé (chapitre 7).
+
+**Webmails autorisés.** Seul le propriétaire du document change la liste ; les autres la lisent. L’administration règle toujours l’adresse du webmail, parmi ceux de la liste (chapitre 11).
+
+**Options.** Au départ, plus de limite au nombre d’options ; une limite déjà enregistrée par l’établissement reste en vigueur (chapitre 8).
+
+**FREGATA.** Un import ne passe plus par la corbeille et ne s’annule plus : en cas d’erreur, on réimporte le bon fichier. La page le dit avant l’import (chapitre 11).
+
+**Intendance.** Les titres des pensions, du bilan, des lots, des avoirs et des tarifs prennent l’année de la date de rentrée. Les numéros d’avoir ne changent pas (chapitre 14).
+
+**Autres.** L’effectif pluriannuel change de mois au même instant que le tableau des effectifs. Le CSV d’un tableau de travail porte le même nom que son fichier Excel (chapitre 10). Depuis un plan temporaire, le retour mène à la liste des plans ; la page des week-ends s’ouvre même sans trimestres dans les tarifs (chapitre 13). La personne connectée est reconnue partout de la même façon, espaces et majuscules de l’adresse ignorés : aucun droit ne change (chapitre 17). Le logo de chaque espace reprend le dessin du mot « interface » de l’accueil.
+
+**Ce qui ne change pas.** Les délégués restent cochés d’office parmi les convoqués d’un conseil de discipline. Mél reste le webmail proposé au départ. Le message court des signalements, la confirmation renforcée de la purge, la règle des numéros d’avoir (jamais redonnés) et le réglage « Qui est concerné » de la vie scolaire restent comme avant.
 
 # 21. Glossaire
 
@@ -4711,7 +4737,7 @@ Cette liste reprend toutes les mentions « À compléter » du guide, chapitre p
 - Les personnes à prévenir par courriel quand une donnée change (agent comptable, autre service).
 - L’adresse de la messagerie de l’établissement, si ce n’est pas celle qui est proposée d’office.
 - La liste des changements que l’établissement demande de signaler, et à qui. *(section : Modifications : signaler un changement par courriel)*
-- Les sites de webmail à inscrire dans la liste des webmails autorisés, et si les destinataires des signalements ont accès au widget (sinon, le message court ne leur suffit pas). *(section : Modifications : signaler un changement par courriel)*
+- Les sites de webmail à inscrire dans la liste des webmails autorisés : le propriétaire du document y met le webmail du lycée (décision du 8 décembre 2026). Les destinataires des signalements ont accès au journal des modifications du widget : le message court est gardé. *(section : Modifications : signaler un changement par courriel)*
 
 **12. Secrétariat : dossier scolaire, examens, discipline et courriers**
 
@@ -4745,7 +4771,6 @@ Cette liste reprend toutes les mentions « À compléter » du guide, chapitre p
 
 - Le chemin exact du menu des permissions avancées dans la version de Grist utilisée. *(section : Onglet « Règles Grist »)*
 - Qui la lance, et comment. À propos de : Le widget ne lance pas la synchronisation. *(section : Onglet « Synchronisation » et alerte de l’accueil)*
-- L’adresse en vigueur depuis le changement de nom du service. À propos de : Le lien d’un dossier pointe vers l’adresse « demarches-simplifiees.fr ». *(section : Onglet « Synchronisation » et alerte de l’accueil)*
 
 **19. Données et RGPD**
 

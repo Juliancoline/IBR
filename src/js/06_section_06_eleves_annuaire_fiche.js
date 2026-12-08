@@ -356,16 +356,17 @@ function photoAu(D) {
 }
 // ----- P100 : effectif de fin de mois, mois par mois, pour l'année scolaire en cours (tableau des effectifs ; effectif pluriannuel, module 07) -----
 // Pour chaque mois : { m, date: null } s'il n'est pas commencé ; sinon la date retenue (sa fin, ou aujourd'hui pour le mois en cours),
-// « courant » et l'effectif à cette date (effectifAu). auj : le jour, à minuit en temps universel. repere : ce à quoi sont comparés le début
-// et la fin de chaque mois. Le tableau des effectifs compare à auj ; l'effectif pluriannuel compare à l'instant présent, comme avant le
-// regroupement : autour de minuit, un nouveau mois peut donc y paraître un peu plus tard (ou plus tôt) que dans le tableau. Écart gardé tel quel.
-function effectifsDesMois(auj = aujourdhuiUTC(), repere = auj) {
+// « courant » et l'effectif à cette date (effectifAu). auj : le jour local, à minuit en temps universel (aujourdhuiUTC), auquel sont comparés le
+// début et la fin de chaque mois. P100 (alpha 0.73.13, décision du 8 décembre 2026) : les deux pages prennent « aujourd'hui » de cette seule
+// façon. L'effectif pluriannuel comparait à l'instant présent : autour de minuit (surtout outre-mer), un nouveau mois pouvait y paraître plus tôt
+// ou plus tard que dans le tableau ; les deux pages changent maintenant de mois au même instant, celui du tableau des effectifs.
+function effectifsDesMois(auj = aujourdhuiUTC()) {
   const an = dmy(DATE_RENTREE).getUTCFullYear();
   return MOIS_SCOLAIRES.map((m, i) => {
     const annee = i < 5 ? an : an + 1, mo = (7 + i) % 12;
     const debut = new Date(Date.UTC(annee, mo, 1)), fin = new Date(Date.UTC(annee, mo + 1, 0));
-    if (debut > repere) return { m, date: null };
-    const courant = fin > repere, date = courant ? auj : fin;
+    if (debut > auj) return { m, date: null };
+    const courant = fin > auj, date = courant ? auj : fin;
     return { m, date, courant, effectif: effectifAu(date) };
   });
 }

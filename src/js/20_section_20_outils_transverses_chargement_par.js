@@ -51,7 +51,10 @@ async function prechargerChapitres() {
 
 // ----- 20.2 Année scolaire et correspondance des colonnes -----
 const COL_DEFAUT = { ...COL };
-let ANNEE = { rentree: DATE_RENTREE, demarche: '', colonnes: {}, alerteJours: 7 };
+// P97 (alpha 0.73.13) : l'ancien réglage « colonnes » (correspondance d'avant le module Formulaire, alpha 0.71) n'est plus écrit d'office : un
+// document neuf ne l'a plus. Un document qui l'a le garde tel quel (anneeSure le reprend, et il est réécrit avec le reste du réglage) ; il ne sert
+// plus qu'en secours, pour une information du formulaire sans lien enregistré (calculerCorrespondance, module 28), comme avant.
+let ANNEE = { rentree: DATE_RENTREE, demarche: '', alerteJours: 7 };
 // La correspondance des colonnes (alpha 0.71) : module « Formulaire de la démarche » (infosFormulaire, resoudreFormulaire, appliquerFormulaire)
 // Une colonne dont le nom contient l'année (« 2026_2027 ») ou un suffixe ajouté par Démarche Numérique est retrouvée d'une année sur l'autre
 // P92 : chaque motif n'est préparé qu'une fois. Il ne dépend que du nom de colonne, et l'expression (sans marque g ni y) ne garde aucun état
@@ -100,7 +103,8 @@ function appliquerAnnee() {
 function anneeSure(A, d) {
   const j = typeof A.alerteJours === 'number' || typeof A.alerteJours === 'string' ? Number(A.alerteJours) : NaN;
   return { ...A, rentree: typeof A.rentree === 'string' ? A.rentree : d.rentree, demarche: typeof A.demarche === 'string' ? A.demarche : typeof A.demarche === 'number' && Number.isFinite(A.demarche) ? String(A.demarche) : '',
-    alerteJours: Number.isFinite(j) && j > 0 ? j : 7, colonnes: estDicoJSON(A.colonnes) ? A.colonnes : {}, ...(A.attendus === undefined ? {} : { attendus: estDicoJSON(A.attendus) ? A.attendus : {} }) };
+    alerteJours: Number.isFinite(j) && j > 0 ? j : 7, ...(A.colonnes === undefined ? {} : { colonnes: estDicoJSON(A.colonnes) ? A.colonnes : {} }),
+    ...(A.attendus === undefined ? {} : { attendus: estDicoJSON(A.attendus) ? A.attendus : {} }) };
 }
 async function chargerAnnee() {
   try {
@@ -275,8 +279,10 @@ const FILTRES_MEMO = ['modeElevesMemo', 'fClasse', 'fRegime', 'fStatutE', 'statC
   'accueilPerso'];
 const cleFiltres = () => `gestion-eleves:filtres:${S.moi || 'anonyme'}`;
 let _filtresMemo = '';
+// Filtres en mémoire, sous la forme gardée dans le navigateur (P134, alpha 0.73.13 : aussi pour oublierFiltres)
+const filtresEnJSON = () => JSON.stringify(Object.fromEntries(FILTRES_MEMO.filter(k => S[k] !== undefined).map(k => [k, S[k]])));
 function memoriserFiltres() {
-  try { const j = JSON.stringify(Object.fromEntries(FILTRES_MEMO.filter(k => S[k] !== undefined).map(k => [k, S[k]]))); if (j !== _filtresMemo) { localStorage.setItem(cleFiltres(), j); _filtresMemo = j; } } catch (e) { /* stockage indisponible */ }
+  try { const j = filtresEnJSON(); if (j !== _filtresMemo) { localStorage.setItem(cleFiltres(), j); _filtresMemo = j; } } catch (e) { /* stockage indisponible */ }
 }
 function restaurerFiltres() {
   try { const j = localStorage.getItem(cleFiltres()); if (!j) return; const o = JSON.parse(j); FILTRES_MEMO.forEach(k => { if (k in o && o[k] !== null && typeof o[k] === typeof (S[k] ?? o[k])) S[k] = o[k]; }); _filtresMemo = j; } catch (e) { /* stockage indisponible */ }
@@ -292,7 +298,7 @@ function oublierFiltres() {
   FILTRES_MEMO.forEach(k => { if (k !== 'accueilPerso') S[k] = copieFiltre(FILTRES_DEPART[k]); });
   const perso = S.accueilPerso !== null && S.accueilPerso !== undefined;
   try { localStorage.removeItem(cleFiltres()); if (perso) localStorage.setItem(cleFiltres(), JSON.stringify({ accueilPerso: S.accueilPerso })); } catch (e) { /* stockage indisponible */ }
-  _filtresMemo = JSON.stringify(Object.fromEntries(FILTRES_MEMO.filter(k => S[k] !== undefined).map(k => [k, S[k]])));
+  _filtresMemo = filtresEnJSON();
   return perso;
 }
 
@@ -880,15 +886,24 @@ async function apercuRestauration() {
       if (!sv || !sv.telecharge || choix.some(t => (sv.illisibles || []).includes(t))) throw new Error('la sauvegarde de l’état actuel n’a pas pu être téléchargée en entier : rien n’a été remplacé');
       let meta = null; try { meta = { t: enLignes(await grist.docApi.fetchTable('_grist_Tables')), c: enLignes(await grist.docApi.fetchTable('_grist_Tables_column')) }; } catch (e) { /* métadonnées non lisibles */ }
       const formules = t => { if (!meta) return new Set(FORMULES_CONNUES()[t] || []); const ref = (meta.t.find(x => x.tableId === t) || {}).id; return new Set(meta.c.filter(c => c.parentId === ref && c.isFormula && c.formula).map(c => c.colId)); };
+      // P126 (alpha 0.73.13) : la clé « webmail_hotes » de Parametres_generaux ne s'écrit que par le propriétaire du document (règle Grist). Pour un
+      // autre compte (Administrateur compris), la restauration de cette table laisse ses lignes « webmail_hotes » en place et ne reprend pas celles
+      // de la sauvegarde : sans cela, Grist refusait tout le lot et la restauration s'arrêtait en route. Une ligne de la sauvegarde dont l'identifiant
+      // est celui d'une ligne gardée reçoit un identifiant nouveau. Pour le propriétaire, et pour toute autre table, rien ne change.
+      const proprio = !choix.includes(T_PGEN) || await lireProprioDocument();
+      let webmailGarde = false;
       for (const t of choix) {
         const src = j.tables[t], act = await grist.docApi.fetchTable(t), f = formules(t);
         const cols = Object.keys(src).filter(k => k !== 'id' && k !== 'manualSort' && !f.has(k) && k in act && !k.startsWith('gristHelper'));
-        const actions = [];
-        if (act.id.length) actions.push(['BulkRemoveRecord', t, act.id]);
-        if ((src.id || []).length) actions.push(['BulkAddRecord', t, src.id, Object.fromEntries(cols.map(k => [k, src[k]]))]);
+        const webmail = (T, i) => t === T_PGEN && !proprio && String((T.Cle || [])[i] ?? '') === 'webmail_hotes';
+        const garder = act.id.filter((id, i) => webmail(act, i)), lignes = (src.id || []).map((id, i) => i).filter(i => !webmail(src, i));
+        if (garder.length || lignes.length < (src.id || []).length) webmailGarde = true;
+        const retirer = act.id.filter(id => !garder.includes(id)), actions = [];
+        if (retirer.length) actions.push(['BulkRemoveRecord', t, retirer]);
+        if (lignes.length) actions.push(['BulkAddRecord', t, lignes.map(i => (garder.includes(src.id[i]) ? null : src.id[i])), Object.fromEntries(cols.map(k => [k, lignes.map(i => src[k][i])]))]);
         if (actions.length) await appliquerActions(actions, { sansCorbeille: true, sansAnnulation: true });
       }
-      await rechargerTables(choix); S._restauration = null; etat(`${choix.length} table(s) restaurée(s)`); vueAdmin();
+      await rechargerTables(choix); S._restauration = null; etat(`${choix.length} table(s) restaurée(s)${webmailGarde ? ' · la liste des webmails autorisés est gardée telle quelle : seul le propriétaire du document la restaure' : ''}`); vueAdmin();
     } catch (err) { etat(''); erreur('Restauration interrompue : ' + err.message + ' — la sauvegarde « Avant restauration » permet de revenir en arrière.'); }
   });
 }
